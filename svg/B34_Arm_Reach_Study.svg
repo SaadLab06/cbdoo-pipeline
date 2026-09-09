@@ -1,0 +1,428 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2260" viewBox="0 0 1560 2260">
+<rect width="1560" height="2260" fill="#ffffff"/>
+<text x="40.0" y="44.0" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1" >CBDOO &#8212; BLOCK 3 / BLOCK 4 ROBOT ARM</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#8a8a8a" font-weight="normal" text-anchor="start" >How far the arm has to reach, and what fits inside that reach. All dimensions mm. Bin 150 &#215; 200 at 180 pitch (B4 rev G).</text>
+<line x1="40.0" y1="86.0" x2="1520.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="butt"/>
+<text x="40.0" y="122.0" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#1a1a1a" font-weight="bold" text-anchor="start" >A &#183; PLAN &#8212; arm at the centre, bins fanned around it</text>
+<text x="40.0" y="143.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#8a8a8a" font-weight="normal" text-anchor="start" >Scale 1:2.  Arm base 150 from the south wall. Rings are the arm's reach to a BIN CENTRE.</text>
+<rect x="200" y="144.0" width="820" height="16" fill="#e8e8e8" stroke="#1a1a1a" stroke-width="1.5"/>
+<line x1="205.0" y1="160.0" x2="195.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="219.0" y1="160.0" x2="209.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="233.0" y1="160.0" x2="223.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="247.0" y1="160.0" x2="237.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="261.0" y1="160.0" x2="251.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="275.0" y1="160.0" x2="265.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="289.0" y1="160.0" x2="279.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="303.0" y1="160.0" x2="293.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="317.0" y1="160.0" x2="307.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="331.0" y1="160.0" x2="321.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="345.0" y1="160.0" x2="335.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="359.0" y1="160.0" x2="349.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="373.0" y1="160.0" x2="363.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="387.0" y1="160.0" x2="377.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="401.0" y1="160.0" x2="391.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="415.0" y1="160.0" x2="405.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="429.0" y1="160.0" x2="419.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="443.0" y1="160.0" x2="433.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="457.0" y1="160.0" x2="447.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="471.0" y1="160.0" x2="461.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="485.0" y1="160.0" x2="475.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="499.0" y1="160.0" x2="489.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="513.0" y1="160.0" x2="503.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="527.0" y1="160.0" x2="517.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="541.0" y1="160.0" x2="531.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="555.0" y1="160.0" x2="545.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="569.0" y1="160.0" x2="559.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="583.0" y1="160.0" x2="573.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="597.0" y1="160.0" x2="587.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="611.0" y1="160.0" x2="601.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="625.0" y1="160.0" x2="615.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="639.0" y1="160.0" x2="629.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="653.0" y1="160.0" x2="643.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="667.0" y1="160.0" x2="657.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="681.0" y1="160.0" x2="671.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="695.0" y1="160.0" x2="685.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="709.0" y1="160.0" x2="699.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="723.0" y1="160.0" x2="713.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="737.0" y1="160.0" x2="727.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="751.0" y1="160.0" x2="741.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="765.0" y1="160.0" x2="755.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="779.0" y1="160.0" x2="769.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="793.0" y1="160.0" x2="783.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="807.0" y1="160.0" x2="797.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="821.0" y1="160.0" x2="811.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="835.0" y1="160.0" x2="825.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="849.0" y1="160.0" x2="839.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="863.0" y1="160.0" x2="853.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="877.0" y1="160.0" x2="867.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="891.0" y1="160.0" x2="881.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="905.0" y1="160.0" x2="895.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="919.0" y1="160.0" x2="909.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="933.0" y1="160.0" x2="923.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="947.0" y1="160.0" x2="937.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="961.0" y1="160.0" x2="951.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="975.0" y1="160.0" x2="965.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="989.0" y1="160.0" x2="979.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1003.0" y1="160.0" x2="993.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1017.0" y1="160.0" x2="1007.0" y2="145.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="210.0" y="136.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1" >SOUTH WALL</text>
+<path d="M 400.0 235.0 A 220.0 220.0 0 0 0 840.0 235.0" fill="none" stroke="#c0392b" stroke-width="2" stroke-dasharray="7 5"/>
+<line x1="400.0" y1="235.0" x2="840.0" y2="235.0" stroke="#c0392b" stroke-width="1" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<text x="392.0" y="251.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="end" >R440  Dobot MG400</text>
+<path d="M 320.0 235.0 A 300.0 300.0 0 0 0 920.0 235.0" fill="none" stroke="#1f6fb2" stroke-width="2" stroke-dasharray="7 5"/>
+<line x1="320.0" y1="235.0" x2="920.0" y2="235.0" stroke="#1f6fb2" stroke-width="1" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<text x="312.0" y="251.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1f6fb2" font-weight="bold" text-anchor="end" >R600</text>
+<path d="M 220.0 235.0 A 400.0 400.0 0 0 0 1020.0 235.0" fill="none" stroke="#2d7a3e" stroke-width="2" stroke-dasharray="7 5"/>
+<line x1="220.0" y1="235.0" x2="1020.0" y2="235.0" stroke="#2d7a3e" stroke-width="1" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<text x="212.0" y="251.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#2d7a3e" font-weight="bold" text-anchor="end" >R800</text>
+<path d="M 545.0 235.0 A 75.0 75.0 0 0 0 695.0 235.0 Z" fill="#eeeeee" stroke="#8a8a8a" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="620.0" y="269.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="normal" text-anchor="middle" >dead zone</text>
+<text x="620.0" y="281.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="normal" text-anchor="middle" >R150</text>
+<g transform="translate(779.3,286.8) rotate(18.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#f6d3d0" stroke="#1a1a1a" stroke-width="2.2"/>
+</g>
+<text x="840.2" y="306.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start" >INFEED</text>
+<text x="840.2" y="319.5" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="normal" text-anchor="start" >batch tray</text>
+<line x1="620.0" y1="235.0" x2="779.3" y2="286.8" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(718.5,370.5) rotate(54.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#d9ead3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="718.5" y2="370.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(620.0,402.5) rotate(90.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#f6d3d0" stroke="#1a1a1a" stroke-width="2.2"/>
+</g>
+<text x="620.0" y="466.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle" >BALANCE</text>
+<text x="620.0" y="479.5" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="normal" text-anchor="middle" >0.001 g pan</text>
+<line x1="620.0" y1="235.0" x2="620.0" y2="402.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(521.5,370.5) rotate(126.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#d9ead3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="521.5" y2="370.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(460.7,286.8) rotate(162.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#f6d3d0" stroke="#1a1a1a" stroke-width="2.2"/>
+</g>
+<text x="399.8" y="306.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="end" >REJECT</text>
+<text x="399.8" y="319.5" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="normal" text-anchor="end" >chute</text>
+<line x1="620.0" y1="235.0" x2="460.7" y2="286.8" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(883.4,281.5) rotate(10.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="883.4" y2="281.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(851.7,368.8) rotate(30.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="851.7" y2="368.8" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(791.9,439.9) rotate(50.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="791.9" y2="439.9" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(711.5,486.4) rotate(70.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="711.5" y2="486.4" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(620.0,502.5) rotate(90.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="620.0" y2="502.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(528.5,486.4) rotate(110.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="528.5" y2="486.4" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(448.1,439.9) rotate(130.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="448.1" y2="439.9" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(388.3,368.8) rotate(150.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="388.3" y2="368.8" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(356.6,281.5) rotate(170.0)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#fff2cc" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="356.6" y2="281.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(984.4,283.0) rotate(7.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="984.4" y2="283.0" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(959.5,375.6) rotate(22.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="959.5" y2="375.6" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(911.6,458.7) rotate(37.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="911.6" y2="458.7" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(843.7,526.6) rotate(52.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="843.7" y2="526.6" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(760.6,574.5) rotate(67.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="760.6" y2="574.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(668.0,599.4) rotate(82.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="668.0" y2="599.4" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(572.0,599.4) rotate(97.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="572.0" y2="599.4" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(479.4,574.5) rotate(112.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="479.4" y2="574.5" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(396.3,526.6) rotate(127.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="396.3" y2="526.6" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(328.4,458.7) rotate(142.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="328.4" y2="458.7" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(280.5,375.6) rotate(157.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="280.5" y2="375.6" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<g transform="translate(255.6,283.0) rotate(172.5)">
+<rect x="-50.0" y="-37.5" width="100.0" height="75.0" fill="#cfe2f3" stroke="#1a1a1a" stroke-width="1.1"/>
+</g>
+<line x1="620.0" y1="235.0" x2="255.6" y2="283.0" stroke="#8a8a8a" stroke-width="0.35" stroke-dasharray="2 4" stroke-linecap="butt"/>
+<circle cx="620.0" cy="235.0" r="17" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="620.0" cy="235.0" r="6" fill="#1a1a1a"/>
+<text x="620.0" y="209.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle" >ARM BASE</text>
+<line x1="150.0" y1="585.0" x2="1080.0" y2="585.0" stroke="#c0392b" stroke-width="2" stroke-dasharray="10 6" stroke-linecap="butt"/>
+<text x="1086.0" y="589.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#c0392b" font-weight="bold" text-anchor="start" >end of B4 depth &#8212; 850 from the wall</text>
+<text x="1086.0" y="603.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="normal" text-anchor="start" >past this line you are in the walkway</text>
+<line x1="175.0" y1="160.0" x2="175.0" y2="585.0" stroke="#1a1a1a" stroke-width="1" stroke-linecap="butt"/>
+<line x1="169.0" y1="160.0" x2="181.0" y2="160.0" stroke="#1a1a1a" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="169.0" y1="585.0" x2="181.0" y2="585.0" stroke="#1a1a1a" stroke-width="1.4" stroke-linecap="butt"/>
+<text x="165.0" y="372.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="end" letter-spacing="1" transform="rotate(-90 165 372.5)" >850 DEEP</text>
+<line x1="1000.0" y1="585.0" x2="1000.0" y2="650.0" stroke="#c0392b" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="994.0" y1="650.0" x2="1006.0" y2="650.0" stroke="#c0392b" stroke-width="1.6" stroke-linecap="butt"/>
+<text x="1012.0" y="621.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#c0392b" font-weight="bold" text-anchor="start" >+130 over</text>
+<rect x="1120.0" y="168.0" width="400.0" height="300.0" rx="4" fill="#fbfbfb" stroke="#8a8a8a" stroke-width="1" />
+<text x="1136.0" y="194.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="0.5" >WHAT EACH REACH BUYS YOU</text>
+<line x1="1136.0" y1="202.0" x2="1504.0" y2="202.0" stroke="#8a8a8a" stroke-width="1" stroke-linecap="butt"/>
+<text x="1136.0" y="224.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="bold" text-anchor="start" >reach</text>
+<text x="1370.0" y="224.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="bold" text-anchor="end" >slots</text>
+<text x="1504.0" y="224.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="bold" text-anchor="end" >order bins</text>
+<line x1="1136.0" y1="230.0" x2="1504.0" y2="230.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="1136.0" y="250.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >440  MG400</text>
+<text x="1370.0" y="250.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="end" >5&#8211;7</text>
+<text x="1504.0" y="250.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="end" >2&#8211;4</text>
+<text x="1136.0" y="276.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >600</text>
+<text x="1370.0" y="276.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="end" >14</text>
+<text x="1504.0" y="276.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="end" >11</text>
+<text x="1136.0" y="302.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >800</text>
+<text x="1370.0" y="302.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="end" >26</text>
+<text x="1504.0" y="302.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="end" >23</text>
+<text x="1136.0" y="328.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >1000</text>
+<text x="1370.0" y="328.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="end" >42</text>
+<text x="1504.0" y="328.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="end" >39</text>
+<text x="1136.0" y="354.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >1600</text>
+<text x="1370.0" y="354.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="end" >113</text>
+<text x="1504.0" y="354.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="end" >110</text>
+<text x="1136.0" y="386.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="start" >&#8220;slots&#8221; = every position in the fan.</text>
+<text x="1136.0" y="402.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="start" >3 of them are always infeed, balance</text>
+<text x="1136.0" y="418.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="start" >and reject &#8212; the rest are order bins.</text>
+<text x="1136.0" y="442.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="start" >600 is the biggest arm that fits</text>
+<text x="1136.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="start" >the 850 mm B4 row as drawn today.</text>
+<line x1="40.0" y1="770.0" x2="1520.0" y2="770.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="butt"/>
+<text x="40.0" y="800.0" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#1a1a1a" font-weight="bold" text-anchor="start" >B &#183; SIDE &#8212; why the bins have to lie back down</text>
+<text x="40.0" y="821.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#8a8a8a" font-weight="normal" text-anchor="start" >Scale 1:4.  A 4-axis SCARA reaches DOWN onto a flat surface. It has no horizontal wrist and only ~250 of Z travel.</text>
+<line x1="110.0" y1="1250.0" x2="770.0" y2="1250.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<line x1="114.0" y1="1250.0" x2="105.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="130.0" y1="1250.0" x2="121.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="146.0" y1="1250.0" x2="137.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="162.0" y1="1250.0" x2="153.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="178.0" y1="1250.0" x2="169.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="194.0" y1="1250.0" x2="185.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="210.0" y1="1250.0" x2="201.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="226.0" y1="1250.0" x2="217.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="242.0" y1="1250.0" x2="233.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="258.0" y1="1250.0" x2="249.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="274.0" y1="1250.0" x2="265.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="290.0" y1="1250.0" x2="281.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="306.0" y1="1250.0" x2="297.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="322.0" y1="1250.0" x2="313.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="338.0" y1="1250.0" x2="329.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="354.0" y1="1250.0" x2="345.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="370.0" y1="1250.0" x2="361.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="386.0" y1="1250.0" x2="377.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="402.0" y1="1250.0" x2="393.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="418.0" y1="1250.0" x2="409.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="434.0" y1="1250.0" x2="425.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="450.0" y1="1250.0" x2="441.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="466.0" y1="1250.0" x2="457.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="482.0" y1="1250.0" x2="473.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="498.0" y1="1250.0" x2="489.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="514.0" y1="1250.0" x2="505.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="530.0" y1="1250.0" x2="521.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="546.0" y1="1250.0" x2="537.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="562.0" y1="1250.0" x2="553.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="578.0" y1="1250.0" x2="569.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="594.0" y1="1250.0" x2="585.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="610.0" y1="1250.0" x2="601.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="626.0" y1="1250.0" x2="617.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="642.0" y1="1250.0" x2="633.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="658.0" y1="1250.0" x2="649.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="674.0" y1="1250.0" x2="665.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="690.0" y1="1250.0" x2="681.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="706.0" y1="1250.0" x2="697.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="722.0" y1="1250.0" x2="713.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="738.0" y1="1250.0" x2="729.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="754.0" y1="1250.0" x2="745.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<rect x="150.0" y="1052.0" width="560.0" height="8.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5" />
+<line x1="190.0" y1="1060.0" x2="190.0" y2="1250.0" stroke="#1a1a1a" stroke-width="1.5" stroke-linecap="butt"/>
+<line x1="670.0" y1="1060.0" x2="670.0" y2="1250.0" stroke="#1a1a1a" stroke-width="1.5" stroke-linecap="butt"/>
+<line x1="104.0" y1="1052.0" x2="144.0" y2="1052.0" stroke="#1a1a1a" stroke-width="1" stroke-linecap="butt"/>
+<text x="98.0" y="1056.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="end" >900</text>
+<text x="98.0" y="1071.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#8a8a8a" font-weight="end" text-anchor="start" >table + pan</text>
+<rect x="400.0" y="1026.0" width="62.0" height="26.0" rx="0" fill="#f2f2f2" stroke="#1a1a1a" stroke-width="1.3" />
+<rect x="478.0" y="1026.0" width="62.0" height="26.0" rx="0" fill="#f2f2f2" stroke="#1a1a1a" stroke-width="1.3" />
+<rect x="556.0" y="1026.0" width="62.0" height="26.0" rx="0" fill="#f2f2f2" stroke="#1a1a1a" stroke-width="1.3" />
+<rect x="634.0" y="1026.0" width="62.0" height="26.0" rx="0" fill="#f2f2f2" stroke="#1a1a1a" stroke-width="1.3" />
+<text x="400.0" y="1016.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="normal" text-anchor="start" >order bins, 118 deep, all one height</text>
+<rect x="220.0" y="1048.9" width="96.0" height="3.1" rx="0" fill="#dfe9f5" stroke="#1a1a1a" stroke-width="1.5" />
+<text x="268.0" y="1040.9" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle" >BALANCE</text>
+<rect x="334.0" y="1010.2" width="52.0" height="41.8" rx="0" fill="#ffffff" stroke="#1a1a1a" stroke-width="2" />
+<line x1="360.0" y1="1010.2" x2="480.0" y2="984.2" stroke="#1a1a1a" stroke-width="5" stroke-linecap="round"/>
+<line x1="480.0" y1="984.2" x2="592.0" y2="1014.2" stroke="#1a1a1a" stroke-width="5" stroke-linecap="round"/>
+<circle cx="360" cy="1010.2" r="7" fill="#1a1a1a"/>
+<circle cx="480" cy="984.2" r="6" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
+<line x1="592.0" y1="1014.2" x2="592.0" y2="1043.2" stroke="#2d7a3e" stroke-width="4" stroke-linecap="round"/>
+<path d="M 584 1043.2 l 8 12 l 8 -12" fill="none" stroke="#2d7a3e" stroke-width="3"/>
+<rect x="630" y="997.0" width="150" height="55.0" fill="#2d7a3e" opacity="0.10"/>
+<line x1="630.0" y1="997.0" x2="780.0" y2="997.0" stroke="#2d7a3e" stroke-width="1.4" stroke-dasharray="5 4" stroke-linecap="butt"/>
+<line x1="630.0" y1="1052.0" x2="780.0" y2="1052.0" stroke="#2d7a3e" stroke-width="1.4" stroke-dasharray="5 4" stroke-linecap="butt"/>
+<text x="636.0" y="1020.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#2d7a3e" font-weight="bold" text-anchor="start" >Z window</text>
+<text x="636.0" y="1034.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#2d7a3e" font-weight="bold" text-anchor="start" >~250 mm</text>
+<text x="190.0" y="1290.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#2d7a3e" font-weight="bold" text-anchor="start" >WORKS &#8212; one flat table, everything within 250 of Z</text>
+<line x1="850.0" y1="1250.0" x2="1440.0" y2="1250.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<line x1="854.0" y1="1250.0" x2="845.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="870.0" y1="1250.0" x2="861.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="886.0" y1="1250.0" x2="877.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="902.0" y1="1250.0" x2="893.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="918.0" y1="1250.0" x2="909.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="934.0" y1="1250.0" x2="925.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="950.0" y1="1250.0" x2="941.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="966.0" y1="1250.0" x2="957.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="982.0" y1="1250.0" x2="973.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="998.0" y1="1250.0" x2="989.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1014.0" y1="1250.0" x2="1005.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1030.0" y1="1250.0" x2="1021.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1046.0" y1="1250.0" x2="1037.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1062.0" y1="1250.0" x2="1053.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1078.0" y1="1250.0" x2="1069.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1094.0" y1="1250.0" x2="1085.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1110.0" y1="1250.0" x2="1101.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1126.0" y1="1250.0" x2="1117.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1142.0" y1="1250.0" x2="1133.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1158.0" y1="1250.0" x2="1149.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1174.0" y1="1250.0" x2="1165.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1190.0" y1="1250.0" x2="1181.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1206.0" y1="1250.0" x2="1197.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1222.0" y1="1250.0" x2="1213.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1238.0" y1="1250.0" x2="1229.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1254.0" y1="1250.0" x2="1245.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1270.0" y1="1250.0" x2="1261.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1286.0" y1="1250.0" x2="1277.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1302.0" y1="1250.0" x2="1293.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1318.0" y1="1250.0" x2="1309.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1334.0" y1="1250.0" x2="1325.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1350.0" y1="1250.0" x2="1341.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1366.0" y1="1250.0" x2="1357.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1382.0" y1="1250.0" x2="1373.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1398.0" y1="1250.0" x2="1389.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1414.0" y1="1250.0" x2="1405.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1430.0" y1="1250.0" x2="1421.0" y2="1260.0" stroke="#8a8a8a" stroke-width="0.8" stroke-linecap="butt"/>
+<rect x="880.0" y="1191.0" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="1149.2" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="1107.4" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="1065.6" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="1023.8" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="982.0" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="940.2" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="898.4" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<rect x="880.0" y="856.6" width="308.9" height="26.0" rx="0" fill="#f7f7f7" stroke="#8a8a8a" stroke-width="1" />
+<line x1="880.0" y1="1217.0" x2="880.0" y2="840.8" stroke="#8a8a8a" stroke-width="2" stroke-linecap="butt"/>
+<line x1="1188.9" y1="1217.0" x2="1188.9" y2="840.8" stroke="#8a8a8a" stroke-width="2" stroke-linecap="butt"/>
+<line x1="834.0" y1="840.8" x2="874.0" y2="840.8" stroke="#8a8a8a" stroke-width="1" stroke-linecap="butt"/>
+<text x="828.0" y="844.8" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#8a8a8a" font-weight="bold" text-anchor="end" >1860 top</text>
+<line x1="834.0" y1="1217.0" x2="874.0" y2="1217.0" stroke="#8a8a8a" stroke-width="1" stroke-linecap="butt"/>
+<text x="828.0" y="1221.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#8a8a8a" font-weight="bold" text-anchor="end" >150 base</text>
+<line x1="1218.9" y1="1217.0" x2="1218.9" y2="840.8" stroke="#c0392b" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1212.9" y1="1217.0" x2="1224.9" y2="1217.0" stroke="#c0392b" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1212.9" y1="840.8" x2="1224.9" y2="840.8" stroke="#c0392b" stroke-width="1.4" stroke-linecap="butt"/>
+<text x="1230.9" y="1028.9" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="start" >1710 of vertical travel</text>
+<text x="1230.9" y="1044.9" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="start" >against ~250 of arm Z</text>
+<g stroke="#c0392b" stroke-width="7" opacity="0.65" stroke-linecap="round">
+<line x1="900.0" y1="876.0" x2="1168.9" y2="1184.0" stroke="#c0392b" stroke-width="7" stroke-linecap="butt"/>
+<line x1="900.0" y1="1184.0" x2="1168.9" y2="876.0" stroke="#c0392b" stroke-width="7" stroke-linecap="butt"/>
+</g>
+<text x="880.0" y="1290.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#c0392b" font-weight="bold" text-anchor="start" >DEAD &#8212; B4 rev G's 13 &#215; 9 wall rack. An arm cannot serve it.</text>
+<text x="880.0" y="1308.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="start" >Standing the rack up is what saved the floor space. Laying it flat gives that back.</text>
+<line x1="40.0" y1="1520.0" x2="1520.0" y2="1520.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="butt"/>
+<text x="40.0" y="1550.0" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#1a1a1a" font-weight="bold" text-anchor="start" >C &#183; THE THREE OPTIONS AGAINST THE 3 m ROOM</text>
+<text x="40.0" y="1571.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#8a8a8a" font-weight="normal" text-anchor="start" >Scale 1:10.  Room is 3000 wide. Grey band is the 900 walkway that has to survive.</text>
+<line x1="-20.0" y1="1600.0" x2="-20.0" y2="1930.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<line x1="280.0" y1="1600.0" x2="280.0" y2="1930.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<text x="-26.0" y="1594.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="normal" text-anchor="end" >wall</text>
+<text x="286.0" y="1594.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="normal" text-anchor="start" >wall</text>
+<line x1="-20.0" y1="1900.0" x2="280.0" y2="1900.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<rect x="-20.0" y="1710.0" width="300.0" height="90.0" fill="#8a8a8a" opacity="0.16"/>
+<line x1="-20.0" y1="1800.0" x2="280.0" y2="1800.0" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="6 4" stroke-linecap="butt"/>
+<path d="M 76.0 1885.0 A 54.0 54.0 0 0 1 184.0 1885.0 Z" fill="#2d7a3e" opacity="0.16" stroke="#2d7a3e" stroke-width="2"/>
+<circle cx="130.0" cy="1885.0" r="5" fill="#1a1a1a"/>
+<line x1="76.0" y1="1952.0" x2="184.0" y2="1952.0" stroke="#2d7a3e" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="76.0" y1="1947.0" x2="76.0" y2="1957.0" stroke="#2d7a3e" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="184.0" y1="1947.0" x2="184.0" y2="1957.0" stroke="#2d7a3e" stroke-width="1.6" stroke-linecap="butt"/>
+<text x="130.0" y="1970.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#2d7a3e" font-weight="bold" text-anchor="middle" >1080 wide</text>
+<text x="130.0" y="1564.0" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#1a1a1a" font-weight="bold" text-anchor="middle" >MG400 as found</text>
+<text x="130.0" y="1582.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#2d7a3e" font-weight="bold" text-anchor="middle" >&#8364;3,509  &#183;  2&#8211;4 order bins</text>
+<text x="130.0" y="1988.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="middle" >Replaces the 2 pushers only.</text>
+<line x1="460.0" y1="1600.0" x2="460.0" y2="1930.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<line x1="760.0" y1="1600.0" x2="760.0" y2="1930.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<text x="454.0" y="1594.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="normal" text-anchor="end" >wall</text>
+<text x="766.0" y="1594.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="normal" text-anchor="start" >wall</text>
+<line x1="460.0" y1="1900.0" x2="760.0" y2="1900.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<rect x="460.0" y="1710.0" width="300.0" height="90.0" fill="#8a8a8a" opacity="0.16"/>
+<line x1="460.0" y1="1800.0" x2="760.0" y2="1800.0" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="6 4" stroke-linecap="butt"/>
+<path d="M 540.0 1885.0 A 70.0 70.0 0 0 1 680.0 1885.0 Z" fill="#1f6fb2" opacity="0.16" stroke="#1f6fb2" stroke-width="2"/>
+<circle cx="610.0" cy="1885.0" r="5" fill="#1a1a1a"/>
+<line x1="540.0" y1="1952.0" x2="680.0" y2="1952.0" stroke="#1f6fb2" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="540.0" y1="1947.0" x2="540.0" y2="1957.0" stroke="#1f6fb2" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="680.0" y1="1947.0" x2="680.0" y2="1957.0" stroke="#1f6fb2" stroke-width="1.6" stroke-linecap="butt"/>
+<text x="610.0" y="1970.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1f6fb2" font-weight="bold" text-anchor="middle" >1400 wide</text>
+<text x="610.0" y="1564.0" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#1a1a1a" font-weight="bold" text-anchor="middle" >600 mm arm</text>
+<text x="610.0" y="1582.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1f6fb2" font-weight="bold" text-anchor="middle" >~&#8364;5-7k  &#183;  11 order bins</text>
+<text x="610.0" y="1988.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="middle" >Fits B4 as drawn. 11 live orders.</text>
+<line x1="940.0" y1="1600.0" x2="940.0" y2="1930.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<line x1="1240.0" y1="1600.0" x2="1240.0" y2="1930.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<text x="934.0" y="1594.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="normal" text-anchor="end" >wall</text>
+<text x="1246.0" y="1594.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="normal" text-anchor="start" >wall</text>
+<line x1="940.0" y1="1900.0" x2="1240.0" y2="1900.0" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="butt"/>
+<rect x="940.0" y="1710.0" width="300.0" height="90.0" fill="#8a8a8a" opacity="0.16"/>
+<line x1="940.0" y1="1800.0" x2="1240.0" y2="1800.0" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="6 4" stroke-linecap="butt"/>
+<path d="M 920.0 1885.0 A 170.0 170.0 0 0 1 1260.0 1885.0 Z" fill="#c0392b" opacity="0.16" stroke="#c0392b" stroke-width="2"/>
+<circle cx="1090.0" cy="1885.0" r="5" fill="#1a1a1a"/>
+<line x1="920.0" y1="1952.0" x2="1260.0" y2="1952.0" stroke="#c0392b" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="920.0" y1="1947.0" x2="920.0" y2="1957.0" stroke="#c0392b" stroke-width="1.6" stroke-linecap="butt"/>
+<line x1="1260.0" y1="1947.0" x2="1260.0" y2="1957.0" stroke="#c0392b" stroke-width="1.6" stroke-linecap="butt"/>
+<text x="1090.0" y="1970.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="middle" >3400 wide</text>
+<text x="1090.0" y="1988.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="middle" >600 WIDER THAN THE ROOM</text>
+<text x="1090.0" y="1564.0" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#1a1a1a" font-weight="bold" text-anchor="middle" >1600 mm arm</text>
+<text x="1090.0" y="1582.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#c0392b" font-weight="bold" text-anchor="middle" >&#8364;25k+  &#183;  110 order bins</text>
+<text x="1090.0" y="2006.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#8a8a8a" font-weight="normal" text-anchor="middle" >All 110 bins &#8212; but 3400 wide.</text>
+<line x1="40.0" y1="1994.0" x2="1520.0" y2="1994.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="butt"/>
+<text x="40.0" y="2020.0" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="0.5" >READ THIS BEFORE PRICING AN ARM</text>
+<text x="52.0" y="2046.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >1.  Payload is a non-issue. A doypack is 50&#8211;100 g; the MG400 lifts 500 g. The whole question is REACH, and after that, Z travel.</text>
+<text x="52.0" y="2068.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >2.  A 4-axis SCARA (MG400 and every arm at that price) only goes straight down. It cannot reach sideways into a rack.</text>
+<text x="52.0" y="2090.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#8a8a8a" font-weight="normal" text-anchor="start" >     Everything it touches &#8212; infeed, balance, every bin &#8212; must sit on ONE flat surface at ONE height. B4's 9-tier wall rack is out.</text>
+<text x="52.0" y="2112.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >3.  B4 today has 850 mm of depth. Arm base 150 off the wall leaves 700 mm of radius. That caps the arm at 600 mm reach.</text>
+<text x="52.0" y="2134.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#8a8a8a" font-weight="normal" text-anchor="start" >     An 800 mm arm needs ~1000 mm and eats 130 mm of walkway &#8212; possible, but lineparams.py has to be re-run before anyone believes it.</text>
+<text x="52.0" y="2156.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >4.  110 bins all in reach at once needs a 1540 mm arm and a 3260 mm circle. The room is 3000 mm wide. That option is dead on arrival.</text>
+<text x="52.0" y="2178.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="normal" text-anchor="start" >5.  So the real question for Lukas is NOT which arm. It is: HOW MANY ORDERS HAVE TO BE OPEN AT THE SAME TIME?</text>
+<text x="52.0" y="2200.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#8a8a8a" font-weight="normal" text-anchor="start" >     If the n8n queue keeps it under ~11, a 600 mm arm does the whole job and B4 gets smaller and simpler. If it must be 110, the arm cannot sort and the gantry stays.</text>
+</svg>

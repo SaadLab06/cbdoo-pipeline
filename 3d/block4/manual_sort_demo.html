@@ -1,0 +1,238 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CBDOO B4 — manual sort, how it actually works</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --line:#2a323d; --txt:#e6edf3; --dim:#8b949e;
+    --amber:#e3a008; --green:#2ea043; --blue:#388bfd;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;
+       display:flex;flex-direction:column;align-items:center;padding:24px;gap:14px}
+  h1{font-size:18px;font-weight:600;letter-spacing:.2px}
+  h1 span{color:var(--dim);font-weight:400}
+  #caption{height:46px;display:flex;align-items:center;justify-content:center;
+    font-size:17px;text-align:center;max-width:900px;transition:opacity .25s}
+  #caption em{color:var(--amber);font-style:normal;font-weight:600}
+  #stage{position:relative;width:1060px;height:560px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .lbl{position:absolute;font-size:11px;color:var(--dim);letter-spacing:.6px;text-transform:uppercase}
+
+  /* --- the rack --- */
+  #rack{position:absolute;left:30px;top:52px;width:1000px;padding:8px;
+    background:#1c232c;border:1px solid var(--line);border-radius:6px;
+    display:grid;grid-template-columns:repeat(22,1fr);gap:3px}
+  .bin{height:38px;border-radius:3px;background:#232b35;border:1px solid #2f3946;
+    display:flex;align-items:flex-end;justify-content:center;
+    position:relative;transition:background .2s,box-shadow .2s,border-color .2s}
+  .bin.lit{background:#3a2f10;border-color:var(--amber);box-shadow:0 0 14px rgba(227,160,8,.55)}
+  .bin.part{background:#2a2f25;border-color:#4d5a3a}
+  .bin.done{background:#132b1a;border-color:var(--green);box-shadow:0 0 14px rgba(46,160,67,.5)}
+  .bin i{position:absolute;top:3px;left:50%;transform:translateX(-50%);
+    width:5px;height:5px;border-radius:50%;background:#333b45}
+  .bin.lit i{background:var(--amber)} .bin.done i{background:var(--green)}
+  .cnt{font-size:9px;color:#7d8894;padding-bottom:2px}
+
+  /* --- stations --- */
+  .box{position:absolute;background:#1c232c;border:1px solid var(--line);border-radius:6px}
+  #tray{left:60px;top:330px;width:190px;height:110px}
+  #bench{right:60px;top:330px;width:230px;height:110px}
+  #scanner{left:300px;top:340px;width:120px;height:56px;
+    display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--dim);
+    transition:box-shadow .15s,border-color .15s,color .15s}
+  #scanner.fire{border-color:var(--blue);box-shadow:0 0 18px rgba(56,139,253,.6);color:var(--blue)}
+  #screen{position:absolute;left:452px;top:318px;width:210px;height:100px;background:#0b1620;
+    border:1px solid #24405c;border-radius:6px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:4px}
+  #screen .big{font-size:34px;font-weight:700;color:var(--amber);letter-spacing:1px}
+  #screen .sub{font-size:11px;color:var(--dim);min-height:15px}
+
+  /* --- moving items --- */
+  .pouch,.parcel{position:absolute;transition:transform .55s cubic-bezier(.4,.1,.3,1),opacity .3s;z-index:5}
+  .pouch{width:26px;height:34px;border-radius:3px 3px 5px 5px;
+    background:linear-gradient(160deg,#c9d1d9,#8b949e);border:1px solid #6e7681}
+  .parcel{width:40px;height:32px;border-radius:3px;
+    background:linear-gradient(160deg,#b08d57,#8a6d3f);border:1px solid #6b5430}
+
+  #stats{display:flex;gap:26px;font-size:13px;color:var(--dim)}
+  #stats b{color:var(--txt);font-variant-numeric:tabular-nums}
+  #note{max-width:1000px;font-size:12.5px;color:var(--dim);text-align:center;line-height:1.7}
+</style>
+
+<h1>CBDOO · Block 4 — manual sort <span>· screen + LED + human. No gantry.</span></h1>
+<div id="caption"></div>
+<div id="stage">
+  <div class="lbl" style="left:32px;top:32px">110 ORDER BINS — 22 COLUMNS × 5 TIERS</div>
+  <div id="rack"></div>
+
+  <div class="lbl" style="left:62px;top:312px">IN — SEALED POUCHES FROM B3</div>
+  <div class="box" id="tray"></div>
+
+  <div class="box" id="scanner">QR SCANNER</div>
+
+  <div id="screen">
+    <div class="sub" id="s-top">waiting</div>
+    <div class="big" id="s-bin">—</div>
+    <div class="sub" id="s-sub"></div>
+  </div>
+
+  <div class="lbl" style="right:62px;top:312px">SHIPPING BENCH — PACK &amp; LABEL</div>
+  <div class="box" id="bench"></div>
+</div>
+<div id="stats">
+  <span>pouches sorted <b id="n">0</b></span>
+  <span>orders shipped <b id="o">0</b></span>
+  <span>operator time <b id="t">0:00</b></span>
+  <span>300 pouches/day = <b id="proj">—</b></span>
+</div>
+<p id="note">
+  Every drop below is a real 4-second action. The bin is never found by eye —
+  the screen prints the number and that bin's own LED lights up.
+</p>
+
+<script>
+const COLS = 22, TIERS = 5, TOTAL = COLS * TIERS, SEC_PER_POUCH = 4;
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), rack = $('#rack');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// build the wall: tier 4 (top) first, so the grid reads top-down like the real rack
+const bins = [];
+for (let t = TIERS - 1; t >= 0; t--) {
+  for (let c = 0; c < COLS; c++) {
+    const el = document.createElement('div');
+    el.className = 'bin';
+    el.appendChild(document.createElement('i'));
+    const cnt = document.createElement('span');
+    cnt.className = 'cnt';
+    el.appendChild(cnt);
+    rack.appendChild(el);
+    bins[t * COLS + c + 1] = { el, cnt, need: 0, have: 0 };
+  }
+}
+
+const cap = $('#caption');
+const scr = { top: $('#s-top'), bin: $('#s-bin'), sub: $('#s-sub') };
+
+let sorted = 0, shipped = 0, seconds = 0;
+function stats() {
+  $('#n').textContent = sorted;
+  $('#o').textContent = shipped;
+  $('#t').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  $('#proj').textContent = Math.round(300 * SEC_PER_POUCH / 60) + ' min/day';
+}
+stats();
+
+// captions use *stars* for emphasis — no innerHTML, no parsing of anything but our own strings
+async function say(text, hold = 1600) {
+  cap.style.opacity = 0;
+  await sleep(200);
+  cap.textContent = '';
+  text.split('*').forEach((chunk, i) => {
+    const node = i % 2 ? document.createElement('em') : document.createDocumentFragment();
+    if (i % 2) { node.textContent = chunk; cap.appendChild(node); }
+    else cap.appendChild(document.createTextNode(chunk));
+  });
+  cap.style.opacity = 1;
+  await sleep(hold);
+}
+
+function centreOf(el) {
+  const a = el.getBoundingClientRect(), b = stage.getBoundingClientRect();
+  return [a.left - b.left + a.width / 2, a.top - b.top + a.height / 2];
+}
+
+async function fly(fromEl, toEl, cls) {
+  const p = document.createElement('div');
+  p.className = cls;
+  const [x0, y0] = centreOf(fromEl);
+  p.style.transform = 'translate(' + (x0 - 13) + 'px,' + (y0 - 17) + 'px)';
+  p.style.opacity = '0';
+  stage.appendChild(p);
+  await sleep(30);
+  p.style.opacity = '1';
+  await sleep(120);
+  const [x1, y1] = centreOf(toEl);
+  p.style.transform = 'translate(' + (x1 - 13) + 'px,' + (y1 - 17) + 'px) scale(.7)';
+  await sleep(560);
+  p.style.opacity = '0';
+  await sleep(280);
+  p.remove();
+}
+
+function paint(id) {
+  const b = bins[id];
+  b.el.classList.remove('lit', 'part', 'done');
+  if (b.need > 0 && b.have >= b.need) b.el.classList.add('done');
+  else if (b.have > 0) b.el.classList.add('part');
+  b.cnt.textContent = b.need ? b.have + '/' + b.need : '';
+}
+
+// one pouch: scan -> screen + LED -> drop
+async function sortOne(id, fast) {
+  const b = bins[id], sc = $('#scanner');
+  sc.classList.add('fire');
+  scr.top.textContent = 'QR read — order ' + (4700 + id);
+  await sleep(fast ? 160 : 420);
+  sc.classList.remove('fire');
+
+  b.el.classList.add('lit');
+  scr.bin.textContent = 'BIN ' + id;
+  scr.sub.textContent = 'line ' + (b.have + 1) + ' of ' + b.need;
+  await sleep(fast ? 140 : 360);
+
+  await fly($('#tray'), b.el, 'pouch');
+  b.have++; sorted++; seconds += SEC_PER_POUCH;
+  stats(); paint(id);
+  scr.bin.textContent = '—'; scr.sub.textContent = ''; scr.top.textContent = 'waiting';
+}
+
+async function ship(id) {
+  await fly(bins[id].el, $('#bench'), 'parcel');
+  bins[id].need = 0; bins[id].have = 0; paint(id);
+  shipped++; seconds += 45; stats();
+}
+
+async function run() {
+  while (true) {
+    // seed a realistic board — the wall is never empty in real life
+    [3, 9, 14, 27, 31, 40, 52, 58, 66, 71, 80, 84, 95, 101].forEach(id => {
+      bins[id].need = 2 + (id % 3);
+      bins[id].have = Math.min(bins[id].need - 1, 1 + (id % 2));
+      paint(id);
+    });
+
+    await say('A sealed pouch drops out of Block 3 into the *IN tray*. Nothing is automated past this point.', 2600);
+
+    bins[34].need = 3; bins[34].have = 0; paint(34);
+    await say('The operator picks it up and *scans the QR* — one second, the same scanner they use today.', 2200);
+    await sortOne(34);
+
+    await say("The screen says *BIN 34* and bin 34's own LED goes amber. No hunting through 110 boxes.", 2600);
+    await sortOne(34);
+
+    await say('Same order, second line. Nothing to wait for — the operator sets their own pace.', 1800);
+    await sortOne(34);
+
+    await say('The bin now has every line it needs, so its LED turns *green*.', 2400);
+    await say('Green means ready to ship. Lift the bin off the shelf, carry it to the bench.', 2400);
+    await ship(34);
+
+    await say('Scan the bin, print the delivery note and carrier label, photograph, pack. *Parcel out.*', 2600);
+
+    await say('Now at real speed — this is what a Monday morning batch looks like.', 1800);
+    for (const id of [7, 19, 44, 61, 88, 12, 55, 73, 99, 26, 38, 105, 5, 67]) {
+      if (!bins[id].need) { bins[id].need = 1 + (id % 3); bins[id].have = 0; }
+      await sortOne(id, true);
+      if (bins[id].have >= bins[id].need) { await sleep(250); await ship(id); }
+    }
+
+    await say('*300 pouches a day is about 25 minutes of sorting.* That is the whole argument against buying a gantry.', 4600);
+
+    for (let i = 1; i <= TOTAL; i++) { bins[i].need = 0; bins[i].have = 0; paint(i); }
+    sorted = 0; shipped = 0; seconds = 0; stats();
+    await sleep(700);
+  }
+}
+run();
+</script>

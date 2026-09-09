@@ -1,0 +1,842 @@
+<title>CBDOO: Automated Order Line Proposal (Rev. D)</title>
+
+<style>
+  html { background: #ffffff; }
+  body {
+    background: #ffffff;
+    color: #111111;
+    font-family: Georgia, "Times New Roman", Times, serif;
+    font-size: 15.5px;
+    line-height: 1.62;
+    margin: 0;
+  }
+
+  .sheet {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 40px 34px 90px;
+  }
+
+  p { margin: 0 0 0.85em; }
+  strong { font-weight: 700; }
+  a { color: #111; }
+
+  h1 {
+    font-size: 30px;
+    line-height: 1.15;
+    font-weight: 700;
+    margin: 0 0 10px;
+  }
+  h2 {
+    font-size: 21px;
+    font-weight: 700;
+    margin: 42px 0 14px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid #111;
+  }
+  h3 {
+    font-size: 16.5px;
+    font-weight: 700;
+    margin: 24px 0 6px;
+  }
+  h4 {
+    font-size: 15px;
+    font-weight: 700;
+    margin: 16px 0 4px;
+  }
+
+  .lead { font-size: 16px; }
+
+  .meta {
+    margin: 14px 0 0;
+    padding: 12px 0 0;
+    border-top: 1px solid #111;
+    font-size: 13.5px;
+    color: #333;
+  }
+  .meta span { display: inline-block; margin-right: 22px; }
+  .meta b { color: #111; }
+
+  hr.rule { border: 0; border-top: 1px solid #111; margin: 34px 0; }
+
+  figure { margin: 20px 0; }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid #999;
+  }
+  figcaption {
+    font-size: 13px;
+    color: #333;
+    margin-top: 7px;
+    font-style: italic;
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13.5px;
+    margin: 14px 0;
+    font-family: Georgia, serif;
+  }
+  th, td {
+    border: 1px solid #333;
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    font-weight: 700;
+    background: #f2f2f2;
+  }
+  td.price { white-space: nowrap; }
+
+  ul, ol { margin: 0 0 0.85em; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+
+  .eqcard {
+    display: flex;
+    gap: 14px;
+    border: 1px solid #111;
+    padding: 12px 14px;
+    margin: 12px 0;
+    page-break-inside: avoid;
+  }
+  .eqcard .ph { flex: 0 0 150px; }
+  .eqcard .ph img { width: 150px; height: auto; border: 1px solid #999; background: #fff; }
+  .eqcard .ph .noimg {
+    width: 150px; height: 110px; border: 1px dashed #999; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: #666; text-align: center; padding: 6px; font-style: italic;
+  }
+  .eqcard .body { flex: 1 1 auto; font-size: 13.5px; line-height: 1.5; }
+  .eqcard .body h4 { margin: 0 0 5px; font-size: 15px; }
+  .eqcard .spec { margin: 2px 0; }
+  .eqcard .spec b { display: inline-block; min-width: 78px; }
+  .eqcard .links a { margin-right: 12px; white-space: nowrap; }
+  .blocktag {
+    font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+    font-weight: 700; color: #111; margin: 24px 0 2px;
+  }
+
+  .box {
+    border: 1px solid #111;
+    padding: 13px 16px;
+    margin: 16px 0;
+    font-size: 14.5px;
+  }
+  .box .label {
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 4px;
+    color: #111;
+  }
+
+  .ask {
+    border: 1px solid #333;
+    padding: 12px 15px;
+    margin: 10px 0;
+  }
+  .ask .tag {
+    font-weight: 700;
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid #111;
+    padding: 1px 6px;
+    margin-right: 8px;
+  }
+  .ask h3 { display: inline; font-size: 15px; margin: 0; }
+  .ask p { margin: 6px 0 0; font-size: 14px; }
+
+  .note { font-size: 13px; color: #333; }
+
+  footer {
+    margin-top: 44px;
+    padding-top: 14px;
+    border-top: 1px solid #111;
+    font-size: 12.5px;
+    color: #333;
+  }
+
+  @media print {
+    figure, table, .box, .ask { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+  }
+</style>
+
+<div class="sheet">
+
+  <h1>Automated order-preparation line</h1>
+  <p class="lead">This document updates the line proposal after our three-hour call on 22 July. It folds in the three things we settled or reworked on that call, prices the new hardware they need, answers your question about 0.001 g scales, and lays out the whole line in full, including the parts we did not get to on the call.</p>
+
+  <div class="meta">
+    <span><b>Project:</b> CBDOO fulfilment line</span>
+    <span><b>Prepared by:</b> Saad</span>
+    <span><b>Date:</b> 24 July 2026</span>
+    <span><b>Revision:</b> D (supersedes Rev. C)</span>
+  </div>
+
+  <h2>What this revision changes</h2>
+  <p>The line is the same four blocks in the same footprint as before. Three things moved since the last version:</p>
+  <ul>
+    <li><strong>Bin count is now 110, not 40.</strong> On the call you asked to keep close to a full day's worth of bins rather than the wave-picking cut down to 40 that I had proposed in Rev. C. A grid of 11 by 10 gives 110 bins, which sits inside the 100 to 120 range we talked through and is barely off the original 130 estimate. Block 4 below is resized for it.</li>
+    <li><strong>Block 1 has a finished auto-sort design.</strong> The hand-off from the labeller to the filling station is now a belt plus a single motor-driven paddle feeding a bank of flat trays. No camera, no robot arm. The reasoning is in the Block 1 section.</li>
+    <li><strong>The sealer has a name.</strong> The reference you sent identifies your existing machine as an FR-900 continuous band sealer. That closes the last open question on Block 3. It feeds itself, so there is nothing to automate inside it.</li>
+  </ul>
+  <p>Everything else below is the full line as designed, so you have one document to read rather than three. Where a number is still soft, I say so.</p>
+
+  <h2>Where the line stands today, and what we are fixing</h2>
+  <p>Right now the whole thing is manual. Three people label doypacks, weigh product on scales by hand, seal on the VEVOR, then sort finished pouches into order piles and pack them. On a normal day that is fine. On the Monday peak, around 130 orders land at once and the sorting and double-checking become the bottleneck, because a person is holding the whole order map in their head.</p>
+  <p>The target is modest and specific. Keep the same daily volume of a few hundred pouches, drop from three operators to two, and never lose the 0.01 g weighing accuracy at any checkpoint. The design does this by giving every pouch a QR code at the labelling step and reading that code at every station afterward, so the line always knows what a pouch is and which order it belongs to. Nothing is counted in sequence, which means a pouch set aside for a top-up never throws the count off.</p>
+
+  <h2>The line, block by block</h2>
+
+  <figure>
+    <img src="../3d/cbdoo_full_line_v2.png" alt="Full line, perspective view">
+    <figcaption>Figure 1. The complete line in perspective, a layout reference. Flow runs left to right: labelling, then filling, then the weight double-check and sealing, then sorting and shipping. The yellow floor line marks the pouch path and the walkway runs along the front. Block 1's tray bank and Block 3's sealer are newer than what this overview render shows; each block below has its own up-to-date figure.</figcaption>
+  </figure>
+
+  <h3>Hardware at a glance, by block</h3>
+  <p>Before the detail, here is exactly what sits in each block, so the shopping list is clear at a glance. Every item is priced and linked in the equipment catalogue later in this document.</p>
+  <table>
+    <tr><th>Block</th><th>What it does</th><th>Exact hardware in it</th></tr>
+    <tr>
+      <td><strong>Block 1</strong><br>Labelling and auto-sort</td>
+      <td>Prints the order-specific front label and QR, then lays each pouch flat in its variety and weight tray.</td>
+      <td>Zebra ZD421t 300 dpi printer · DTM PL400e pouch applicator · transport belt · 1 NEMA17 stepper on a V-slot rail with a deflector paddle · 12 flat sorting trays · 12 E3F-DS30C4 IR fill sensors</td>
+    </tr>
+    <tr>
+      <td><strong>Block 2</strong><br>Filling</td>
+      <td>Operator fills each pouch to weight on connected scales, guided by a tablet; a vacuum cup opens each pouch.</td>
+      <td>4 scales at 0.01 g (KERN PCB 1000-2 + KUP-03, or G&amp;G JJ1000B) · 4 LED status lights · Samsung Galaxy Tab A9+ · 3D-printed pouring cups · vacuum pickup: bellows cup + CV-10HS venturi + 4V210-08 solenoid</td>
+    </tr>
+    <tr>
+      <td><strong>Block 3</strong><br>Double-check and sealing</td>
+      <td>Re-weighs every pouch to 0.01 g against its own QR target, then feeds the sealer through the buffer.</td>
+      <td>Radwag WTC 600 0.01 g scale + granite decoupling · 2 DS3225 servo pushers · Newland FM430 QR reader · Waveshare ESP32-S3-ETH-8DI-8RO IO · VEVOR 1500 mm buffer belt + rough-top belt 2 · FR-900 band sealer (owned) + stainless feed rail</td>
+    </tr>
+    <tr>
+      <td><strong>Block 4</strong><br>Sorting and shipping</td>
+      <td>A 2-axis gantry drops each sealed pouch into its order's bin; the shipping table packs, photographs, and dispatches.</td>
+      <td>V-slot 2-axis gantry (2040/2060) + GT2 belts · 2 NEMA23 3 N·m + DM542T + 1 CL57T closed-loop driver · Elecrow FluidNC controller · DS3225 dropper servo + GM805-L scanner · 110 spout bins · WS2812B LED per bin + ESP32 WLED · Mean Well LRS-350-24 supply · Samsung Tab A9+ · Zebra GK420d label printer + Brother HL-L2400DW A4 · Logitech C920s webcam + boom arm · PCsensor foot pedal · handheld 2D scanner</td>
+    </tr>
+    <tr>
+      <td><strong>Line brain</strong><br>Not a block</td>
+      <td>One workshop mini-PC runs the whole line and every tablet talks to it live.</td>
+      <td>Mini-PC running n8n, the Python line service, and Mosquitto MQTT · ESPHome on the ESP32 boards · FluidNC for the gantry only · all open source</td>
+    </tr>
+  </table>
+
+  <h3>Block 1. Labelling and auto-sort (steps 1 to 6)</h3>
+
+  <figure>
+    <img src="../3d/block1_labelling_v3.png" alt="Block 1 labelling and flat-tray auto-sort">
+    <figcaption>Figure 2. Block 1 in its latest form. Printed empty pouches ride a belt to a bank of 12 flat trays, four varieties by three weights. One motor slides a deflector paddle to the tray for whichever run is printing.</figcaption>
+  </figure>
+
+  <p>One machine handles both faces of the doypack, in two separate passes rather than one. The back label is the same for every pouch of a variety, so it runs once a week in apply-only mode and builds a stock of pre-labelled empties, sorted onto a buffer shelf by format. The front label is order-specific, so it runs daily in print-and-apply mode, pulling from that stock. n8n reads the paid orders, builds a print queue sorted by variety then gram size, and sends the job straight to the printer.</p>
+  <p>The front label carries a QR code that encodes the order number and the product reference. That code is the backbone of the whole line. Every station downstream reads it pouch by pouch.</p>
+
+  <h4>The new part: the auto-sort hand-off</h4>
+  <p>You asked how the printed pouches get from the labeller to the filling station without an operator squaring them up by hand. Two facts settle the design, so I am not guessing at it.</p>
+  <p>First, n8n already prints the queue pre-grouped by variety then weight, so pouches come off the printer in runs of the same kind, in order. That turns the whole problem from "sort every pouch" into "know which run is printing right now."</p>
+  <p>Second, empty doypacks are thin and floppy. They do not stand up and they do not drop cleanly down a channel. They lie flat, the way they arrive from the manufacturer. So the design never grips a pouch or drops it edge-on. It lays it down.</p>
+  <p>The mechanism is the simplest thing that works. A transport belt carries each printed pouch to a bank of 12 flat trays, four varieties by three weights. One motor slides a small paddle along the belt to the tray for the run currently printing. The pouch hits the paddle, slides off the belt edge, and lands flat in that tray. The paddle only moves when n8n says the run changed to a new variety or weight. The rest of the time it sits still and pouches keep landing in the same pile.</p>
+  <p>The only place the line ever picks up a single pouch is at the fill station, where a vacuum cup lifts one off the top of the flat stack to open it. That cup reuses the same venturi air supply already budgeted for the bag-opener, so it adds no new type of part.</p>
+  <p>I looked at a camera-based version first, where a QR reader on a two-axis gantry would read and route every pouch on its own. That is the wrong tool here. The queue is already sorted, so the machine does not need to decide where each pouch goes, only where the current run's tray is. If reprints or misprints ever break the queue order in practice, that is the moment to add the QR reader and a small diverter. Not before. I am flagging that as a known upgrade path so it is on the record.</p>
+
+  <figure>
+    <img src="../3d/block1_pickplace_explainer.png" alt="The three machines that pick and place a pouch in Block 1">
+    <figcaption>Figure 2b. The three machines that pick and place a pouch, since you asked which one does it. There is no robot arm, because a thin empty pouch cannot be gripped reliably. A: the Zebra ZD421t and DTM PL400e print and apply the label and QR. B: one NEMA motor slides a deflector paddle that pushes each printed pouch flat into its tray, so the belt moves it and gravity lays it down. C: at the fill station a vacuum suction cup on a venturi is the only thing on the whole line that ever lifts a single pouch.</figcaption>
+  </figure>
+
+  <table>
+    <tr><th>Key kit for Block 1</th><th>Price</th></tr>
+    <tr><td>Zebra ZD421t 300 dpi Ethernet printer</td><td class="price">about €650</td></tr>
+    <tr><td>DTM PL400e pouch applicator</td><td class="price">€1,795</td></tr>
+    <tr><td>Transport belt to the tray bank</td><td class="price">€150 to €220</td></tr>
+    <tr><td>NEMA17 belt actuator plus deflector paddle</td><td class="price">€65 to €110</td></tr>
+    <tr><td>12 flat sorting trays</td><td class="price">€100 to €180</td></tr>
+    <tr><td>IR fill sensor, one per tray (12)</td><td class="price">€90 to €110</td></tr>
+  </table>
+
+  <h3>Block 2. Filling (steps 7 to 15)</h3>
+
+  <figure>
+    <img src="../3d/block2_filling_v2.png" alt="Block 2 filling station">
+    <figcaption>Figure 3. The filling station. Four scales at 0.01 g, a coloured status light over each one, and a tablet above the bench telling the operator what to fill next.</figcaption>
+  </figure>
+
+  <p>This block stays human on purpose. The bottleneck here is the operator's hand, not any machine, and automating the actual pouring is not worth it at a few hundred pouches a day. What the design adds is guidance and traceability, so the hand moves faster and every weighing is logged.</p>
+  <p>Four scales sit at the bench, each reading to 0.01 g and streaming its weight continuously over a serial link. A light over each scale tells the operator where they stand at a glance:</p>
+  <ul>
+    <li>Green means the weight is right.</li>
+    <li>Orange means top up with a small amount from the mini-pouch sewn to the bulk bag.</li>
+    <li>Red means short.</li>
+    <li>Yellow means over.</li>
+  </ul>
+  <p>The thresholds live in the software, not in the scale, so we can tune them without touching hardware. When the weight hits green and then the scale returns to zero because the operator set the filled pouch down, the software counts that pouch as validated and re-tares automatically. There is also a single tablet button that tares all four scales at once. The operator never has to reach for a button on the scale itself.</p>
+  <p>The pouring tool is a cup with a handle on one side and a conical spout on the other, in two sizes, one for the 1 to 4 g range and one for 10 to 20 g. It is a food-contact 3D print or a stainless scoop-funnel. Because the cup's own weight is known, the software can catch it if the wrong cup is set on the scale. A round-tipped stainless rod clears any clog.</p>
+  <p>Placement onto the belt follows one rule: flat on its back, QR facing up, mouth toward the sealer, one pouch per marker at roughly 40 cm spacing. The spacing is done by the operator at placement, so nothing downstream has to re-space the pouches.</p>
+  <p>The one change this revision brings to Block 2 is the source of the empty pouch. The operator now pulls the next empty from the Block 1 flat tray for the current variety and weight, instead of from a loose pile. The motion is the same.</p>
+
+  <table>
+    <tr><th>Key kit for Block 2</th><th>Price</th></tr>
+    <tr><td>4 scales at 0.01 g, serial stream (see the scale question below)</td><td class="price">€600 to €1,450</td></tr>
+    <tr><td>Status light per scale</td><td class="price">included in the IO budget</td></tr>
+    <tr><td>Guidance tablet plus kiosk app</td><td class="price">about €155</td></tr>
+    <tr><td>Pouring cups, food-contact 3D print</td><td class="price">printed in-house</td></tr>
+  </table>
+
+  <h3>Block 3. Weight double-check and sealing (steps 16 to 19)</h3>
+
+  <figure>
+    <img src="../3d/block3_doublecheck_sealing_v3.png" alt="Block 3 double-check weighing and FR-900 sealer">
+    <figcaption>Figure 4. The double-check. A static 0.01 g weighing island, then the FR-900 with its stainless feed-guide rail. The sealer feeds itself, so nothing inside it needs automating.</figcaption>
+  </figure>
+
+  <p>This is the station I am most sure about, and the one where the obvious answer is wrong. The obvious answer is a dynamic checkweigher, the kind that weighs a package while it moves. We cannot use one. The best on the market hold about 0.05 to 0.08 g on a machine that costs five figures, and we need 0.01 g. So the pouch stops to be weighed.</p>
+  <p>The cycle runs about 3 to 4 seconds, which gives 15 to 20 pouches a minute. That is far above the few hundred a day we actually need, so this station will never be the thing holding the line up. Here is the cycle in order:</p>
+  <ol>
+    <li>A metering gate releases one pouch.</li>
+    <li>It slides onto a dead plate that has a few millimetres of clearance on every side, so it never touches a moving belt while it is being weighed.</li>
+    <li>The QR reader reads the code and the software loads that order's target weight.</li>
+    <li>The weight settles and is read.</li>
+    <li>The verdict lights up, green for pass, and the result is logged.</li>
+    <li>A pusher with a soft silicone lip sweeps the pouch onto the output belt. The lip is soft on purpose, because a 1 g pouch is almost flat and a rigid blade would ride straight over it.</li>
+  </ol>
+  <p>The scale sits on its own column and dead plate, decoupled from the belt vibration with a granite slab on rubber feet, and shielded from air currents by a three-sided plexi windshield. That decoupling is what lets a 0.01 g reading actually settle next to running motors. A pouch that fails, or one whose QR will not read, is ejected during the weighing stop into a reject bin and sent back to filling for a top-up. It never stops the line.</p>
+
+  <h4>What happens when the filler works in bursts</h4>
+
+  <figure>
+    <img src="../3d/buffer_zone_explainer.png" alt="Buffer belt and metering gate decoupling the filler from the weigher">
+    <figcaption>Figure 5. The buffer between filling and weighing. The operator on the left fills in bursts; pouches queue flat on a 2 metre stretch of belt; the gate releases one at a time onto the weigher, which sets the pace at 15 to 20 a minute.</figcaption>
+  </figure>
+
+  <p>There is a speed question hiding in this station and it is worth answering directly, because it is the kind of thing that looks like a problem on paper. The filler does not work at a steady rate. The tablet sends work in small batches, so the operator naturally fills 4 or 5 pouches quickly, then pauses. The weigher, on the other hand, runs at a fixed 3 to 4 seconds a pouch. So for a few seconds at a time the filler puts pouches down faster than the weigher takes them. Left alone they would pile up at the weigher's mouth, touch, lose their spacing, and the QR read would start to miss.</p>
+
+  <p>The fix is not a new machine. It is the same metering gate that already starts the weighing cycle, plus a slightly longer belt in front of it. The belt is a plain low-friction one, about 2 metres, and it does one thing: it lets pouches queue nose to tail while they wait. When the gate is shut the belt simply slips underneath them, so nothing is pushed or crushed. Because every pouch is lying flat, none of them can tip over, which is the part that would make a standing-pouch queue fall like dominoes. The gate then releases exactly one pouch each time the weigher signals it is free, off a photocell that is already in the parts list.</p>
+
+  <p>So the filler can go as fast as they physically can and it never matters. The belt swallows the burst and the gate drains it at the weigher's own clock. A pouch waits about 3 to 4 seconds in the normal case, when the queue is nearly empty, and at most around 35 seconds in the worst burst you could create with the belt fully packed. That wait costs nothing. The zip is already closed before the pouch reaches the belt, so the product is enclosed the whole time, and every pouch carries its own QR, so the order it is weighed in does not matter. Nothing downstream is counting on sequence.</p>
+
+  <p>The reason this is enough, and why I am not proposing anything fancier, is the volume. A few hundred pouches across a working day is well under 1 a minute on average, against a weigher that does 15 to 20. The line runs at a few percent of what the weigher can take, so the queue only ever holds a short burst and 2 metres of belt is already generous. If the business ever grew 10 times over, the answer would still not be a bigger buffer, it would be a second weighing lane. That is a long way off. For now it is one operator, one weigher, and a length of belt between them.</p>
+
+  <h4>The sealer, now confirmed</h4>
+  <p>The reference you sent identifies your existing sealer as an FR-900 continuous band sealer. This matters because of what it is: a self-feeding machine. Its own belt grips the pouch, drags it through the heat band, then the cooling section, then the embossing wheel, and drops it out the far end already sealed. There is no cycle button and no per-bag step. Nothing inside it needs automating.</p>
+  <p>So the integration is three things and nothing more:</p>
+  <ol>
+    <li>Place it inline, right after the weighing station, belt to belt.</li>
+    <li>Add a short stainless guide rail, two bent strips, that funnels the upright weighed pouch square into the sealer's belt nip so it enters straight.</li>
+    <li>Set the belt height once per batch with the machine's own crank. Every pouch in a print run shares a weight and size, so this is a handful of adjustments per shift, not one per bag. Motorising it is not worth it unless the batches start flipping constantly, which they do not.</li>
+  </ol>
+  <p>Because the zip is already closed when the pouch reaches the sealer, the product is enclosed under the zip and the seal above it stays clean even with the pouch lying flat. If the flat-feed test ever disappoints on your exact unit, the fallback is a gravity tilt at the belt end that stands the pouch up into a vertical slot. I do not expect to need it.</p>
+  <p>The hand-off to Block 4 is a short rough-top belt and a steel chute that drops the sealed pouch straight into the sorting gantry's bucket. In Phase 1, before the full conveyor train is built, an operator carries the sealed batch across that same short gap by hand. The chute is what replaces the carry once Phase 2 is in.</p>
+
+  <table>
+    <tr><th>Key kit for Block 3</th><th>Price</th></tr>
+    <tr><td>Radwag WTC 600, 0.01 g, 2-second settle</td><td class="price">€424</td></tr>
+    <tr><td>Granite slab plus rubber decoupling feet and windshield</td><td class="price">€70 to €120</td></tr>
+    <tr><td>Two servo pushers (Z lift and X sweep)</td><td class="price">€30 to €50</td></tr>
+    <tr><td>Newland FM430 fixed QR reader</td><td class="price">€138</td></tr>
+    <tr><td>ESP32 IO controller on a DIN rail</td><td class="price">€50 to €65</td></tr>
+    <tr><td>FR-900 band sealer</td><td class="price">already owned</td></tr>
+    <tr><td>Stainless feed-guide rail, fabricated</td><td class="price">€20 to €40</td></tr>
+  </table>
+
+  <h3>Block 4. Sorting and shipping (steps 20 to 30)</h3>
+
+  <figure>
+    <img src="../3d/block4_sorting_shipping_v2.png" alt="Block 4, sorting gantry with bins">
+    <figcaption>Figure 6. The sorting gantry over the bin matrix. Now sized for 110 bins in an 11 by 10 grid on a bench at working height, cleared by the operator from the front edge.</figcaption>
+  </figure>
+
+  <p>A two-axis gantry, the same mechanics as a large 3D printer, runs over a matrix of order bins on a bench at working height. It carries a tipping bucket and a QR reader. When a sealed pouch drops into the bucket, the reader reads it, n8n works out which order it belongs to and sends back that bin's coordinates, the gantry moves, and the bucket tips the pouch in. An LED under each bin shows its state:</p>
+  <ul>
+    <li>Red means the order is still missing pouches.</li>
+    <li>Orange means it is waiting on a manual top-up, such as a 50 or 100 g bag.</li>
+    <li>Green means the order is complete.</li>
+  </ul>
+  <p>Bins are cleared from the front edge only. The matrix itself is off-limits to hands while the gantry is moving, which is a simple safety rule rather than a guard cage.</p>
+
+  <h4>Why 110 bins</h4>
+  <p>The 130 figure in the original planning assumed no bin is ever reused during the day: one order per bin, all day long. What actually sets the number is how long an order sits in a bin before it ships. At around 16 orders an hour and roughly 30 minutes in a bin, the work in progress at any moment is well under ten bins. The count was pushed up because the print queue is grouped by variety and weight to keep filling efficient, which means one order's pouches can be produced hours apart.</p>
+  <p>In Rev. C I proposed cutting to 40 bins by running the day in waves and clearing every bin between waves. On the call you preferred to stay closer to full-day allocation, so this revision sizes for 110. It is worth being plain about the trade-off, because it costs real money. At 40 bins the gantry fit inside an off-the-shelf kit that cost €400 to €650 and doubled as its own prototype. At 110 bins that kit's frame is too small, so it goes back to a custom-cut aluminium frame closer to the original €1,300 to €2,000 range. That is the price of the bin decision. The software queueing and the pop-forward rails below are what keep the operator's day feeling like 40 bins even though there are 110.</p>
+
+  <h4>Moving the finished bin to the operator</h4>
+  <p>With more bins, an operator can end up reaching to the back row for a bin that just went green while standing at the front. There are three ways to close that gap, in the order I would actually build them:</p>
+  <ol>
+    <li><strong>Predictive front-row assignment, software, no new hardware.</strong> n8n already knows how many pouches an order has left. When an order is down to its last pouch, the software sends that last drop to a small pool of reserved front-row bins instead of wherever the rest of the order landed. Free, ships with the software, no moving parts. Build this first.</li>
+    <li><strong>Pop-forward row slides, cheap hardware.</strong> Each row of bins sits on drawer-style slide rails. When that row's active bin turns green, the row is released and springs forward toward the operator. This shortens the reach rather than relocating the bin across the table. About €150 for the whole set of rows.</li>
+    <li><strong>Full motorised shelving, not recommended.</strong> This is what a real automated warehouse does. It works, but it is tens of thousands of euros of infrastructure for a problem the two options above already solve for the price of a few rails. I am listing it so it is on record as considered and set aside, not missed.</li>
+  </ol>
+
+  <h4>The 50 g and 100 g bags</h4>
+  <p>These do not fit the standard bins. A 100 g bag runs about 28.5 cm long and a 50 g bag about 26 cm, and the bin's longest inside dimension is 23 cm. No orientation lays them flat, and forcing them in means folding the pouch, which risks the product and blocks the QR read. So they are handled in a dedicated XL zone at the end of the table rather than in the matrix. When an order includes one, the shipping tablet adds it to the checklist by itself, for example "add one 100 g Mobydick from the XL zone," alongside that order's bin contents. That is software only, riding on the shipping-table scan that already exists.</p>
+
+  <h4>The shipping table</h4>
+  <p>When the operator scans a finished bin's QR, two things happen at once: the expected contents come up on screen and the delivery note prints. Nothing has to be prepared in the bin ahead of time, which removes a step from the current process. Extra products such as oils, gummies, and accessories sit on a shelf behind the table. The operator picks and scans each one, and it ticks off on screen. The carrier label only prints once everything for that order is present, so a parcel cannot go out short.</p>
+  <p>A webcam on a boom arm, framed once, takes the parcel photo. A USB foot pedal fires it, so the operator's hands stay on the parcel and there is no phone and no typing. The photo is auto-named to the order number and filed in that order's folder. A second person can then do a remote double-check, comparing the photo against the expected contents side by side, with a single click to flag a mismatch back to the packing tablet. At the end of the day the tablet shows the expected parcel count per carrier, GLS, Chronopost, or Colissimo, and the operator counts their stacks and confirms. Any discrepancy blocks before the carrier arrives.</p>
+
+  <table>
+    <tr><th>Key kit for Block 4</th><th>Price</th></tr>
+    <tr><td>Aluminium gantry frame, custom cut for 2.28 by 2.20 m</td><td class="price">€300 to €450</td></tr>
+    <tr><td>NEMA23 motors plus a closed-loop driver on the long axis</td><td class="price">€200 to €260</td></tr>
+    <tr><td>FluidNC controller, G-code over WiFi</td><td class="price">about €50</td></tr>
+    <tr><td>110 spout bins</td><td class="price">€165 to €330</td></tr>
+    <tr><td>Drawer slide rails for the ready rows (10 to 12)</td><td class="price">about €150</td></tr>
+    <tr><td>Bin bench, 2.28 by 2.20 m, at 850 mm height</td><td class="price">€150 to €230</td></tr>
+    <tr><td>LED strip per bin plus a WLED controller</td><td class="price">€60 to €75</td></tr>
+    <tr><td>Carrier label printer plus A4 delivery-note printer</td><td class="price">€280 to €367</td></tr>
+    <tr><td>Boom-arm webcam plus USB foot pedal</td><td class="price">€115 to €162</td></tr>
+    <tr><td>Handheld 2D scanner at the table</td><td class="price">€30 to €45</td></tr>
+  </table>
+
+  <h2>Your question: why not use 0.001 g scales?</h2>
+  <p>You asked why the design sticks with 0.01 g rather than going finer to 0.001 g. It is a fair question, and the short answer is that 0.001 g would cost more, run slower, and buy you nothing real. Here is the reasoning.</p>
+  <p>The thing that limits how precisely we can control the product weight is not the scale. It is the bag. The empty doypack itself weighs a little differently from batch to batch. We tested this directly: 30 empty bags per format, weighed one by one. Here is what came back.</p>
+  <table>
+    <tr><th>Format</th><th>Average empty-bag weight</th><th>Spread between bags</th></tr>
+    <tr><td>4 g</td><td>3.667 g</td><td>0.084 g</td></tr>
+    <tr><td>10 g</td><td>6.079 g</td><td>0.059 g</td></tr>
+    <tr><td>20 g</td><td>8.228 g</td><td>0.123 g</td></tr>
+    <tr><td>50 g</td><td>13.610 g</td><td>0.310 g</td></tr>
+    <tr><td>100 g</td><td>16.855 g</td><td>0.268 g</td></tr>
+  </table>
+  <p>On the 50 g and 100 g bags, the bag itself swings by up to 0.31 g just from bag to bag, before any product goes in. If the container is uncertain by that much, measuring the total to 0.001 g tells you nothing useful, because you are reading three extra decimal places on top of a number that is already fuzzy by 30 to 300 times that amount, depending on the format. It is like measuring a person's weight to the milligram while they are still wearing their coat.</p>
+  <p>The real fix for tighter accuracy is not a finer scale. It is to tare each bag type properly, using the averages measured above: store that number per format and subtract it before filling. That way the number on the scale reflects the product, not the product plus a bag of unknown weight. This works on the 0.01 g scales we are already buying, so it costs nothing extra. The 1 g format has not been sampled yet; it needs the same 30-bag test before it gets its own tare number.</p>
+  <p>There are three more reasons 0.001 g is the wrong tool on a production line:</p>
+  <ul>
+    <li><strong>It is far finer than the law asks for.</strong> The French metrology reference for prepackaged goods (DGCCRF) works to a tolerance of 0.1 g for products in this range. We are already ten times tighter than that at 0.01 g. Going to 0.001 g is another factor of ten past a bar we have already cleared.</li>
+    <li><strong>It is slow.</strong> A 0.001 g balance takes longer to settle, because it is trying to resolve a weight so small that it reacts to things a 0.01 g scale ignores. On a line where each pouch has 3 to 4 seconds, that settling time becomes the bottleneck.</li>
+    <li><strong>It is fragile in a workshop.</strong> At 0.001 g the reading drifts with air currents, bench vibration, a door opening, even the warmth of a hand nearby. Lab balances at that resolution live in draft shields on isolation tables in temperature-controlled rooms. A packing bench is none of those things.</li>
+  </ul>
+  <p>So the plan is 0.01 g scales with proper per-bag taring. The handwritten tare numbers will be re-verified against the current bag stock before they go into the lookup table.</p>
+
+  <h2>New hardware this revision adds</h2>
+  <p>These are the items that are new or changed because of the call. The rest of the bill of materials in the next section is unchanged and has already been checked twice. These new lines were priced from a single research pass, so treat them as a starting point for quotes rather than final numbers.</p>
+  <table>
+    <tr><th>Item</th><th>Price</th><th>Where to buy</th><th>How it is used</th></tr>
+    <tr>
+      <td>FR-900 continuous band sealer</td>
+      <td class="price">already owned</td>
+      <td><a href="https://www.vevor.com/sealing-machine-c_10462/automatic-horizontal-continuous-plastic-bag-band-sealing-sealer-machine-fr900-p_010527362439">vevor.com</a>, about $186 if a spare is ever needed</td>
+      <td>Inline continuous belt sealer. Its own belt grips the pouch and drags it through heat, cooling, and embossing, then drops it out sealed. Self-feeding, so the line only has to place the pouch at its mouth correctly.</td>
+    </tr>
+    <tr>
+      <td>Stainless feed-guide rail</td>
+      <td class="price">€20 to €40</td>
+      <td>fabricated locally, two bent strips</td>
+      <td>Funnels the upright, just-weighed pouch square into the sealer's belt nip so it enters straight.</td>
+    </tr>
+    <tr>
+      <td>Transport belt, Block 1 to the tray bank</td>
+      <td class="price">€150 to €220</td>
+      <td><a href="https://www.vevor.fr/">vevor.fr</a>, same family as the other line belts already in the BOM</td>
+      <td>Carries each printed pouch from the applicator to the front of the tray bank.</td>
+    </tr>
+    <tr>
+      <td>NEMA17 belt-driven linear actuator plus paddle</td>
+      <td class="price">€65 to €110</td>
+      <td><a href="https://bulkman3d.com/product/v-slot-nema-17-linear-actuator/">bulkman3d.com</a> or <a href="https://us.openbuilds.com/v-slot-nema-17-linear-actuator-bundle-belt-driven/">openbuilds.com</a></td>
+      <td>Slides the deflector paddle along the belt to the tray for the run that is printing. Moves only when n8n signals a variety or weight change.</td>
+    </tr>
+    <tr>
+      <td>12 flat sorting trays</td>
+      <td class="price">€100 to €180</td>
+      <td><a href="https://www.manutan.fr/fr/maf/bac-a-bec-plastique">manutan.fr, bac à bec plastique</a></td>
+      <td>Shallow trays, one per variety and weight, where printed empty pouches lie flat and stack against a backstop, ready to be pulled at the fill station.</td>
+    </tr>
+    <tr>
+      <td>IR fill sensor, one per tray (12)</td>
+      <td class="price">€90 to €110</td>
+      <td>generic M18 NPN photocell, Automation24 or AliExpress, same family as the E3F-DS30C4 already in the BOM</td>
+      <td>Low, side-mounted in each tray. Tells n8n when a tray is getting low so the operator restocks it before it runs dry.</td>
+    </tr>
+    <tr>
+      <td>110 spout storage bins</td>
+      <td class="price">€165 to €330</td>
+      <td><a href="https://www.manutan.fr/fr/maf/bac-a-bec-plastique">manutan.fr, bac à bec plastique</a></td>
+      <td>One bin per active order on the gantry table, in an 11 by 10 grid, about 150 by 230 by 125 mm each, matching the existing bin pitch.</td>
+    </tr>
+    <tr>
+      <td>Drawer slide rails for the ready rows (10 to 12)</td>
+      <td class="price">about €150</td>
+      <td><a href="https://www.amazon.com/200mmx45mm-Bearing-Cabinet-Drawer-Runners/dp/B01480G7KE">amazon, 200 mm ball-bearing slide</a></td>
+      <td>Each bin row rides a pair. The active row's rail is spring-released so it pops forward toward the operator when that row goes green, shortening the reach without a full carousel.</td>
+    </tr>
+    <tr>
+      <td>Bin bench, upsized to 2.28 by 2.20 m</td>
+      <td class="price">€150 to €230</td>
+      <td>aluminium profile, custom cut, Motedis or Systeal FR</td>
+      <td>Supports the larger 110-bin matrix plus the ready row, at 850 mm working height.</td>
+    </tr>
+  </table>
+
+  <h2>Equipment catalogue: photos, sizes, and where to buy</h2>
+  <p>This is the buying reference. Every machine, motor, and key part is below, grouped by block, with a photo where I have a clean one, the price, the physical size so you know how much bench it needs, what it does on the line, and two or three places to buy it. Prices include VAT unless noted and move a little with the market. Sizes marked with a "≈" are close but worth confirming on the maker's own spec sheet before you cut the bench.</p>
+
+  <p class="blocktag">Block 1: Labelling and auto-sort</p>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/zebra_zd421.jpg" alt="Zebra ZD421t label printer"></div>
+    <div class="body">
+      <h4>Zebra ZD421t, 300 dpi, thermal transfer</h4>
+      <div class="spec"><b>Price</b> about €650</div>
+      <div class="spec"><b>Size</b> &asymp; 213 &times; 277 &times; 190 mm, about 2.4 kg, sits on the labelling bench</div>
+      <div class="spec"><b>Role</b> prints the front label and the QR in native ZPL, driven straight from n8n over the network</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.zebra.com/us/en/products/printers/desktop/zd400-series/zd421.html">zebra.com</a><a href="https://www.barcodefactory.com/zebra/printers/zd421t">barcodefactory</a><a href="https://www.amazon.fr/s?k=zebra+zd421t+300+dpi">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/pl400e.jpg" alt="DTM PL400e pouch labeler"></div>
+    <div class="body">
+      <h4>DTM / Primera PL400e pouch labeler</h4>
+      <div class="spec"><b>Price</b> €1,795</div>
+      <div class="spec"><b>Size</b> benchtop, &asymp; 0.45 &times; 0.35 m footprint; takes pouches 81 to 229 mm wide, label roll &Oslash;203 mm (confirm on the DTM spec sheet)</div>
+      <div class="spec"><b>Role</b> the applicator built for flat pouches; presses the printed label onto the doypack, up to 1,300 an hour</div>
+      <div class="spec links"><b>Buy</b> <a href="https://dtm-print.eu/en/pages/pl400e.html">dtm-print.eu</a><a href="https://tascoshop.eu/en/product/primera-pl400e-pouch-labeler/">tascoshop.eu</a><a href="https://amlabels.co.uk/dtm-pl400e-pouch-labeller-074182.html">amlabels.co.uk</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/transport_belt.webp" alt="Small transport conveyor belt"></div>
+    <div class="body">
+      <h4>Transport belt to the tray bank</h4>
+      <div class="spec"><b>Price</b> €150 to €220</div>
+      <div class="spec"><b>Size</b> &asymp; 800 to 1000 &times; 200 mm belt on adjustable legs (same class as the VEVOR belt below)</div>
+      <div class="spec"><b>Role</b> carries each printed pouch from the applicator to the flat-tray bank</div>
+      <div class="spec links"><b>Buy</b> <a href="https://eur.vevor.com/belt-conveyor-c_10439">eur.vevor.com</a><a href="https://www.aliexpress.com/w/wholesale-small-belt-conveyor.html">aliexpress</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/nema17_paddle.avif" alt="NEMA17 stepper on a V-slot linear actuator"></div>
+    <div class="body">
+      <h4>NEMA17 stepper + V-slot rail + deflector paddle</h4>
+      <div class="spec"><b>Price</b> €65 to €110</div>
+      <div class="spec"><b>Size</b> motor 42 &times; 42 mm; the V-slot rail is cut to the length of the tray bank (&asymp; 2.5 m)</div>
+      <div class="spec"><b>Role</b> the one motor that slides the paddle to the active tray and diverts each pouch flat into it</div>
+      <div class="spec links"><b>Buy</b> <a href="https://openbuilds.com/">openbuilds</a><a href="https://www.amazon.fr/s?k=nema17+v-slot+lineaire+actuator">amazon.fr</a><a href="https://www.aliexpress.com/w/wholesale-nema17-v--slot-actuator.html">aliexpress</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/flat_trays.jpg" alt="Flat sorting trays"></div>
+    <div class="body">
+      <h4>12 flat sorting trays + 12 IR fill sensors</h4>
+      <div class="spec"><b>Price</b> trays €100 to €180 · sensors E3F-DS30C4 about €8 each</div>
+      <div class="spec"><b>Size</b> each tray &asymp; 150 &times; 210 mm; sensor is an M18 &times; 70 mm barrel</div>
+      <div class="spec"><b>Role</b> each variety-and-weight run piles flat in its own tray; the IR sensor lights when a tray is full</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.amazon.fr/s?k=E3F-DS30C4+capteur">amazon.fr (sensor)</a><a href="https://www.aliexpress.com/w/wholesale-E3F-DS30C4.html">aliexpress</a></div>
+    </div>
+  </div>
+
+  <p class="blocktag">Block 2: Filling</p>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/kern_pcb.jpg" alt="KERN PCB 1000-2 precision scale"></div>
+    <div class="body">
+      <h4>4 &times; KERN PCB 1000-2 scale + KUP-03 USB</h4>
+      <div class="spec"><b>Price</b> €290 to €350 per unit (&asymp; €1,200 to €1,400 for four); cheaper G&amp;G JJ1000B &asymp; €150 to test first</div>
+      <div class="spec"><b>Size</b> pan &asymp; 150 &times; 170 mm, footprint &asymp; 205 &times; 340 mm; four sit within one operator's reach</div>
+      <div class="spec"><b>Role</b> the 0.01 g filling scales; stream weight continuously so the tablet can drive the status lights</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.msesupplies.com/products/kern-iot-line-compact-laboratory-balance-pcb-1000-2">msesupplies.com</a><a href="https://www.gandg.de/">gandg.de (alt)</a><a href="https://www.amazon.fr/s?k=KERN+PCB+1000-2">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/samsung_tablet.jpg" alt="Samsung Galaxy Tab A9+"></div>
+    <div class="body">
+      <h4>Samsung Galaxy Tab A9+ 11"</h4>
+      <div class="spec"><b>Price</b> from about €155 with a rugged case</div>
+      <div class="spec"><b>Size</b> 257 &times; 169 &times; 7 mm; on an arm above the bench</div>
+      <div class="spec"><b>Role</b> the filling guidance screen; also used at shipping. Runs a kiosk web page, nothing to install</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.idealo.fr/prix/202556090/samsung-galaxy-tab-a9.html">idealo.fr</a><a href="https://www.amazon.fr/s?k=samsung+galaxy+tab+a9%2B+11">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/bellows_cup.avif" alt="Bellows vacuum suction cup"></div>
+    <div class="body">
+      <h4>Vacuum pickup: bellows cup + CV-10HS venturi + solenoid</h4>
+      <div class="spec"><b>Price</b> under €80 for the set (Airtac-clone parts)</div>
+      <div class="spec"><b>Size</b> cup &Oslash; 20 to 30 mm, venturi about 50 mm; mounts on a small arm over the tray</div>
+      <div class="spec"><b>Role</b> the only lift on the line; grabs one flat pouch by its face to open it at the fill station</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.aliexpress.com/w/wholesale-CV-10HS-vacuum-generator.html">aliexpress (venturi)</a><a href="https://www.aliexpress.com/w/wholesale-bellows-suction-cup.html">aliexpress (cup)</a></div>
+    </div>
+  </div>
+
+  <p class="blocktag">Block 3: Double-check and sealing</p>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/radwag_wtc600.jpg" alt="Radwag WTC 600 precision balance"></div>
+    <div class="body">
+      <h4>Radwag WTC 600, 0.01 g, 2-second settle</h4>
+      <div class="spec"><b>Price</b> €424</div>
+      <div class="spec"><b>Size</b> pan 128 &times; 128 mm; compact benchtop (packed 330 &times; 230 &times; 140 mm). The 250 &times; 150 mm dead plate bolts onto the pan</div>
+      <div class="spec"><b>Role</b> re-weighs every sealed-ready pouch against its own QR target; the pace-setter at 15 to 20 a minute</div>
+      <div class="spec links"><b>Buy</b> <a href="https://radwag.com/en/wtc-600-precision-balance,w1,7ZM,101-102-127-102">radwag.com</a><a href="https://shop.radwagfrance.fr/">radwagfrance</a><a href="https://www.scalesplus.com/radwag-wtc-600-precision-balance/">scalesplus</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/newland_fm430.png" alt="Newland FM430 Barracuda fixed-mount scanner"></div>
+    <div class="body">
+      <h4>Newland FM430 Barracuda fixed QR reader</h4>
+      <div class="spec"><b>Price</b> €138 to €189</div>
+      <div class="spec"><b>Size</b> &asymp; 46 &times; 45 &times; 66 mm; mounted about 15&deg; off perpendicular over the dead plate</div>
+      <div class="spec"><b>Role</b> reads the pouch QR at the weighing stop so the scale knows which order's target to check</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.newland-id.com/en/products/fixed-mount-scanners/fm430-barracuda">newland-id.com</a><a href="https://www.jarltech.com/en/newland-fm430-barracuda-serie">jarltech.com</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/esp32_io.jpg" alt="Waveshare ESP32-S3-ETH-8DI-8RO IO controller"></div>
+    <div class="body">
+      <h4>Waveshare ESP32-S3-ETH-8DI-8RO IO controller</h4>
+      <div class="spec"><b>Price</b> €50 to €65</div>
+      <div class="spec"><b>Size</b> DIN-rail module &asymp; 100 &times; 70 &times; 65 mm, in the control cabinet</div>
+      <div class="spec"><b>Role</b> the block's brain: reads the photocells, drives the gate, pushers, and status light over the network</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.waveshare.com/esp32-s3-eth-8di-8ro.htm">waveshare.com</a><a href="https://www.amazon.fr/s?k=waveshare+ESP32-S3-ETH-8DI-8RO">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/vevor_belt.jpg" alt="VEVOR belt conveyor"></div>
+    <div class="body">
+      <h4>VEVOR belt conveyor (buffer belt)</h4>
+      <div class="spec"><b>Price</b> about €262</div>
+      <div class="spec"><b>Size</b> belt 1500 &times; 198 mm; frame &asymp; 1170 &times; 250 &times; 740 mm, adjustable height</div>
+      <div class="spec"><b>Role</b> the 2 m accumulation buffer that queues pouches flat between filling and the weigher (see the buffer figure above)</div>
+      <div class="spec links"><b>Buy</b> <a href="https://eur.vevor.com/belt-conveyor-c_10439">eur.vevor.com</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/fr900.jpg" alt="FR-900 continuous band sealer"></div>
+    <div class="body">
+      <h4>FR-900 continuous band sealer <em>(you already own this)</em></h4>
+      <div class="spec"><b>Price</b> already owned (about €186 new, for reference)</div>
+      <div class="spec"><b>Size</b> 840 &times; 380 &times; 280 mm, about 25 kg; mounts horizontal, inline after the weigher</div>
+      <div class="spec"><b>Role</b> self-feeding sealer; its own belt drags the pouch through the heat band and drops it out sealed</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.vevor.com/sealing-machine-c_10462/automatic-horizontal-continuous-plastic-bag-band-sealing-sealer-machine-fr900-p_010527362439">vevor.com (reference)</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/ds3225.jpg" alt="DS3225 digital servo"></div>
+    <div class="body">
+      <h4>2 &times; DS3225 servo pushers</h4>
+      <div class="spec"><b>Price</b> €30 to €50 the pair</div>
+      <div class="spec"><b>Size</b> 40 &times; 20 &times; 40 mm each; one lifts (Z), one sweeps (X)</div>
+      <div class="spec"><b>Role</b> the soft-lipped pusher that clears each weighed pouch onto the output belt</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.amazon.fr/s?k=DS3225+servo">amazon.fr</a><a href="https://www.aliexpress.com/w/wholesale-DS3225-servo.html">aliexpress</a></div>
+    </div>
+  </div>
+
+  <p class="blocktag">Block 4: Sorting and shipping</p>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/vslot_gantry.jpg" alt="V-slot aluminium extrusion, the gantry's rail stock"></div>
+    <div class="body">
+      <h4>V-slot 2-axis gantry + NEMA23 motors + FluidNC</h4>
+      <div class="spec"><b>Price</b> frame €300 to €450 · 2 NEMA23 3 N&middot;m + DM542T + 1 CL57T closed-loop €200 to €260 · Elecrow FluidNC about €50</div>
+      <div class="spec"><b>Size</b> footprint &asymp; 2.28 &times; 2.20 m over the bin bench; NEMA23 face 57 &times; 57 mm</div>
+      <div class="spec"><b>Role</b> the sorter: carries a QR-reading bucket over the bins and tips each sealed pouch into its order's bin</div>
+      <div class="spec links"><b>Buy</b> <a href="https://openbuilds.com/">openbuilds</a><a href="https://www.omc-stepperonline.com/">stepperonline (motors)</a><a href="https://www.elecrow.com/">elecrow (FluidNC)</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/spout_bin.jpg" alt="Polypropylene spout storage bin"></div>
+    <div class="body">
+      <h4>110 spout bins + WS2812B LED per bin</h4>
+      <div class="spec"><b>Price</b> bins €165 to €330 in bulk lots (a single Treston-style bin runs higher, &asymp; €219 TTC) · LED strip + WLED ESP32 €60 to €75</div>
+      <div class="spec"><b>Size</b> each bin &asymp; 150 &times; 230 &times; 125 mm; matrix pitch about 207 &times; 200 mm</div>
+      <div class="spec"><b>Role</b> one bin per open order; the LED shows red (missing), orange (awaiting top-up), or green (complete)</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.manutan.fr/fr/maf/bac-a-bec-gmc00851">manutan.fr</a><a href="https://www.aliexpress.com/w/wholesale-WS2812B-30-led.html">aliexpress (LED)</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/gk420d.jpg" alt="Zebra GK420d label printer"></div>
+    <div class="body">
+      <h4>Zebra GK420d carrier-label printer</h4>
+      <div class="spec"><b>Price</b> €175 to €240, mostly refurbished now, since Zebra discontinued the model (support still offered)</div>
+      <div class="spec"><b>Size</b> &asymp; 190 &times; 200 &times; 170 mm; on the shipping desk</div>
+      <div class="spec"><b>Role</b> prints the carrier label (GLS, Chronopost, Colissimo) direct-thermal, native ZPL</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.barcodefactory.com/zebra/printers/gk420d">barcodefactory</a><a href="https://www.amazon.fr/s?k=Zebra+GK420d">amazon.fr</a><a href="https://www.zebra.com/us/en/support-downloads/printers/desktop/gk420d.html">zebra.com (support page)</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/brother_hll2400dw.jpg" alt="Brother HL-L2400DW A4 printer"></div>
+    <div class="body">
+      <h4>Brother HL-L2400DW A4 mono laser</h4>
+      <div class="spec"><b>Price</b> €105 to €127</div>
+      <div class="spec"><b>Size</b> &asymp; 356 &times; 360 &times; 183 mm; on the shipping desk</div>
+      <div class="spec"><b>Role</b> prints the A4 delivery note the moment the bin's QR is scanned</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.brother-usa.com/products/hll2400d">brother-usa.com</a><a href="https://www.amazon.fr/s?k=Brother+HL-L2400DW">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/logitech_c920s.jpg" alt="Logitech C920s webcam"></div>
+    <div class="body">
+      <h4>Logitech C920s webcam + boom arm</h4>
+      <div class="spec"><b>Price</b> €95 to €130 for the pair</div>
+      <div class="spec"><b>Size</b> webcam &asymp; 94 &times; 33 mm; on a 90 cm articulated boom/C-clamp arm over the parcel</div>
+      <div class="spec"><b>Role</b> the fixed, framed-once camera that takes the hands-free parcel photo on the foot-pedal trigger</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.logitech.com/en-us/shop/p/c920s-pro-hd-webcam">logitech.com</a><a href="https://www.amazon.fr/s?k=Logitech+C920s">amazon.fr</a><a href="https://www.cdw.com/product/logitech-hd-pro-webcam-c920s-webcam/5479466">cdw.com</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/foot_pedal.webp" alt="USB triple foot pedal switch"></div>
+    <div class="body">
+      <h4>USB foot pedal (PCsensor FS2007U1 / FS2020U1)</h4>
+      <div class="spec"><b>Price</b> €20 to €32</div>
+      <div class="spec"><b>Size</b> &asymp; 367 &times; 143 &times; 45 mm; under the shipping desk</div>
+      <div class="spec"><b>Role</b> hands-free HID trigger for the parcel photo, so the operator's hands stay on the parcel</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.amazon.fr/s?k=PCsensor+foot+pedal+USB">amazon.fr</a><a href="https://www.aliexpress.com/w/wholesale-PCsensor-foot-pedal.html">aliexpress</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/netum_scanner.jpg" alt="NETUM wired 2D handheld barcode scanner"></div>
+    <div class="body">
+      <h4>Wired 2D handheld scanner (NETUM M5 or similar)</h4>
+      <div class="spec"><b>Price</b> €30 to €45</div>
+      <div class="spec"><b>Size</b> standard pistol-grip handheld, &asymp; 165 &times; 75 &times; 100 mm</div>
+      <div class="spec"><b>Role</b> scans the finished bin's QR and each extra product at the shipping desk; wired so it never runs flat on a Monday</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.netum.net/products/m5-barcode-scanner">netum.net</a><a href="https://www.amazon.fr/s?k=NETUM+2D+barcode+scanner+wired">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <div class="eqcard">
+    <div class="ph"><img src="img/meanwell_lrs350.png" alt="Mean Well LRS-350-24 power supply"></div>
+    <div class="body">
+      <h4>Mean Well LRS-350-24 power supply</h4>
+      <div class="spec"><b>Price</b> about €30 to €45</div>
+      <div class="spec"><b>Size</b> 215 &times; 115 &times; 30 mm; in the control cabinet</div>
+      <div class="spec"><b>Role</b> the 24 V, 350 W supply feeding the gantry motors, sensors, and relays</div>
+      <div class="spec links"><b>Buy</b> <a href="https://www.mouser.fr/c/?q=LRS-350-24">mouser.fr</a><a href="https://www.amazon.fr/s?k=Mean+Well+LRS-350-24">amazon.fr</a></div>
+    </div>
+  </div>
+
+  <h2>The full hardware list, for completeness</h2>
+  <p>This is the whole bill of materials, including the parts we did not get to on the call, so you have the complete picture in one place. Prices include VAT unless noted, and the AliExpress items move around by up to 30 percent. Each recommendation was researched and then checked a second time for whether the product actually exists at roughly the stated price.</p>
+
+  <h3>1. Labelling</h3>
+  <p>The recommendation is a Zebra ZD421t 300 dpi Ethernet printer at about €650, paired with a DTM PL400e pouch applicator at €1,795. The PL400e is built for flat pouches, handles widths from 81 to 229 mm, which covers all your formats, and runs 1,300 labels an hour, so the Monday peak clears in under half an hour. The Zebra prints QR codes in native ZPL driven straight from n8n over the network, with no driver in between. Before buying, send sample pouches of all three formats for a placement test, and confirm 300 dpi if any fine legal text ends up on the front label. A cheaper semi-automatic option (Zonesun ZS-TB180, hand-placed, around €1,600 to €1,950) exists if the applicator proves unnecessary, and a €12,500-plus turnkey machine exists at the other end if volume ever explodes. Neither is the right fit today.</p>
+
+  <h3>2. Filling scales</h3>
+  <p>Four scales at 0.01 g. The safe pick is the KERN PCB 1000-2 with the KUP-03 USB adapter, at about €290 to €350 a unit, or roughly €1,200 to €1,400 for four. Its serial protocol is publicly documented, which matters because we read the weight stream in software. One caveat: the current KERN generation no longer has a built-in serial port, so the KUP adapter is mandatory. There is a cheaper path worth testing first: the G&G JJ1000B at about €100 to €150 a unit, which has a standard serial port and a published protocol. Buy one, prove the stream parses cleanly, and if it does the fleet costs half as much. This is exactly the kind of thing to test with a single unit before committing.</p>
+
+  <h3>3. Double-check scale</h3>
+  <p>Radwag WTC 600, 600 g by 0.01 g, at €423.60 including VAT from the French office. It is the only scale under €500 that combines a 2-second settle, a documented continuous weight stream, and standard serial and USB ports. The vibration decoupling is done in-house with a granite offcut on rubber feet and a three-sided plexi windshield, which replaces an €882 anti-vibration plate. Realistic field accuracy is around 0.03 to 0.05 g once linearity is accounted for, which still catches any filling or reference error, and is well inside the 0.1 g legal tolerance.</p>
+
+  <h3>4. QR scanners</h3>
+  <p>A Newland FM430 fixed reader at €138 at the weighing station, a small GM805-L module at about €15 wired directly to the gantry's ESP32, and a wired handheld 2D scanner at about €35 at the shipping table. The handheld must be a 2D imager, not a 1D laser, and wired rather than battery so it cannot die mid-shift. The real risk with any of them is glare off the glossy film, not the decoder, so mount the fixed reader at about 15 degrees off square and keep the QR on the matte part of the label. Validate on your actual pouches.</p>
+
+  <h3>5. Conveyors, pneumatics, sensors, and IO</h3>
+  <p>A VEVOR stainless belt at about €251 for the buffer, a rough-top grip belt at €250 to €350 for the output, a full pneumatics kit (cylinders, solenoid valves, suction cups, venturi) under €80 in Airtac clones, a quiet 48 dB compressor at €180 to €240, adjustable photocells at about €8 each, and a Waveshare ESP32 IO board at €50 to €65 that takes the sensors and drives the valves and belts directly. The Festo or SMC equivalent of the pneumatics would be €400-plus and is not needed at this throughput. One caveat: the VEVOR belt's speed dial has no external control input, so start and stop go through a relay, which is fine at this volume.</p>
+
+  <h3>6. The sorting gantry</h3>
+  <p>A do-it-yourself V-slot build. Custom-cut aluminium rails, plates, and GT2 belts at €300 to €450, NEMA23 motors with a closed-loop driver on the long axis at €200 to €260 (closed-loop matters there because one lost step mis-sorts every order after it), a FluidNC controller at about €50 that takes G-code over WiFi, a servo bin-dropper at about €35, the aluminium structure at €150 to €250, the 110 bins at €165 to €330, an LED strip per bin with a dedicated WLED controller at €60 to €75, and the power supply and cable chain at €110 to €130. At 40 bins this would have fit a €400 to €650 off-the-shelf kit; at 110 it is a custom frame, which is the cost of the bin decision noted earlier.</p>
+
+  <h3>7. Shipping station</h3>
+  <p>Two tablets (filling and shipping) at €310 to €470 for the pair with cases, a refurbished Zebra carrier-label printer at about €239 or a new ZD220d at €175 to €230, a Brother mono laser for A4 delivery notes at €105 to €127, a Logitech C920s webcam on an articulated boom arm at €95 to €130, and a USB foot pedal at €20 to €32. Check the format of the carrier labels your system produces: if they come out as PDF only, print them through the Zebra's driver and test the rendering.</p>
+
+  <h3>8. Software</h3>
+  <p>All open source, all self-hosted on a workshop mini-PC. The only paid line is two Fully Kiosk PLUS licenses at about €8 each. Details are in the next section. The main caveat, now closed, was confirming your e-commerce platform, which drives the order connector. It is WooCommerce, so n8n listens to the order webhook filtered to paid orders. The one hardware assumption to hold to: buy printers that speak ZPL (Zebra or Honeywell), because many budget printers speak a different language and would break the direct-print plan.</p>
+
+  <h2>How the software runs the line</h2>
+  <p>Nothing on this line moves on its own. Every belt, light, and printer takes its instruction from one of a handful of programs, all open source, all running on one mini-PC in the workshop. Here is what each one does, not just its name.</p>
+
+  <h3>n8n, the brain</h3>
+  <p>n8n pulls each paid order from WooCommerce the moment it is marked as processing. It builds the print queue, grouped by variety then gram size, and sends the print jobs to the Zebra printers as raw ZPL. It tracks every pouch through one status chain, from PRINTED to FILLED to WEIGHED (pass or reject) to SEALED to SORTED into a bin to SHIPPED. Every time a station reads a QR, n8n resolves it to an order and, at the gantry, to a bin, and streams the matching move. It runs the predictive front-row bin assignment. It drives the red, orange, and green bin lights. It assembles each delivery note and holds back the carrier label until every item in the order has been scanned in. And it adds the XL-bag line to the shipping checklist when an order needs one.</p>
+
+  <h3>The Python line service, the device driver</h3>
+  <p>This is one small Windows service that talks to the physical ports n8n cannot reach on its own. It renders and spools the raw ZPL to the printers, and it runs one thread per scale, five in total, reading each serial stream and parsing the weight and the stable flag. It publishes everything it reads onto the message bus, so n8n never has to know a serial port exists.</p>
+
+  <h3>Mosquitto, the nervous system</h3>
+  <p>Every sensor and actuator on the line, the scales, the photocells, the tray fill sensors, the Block 1 paddle, and the bin lights, publishes or subscribes here rather than talking to n8n directly. This is what lets a station be added or swapped without touching the orchestration logic.</p>
+
+  <h3>ESPHome on the ESP32 boards, the hands</h3>
+  <p>Each IO board at each station runs ESPHome firmware: the Block 1 paddle driver, the tray fill sensors, the Block 3 weighing gate and pusher, and the bin-light controller. Each board subscribes to its own commands on the message bus and publishes its own sensor state, and updates over WiFi with a rollback if a flash goes wrong.</p>
+
+  <h3>FluidNC, gantry motion only</h3>
+  <p>This runs on the gantry's own ESP32. n8n works out "this order goes to bin at column x, row y" and streams that as G-code over WiFi. FluidNC is the only piece of software that deals with motion, and it is kept apart from the general message traffic on purpose.</p>
+
+  <h3>The tablets, what the operators see</h3>
+  <p>The tablets run a kiosk web page served by the workshop PC, live over a websocket, so there is no app to install or keep updated. At filling it shows what to fill next. At shipping it shows the delivery-note checklist, the XL-zone reminder, and the end-of-day carrier count that blocks until it matches.</p>
+
+  <div class="box">
+    <span class="label">The one new piece of software logic this revision adds</span>
+    <p><strong>Predictive front-row bin assignment.</strong> n8n already knows how many pouches an order has left. When an order is down to its last pouch, its final drop goes to a small pool of reserved front-row bins instead of wherever the rest of the order landed, so an operator at the front does not have to walk to the back row for a bin that is about to finish. This is free. It ships with the same software already running the queue and needs no new hardware. The pop-forward slide rails are the physical backup for the cases prediction cannot fully solve.</p>
+  </div>
+
+  <h2>The QR backbone, in one paragraph</h2>
+  <p>The one idea that makes the whole line work is that the QR code, carrying the order number and product reference, is read pouch by pouch at every station rather than counting pouches in sequence. The labeller prints it, the double-check scale reads it to load the right target weight, the gantry reads it to find the right bin, and the shipping table reads the bin to show the right contents and print the right note. Because identity travels with each pouch, a pouch pulled aside for a top-up or a reprint shifts nothing downstream. That is what lets the line run at 0.01 g accuracy without a rigid, count-based sequence that any interruption would break.</p>
+
+  <h2>Budget</h2>
+  <p>Phase 1 is untouched by this revision. Phase 2 absorbs the bigger gantry, the ready-row slides, and the new Block 1 auto-sort kit. The numbers below are built up from the kit lists above.</p>
+  <table>
+    <tr><th>Scope</th><th>What it covers</th><th>Cost</th></tr>
+    <tr>
+      <td>Phase 1: the stations</td>
+      <td>Labeller and printer, scales, QR readers, shipping station, status lights. Unchanged.</td>
+      <td class="price">€5,300 to €6,000</td>
+    </tr>
+    <tr>
+      <td>Phase 2: the train</td>
+      <td>Conveyors and pneumatics, Block 3 automatic weighing extras, the new Block 1 auto-sort kit, the 110-bin gantry with bench and ready row, and the filling tablet.</td>
+      <td class="price">€3,400 to €4,700</td>
+    </tr>
+    <tr>
+      <td>Software</td>
+      <td>n8n, Mosquitto, ESPHome, raw ZPL, all open source. Two kiosk licenses.</td>
+      <td class="price">€16</td>
+    </tr>
+    <tr>
+      <td><strong>Complete line</strong></td>
+      <td><strong>Everything above.</strong></td>
+      <td class="price"><strong>about €8,700 to €10,700</strong></td>
+    </tr>
+  </table>
+  <p>For scale, a single industrial print-and-apply labelling station on its own runs about €23,000. Even at the top of this range the whole line comes in under half that, because we buy precision only where it actually matters, in the scales, and build the motion ourselves from off-the-shelf parts.</p>
+
+  <h2>How I want to roll it out</h2>
+  <p>The useful property of this plan is that Phase 1 works with no conveyor at all. Each station is useful standing alone, so the accuracy and the traceability arrive months before anything is joined together. If we stopped after Phase 1, the money would still have bought something that works.</p>
+  <table>
+    <tr><th>Phase</th><th>What gets built</th><th>Cost</th></tr>
+    <tr>
+      <td>Phase 1, start now</td>
+      <td>Labeller and printer with the n8n print queue and QR. Four scales with status lights. The static 0.01 g double-check, run semi-automatically. Bin scan and delivery note at shipping. Automatic parcel photo and the blocking carrier count.</td>
+      <td class="price">€5,300 to €6,000</td>
+    </tr>
+    <tr>
+      <td>Phase 2, the train</td>
+      <td>The full conveyor chain between stations. Automatic transfer at the double-check. The 110-bin gantry with its lights and ready rows. The Block 1 auto-sort. The filling tablet and remote double-check.</td>
+      <td class="price">€3,400 to €4,700</td>
+    </tr>
+    <tr>
+      <td>Phase 3, tidying up</td>
+      <td>Shelf locations reorganised. A doypack auto-opening step if it proves worthwhile. Any layout rework if reception moves upstairs.</td>
+      <td class="price">process, not hardware</td>
+    </tr>
+  </table>
+
+  <footer>
+    CBDOO automated order-preparation line. Proposal rev. D, 24 July 2026, supersedes rev. C. The 3D model is built at full scale in millimetres. The full station-by-station specification is available on request.
+  </footer>
+
+</div>

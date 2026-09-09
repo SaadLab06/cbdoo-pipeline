@@ -1,0 +1,312 @@
+"""HTTP + WebSocket front door.
+
+Stations POST, tablets subscribe. Run it:
+
+    uvicorn cbdoo.api:app --host 0.0.0.0 --port 8000
+
+The tablets load /fill and /ship from this same server, so there is no app to deploy and
+no APK to sign — Fully Kiosk points at a URL and that is the whole deployment story.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from pydantic import BaseModel
+
+from .service import Config, LineService, StationError
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+
+_loop: asyncio.AbstractEventLoop | None = None
+_sockets: set[WebSocket] = set()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    global _loop
+    _loop = asyncio.get_running_loop()
+    if _fanout not in line.subscribers:
+        line.subscribers.append(_fanout)
+    yield
+    line.subscribers.remove(_fanout)
+
+
+app = FastAPI(title="CBDOO line", version="0.1.0", lifespan=lifespan)
+
+# Built at import so routes can close over it, but the DB file is only touched on first
+# use — importing this module must not create a stray cbdoo.db in whatever directory a
+# test or a script happened to run from.
+line = LineService(Config.from_env(), connect_lazily=True)
+
+
+def _fanout(msg: dict) -> None:
+    """LineService publishes from whatever thread a station runs on; hop to the loop."""
+    if _loop is None:
+        return
+    for ws in list(_sockets):
+        asyncio.run_coroutine_threadsafe(_safe_send(ws, msg), _loop)
+
+
+async def _safe_send(ws: WebSocket, msg: dict) -> None:
+    try:
+        await ws.send_json(msg)
+    except Exception:
+        _sockets.discard(ws)
+
+
+@app.exception_handler(StationError)
+async def _station_error(_, exc: StationError):
+    # 409, not 500: the line is fine, the operator's action was refused. The tablets
+    # show `detail` verbatim, so StationError messages are user-facing copy.
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+# --------------------------------------------------------------------------------------
+# Payloads
+# --------------------------------------------------------------------------------------
+
+
+class OrderIn(BaseModel):
+    order_no: str
+    lines: list[dict]
+    source_id: str | None = None
+    carrier: str | None = None
+
+
+class ScanIn(BaseModel):
+    qr: str
+
+
+class TareIn(BaseModel):
+    qr: str
+    tare_g: float
+
+
+class WeightIn(BaseModel):
+    qr: str
+    grams: float
+
+
+class CompleteIn(BaseModel):
+    order_no: str
+    photo_path: str | None = None
+
+
+# --------------------------------------------------------------------------------------
+# Routes
+# --------------------------------------------------------------------------------------
+
+
+@app.post("/orders")
+def import_order(body: OrderIn):
+    return line.import_order(body.order_no, body.lines,
+                             source_id=body.source_id, carrier=body.carrier)
+
+
+@app.post("/session/compose")
+def compose():
+    return line.compose_session()
+
+
+@app.post("/print/queue")
+def print_queue(limit: int | None = None):
+    return line.print_queue(limit=limit)
+
+
+@app.post("/station/verify")
+def verify(body: ScanIn):
+    return line.verify_print(body.qr)
+
+
+@app.post("/station/misprint")
+def misprint(body: ScanIn):
+    return line.mark_misprint(body.qr)
+
+
+@app.post("/station/tare")
+def tare(body: TareIn):
+    return line.record_tare(body.qr, body.tare_g)
+
+
+@app.post("/station/fill/live")
+def fill_live(body: WeightIn):
+    return line.fill_verdict(body.qr, body.grams)
+
+
+@app.post("/station/fill/confirm")
+def fill_confirm(body: WeightIn):
+    return line.confirm_fill(body.qr, body.grams)
+
+
+@app.post("/station/doublecheck")
+def doublecheck(body: WeightIn):
+    return line.double_check(body.qr, body.grams)
+
+
+@app.post("/station/seal")
+def seal(body: ScanIn):
+    return line.seal(body.qr)
+
+
+@app.post("/station/sort")
+def sort(body: ScanIn):
+    return line.sort(body.qr)
+
+
+@app.get("/bin/{bin_id}")
+def open_bin(bin_id: str):
+    return line.open_bin(bin_id)
+
+
+@app.post("/ship/pick/{line_id}")
+def pick(line_id: int):
+    return line.pick_extra(line_id)
+
+
+@app.get("/ship/gate/{order_no}")
+def gate(order_no: str):
+    ok, missing = line.can_ship(order_no)
+    return {"order_no": order_no, "can_ship": ok, "missing": missing,
+            "photo": line.photo_url(order_no)}
+
+
+@app.get("/ship/current")
+def ship_current():
+    """What the bench is holding. The tablet asks for this on load and after a sleep,
+    instead of trying to replay a WebSocket it was not connected for."""
+    return {"parcel": line.current_parcel(), "carriers": line.carrier_counts()}
+
+
+@app.post("/ship/photo/{order_no}")
+async def ship_photo(order_no: str, request: Request):
+    """Raw JPEG body, not multipart.
+
+    The only client is our own canvas.toBlob(), so a form encoder on both ends would
+    be ceremony around a byte string that is already exactly what we want to write.
+    """
+    return line.save_photo(order_no, await request.body())
+
+
+@app.get("/photos/{name}")
+def photo_file(name: str):
+    # Path components are refused outright rather than sanitised: every legitimate name
+    # here was generated by LineService.photo_path, so anything else is a probe.
+    if name != Path(name).name or not name.endswith(".jpg"):
+        raise HTTPException(400, "bad photo name")
+    path = Path(line.cfg.photos_dir) / name
+    if not path.exists():
+        raise HTTPException(404, "no photo")
+    return FileResponse(path, media_type="image/jpeg")
+
+
+@app.post("/ship/complete")
+def complete(body: CompleteIn):
+    return line.complete_order(body.order_no, body.photo_path)
+
+
+@app.get("/carriers")
+def carriers():
+    return line.carrier_counts()
+
+
+@app.get("/net")
+def net(port: int = 8000):
+    """The URLs a tablet can use to reach this machine.
+
+    The install check prints these. A browser cannot see its host's LAN address, and
+    walking someone through ipconfig over the phone is the support call this replaces.
+    """
+    import socket
+    urls = []
+    for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+        ip = info[4][0]
+        # 169.254.x is a link-local address from an unplugged NIC: never reachable
+        # from the tablet, and offering it as a choice is how you pick the wrong one.
+        if ip.startswith(("127.", "169.254.")):
+            continue
+        if f"http://{ip}:{port}" not in urls:
+            urls.append(f"http://{ip}:{port}")
+    return {"host": socket.gethostname(), "urls": urls}
+
+
+@app.get("/scale/{name}", response_class=PlainTextResponse)
+def scale(name: str):
+    """Last settled weight in grams, as bare text.
+
+    Plain text on purpose: the station-17 ESP32 calls this every cycle and parsing JSON
+    on a microcontroller to extract one float is work for nothing. `-1` means no settled
+    reading, which the firmware treats as a reject.
+    """
+    g = line.settled_weight(name)
+    return f"{g:.2f}" if g is not None else "-1"
+
+
+@app.get("/scales")
+def scales():
+    return {name: {"connected": b.connected,
+                   "last": b.last.grams if b.last else None,
+                   "settled": line.settled_weight(name)}
+            for name, b in line.scales.items()}
+
+
+@app.get("/pouch/{qr}")
+def pouch(qr: str):
+    from . import db
+    row = db.get_pouch(line.conn, qr)
+    if row is None:
+        raise HTTPException(404, f"unknown pouch {qr}")
+    return dict(row)
+
+
+@app.get("/events")
+def events(limit: int = 100, qr: str | None = None):
+    sql = "SELECT * FROM events"
+    args: tuple = ()
+    if qr:
+        sql += " WHERE qr=?"
+        args = (qr,)
+    sql += " ORDER BY id DESC LIMIT ?"
+    rows = line.conn.execute(sql, (*args, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.websocket("/ws")
+async def ws(sock: WebSocket):
+    await sock.accept()
+    _sockets.add(sock)
+    try:
+        while True:
+            await sock.receive_text()  # tablets only listen; this keeps the socket open
+    except WebSocketDisconnect:
+        pass
+    finally:
+        _sockets.discard(sock)
+
+
+@app.get("/fill")
+def fill_page():
+    return FileResponse(WEB / "fill.html")
+
+
+@app.get("/ship")
+def ship_page():
+    """The bench. Runs on the laptop only: the camera, the pedal and the scanner are
+    plugged into that machine, and getUserMedia needs the localhost secure context."""
+    return FileResponse(WEB / "ship.html")
+
+
+@app.get("/view")
+def view_page():
+    """The tablet. Read-only mirror of the bench: no devices, no buttons, no gate."""
+    return FileResponse(WEB / "view.html")
+
+
+@app.get("/devices")
+def devices_page():
+    """Install-time check: scanner, pedal and camera each prove themselves once."""
+    return FileResponse(WEB / "devices.html")

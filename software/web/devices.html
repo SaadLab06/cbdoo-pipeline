@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO : test du poste</title>
+<!--
+  INSTALL CHECK. Open this once on the laptop after plugging everything in, and once
+  more whenever something "stopped working".
+
+  It exists because all three devices fail silently and identically from the operator's
+  side - nothing happens - while the fixes are completely different:
+
+    scanner with no Enter suffix  -> reconfigure the scanner with its manual barcode
+    pedal not sending F13         -> remap it in the PCsensor utility
+    page opened over the LAN      -> camera blocked, reopen on localhost
+
+  Each check below prints the actual value it saw, so the fix is readable off the
+  screen instead of guessed.
+-->
+<style>
+  :root { --bg:#12141a; --fg:#e8eaf0; --dim:#8b91a3; --card:#1c1f27;
+          --go:#26c281; --bad:#ff6b7d; --wait:#ffcf6a; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:1.5rem; font:16px/1.5 system-ui,sans-serif;
+         background:var(--bg); color:var(--fg); max-width:820px; }
+  h1 { font-size:1.4rem; margin:0 0 1.5rem; }
+  .check { background:var(--card); border-radius:12px; padding:1rem 1.2rem;
+           margin-bottom:1rem; border-left:5px solid #2f3542; }
+  .check.ok   { border-left-color:var(--go); }
+  .check.bad  { border-left-color:var(--bad); }
+  .check.wait { border-left-color:var(--wait); }
+  .title { font-weight:700; font-size:1.1rem; display:flex; gap:.6rem; align-items:center; }
+  .badge { font-size:.8rem; padding:.15rem .5rem; border-radius:99px; background:#2f3542;
+           color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
+  .ok   .badge { background:#0d3226; color:var(--go); }
+  .bad  .badge { background:#3a1116; color:var(--bad); }
+  .wait .badge { background:#3a2c08; color:var(--wait); }
+  .note { color:var(--dim); margin-top:.4rem; }
+  .fix { margin-top:.5rem; color:var(--wait); }
+  code, .val { font-family:ui-monospace,Consolas,monospace; background:#0c0e13;
+               padding:.15rem .45rem; border-radius:6px; }
+  video { width:320px; border-radius:10px; background:#000; margin-top:.6rem; display:block; }
+  a { color:#7fa6ff; }
+</style>
+
+<h1>Test du poste d'expédition</h1>
+
+<div class="check" id="c-ctx">
+  <div class="title">1. Page ouverte correctement <span class="badge">…</span></div>
+  <div class="note" id="n-ctx"></div>
+  <div class="fix" id="f-ctx" hidden></div>
+</div>
+
+<div class="check wait" id="c-scan">
+  <div class="title">2. Douchette <span class="badge">en attente</span></div>
+  <div class="note">Scannez n'importe quel code-barres maintenant.</div>
+  <div class="note" id="n-scan"></div>
+  <div class="fix" id="f-scan" hidden></div>
+</div>
+
+<div class="check wait" id="c-pedal">
+  <div class="title">3. Pédale <span class="badge">en attente</span></div>
+  <div class="note">Appuyez une fois sur la pédale.</div>
+  <div class="note" id="n-pedal"></div>
+  <div class="fix" id="f-pedal" hidden></div>
+</div>
+
+<div class="check" id="c-cam">
+  <div class="title">4. Caméra <span class="badge">…</span></div>
+  <div class="note" id="n-cam"></div>
+  <video id="cam" autoplay muted playsinline hidden></video>
+  <div class="fix" id="f-cam" hidden></div>
+</div>
+
+<div class="check" id="c-net">
+  <div class="title">5. Adresse pour la tablette <span class="badge">…</span></div>
+  <div class="note" id="n-net"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+function mark(id, state, note, fix) {
+  const el = $("#c-" + id);
+  el.className = "check " + state;
+  el.querySelector(".badge").textContent =
+    {ok:"ok", bad:"problème", wait:"en attente"}[state];
+  if (note !== undefined) $("#n-" + id).textContent = note;
+  const f = $("#f-" + id);
+  if (fix) { f.textContent = fix; f.hidden = false; } else { f.hidden = true; }
+}
+
+// 1. Secure context. This is the one that explains the camera, so it goes first.
+if (window.isSecureContext) {
+  mark("ctx", "ok", "Contexte sécurisé (" + location.origin + "). La caméra est autorisée.");
+} else {
+  mark("ctx", "bad", "Ouverte sur " + location.origin + " : contexte non sécurisé.",
+       "La caméra ne fonctionnera pas. Sur le portable, ouvrez "
+       + "http://localhost:8000/devices. Cette page n'est pas faite pour la tablette.");
+}
+
+// 2. Scanner. A scanner is a keyboard that types fast and ends with Enter; a human
+// types slowly. Timing the keystrokes is what tells the two apart, and telling them
+// apart is what makes "you forgot the Enter suffix" diagnosable.
+let buf = "", t0 = 0, timer = null;
+addEventListener("keydown", e => {
+  if (e.key === "F13") return;
+  if (e.key.length === 1) {
+    if (!buf) t0 = performance.now();
+    buf += e.key;
+    clearTimeout(timer);
+    timer = setTimeout(finishScan, 400);       // no Enter came: judge on timing alone
+  } else if (e.key === "Enter" && buf) {
+    clearTimeout(timer);
+    finishScan(true);
+  }
+});
+
+function finishScan(withEnter) {
+  const ms = Math.round(performance.now() - t0);
+  const fast = buf.length > 3 && ms < buf.length * 30;
+  const code = buf; buf = "";
+  if (!fast) {
+    return mark("scan", "wait",
+      "Saisie lente (" + ms + " ms pour " + code.length + " caractères). C'était le clavier ?",
+      "Scannez un vrai code-barres avec la douchette.");
+  }
+  if (withEnter) {
+    mark("scan", "ok", "Lu : " + code + " (" + ms + " ms, suffixe Entrée présent).");
+  } else {
+    mark("scan", "bad", "Lu : " + code + " (" + ms + " ms) mais sans Entrée à la fin.",
+      "La douchette doit envoyer un suffixe Entrée / CR. Scannez le code de "
+      + "configuration « Add Enter suffix » dans son manuel, sinon le poste ne "
+      + "validera jamais un bac.");
+  }
+}
+
+// 3. Pedal. Reporting the wrong key is the whole value here - "nothing happened" is
+// not something you can act on, "it sent F5" is.
+addEventListener("keydown", e => {
+  if (e.key === "F13") {
+    e.preventDefault();
+    mark("pedal", "ok", "F13 reçu. La pédale est correctement mappée.");
+  } else if (e.key.startsWith("F") && e.key.length > 1) {
+    mark("pedal", "bad", "Touche reçue : " + e.key + " (attendu F13).",
+      "Ouvrez l'utilitaire PCsensor et remappez la pédale sur F13.");
+  }
+});
+
+// 4. Camera. Resolution is printed because docs/EXPEDITION_TABLE.md sizes the framing
+// off a 1080p sensor at 650 mm above the bench.
+navigator.mediaDevices?.getUserMedia({video:{width:1920, height:1080}})
+  .then(s => {
+    const v = $("#cam");
+    v.srcObject = s; v.hidden = false;
+    v.onloadedmetadata = () => mark("cam", "ok",
+      "Flux actif : " + v.videoWidth + " × " + v.videoHeight + " px. "
+      + "Cadrez le tapis, objectif à 650 mm au-dessus du plan de travail.");
+  })
+  .catch(err => mark("cam", "bad", "Caméra refusée : " + err.name,
+    window.isSecureContext
+      ? "Autorisez la caméra dans le navigateur, et vérifiez qu'aucune autre "
+        + "application ne l'utilise."
+      : "Cause probable : voir le point 1."));
+
+// 5. The address to type into the tablet. The server knows its own LAN IPs; the
+// browser does not, and reading it off ipconfig is a support call.
+fetch("/net").then(r => r.json()).then(d => {
+  if (!d.urls.length) return mark("net", "bad", "Aucune adresse réseau détectée.");
+  mark("net", "ok", "Sur la tablette, ouvrez : " + d.urls.map(u => u + "/view").join("   ou   "));
+}).catch(() => mark("net", "bad", "Serveur injoignable. Est-il démarré ?"));
+</script>

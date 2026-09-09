@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1218.0" viewBox="0 0 1660 1218.0">
+<rect width="1660" height="1218.0" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-200</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">THE ARM, WHICH ONE AND WHAT IT CAN DO</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">EU market only, budget ceiling €10,000. Five arms were compared; one is recommended. Prices are ex VAT, checked August 2026.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">C · THE SHORTLIST</text>
+<text x="40.0" y="147.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Everything on this list clears the mechanical requirement. The decision is made on software, lead time and landed cost, not on reach or payload.</text>
+<line x1="40.0" y1="158.0" x2="1620.0" y2="158.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">ARM</text>
+<text x="202.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">REACH</text>
+<text x="280.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">PAYLOAD</text>
+<text x="358.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">REPEAT</text>
+<text x="442.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">MASS</text>
+<text x="512.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">HOW IT IS PROGRAMMED</text>
+<text x="842.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">EU PRICE AND LEAD TIME</text>
+<text x="1110.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">VERDICT</text>
+<line x1="52.0" y1="184.0" x2="1592.0" y2="184.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="bold" text-anchor="start">Fairino FR3</text>
+<text x="202.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">622 mm</text>
+<text x="280.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">3 kg</text>
+<text x="358.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">±0.02 mm</text>
+<text x="442.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">15 kg</text>
+<text x="512.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">Browser WebApp. Drag-and-drop Blockly blocks that compile</text>
+<text x="512.0" y="217.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">to Lua, no licence fee. Teach pendant optional. SDK in C++,</text>
+<text x="512.0" y="233.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">C#, Python, ROS/ROS2 if it is ever wanted.</text>
+<text x="842.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">€4,600 ex VAT, ex works Belgium. TMC Robotics</text>
+<text x="842.0" y="217.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">holds EU stock, 1 to 2 working days.</text>
+<text x="1110.0" y="202.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">CHOSEN. Cheapest arm that buys a real wrist, and the only one on this list that is both in</text>
+<text x="1110.0" y="217.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">EU stock and graphically programmable.</text>
+<line x1="52.0" y1="251.5" x2="1592.0" y2="251.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">igus ReBeL 6 DoF</text>
+<text x="202.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">664 mm</text>
+<text x="280.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">2 kg</text>
+<text x="358.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">±1 mm</text>
+<text x="442.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">8.2 kg</text>
+<text x="512.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">igus Robot Control (iRC) graphical software included free.</text>
+<text x="512.0" y="274.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">igus also sells the vacuum kit and controls, so one invoice</text>
+<text x="512.0" y="289.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">covers the cell.</text>
+<text x="842.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">€4,970, Cologne, Germany. Roughly 3 weeks.</text>
+<text x="1110.0" y="258.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">BACKUP. ±1 mm is irrelevant for setting a bag on a 100 mm pan. Plastic gearboxes, so</text>
+<text x="1110.0" y="274.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">treat the duty cycle with care.</text>
+<line x1="52.0" y1="308.0" x2="1592.0" y2="308.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">UFactory xArm 6</text>
+<text x="202.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">700 mm</text>
+<text x="280.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">5 kg</text>
+<text x="358.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">±0.1 mm</text>
+<text x="442.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">18 kg</text>
+<text x="512.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">UFACTORY Studio, a mature GUI. The best software of the</text>
+<text x="512.0" y="330.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">four.</text>
+<text x="842.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">About €13,900 in the EU against $8,849 in the</text>
+<text x="842.0" y="330.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">US.</text>
+<text x="1110.0" y="315.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">REJECTED on EU price. The same job for three times the FR3.</text>
+<line x1="52.0" y1="349.0" x2="1592.0" y2="349.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Dobot Nova 5</text>
+<text x="202.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">850 mm</text>
+<text x="280.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">5 kg</text>
+<text x="358.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">±0.02 mm</text>
+<text x="442.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">21 kg</text>
+<text x="512.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">DobotStudio Pro.</text>
+<text x="842.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">About €18,700.</text>
+<text x="1110.0" y="356.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">REJECTED. Four times the money, no capability this station uses.</text>
+<line x1="52.0" y1="374.5" x2="1592.0" y2="374.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">FOBOT FT04-700</text>
+<text x="202.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">700 mm</text>
+<text x="280.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">4 kg</text>
+<text x="358.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">±0.1 mm</text>
+<text x="442.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">5.5 kg</text>
+<text x="512.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">SDK only. No graphical interface found, and none is</text>
+<text x="512.0" y="397.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">mentioned in the listing. That makes the station a permanent</text>
+<text x="512.0" y="412.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">programming dependency.</text>
+<text x="842.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">About €4,000 on Alibaba, but €5,000 to €5,500</text>
+<text x="842.0" y="397.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">landed once VAT, duty, broker and freight are</text>
+<text x="842.0" y="412.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">added. Four to eight weeks.</text>
+<text x="1110.0" y="381.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">REJECTED. Costs more landed than the FR3, arrives thirty times slower, carries no CE</text>
+<text x="1110.0" y="397.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Declaration of Conformity, and the brand has no web presence outside its own listing.</text>
+<line x1="52.0" y1="431.0" x2="1592.0" y2="431.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="40.0" y="488.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">D · WHAT THE SIXTH AXIS BUYS, IN THIS CELL</text>
+<text x="40.0" y="507.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The cheap option is a 4-axis SCARA at about half the price. Three things in this station stop that working, and all three are wrist problems, not reach problems.</text>
+<line x1="40.0" y1="518.0" x2="1040.0" y2="518.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="60.0" y="536.0" width="318.0" height="250.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="60.0" y="536.0" width="318.0" height="30.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<text x="74.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">IT CAN TILT THE CUP</text>
+<text x="74.0" y="588.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="bold" text-anchor="start">6-AXIS</text>
+<text x="74.0" y="605.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">The tote is tilted 10 degrees, so the top bag lies at 10</text>
+<text x="74.0" y="620.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">degrees. A wrist puts the cup flat on that face.</text>
+<text x="74.0" y="648.8" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#a8241b" font-weight="bold" text-anchor="start">4-AXIS SCARA</text>
+<text x="74.0" y="665.8" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">A SCARA only descends straight down. A cup landing at</text>
+<text x="74.0" y="681.7" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">10 degrees off the surface leaks and drops the bag.</text>
+<rect x="392.0" y="536.0" width="318.0" height="250.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="392.0" y="536.0" width="318.0" height="30.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<text x="406.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">IT CAN PEEL, NOT ONLY LIFT</text>
+<text x="406.0" y="588.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="bold" text-anchor="start">6-AXIS</text>
+<text x="406.0" y="605.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">The wrist rolls the bag off the stack from one edge, so</text>
+<text x="406.0" y="620.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">only the top bag comes away.</text>
+<text x="406.0" y="648.8" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#a8241b" font-weight="bold" text-anchor="start">4-AXIS SCARA</text>
+<text x="406.0" y="665.8" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Lifting straight up drags the next bag with it. Two bags on</text>
+<text x="406.0" y="681.7" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">the pan is a wrong weight, not a jam.</text>
+<rect x="724.0" y="536.0" width="318.0" height="250.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="724.0" y="536.0" width="318.0" height="30.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<text x="738.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">IT CAN CARRY A REAL TOOL</text>
+<text x="738.0" y="588.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#1a1a1a" font-weight="bold" text-anchor="start">6-AXIS</text>
+<text x="738.0" y="605.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Cup, fittings and hose come to about 250 g against a 3</text>
+<text x="738.0" y="620.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">kg rating. That is 12 % including the heaviest bag.</text>
+<text x="738.0" y="648.8" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#a8241b" font-weight="bold" text-anchor="start">4-AXIS SCARA</text>
+<text x="738.0" y="665.8" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">The MG400 is rated 500 g. Most tooling eats the whole</text>
+<text x="738.0" y="681.7" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">budget before the bag is picked up.</text>
+<text x="1080.0" y="488.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">E · WORKING ENVELOPE</text>
+<text x="1080.0" y="507.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Elevation. Why the base stands 200 above the work plane.</text>
+<line x1="1080.0" y1="518.0" x2="1620.0" y2="518.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="1070.0" y1="856.0" x2="1550.0" y2="856.0" stroke="#1a1a1a" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="1074.0" y1="856.0" x2="1064.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1089.0" y1="856.0" x2="1079.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1104.0" y1="856.0" x2="1094.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1119.0" y1="856.0" x2="1109.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1134.0" y1="856.0" x2="1124.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1149.0" y1="856.0" x2="1139.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1164.0" y1="856.0" x2="1154.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1179.0" y1="856.0" x2="1169.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1194.0" y1="856.0" x2="1184.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1209.0" y1="856.0" x2="1199.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1224.0" y1="856.0" x2="1214.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1239.0" y1="856.0" x2="1229.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1254.0" y1="856.0" x2="1244.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1269.0" y1="856.0" x2="1259.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1284.0" y1="856.0" x2="1274.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1299.0" y1="856.0" x2="1289.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1314.0" y1="856.0" x2="1304.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1329.0" y1="856.0" x2="1319.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1344.0" y1="856.0" x2="1334.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1359.0" y1="856.0" x2="1349.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1374.0" y1="856.0" x2="1364.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1389.0" y1="856.0" x2="1379.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1404.0" y1="856.0" x2="1394.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1419.0" y1="856.0" x2="1409.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1434.0" y1="856.0" x2="1424.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1449.0" y1="856.0" x2="1439.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1464.0" y1="856.0" x2="1454.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1479.0" y1="856.0" x2="1469.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1494.0" y1="856.0" x2="1484.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1509.0" y1="856.0" x2="1499.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1524.0" y1="856.0" x2="1514.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="1539.0" y1="856.0" x2="1529.0" y2="871.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<rect x="1085.0" y="622.0" width="400.0" height="7.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="1492.0" y="626.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">900</text>
+<rect x="1270.0" y="570.0" width="60.0" height="52.0" rx="0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.8"/>
+<polyline points="1138.3,570.0 1138.4,562.9 1138.9,555.9 1139.7,548.9 1140.7,541.9 1142.1,535.0 1143.8,528.1 1145.8,521.4 1148.0,514.7 1150.6,508.1 1153.4,501.7 1156.6,495.3 1159.9,489.1 1163.6,483.1 1167.5,477.2 1171.7,471.6 1176.1,466.0 1180.8,460.7 1185.6,455.6 1190.7,450.8 1196.0,446.1 1201.6,441.7 1207.2,437.5 1213.1,433.6 1219.1,429.9 1225.3,426.6 1231.7,423.4 1238.1,420.6 1244.7,418.0 1251.4,415.8 1258.1,413.8 1265.0,412.1 1271.9,410.7 1278.9,409.7 1285.9,408.9 1292.9,408.4 1300.0,408.3 1307.1,408.4 1314.1,408.9 1321.1,409.7 1328.1,410.7 1335.0,412.1 1341.9,413.8 1348.6,415.8 1355.3,418.0 1361.9,420.6 1368.3,423.4 1374.7,426.6 1380.9,429.9 1386.9,433.6 1392.8,437.5 1398.4,441.7 1404.0,446.1 1409.3,450.8 1414.4,455.6 1419.2,460.7 1423.9,466.0 1428.3,471.6 1432.5,477.2 1436.4,483.1 1440.1,489.1 1443.4,495.3 1446.6,501.7 1449.4,508.1 1452.0,514.7 1454.2,521.4 1456.2,528.1 1457.9,535.0 1459.3,541.9 1460.3,548.9 1461.1,555.9 1461.6,562.9 1461.7,570.0" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="7 4"/>
+<polyline points="1461.7,570.0 1461.7,573.5 1461.6,577.1 1461.4,580.6 1461.1,584.1 1460.8,587.6 1460.3,591.1 1459.8,594.6 1459.3,598.1 1458.6,601.6 1457.9,605.0 1457.1,608.4 1456.2,611.9 1455.3,615.3 1454.2,618.6 1453.1,622.0 1452.0,625.3 1450.7,628.6 1449.4,631.9 1448.0,635.1 1446.6,638.3 1445.0,641.5 1443.4,644.7 1441.8,647.8 1440.1,650.9 1438.3,653.9 1436.4,656.9 1434.5,659.8 1432.5,662.8 1430.4,665.6 1428.3,668.4 1426.1,671.2 1423.9,674.0 1421.6,676.6 1419.2,679.3 1416.8,681.8 1414.4,684.4 1411.8,686.8 1409.3,689.2 1406.6,691.6 1404.0,693.9 1401.2,696.1 1398.4,698.3 1395.6,700.4 1392.8,702.5 1389.8,704.5 1386.9,706.4 1383.9,708.3 1380.9,710.1 1377.8,711.8 1374.7,713.4 1371.5,715.0 1368.3,716.6 1365.1,718.0 1361.9,719.4 1358.6,720.7 1355.3,722.0 1352.0,723.1 1348.6,724.2 1345.3,725.3 1341.9,726.2 1338.4,727.1 1335.0,727.9 1331.6,728.6 1328.1,729.3 1324.6,729.8 1321.1,730.3 1317.6,730.8 1314.1,731.1 1310.6,731.4 1307.1,731.6 1303.5,731.7 1300.0,731.7" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="7 4"/>
+<circle cx="1300.0" cy="570.0" r="6.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<line x1="1300.0" y1="570.0" x2="1170.0" y2="622.0" stroke="#a8241b" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="1170.0" cy="622.0" r="5.0" fill="#ffffff" stroke="#a8241b" stroke-width="1.8"/>
+<line x1="1300.0" y1="570.0" x2="1170.0" y2="570.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round"/>
+<line x1="1170.0" y1="622.0" x2="1170.0" y2="570.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round"/>
+<text x="1235.0" y="562.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="middle">500</text>
+<text x="1164.0" y="586.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="end">200</text>
+<text x="1184.0" y="600.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#a8241b" font-weight="bold" text-anchor="start">539</text>
+<text x="1308.0" y="558.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">BASE 1100</text>
+<text x="1092.0" y="882.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">A pick point is 500 out and 200 down, so the arm stretches 539 mm of its 622. That is 86.6 %, which</text>
+<text x="1092.0" y="898.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">is comfortable for placing a 115 g bag and would not be for pressing a bearing. Repeatability</text>
+<text x="1092.0" y="914.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">degrades near full stretch, but ±0.02 mm degraded tenfold is still 0.2 mm against a pan over 100 mm</text>
+<text x="1092.0" y="930.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">across.</text>
+<text x="40.0" y="994.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">F · WHAT THE ARM STILL CANNOT DO</text>
+<text x="40.0" y="1013.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Stated here so it is never assumed later.</text>
+<line x1="40.0" y1="1024.0" x2="1620.0" y2="1024.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="1042.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">LIMIT</text>
+<text x="482.0" y="1042.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHY, AND WHAT IT MEANS</text>
+<line x1="52.0" y1="1050.0" x2="1632.0" y2="1050.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="1068.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">It cannot serve the 110-bin matrix.</text>
+<text x="482.0" y="1068.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">That needs about 1600 mm of reach and a 3400 mm circle in a 3000 mm room. It is dead at any price, and a sixth axis does not change it. Block 4's X-Z gantry stays.</text>
+<line x1="52.0" y1="1086.5" x2="1632.0" y2="1086.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1093.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">It cannot see.</text>
+<text x="482.0" y="1093.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">There is no camera and none is proposed. Every position is a point taught once by hand. Accuracy comes from fixtures that hold the work in a known place, not from the robot finding it.</text>
+<line x1="52.0" y1="1112.0" x2="1632.0" y2="1112.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1119.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">It cannot make the station safe by itself.</text>
+<text x="482.0" y="1119.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">It is a collaborative arm with force limiting, which is why no cage is drawn. A written risk assessment for the assembled cell is still owed, and it is the integrator's obligation, not the supplier's.</text>
+<line x1="52.0" y1="1137.5" x2="1632.0" y2="1137.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1144.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">It cannot reach a sixth station on this wall.</text>
+<text x="482.0" y="1144.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The four stations plus their clearances already span 177.5 of the 180 degrees a wall-mounted arm has. Adding a sealer means replacing a station, not appending one. See B3-950.</text>
+<line x1="52.0" y1="1163.0" x2="1632.0" y2="1163.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+</svg>

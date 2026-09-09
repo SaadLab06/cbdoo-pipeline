@@ -1,0 +1,361 @@
+{
+  "_comment": "CBDOO line — single source of truth for the 3D model, layout drawings and BOM.",
+  "_units": "mm, EUR",
+  "_rule": "Nothing derivable belongs here. Block origins, floor size, the central walkway and every total are computed in lineparams.py.",
+  "meta": {
+    "project": "CBDOO Automated Doypack Line",
+    "rev": "F",
+    "date": "2026-07-27",
+    "drawn_by": "CBDOO Engineering",
+    "bom_source": "English/HARDWARE_BOM_EN.md",
+    "spec_source": "English/PIPELINE_SCHEMA_EN.md",
+    "addendum": "English/ADDENDUM_2026-07-22_FOLLOWUP_LUKAS_EN.md",
+    "layout_note": "Rev F re-lays the line as a TWO-ROW SERPENTINE to fit the measured 10 x 3 m warehouse. Rev E was a single row 14.08 m long and 5.8 m deep and did not go in the room. Every change is logged in blueprint/DECISIONS.md."
+  },
+  "building": {
+    "_IMPORTANT": "HARD CONSTRAINT — the real warehouse, stated by the client 2026-07-26. Every layout must fit INSIDE this box. It is not a target or a preference: walls do not move. 3 m x 10 m = 30 m2 of floor, which is small for this line — see the fit report from `python lineparams.py`.",
+    "length": 10000,
+    "width": 3000,
+    "height": 3000,
+    "wall_clearance": 100,
+    "_wall_clearance_why": "Kit cannot touch the wall — services, skirting, and you must be able to get a hand behind a bench to plug it in.",
+    "_orientation": "length runs along the room's X axis (west 0 -> east 10000), width across it (south 0 -> north 3000), height is clear internal headroom.",
+    "_layout": "Two rows. NORTH row (B1 Labelling -> B2 Filling) hangs off the y=2900 wall and flows +X. SOUTH row (B3 Check+Seal -> B4 Sorting+Shipping) sits on the y=100 wall and flows -X. A cross-transfer conveyor at the east end carries filled pouches from B2 down to B3, and the line ends at the shipping bench in the south-west corner, next to the door."
+  },
+  "canonical_sources": {
+    "B1": "blocks/block1_labelling_v4.scad",
+    "B2": "blocks/block2_filling_v3.scad",
+    "B3": "blocks/block3_doublecheck_sealing_v4.scad",
+    "B4": "blocks/block4_sorting_shipping_v4.scad"
+  },
+  "common": {
+    "extrusion": 40,
+    "bench_h": 850,
+    "bench_top_thk": 25,
+    "conveyor_tob": 912,
+    "foot_h": 25,
+    "leg_foot_r": 38,
+    "aisle_min": 600,
+    "walkway_min": 900,
+    "_walkway_why": "The central walkway is the ONE circulation route in the room: it is how an operator reaches both rows and how anything gets from the door to the far end. 900 mm is the floor for a single-file working aisle with a trolley; the layout currently delivers more than that and lineparams.py prints the real figure.",
+    "grid_pitch": 1000
+  },
+  "blocks": [
+    {
+      "id": "B1",
+      "name": "Labelling",
+      "steps": "1-6",
+      "row": "N",
+      "rev": "F (v4)",
+      "note": "v4 puts the labelling bench and the 12-tray bank END TO END along one wall instead of back to back. Depth drops 1640 -> 800 mm, which is what lets the block share the room's 3 m width with the return row. The +Y feed conveyor is deleted: in line, the applicator now discharges straight onto the transport belt over a transfer plate.",
+      "_envelope_note": "x1 5220 = tray bank bench end AND cabinet_x1 — the SORT-CTRL cabinet lands exactly on the bench end in v4. Derived and cross-checked in block1/b1params.py — do not hand-edit, it will fail that check.",
+      "_frame_note": "Local y 0 is the FRONT (walkway side, where the operator stands), y 800 is the BACK (against the north wall). North-row blocks are authored front-first.",
+      "equip": {
+        "x0": 0,
+        "x1": 5220,
+        "y0": 0,
+        "y1": 800
+      },
+      "zone": {
+        "x0": -100,
+        "x1": 5320,
+        "y0": -250,
+        "y1": 800
+      },
+      "equipment": [
+        {
+          "item": "Zebra ZD421t 300dpi thermal transfer printer",
+          "qty": 1,
+          "eur": 650,
+          "bom_ref": "Labelling"
+        },
+        {
+          "item": "DTM/Primera PL400e pouch labeler (flat pouches 81-229 mm)",
+          "qty": 1,
+          "eur": 1795,
+          "bom_ref": "Labelling"
+        },
+        {
+          "item": "Transport belt + single-axis paddle + 12 flat trays (v4 in-line handoff)",
+          "_repriced": "EUR 563 in rev E included a EUR 95 feed conveyor that turned the pouch through 90 deg into the tray bank. The v4 in-line layout deletes that turn, so the conveyor goes with it: 563 - 95 = 468. Itemised part by part in block1/params.json; b1params.py fails if the two stop agreeing.",
+          "qty": 1,
+          "eur": 468,
+          "bom_ref": "Addendum B"
+        }
+      ],
+      "transfer": {
+        "bench_h": 850,
+        "out_h": 850,
+        "out_mode": "manual",
+        "_note": "operator carries a flat tray of labelled pouches along the north row to B2's staging shelf"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Filling",
+      "steps": "7-15",
+      "row": "N",
+      "rev": "C (v3)",
+      "note": "4 parallel fill scales, print-verification scan, per-bag tare. v3 adds a 1200 mm staging shelf for the trays arriving from B1, moves the placement conveyor from the front of the bench to its east end (depth 1980 -> 800 mm), and deletes the floor pallet of bulk product.",
+      "_pallet_note": "REMOVED in v3. Rev E parked a 700 x 620 FIBC pallet on the floor beside the bench. There is no floor for it in a 3 m wide room, so bulk product is now decanted into four 20 L lidded tubs on the bench's lower shelf and the FIBC stays in the stockroom. Costs one ~10 min decant per day; buys back 0.43 m2 of the 30 m2 room.",
+      "_frame_note": "Local y 0 is the FRONT (walkway side), y 800 the BACK (north wall).",
+      "equip": {
+        "x0": 0,
+        "x1": 3900,
+        "y0": 0,
+        "y1": 800
+      },
+      "zone": {
+        "x0": -150,
+        "x1": 4000,
+        "y0": -250,
+        "y1": 800
+      },
+      "crossover": {
+        "_why": "The B2 -> B3 handover has to cross the central walkway, because B2 finishes on the north wall and B3 starts on the south wall. This conveyor does it at the east end of the room, where the walkway is a dead end and nothing is blocked. It is deliberately OUTSIDE every block envelope — it is line infrastructure, like a pipe run.",
+        "x0": 3400,
+        "x1": 3900,
+        "y0": -1700,
+        "y1": 0,
+        "belt_h": 912
+      },
+      "equipment": [
+        {
+          "item": "KERN PCB 1000-2 fill scale + KUP-03 USB adapter",
+          "qty": 4,
+          "eur": 320,
+          "bom_ref": "Filling scales"
+        },
+        {
+          "item": "Newland FM430 fixed QR scanner (print verification)",
+          "qty": 1,
+          "eur": 158,
+          "bom_ref": "QR scanners"
+        },
+        {
+          "item": "Airtac venturi pneumatics kit (bag opener)",
+          "qty": 1,
+          "eur": 80,
+          "bom_ref": "Conveyor/pneumatics"
+        },
+        {
+          "item": "20 L lidded decant tub for bulk product (replaces the floor pallet)",
+          "qty": 4,
+          "eur": 15,
+          "bom_ref": "Addendum C (rev F layout)"
+        },
+        {
+          "item": "B2->B3 cross-transfer conveyor 1700 x 200 mm at 912 mm (crosses the walkway, east end)",
+          "qty": 1,
+          "eur": 280,
+          "bom_ref": "Addendum C (rev F layout)"
+        }
+      ],
+      "transfer": {
+        "bench_h": 900,
+        "in_h": 850,
+        "in_mode": "manual",
+        "out_h": 912,
+        "out_mode": "belt",
+        "_note": "placement conveyor 240 wide at 912 feeds the cross-transfer conveyor, same belt height end to end"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Check + Seal",
+      "steps": "16-19",
+      "row": "S",
+      "rev": "F (v4)",
+      "note": "FR-900 continuous band sealer (team already owns it, EUR 0). Pure pass-through, no operator in the loop. v4 packs the buffer belt, the weighing island and the sealer into one 3000 x 900 mm band and moves the control cabinet and NOK bin to the walkway face so they can be reached and emptied.",
+      "_flow_note": "Flow runs -X: the pouch enters at local x 3000 (east, from the cross-transfer conveyor) and leaves at local x 0 (west, into B4's gantry bucket).",
+      "_frame_note": "Local y 0 is the BACK (against the south wall), y 900 the FRONT (walkway side). South-row blocks are authored back-first.",
+      "equip": {
+        "x0": 0,
+        "x1": 3000,
+        "y0": 0,
+        "y1": 900
+      },
+      "_zone_note": "zone.x0 -760 is deliberate: the sealer exit gravity slide reaches 710 mm west of the block, across the B3/B4 aisle, and a safety marking that stops short of the thing it is marking is worse than none. It makes the B3 and B4 zones share 200 mm of floor, which lineparams.py reports.",
+      "zone": {
+        "x0": -760,
+        "x1": 3100,
+        "y0": -100,
+        "y1": 1150
+      },
+      "equipment": [
+        {
+          "item": "Radwag WTC 600 double-check scale (600 g x 0.01 g)",
+          "qty": 1,
+          "eur": 424,
+          "bom_ref": "Double-check scale"
+        },
+        {
+          "item": "Granite slab vibration decoupling (DIY, replaces EUR 882 KERN plate)",
+          "qty": 1,
+          "eur": 95,
+          "bom_ref": "Double-check scale"
+        },
+        {
+          "item": "FR-900 continuous band sealer — TEAM ALREADY OWNS",
+          "qty": 1,
+          "eur": 0,
+          "bom_ref": "Addendum A"
+        },
+        {
+          "item": "VEVOR conveyor 1500 x 198 mm (buffer belt)",
+          "qty": 1,
+          "eur": 251,
+          "bom_ref": "Conveyor/pneumatics"
+        },
+        {
+          "item": "Stainless feed guide rail into sealer nip, manual height crank",
+          "qty": 1,
+          "eur": 120,
+          "bom_ref": "Addendum A"
+        },
+        {
+          "item": "Sealer exit gravity slide, 710 mm span into the B4 gantry bucket",
+          "qty": 1,
+          "eur": 60,
+          "bom_ref": "Addendum C (rev F layout)"
+        }
+      ],
+      "transfer": {
+        "bench_h": 912,
+        "in_h": 912,
+        "in_mode": "belt",
+        "out_h": 909,
+        "out_mode": "belt",
+        "_note": "sealer exit sits 3 mm low by design; the gravity slide crosses the 710 mm B3/B4 aisle at 909 mm, inside the south band, so the aisle stays walkable at operator height"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Sorting + Shipping",
+      "steps": "21-30",
+      "row": "S",
+      "rev": "E (v3)",
+      "note": "110 order bins. v3 stands the matrix UP: 22 columns x 5 tiers on a wall rack instead of 11 x 10 flat on a bench, and the gantry becomes X-Z instead of X-Y. Footprint drops from 3600 x 4750 to 6090 x 850 mm by spending the room's spare headroom instead of its floor.",
+      "_flow_note": "Flow runs -X: the pouch arrives in the gantry bucket at local x 6090 (east) and the finished parcel leaves the shipping bench at local x 0 (west), beside the door.",
+      "_frame_note": "Local y 0 is the BACK (against the south wall), y 850 the FRONT (walkway side).",
+      "_xl_note": "The 50/100 g bags (285 mm) do not fit a 200 mm bin. Their landing zone is a shelf UNDER the rack at z 220-800, inside the gantry footprint, filled by hand — it costs no extra floor at all.",
+      "equip": {
+        "x0": 0,
+        "x1": 6090,
+        "y0": 0,
+        "y1": 850
+      },
+      "zone": {
+        "x0": -100,
+        "x1": 6240,
+        "y0": -100,
+        "y1": 1100
+      },
+      "bins": {
+        "cols": 22,
+        "rows": 5,
+        "pitch_x": 180,
+        "pitch_z": 190,
+        "bin_w": 150,
+        "bin_d": 200,
+        "worktop_h": 850,
+        "gantry_h": 1950,
+        "_rows_means": "rows = vertical TIERS in v3, not rows on a bench. Tier 0 is the worktop at 850; tier 4 tops out at 1728 mm, still reachable without a step.",
+        "_ready_row": "Tier 0 is the READY ROW: a complete bin runs forward on drawer slides to the walkway face of the rack so the operator lifts it out without reaching into the gantry envelope."
+      },
+      "equipment": [
+        {
+          "item": "Gantry sorter DIY, X-Z (V-slot, NEMA23, FluidNC, CL57T on long X)",
+          "qty": 1,
+          "eur": 1650,
+          "bom_ref": "130-bin gantry sorter"
+        },
+        {
+          "item": "Tipping bucket + servo (tips the pouch into the bin; replaces the Y axis)",
+          "qty": 1,
+          "eur": 90,
+          "bom_ref": "Addendum C (rev F layout)"
+        },
+        {
+          "item": "5-tier bin rack, 22 columns, shop-built (replaces the 2.28 x 2.0 m bin bench)",
+          "qty": 1,
+          "eur": 240,
+          "bom_ref": "Addendum C (rev F layout)"
+        },
+        {
+          "item": "GROW GM805-L QR module on gantry bucket (TTL UART to ESP32)",
+          "qty": 1,
+          "eur": 15,
+          "bom_ref": "QR scanners"
+        },
+        {
+          "item": "Samsung Galaxy Tab A9+ kiosk tablet",
+          "qty": 2,
+          "eur": 195,
+          "bom_ref": "Shipping station"
+        },
+        {
+          "item": "Zebra GK420d label printer (refurbished)",
+          "qty": 1,
+          "eur": 238,
+          "bom_ref": "Shipping station"
+        },
+        {
+          "item": "Brother HL-L2400DW delivery-note printer",
+          "qty": 1,
+          "eur": 116,
+          "bom_ref": "Shipping station"
+        },
+        {
+          "item": "Logitech C920s webcam + boom arm (remote double-check)",
+          "qty": 1,
+          "eur": 112,
+          "bom_ref": "Shipping station"
+        },
+        {
+          "item": "USB foot pedal",
+          "qty": 1,
+          "eur": 26,
+          "bom_ref": "Shipping station"
+        }
+      ],
+      "transfer": {
+        "bench_h": 850,
+        "in_h": 909,
+        "in_mode": "belt",
+        "_note": "gantry bucket receives from the sealer exit slide"
+      }
+    }
+  ],
+  "superseded": {
+    "_why": "Rev E's numbers, kept so the master blueprint can state what rev F changed and by how much WITHOUT anyone retyping a figure into a document. Every 'before' in blueprint/DECISIONS.md and in CBDOO_00_Line_Master.pdf is read from here. Do not edit these to make a delta look better — they are what the 2026-07-26 fit report actually printed.",
+    "rev": "E",
+    "date": "2026-07-26",
+    "rows": 1,
+    "line_length": 14080,
+    "line_depth": 5800,
+    "need_length": 14280,
+    "need_width": 6000,
+    "envelope_total_m2": 32.5,
+    "total_eur": 7963,
+    "tallest_equipment_mm": 1800,
+    "blocks": {
+      "B1": {"rev": "E (v3)", "x": 3080, "y": 1640},
+      "B2": {"rev": "B (v2)", "x": 2100, "y": 1980},
+      "B3": {"rev": "E (v3)", "x": 2950, "y": 2100},
+      "B4": {"rev": "D (v2)", "x": 3600, "y": 4750}
+    }
+  },
+  "checks": {
+    "cost_envelope_eur": [
+      7700,
+      9300
+    ],
+    "_why": "HARDWARE_BOM_EN.md states EUR 7,700-9,300 for the complete line. Adding equipment without revising that figure must fail.",
+    "_equip_is_declared_not_measured": "equip is TYPED here, not measured from the .scad geometry, so the aisle and walkway checks are only as honest as these four rectangles. Each blockN/ package re-derives its own envelope from its own geometry and fails if the two disagree, which is what keeps this honest. The one thing deliberately outside every envelope is B2's crossover conveyor — see its own _why.",
+    "tallest_equipment_mm": 2000,
+    "_tallest_why": "The B4 gantry is now the tallest thing in the room: 1950 mm frame + rail + hazard strip = about 1993. The standing spec placards are next at 1800 (wall-mounted in the real room). Headroom is the axis rev F deliberately spends — 1 m still clear under the 3000 mm ceiling.",
+    "transfer_tol_mm": 15,
+    "_transfer_why": "Where two blocks hand over on a BELT the two heights must match within tolerance, or the pouch catches on the lip. A MANUAL handover has no height constraint but is reported, because every one is an operator the line was meant to free up."
+  }
+}

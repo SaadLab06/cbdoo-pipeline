@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CBDOO Block 3 — Automatic check-weigh and sort. Buy list and set-up guide</title>
+<style>
+  @page { size: A4; margin: 11mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font: 9.2pt/1.4 "Inter", "Segoe UI", Arial, sans-serif;
+    color: #000; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h1 { font-size: 15pt; margin: 0 0 1mm; }
+  .sub { font-size: 8.4pt; color: #444; margin: 0 0 6mm; }
+  h2 { font-size: 10.5pt; margin: 0 0 2.5mm; padding-bottom: 1.2mm; border-bottom: 1.4pt solid #000; }
+  h2 .n { color: #888; margin-right: 2.5mm; font-variant-numeric: tabular-nums; }
+  section { margin-bottom: 6.5mm; }
+  .page-break { break-before: page; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.3pt; }
+  th {
+    text-align: left; font-size: 7.2pt; text-transform: uppercase; letter-spacing: .5px;
+    color: #444; font-weight: 600; padding: 0 2mm 1.2mm 0;
+    border-bottom: .8pt solid #000; vertical-align: bottom;
+  }
+  td { padding: 1.6mm 2mm 1.6mm 0; border-bottom: .4pt solid #ccc; vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .item { font-weight: 600; }
+  a { color: #000; text-decoration: none; border-bottom: .4pt solid #888; word-break: break-all; }
+  .lnk { font-size: 7.3pt; }
+  .flag { font-size: 7.2pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+
+  .box { border: .6pt solid #000; border-left: 2pt solid #000; padding: 2.2mm 3mm; }
+  .box, tr, .step, figure { break-inside: avoid; }
+  h2 { break-inside: avoid; break-after: avoid; }
+  code { font: 8pt/1.3 "Consolas", monospace; background: #eee; padding: .2mm .8mm; }
+  footer { font-size: 7pt; color: #666; border-top: .4pt solid #bbb; padding-top: 1.5mm; margin-top: 5mm; }
+
+  figure { margin: 0 0 2mm; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 7.3pt; color: #444; margin-top: 1.2mm; }
+
+  .step { display: flex; gap: 2.8mm; padding: 1.7mm 0; border-bottom: .4pt solid #ccc; }
+  .step:last-child { border-bottom: none; }
+  .step .no {
+    flex: 0 0 6mm; height: 6mm; border: .8pt solid #000;
+    font-size: 8pt; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .step .body { flex: 1; }
+  .step .ttl { font-weight: 700; font-size: 8.8pt; }
+  .step .txt { font-size: 8.3pt; margin-top: .3mm; }
+  .step .chk { font-size: 7.6pt; color: #333; margin-top: .7mm; padding-left: 2.6mm; border-left: 1.4pt solid #999; }
+
+  .d-fill  { fill: #fff; stroke: #000; stroke-width: 3; }
+  .d-shade { fill: #e8e8e8; stroke: #000; stroke-width: 3; }
+  .d-dash  { fill: none; stroke: #000; stroke-width: 3; stroke-dasharray: 14 10; }
+  .d-line  { fill: none; stroke: #000; stroke-width: 3; }
+  .d-flow  { fill: none; stroke: #000; stroke-width: 4; }
+  .d-sig   { fill: none; stroke: #000; stroke-width: 2; stroke-dasharray: 2 8; }
+  .dg2 .d-t  { font: 700 44px "Inter", Arial, sans-serif; fill: #000; }
+  .dg2 .d-ts { font: 400 38px "Inter", Arial, sans-serif; fill: #000; }
+  .dg2 .d-tn { font: 400 32px "Inter", Arial, sans-serif; fill: #444; }
+
+  /* Drawing space in millimetres. Thinner strokes and smaller type than the
+     schematic diagrams, because one SVG unit here is one real millimetre. */
+  .dgp .d-fill, .dgp .d-shade, .dgp .d-line { stroke-width: 2.5; }
+  .dgp .d-dash { stroke-width: 2.5; stroke-dasharray: 11 8; }
+  .dgp .d-flow { stroke-width: 4; }
+  .dgp .d-dim  { fill: none; stroke: #000; stroke-width: 2; }
+  .dgp .d-ext  { fill: none; stroke: #777; stroke-width: 1.5; }
+  .dgp .d-lead { fill: none; stroke: #777; stroke-width: 1.5; }
+  .dgp .d-t  { font: 700 30px "Inter", Arial, sans-serif; fill: #000; }
+  .dgp .d-ts { font: 400 26px "Inter", Arial, sans-serif; fill: #000; }
+  .dgp .d-tn { font: 400 22px "Inter", Arial, sans-serif; fill: #444; }
+  .dgp .d-dm { font: 700 25px "Inter", Arial, sans-serif; fill: #000; }
+</style>
+</head>
+<body>
+
+<h1>CBDOO Block 3 — Automatic check-weigh and sort</h1>
+<p class="sub">Buy list and set-up guide &nbsp;·&nbsp; 3 August 2026 &nbsp;·&nbsp; no hands on the weighing, sealing stays manual &nbsp;·&nbsp; built on its own, after Block 2</p>
+
+<div class="box" style="margin-bottom:4mm">
+  <p><span class="flag">What this block does and does not do</span> &nbsp; A belt queues the filled bags. One at a time, a pusher slides a bag onto a 0.01 g balance, the software reads its label and its weight, and a second pusher throws it either into the reject chute or onto the pass lane. Nobody touches a bag between Block 2 and the sealer. <strong>The sealing is still manual</strong> — the pass lane ends at the FR-900 and an operator feeds it by hand. Automating the sealer needs compressed air and a control cabinet for a job that takes a person two seconds, and it stays dropped.</p>
+</div>
+
+<div class="box" style="margin-bottom:6mm">
+  <p><span class="flag">Why static weighing, and the one number that could change it</span> &nbsp; The bag is <em>stopped</em> on the pan while it is weighed. That is the only way to hold 0.01 g, which is what this line is built around — it is why every bag carries its own tare from Block 2. A dynamic checkweigher, the off-the-shelf machine that weighs on the move at 60–120 bags a minute, cannot do better than about ±0.2 g and is therefore out. <strong>If the real pass/fail band turns out to be ±0.5 g or wider, say so before ordering</strong>: a €3–8k checkweigher would then replace this entire build with one purchase. Everything below assumes the tight band.</p>
+</div>
+
+<!-- 01 BUY LIST -->
+<section>
+  <h2><span class="n">01</span>What to buy</h2>
+  <table>
+    <thead>
+      <tr><th style="width:20%">Product</th><th style="width:35%">Role</th><th class="num" style="width:5%">Qty</th><th class="num" style="width:11%">Price</th><th style="width:29%">Link</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="item">Accumulation belt conveyor<br>1500 × 200, 24 V DC</td>
+        <td>Queues the filled bags and delivers one to the end stop. The belt slides under the bags already waiting, so nothing jams and no gate is needed.</td>
+        <td class="num">1</td>
+        <td class="num">~€250</td>
+        <td class="lnk">KECE Belt Conveyor, Anhui Kecheng. <a href="https://www.alibaba.com/product-detail/Good-Quality-Customizable-Mini-PVC-Belt_1601601716142.html">alibaba …142</a><br>order width 200 mm, length 1.5 m, 24 V. <span class="flag">This listing as shown ships 80 mm × 750 mm — wrong size for this build. Not yet replaced with a correctly-sized link, don't order until it is</span></td>
+      </tr>
+      <tr>
+        <td class="item">SHDA1002 balance<br>2000 g / 0.01 g</td>
+        <td>Weighs the bag while it stands still on the pan. Same model as Block 2, so one spare covers both.</td>
+        <td class="num">1</td>
+        <td class="num">$69</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/SHDA1002-SOHE-Square-Plate-ABS-Electronic_1601559265359.html">alibaba.com …359</a><br>same supplier, add it to the Block 2 order</td>
+      </tr>
+      <tr>
+        <td class="item">Electric linear actuator<br>200 mm stroke, 24 V, ≥40 mm/s</td>
+        <td>Pusher A. Slides the bag off the belt onto the pan, and on its next stroke shoves the judged bag onto the pass lane. Paddle cut to 70 mm wide (down from 90) — see section 02a, this is what keeps it clear of the sensor beam.</td>
+        <td class="num">1</td>
+        <td class="num">~€45</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/Industrial-12V-24V-High-Linear-Actuator_1600581768239.html">alibaba …239</a><br>order 24 V, 200 mm stroke. <span class="flag">Limit-switch wiring not yet confirmed — 2-wire auto-cutoff or 4-wire needing a separate controller signal, ask the seller before ordering</span></td>
+      </tr>
+      <tr>
+        <td class="item">Electric linear actuator<br>150 mm stroke, 24 V, ≥40 mm/s</td>
+        <td>Pusher B. Sweeps a failed bag off the pan into the chute.</td>
+        <td class="num">1</td>
+        <td class="num">~€40</td>
+        <td class="lnk">Same listing as Pusher A, <a href="https://www.alibaba.com/product-detail/Industrial-12V-24V-High-Linear-Actuator_1600581768239.html">alibaba …239</a>, order 150 mm stroke instead.</td>
+      </tr>
+      <tr>
+        <td class="item">Pusher paddles and brackets<br>3 mm HDPE or aluminium</td>
+        <td>Cut on site to the sizes in section 02. Pusher A's paddle is 70 mm wide; Pusher B's is unchanged. Flat plates, nothing machined.</td>
+        <td class="num">—</td>
+        <td class="num">~€40</td>
+        <td class="lnk">local. Any plastics or metal shop offcut.</td>
+      </tr>
+      <tr>
+        <td class="item">Through-beam photoelectric sensor<br>Q31, emitter + receiver pair</td>
+        <td>Mounts on the two L-brackets that bolt to the end-stop assembly, beam crossing the belt 8 mm upstream of the stop face. A doypack arriving there breaks the beam, and that break is what tells the software to fire Pusher A. Mounting and beam position: see B3_Sensor_Placement.html.</td>
+        <td class="num">1 pair</td>
+        <td class="num">~€9</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/Q31-Photoelectric-Through-Beam-Sensor-5m_1601641435967.html">alibaba …967</a>, Shenzhen Jimou, MOQ 5 pieces. Mounting L-brackets ship with it — no separate bracket to source. <span class="flag">Confirm before ordering: listing self-contradicts on wavelength (880nm title vs 650nm spec table), and whether MOQ 5 = five individual bodies (two pairs + one spare) — get both in writing</span></td>
+      </tr>
+      <tr>
+        <td class="item">Arduino Nano (or clone)</td>
+        <td>Reads the sensor's NPN output on one digital pin and prints 0/1 over USB serial whenever the beam state changes — the tablet reads it exactly like the balance's RS232 feed. The LCUS-16 below is relay OUTPUT only and cannot report a signal back in on its own, this is what closes that gap. Wiring: section 07.</td>
+        <td class="num">1</td>
+        <td class="num">~€5</td>
+        <td class="lnk">local, any electronics shop or AliExpress. Any USB-serial Nano clone (CH340) works, no shield needed.</td>
+      </tr>
+      <tr>
+        <td class="item">Balance plinth<br>810 mm high</td>
+        <td>Stands the balance so its pan is level with the belt. Must be its own stand, not fixed to the conveyor.</td>
+        <td class="num">1</td>
+        <td class="num">~€45</td>
+        <td class="lnk">local, or shop-built from 40 mm box section. Height set from your own balance, see section 03.</td>
+      </tr>
+      <tr>
+        <td class="item">Bridge plate, reject chute<br>and pass lane, 2 mm sheet</td>
+        <td>The bag slides across all three. Any smooth sheet, edges deburred.</td>
+        <td class="num">—</td>
+        <td class="num">~€60</td>
+        <td class="lnk">local. Stainless or HDPE, both fine.</td>
+      </tr>
+      <tr>
+        <td class="item">Fixed mount QR scanner</td>
+        <td>Reads the label at the pick position, so the software knows which bag it is about to weigh.</td>
+        <td class="num">1</td>
+        <td class="num">~€25<br>+ €18 ship</td>
+        <td class="lnk">NETUM NT-90 2D. <a href="https://www.alibaba.com/product-detail/Fixed-Mount-Scanner-Support-Sdk-Auto_1600555943139.html">alibaba …139</a><br>order 2, one for Block 2</td>
+      </tr>
+      <tr>
+        <td class="item">ONN M4 stack light<br>3 colour, 24 V</td>
+        <td>Tells the sealer operator what the machine is doing, and calls them when it is stuck.</td>
+        <td class="num">1</td>
+        <td class="num">~€25</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/ONN-Light-Stack-M4-CE-TUV_1601126344576.html">alibaba …576</a></td>
+      </tr>
+      <tr>
+        <td class="item">LCUS-16 relay board</td>
+        <td>The tablet switches the belt, both pushers and the lamp through it. 8 channels of 16 used.</td>
+        <td class="num">1</td>
+        <td class="num">~€20</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/LCUS-16-Type-16-Channel-USB_1601551659496.html">alibaba …496</a><br>order 2 with Block 2, one per block</td>
+      </tr>
+      <tr>
+        <td class="item">24 V DC power supply<br>10 A</td>
+        <td>One supply for the belt motor, both pushers, the lamp, and the Q31 sensor (wired direct, bypassing the relay board — see section 07). Bigger than Block 2's because the belt and the pushers draw real current.</td>
+        <td class="num">1</td>
+        <td class="num">~€30</td>
+        <td class="lnk">local. Enclosed metal case type.</td>
+      </tr>
+      <tr>
+        <td class="item">RS232 to USB adapter</td>
+        <td>Carries the weight from the balance to the tablet.</td>
+        <td class="num">1</td>
+        <td class="num">~€12</td>
+        <td class="lnk">local, any electronics shop. FTDI chipset.</td>
+      </tr>
+      <tr>
+        <td class="item">Powered USB hub<br>4 port</td>
+        <td>Balance, scanner, relay board and the sensor's Arduino all plug into it — exactly the 4 ports. Only the hub touches the tablet.</td>
+        <td class="num">1</td>
+        <td class="num">~€25</td>
+        <td class="lnk">local. Must have its own mains supply.</td>
+      </tr>
+      <tr>
+        <td class="item">WAGO 221 lever connectors</td>
+        <td>Joins the light and pusher wires. No soldering in this build.</td>
+        <td class="num">—</td>
+        <td class="num">—</td>
+        <td class="lnk">from the Block 2 bag, order one more pack</td>
+      </tr>
+      <tr>
+        <td class="item">Reject bin</td>
+        <td>Sits under the chute. Failed bags go back to filling.</td>
+        <td class="num">1</td>
+        <td class="num">~€10</td>
+        <td class="lnk">local. Any open plastic crate, marked.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="box" style="margin-top:3.5mm">
+    <p><span class="flag">Roughly €895</span> &nbsp; against about €230 for the hand-fed bench it replaces. The extra buys back the scanning, placing and judging that an operator was doing on every single bag.</p>
+  </div>
+
+  <div class="box" style="margin-top:3.5mm">
+    <p>The pushers are 24 V screw actuators with their own end-of-stroke limit switches, so they stop themselves and need no position feedback. A bag's arrival at the pick position is caught by a through-beam sensor crossing the belt just in front of the end stop — beam broken means a bag is there, and that is what tells the software to fire Pusher A. The sensor's signal reaches the tablet through a small Arduino Nano bridge, wired exactly like the balance's RS232 feed: see sections 01 and 07.</p>
+  </div>
+
+  <div class="box" style="margin-top:3.5mm">
+    <p><span class="flag">Why an Arduino, and not something else</span> &nbsp; The LCUS-16 only takes commands from the tablet, it cannot report a signal back — nothing else already in this build can turn the sensor's "bag present" wire into something the tablet can read. A spare relay channel can't do it, it's an output. A dedicated USB input module exists on Alibaba but is a thin, easy-to-mis-source category; a PLC-grade IO card solves it but is overkill for one bit of information. An Arduino Nano is the cheapest, most standard bridge, and it is the same USB-serial pattern already used for the balance. <strong>The one thing this adds that didn't exist before: someone has to write and flash a ~5-line sketch before commissioning</strong> — it is not zero-code the way the rest of this build is.</p>
+  </div>
+</section>
+
+<!-- 02 PLAN -->
+<section class="page-break">
+  <h2><span class="n">02</span>Plan view — where everything sits</h2>
+  <figure>
+  <svg class="dgp" viewBox="0 0 1760 1160" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="pa" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+      <marker id="pd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+      </marker>
+      <marker id="pds" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M 10 0 L 0 5 L 10 10 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <!-- ===== dimension: belt length ===== -->
+    <path class="d-ext" d="M 200 292 V 78"/>
+    <path class="d-ext" d="M 1100 282 V 276 M 1100 154 V 78"/>
+    <path class="d-dim" d="M 200 90 H 1100" marker-start="url(#pds)" marker-end="url(#pd)"/>
+    <text class="d-dm" x="600" y="72">1500</text>
+
+    <!-- ===== conveyor, drawn short with a break ===== -->
+    <rect class="d-fill" x="200" y="300" width="900" height="120"/>
+    <rect fill="#fff" stroke="none" x="492" y="302" width="56" height="116"/>
+    <path class="d-line" d="M 490 292 L 515 360 L 490 428"/>
+    <path class="d-line" d="M 548 292 L 573 360 L 548 428"/>
+
+    <text class="d-ts" x="215" y="272">FILLED BAGS IN, FROM BLOCK 2</text>
+    <path class="d-flow" d="M 230 342 H 380" marker-end="url(#pa)"/>
+    <text class="d-ts" x="240" y="398">ACCUMULATION BELT</text>
+
+    <!-- queued bags -->
+    <rect class="d-shade" x="600" y="330" width="130" height="60"/>
+    <rect class="d-shade" x="735" y="330" width="130" height="60"/>
+    <rect class="d-shade" x="870" y="330" width="130" height="60"/>
+    <rect class="d-shade" x="965" y="330" width="130" height="60"/>
+    <text class="d-tn" x="300" y="470">bags queue here, belt slips under them</text>
+
+    <!-- end stop -->
+    <rect class="d-shade" x="1100" y="290" width="20" height="140"/>
+    <path class="d-lead" d="M 1112 300 L 1190 262"/>
+    <text class="d-tn" x="1200" y="258">END STOP</text>
+
+    <!-- dimension: belt width -->
+    <path class="d-ext" d="M 192 300 H 108"/>
+    <path class="d-ext" d="M 192 420 H 108"/>
+    <path class="d-dim" d="M 120 300 V 420" marker-start="url(#pds)" marker-end="url(#pd)"/>
+    <text class="d-dm" x="40" y="368">120</text>
+
+    <!-- ===== QR scanner ===== -->
+    <rect class="d-shade" x="790" y="180" width="140" height="60"/>
+    <text class="d-ts" x="835" y="222">QR</text>
+    <path class="d-lead" d="M 870 242 L 990 328"/>
+    <text class="d-ts" x="430" y="172">QR SCANNER on a post,</text>
+    <text class="d-ts" x="430" y="205">reads at the pick position</text>
+
+    <!-- ===== Pusher A ===== -->
+    <rect class="d-shade" x="900" y="160" width="280" height="110"/>
+    <text class="d-ts" x="920" y="205">PUSHER A</text>
+    <text class="d-tn" x="920" y="243">200 mm stroke</text>
+    <path class="d-line" d="M 1020 270 V 282"/>
+    <rect class="d-fill" x="965" y="282" width="150" height="18"/>
+
+    <!-- travel arrow -->
+    <path class="d-flow" d="M 1020 398 V 512" marker-end="url(#pa)"/>
+    <path class="d-lead" d="M 1068 432 L 1246 342"/>
+    <text class="d-dm" x="1258" y="336">180 TRAVEL</text>
+
+    <!-- ===== bridge plate ===== -->
+    <rect class="d-dash" x="940" y="420" width="180" height="25"/>
+    <path class="d-lead" d="M 1122 430 L 1290 400"/>
+    <text class="d-ts" x="1302" y="395">25 mm GAP,</text>
+    <text class="d-ts" x="1302" y="427">BRIDGE PLATE</text>
+
+    <!-- ===== balance ===== -->
+    <rect class="d-shade" x="900" y="445" width="250" height="210"/>
+    <rect class="d-fill"  x="940" y="460" width="160" height="160"/>
+    <text class="d-ts" x="962" y="512">CHECK</text>
+    <text class="d-ts" x="950" y="548">BALANCE</text>
+    <text class="d-ts" x="968" y="584">0.01 g</text>
+    <path class="d-lead" d="M 936 594 L 700 650"/>
+    <text class="d-ts" x="300" y="660">PAN 160 × 160, ON ITS OWN PLINTH</text>
+    <text class="d-tn" x="300" y="694">flush with the belt, ±2 mm</text>
+
+    <!-- ===== Pusher B ===== -->
+    <rect class="d-shade" x="630" y="495" width="230" height="90"/>
+    <text class="d-ts" x="650" y="535">PUSHER B</text>
+    <text class="d-tn" x="650" y="570">150 mm</text>
+    <path class="d-line" d="M 860 540 H 922"/>
+    <rect class="d-fill" x="922" y="475" width="18" height="130"/>
+
+    <!-- ===== reject chute + bin ===== -->
+    <rect class="d-dash" x="1130" y="445" width="220" height="200"/>
+    <path class="d-flow" d="M 1112 530 H 1300" marker-end="url(#pa)"/>
+    <text class="d-dm" x="1180" y="508">150</text>
+    <text class="d-ts" x="1175" y="700">REJECT CHUTE</text>
+    <rect class="d-dash" x="1380" y="440" width="290" height="210"/>
+    <text class="d-ts" x="1400" y="540">REJECT</text>
+    <text class="d-ts" x="1400" y="576">BIN</text>
+
+    <!-- ===== pass lane ===== -->
+    <rect class="d-fill" x="920" y="675" width="200" height="365"/>
+    <rect class="d-shade" x="955" y="690" width="130" height="60"/>
+    <text class="d-ts" x="938" y="850">PASS LANE</text>
+    <text class="d-tn" x="938" y="884">400 long,</text>
+    <text class="d-tn" x="938" y="914">drops 30</text>
+    <path class="d-flow" d="M 1020 950 V 1035" marker-end="url(#pa)"/>
+    <text class="d-ts" x="580" y="1090">TO THE FR-900 SEALER, FED BY HAND</text>
+
+    <!-- dimension: pass lane -->
+    <path class="d-ext" d="M 912 675 H 828"/>
+    <path class="d-ext" d="M 912 1040 H 828"/>
+    <path class="d-dim" d="M 840 675 V 1040" marker-start="url(#pds)" marker-end="url(#pd)"/>
+    <text class="d-dm" x="748" y="866">400</text>
+
+    <!-- ===== stack light ===== -->
+    <circle class="d-fill" cx="1300" cy="800" r="34"/>
+    <text class="d-ts" x="1230" y="880">STACK LIGHT</text>
+    <text class="d-tn" x="1208" y="914">seen from the sealer</text>
+  </svg>
+  <figcaption>All figures in millimetres. Solid = fixed equipment. Grey = the moving parts and the bags. Dashed = sheet metal or a crate, nothing driven. The zigzag is a drawing break: the belt is 1500 mm long but drawn short, because the whole machine is in its last 400 mm. The bag travels down the page — in along the belt, 180 mm sideways onto the pan, then either right into the chute or straight on down the pass lane. The four grey rectangles on the belt are queued bags; the real belt holds about ten.</figcaption>
+  </figure>
+</section>
+
+<!-- 03 SIDE -->
+<section>
+  <h2><span class="n">03</span>Side view — the two heights that matter</h2>
+  <figure>
+  <svg class="dgp" viewBox="0 0 2100 780" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="sd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+      </marker>
+      <marker id="sds" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M 10 0 L 0 5 L 10 10 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <!-- datum -->
+    <path class="d-ext" d="M 100 200 H 2020"/>
+    <text class="d-ts" x="250" y="178">900 mm — BELT TOP AND PAN TOP ON ONE LINE, ±2 mm</text>
+
+    <!-- conveyor -->
+    <rect class="d-fill" x="180" y="200" width="760" height="40"/>
+    <rect class="d-fill" x="250" y="240" width="45" height="400"/>
+    <rect class="d-fill" x="830" y="240" width="45" height="400"/>
+    <text class="d-ts" x="330" y="300">ACCUMULATION BELT</text>
+
+    <!-- balance + plinth -->
+    <rect class="d-fill"  x="1050" y="200" width="240" height="40"/>
+    <rect class="d-shade" x="1060" y="240" width="220" height="90"/>
+    <rect class="d-fill"  x="1030" y="330" width="280" height="310"/>
+    <text class="d-ts" x="1078" y="452">PLINTH</text>
+    <text class="d-ts" x="1078" y="488">810 mm</text>
+    <path class="d-lead" d="M 1295 265 L 1420 232"/>
+    <text class="d-tn" x="1432" y="228">balance body, 90 mm</text>
+    <path class="d-lead" d="M 1170 196 L 1300 150"/>
+    <text class="d-tn" x="1312" y="146">pan</text>
+
+    <!-- floor -->
+    <path class="d-line" d="M 80 640 H 2020"/>
+    <path class="d-ext" d="M 120 640 L 90 672 M 220 640 L 190 672 M 320 640 L 290 672 M 420 640 L 390 672 M 520 640 L 490 672 M 620 640 L 590 672 M 720 640 L 690 672 M 820 640 L 790 672 M 920 640 L 890 672 M 1020 640 L 990 672 M 1120 640 L 1090 672 M 1220 640 L 1190 672 M 1320 640 L 1290 672 M 1420 640 L 1390 672 M 1520 640 L 1490 672 M 1620 640 L 1590 672 M 1720 640 L 1690 672 M 1820 640 L 1790 672 M 1920 640 L 1890 672 M 2020 640 L 1990 672"/>
+
+    <!-- dim 900 -->
+    <path class="d-dim" d="M 130 200 V 640" marker-start="url(#sds)" marker-end="url(#sd)"/>
+    <text class="d-dm" x="48" y="428">900</text>
+
+    <!-- dim 810 -->
+    <path class="d-ext" d="M 1318 330 H 1400"/>
+    <path class="d-dim" d="M 1388 330 V 640" marker-start="url(#sds)" marker-end="url(#sd)"/>
+    <text class="d-dm" x="1404" y="496">810</text>
+
+    <!-- air gap -->
+    <path class="d-dim" d="M 875 590 H 1030" marker-start="url(#sds)" marker-end="url(#sd)"/>
+    <text class="d-dm" x="905" y="572">≥20</text>
+    <path class="d-lead" d="M 952 596 L 880 706"/>
+    <text class="d-tn" x="330" y="726">THE PLINTH MUST NOT TOUCH THE CONVEYOR FRAME ANYWHERE</text>
+
+    <!-- FR-900 -->
+    <rect class="d-shade" x="1650" y="230" width="330" height="90"/>
+    <rect class="d-fill" x="1690" y="320" width="40" height="320"/>
+    <rect class="d-fill" x="1900" y="320" width="40" height="320"/>
+    <text class="d-ts" x="1560" y="400">FR-900 SEALER</text>
+    <text class="d-tn" x="1560" y="436">height set on its own crank</text>
+    <text class="d-tn" x="1560" y="468">≥600 mm from the balance</text>
+  </svg>
+  <figcaption>Only two heights are set by this drawing. <strong>900 mm</strong> is the belt surface and the pan surface, and they have to be the same, because the bag is pushed from one to the other and will tip or snag on a lip. <strong>810 mm</strong> is the plinth top, and it is only correct for a balance that is 90 mm from its feet to its pan — measure your own SHDA1002 before cutting the plinth, and subtract. The air gap under the balance is the whole reason the plinth exists: any bolt or shim shared with the conveyor puts belt vibration straight into the load cell.</figcaption>
+  </figure>
+</section>
+
+<!-- 04 CYCLE -->
+<section>
+  <h2><span class="n">04</span>The cycle, one bag at a time</h2>
+  <figure>
+  <svg class="dgp" viewBox="0 0 2400 700" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ca" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <!-- panel 1 -->
+    <rect class="d-fill" x="60" y="90" width="420" height="70"/>
+    <rect class="d-shade" x="330" y="100" width="110" height="50"/>
+    <rect class="d-fill" x="300" y="230" width="130" height="130"/>
+    <rect class="d-dash" x="450" y="240" width="90" height="110"/>
+    <rect class="d-fill" x="295" y="385" width="140" height="130"/>
+    <text class="d-t"  x="60" y="580">1</text>
+    <text class="d-ts" x="110" y="580">Belt runs.</text>
+    <text class="d-tn" x="60" y="618">The through-beam sensor sees a bag</text>
+    <text class="d-tn" x="60" y="648">at the end stop, the belt stops.</text>
+
+    <!-- panel 2 -->
+    <rect class="d-fill" x="650" y="90" width="420" height="70"/>
+    <rect class="d-fill" x="890" y="230" width="130" height="130"/>
+    <rect class="d-shade" x="910" y="265" width="110" height="50"/>
+    <rect class="d-dash" x="1040" y="240" width="90" height="110"/>
+    <rect class="d-fill" x="885" y="385" width="140" height="130"/>
+    <path class="d-flow" d="M 965 150 V 250" marker-end="url(#ca)"/>
+    <text class="d-t"  x="650" y="580">2</text>
+    <text class="d-ts" x="700" y="580">Pusher A, 180 mm.</text>
+    <text class="d-tn" x="650" y="618">Paddle retracts clear, then</text>
+    <text class="d-tn" x="650" y="648">the QR and the weight are read.</text>
+
+    <!-- panel 3 -->
+    <rect class="d-fill" x="1240" y="90" width="420" height="70"/>
+    <rect class="d-shade" x="1510" y="100" width="110" height="50"/>
+    <rect class="d-fill" x="1480" y="230" width="130" height="130"/>
+    <rect class="d-dash" x="1630" y="240" width="90" height="110"/>
+    <rect class="d-fill" x="1475" y="385" width="140" height="130"/>
+    <rect class="d-shade" x="1490" y="405" width="110" height="50"/>
+    <path class="d-flow" d="M 1545 370 V 400" marker-end="url(#ca)"/>
+    <text class="d-t"  x="1240" y="580">3a</text>
+    <text class="d-ts" x="1310" y="580">GREEN.</text>
+    <text class="d-tn" x="1240" y="618">The next bag's stroke pushes it</text>
+    <text class="d-tn" x="1240" y="648">on down the pass lane.</text>
+
+    <!-- panel 4 -->
+    <rect class="d-fill" x="1830" y="90" width="420" height="70"/>
+    <rect class="d-shade" x="2100" y="100" width="110" height="50"/>
+    <rect class="d-fill" x="2070" y="230" width="130" height="130"/>
+    <rect class="d-dash" x="2220" y="240" width="90" height="110"/>
+    <rect class="d-shade" x="2230" y="265" width="70" height="50"/>
+    <rect class="d-fill" x="2065" y="385" width="140" height="130"/>
+    <path class="d-flow" d="M 2140 292 H 2215" marker-end="url(#ca)"/>
+    <text class="d-t"  x="1830" y="580">3b</text>
+    <text class="d-ts" x="1900" y="580">RED.</text>
+    <text class="d-tn" x="1830" y="618">Pusher B sweeps it into the chute</text>
+    <text class="d-tn" x="1830" y="648">before the next stroke comes.</text>
+  </svg>
+  <figcaption>Each panel is the same corner of the machine seen from above: belt across the top, pan in the middle, chute to the right, pass lane below. About 9 seconds a bag, so roughly 6 to 7 a minute, 400 an hour. That has to stay ahead of what Block 2 can fill — check it during commissioning, because if Block 2 is faster the belt fills up and stops the line.</figcaption>
+  </figure>
+
+  <table style="margin-top:3mm">
+    <tbody>
+      <tr><td style="width:24%" class="item">Why weigh twice</td><td>Block 2 says the fill was right. This machine proves it, on a different scale, before the bag is closed for good. A wrong fill caught here costs one bag. Caught by the customer it costs the order.</td></tr>
+      <tr><td class="item">Why the pushers are slow</td><td>Screw actuators move at about 40–50 mm/s, which is what makes the 9 second cycle. Faster means compressed air, and air means a compressor, a cabinet and a service contract. Not worth it unless Block 2 gets much faster.</td></tr>
+      <tr><td class="item">Red bags</td><td>Go back to Block 2 to be topped up or emptied. The label and the order stay valid, so nothing is reprinted. Whoever runs Block 2 empties the bin.</td></tr>
+      <tr><td class="item">Label direction</td><td>The scanner reads one side only. Bags must go onto the belt with the label facing it. If they arrive both ways round, add a second scanner opposite the first for €25 and let the software take whichever reads.</td></tr>
+      <tr><td class="item">Sealer first</td><td>Switch the FR-900 on before the first bag and let the band come up to temperature. A cold band makes a seal that looks right and is not.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 05 CONNECTIONS -->
+<section class="page-break">
+  <h2><span class="n">05</span>How it connects</h2>
+  <figure>
+  <svg class="dg2" viewBox="0 0 2400 1500" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar2" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <text class="d-t" x="40" y="55">POWER</text>
+
+    <rect class="d-fill" x="40"   y="90" width="340" height="120"/>
+    <text class="d-ts" x="80"  y="145">230 V MAINS</text>
+    <text class="d-tn" x="80"  y="185">wall socket</text>
+
+    <rect class="d-fill" x="540"  y="90" width="340" height="120"/>
+    <text class="d-ts" x="580" y="145">24 V PSU</text>
+    <text class="d-tn" x="580" y="185">10 A</text>
+
+    <rect class="d-shade" x="1040" y="90" width="400" height="120"/>
+    <text class="d-ts" x="1080" y="145">LCUS-16 RELAY</text>
+    <text class="d-tn" x="1080" y="185">8 channels of 16 used</text>
+
+    <rect class="d-fill" x="1620" y="60" width="420" height="110"/>
+    <text class="d-ts" x="1660" y="128">STACK LIGHT</text>
+    <rect class="d-fill" x="1620" y="200" width="420" height="110"/>
+    <text class="d-ts" x="1660" y="268">BELT MOTOR</text>
+    <rect class="d-fill" x="1620" y="340" width="420" height="110"/>
+    <text class="d-ts" x="1660" y="408">PUSHER A</text>
+    <rect class="d-fill" x="1620" y="480" width="420" height="110"/>
+    <text class="d-ts" x="1660" y="548">PUSHER B</text>
+
+    <path class="d-line" d="M 380 150 H 525" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 880 150 H 1025" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1440 150 H 1500 V 115 H 1605" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1500 150 V 255 H 1605" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1500 255 V 395 H 1605" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1500 395 V 535 H 1605" marker-end="url(#ar2)"/>
+
+    <rect class="d-shade" x="40" y="330" width="440" height="120"/>
+    <text class="d-ts" x="80" y="390">FR-900 SEALER</text>
+    <text class="d-tn" x="80" y="430">its own wall outlet, ~700 W</text>
+    <path class="d-line" d="M 210 210 V 320" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="530" y="400">no data, no control. It is a hotplate on a belt.</text>
+
+    <text class="d-t" x="40" y="700">DATA</text>
+
+    <rect class="d-shade" x="40" y="740" width="340" height="110"/>
+    <text class="d-ts" x="80" y="805">BALANCE</text>
+    <rect class="d-shade" x="40" y="910" width="340" height="110"/>
+    <text class="d-ts" x="80" y="975">QR SCANNER</text>
+
+    <rect class="d-fill" x="540" y="740" width="340" height="110"/>
+    <text class="d-ts" x="575" y="805">RS232 to USB</text>
+
+    <rect class="d-fill" x="1040" y="730" width="400" height="420"/>
+    <text class="d-ts" x="1080" y="915">POWERED</text>
+    <text class="d-ts" x="1080" y="960">USB HUB</text>
+    <text class="d-tn" x="1080" y="1010">own mains supply</text>
+
+    <rect class="d-fill" x="1620" y="860" width="420" height="150"/>
+    <text class="d-ts" x="1745" y="945">TABLET</text>
+
+    <path class="d-dash" d="M 380 795 H 525" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 880 795 H 1025" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 380 965 H 1025" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 1240 210 V 715" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="1265" y="520">relay USB</text>
+    <path class="d-dash" d="M 1440 935 H 1605" marker-end="url(#ar2)"/>
+
+    <text class="d-tn" x="40" y="1090">24 V FROM THE PSU, NOT THE RELAY BOARD</text>
+    <path class="d-line" d="M 210 1110 V 1172" marker-end="url(#ar2)"/>
+
+    <rect class="d-shade" x="40" y="1180" width="340" height="110"/>
+    <text class="d-ts" x="75" y="1228">Q31 SENSOR</text>
+    <text class="d-tn" x="75" y="1266">emitter + receiver</text>
+
+    <rect class="d-fill" x="540" y="1180" width="340" height="110"/>
+    <text class="d-ts" x="562" y="1228">ARDUINO NANO</text>
+    <text class="d-tn" x="562" y="1266">reads the signal wire</text>
+
+    <path class="d-sig" d="M 380 1235 H 525" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="386" y="1214">signal</text>
+    <path class="d-dash" d="M 880 1235 H 1120 V 1162" marker-end="url(#ar2)"/>
+
+    <path class="d-line" d="M 300 210 V 280 H 510 V 1400 H 1340 V 1165" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="620" y="1378">mains to the hub</text>
+
+    <line class="d-line" x1="1620" y1="1140" x2="1750" y2="1140"/>
+    <text class="d-tn" x="1770" y="1152">power</text>
+    <line class="d-dash" x1="1620" y1="1210" x2="1750" y2="1210"/>
+    <text class="d-tn" x="1770" y="1222">data, USB</text>
+    <line class="d-sig" x1="1620" y1="1280" x2="1750" y2="1280"/>
+    <text class="d-tn" x="1770" y="1292">sensor signal, hard-wired</text>
+  </svg>
+  <figcaption>Grey = equipment. Solid = power. Dashed = USB data. Everything that moves runs on the one 24 V supply and is switched by the relay board, so there is no mains anywhere except the three wall plugs. Four USB devices go into the hub — balance, scanner, relay board and the sensor's Arduino Nano — and only the hub touches the tablet. The through-beam sensor itself is powered straight off the 24 V supply, not through the relay board; only its signal wire goes to the Arduino. The sealer is on the diagram only to say it plugs into a wall and nothing else.</figcaption>
+  </figure>
+</section>
+
+<!-- 06 BUILD -->
+<section>
+  <h2><span class="n">06</span>Build and set-up order</h2>
+
+  <div class="step"><div class="no">1</div><div class="body">
+    <div class="ttl">Stand the conveyor with its belt top at 900 mm</div>
+    <div class="txt">Feed end towards Block 2, end stop away from it. Level it along its length and across.</div>
+    <div class="chk">A bag placed anywhere on the stopped belt must not drift. If it creeps, the belt is not level.</div>
+  </div></div>
+
+  <div class="step"><div class="no">2</div><div class="body">
+    <div class="ttl">Measure your balance, then cut the plinth</div>
+    <div class="txt">Feet to pan on the SHDA1002 is about 90 mm, so the plinth top lands at 810 mm. Measure the one you actually received and subtract from 900.</div>
+    <div class="chk">Balance on the plinth, straightedge laid from the belt across the pan: no daylight under either end.</div>
+  </div></div>
+
+  <div class="step"><div class="no">3</div><div class="body">
+    <div class="ttl">Set the plinth 25 mm clear of the conveyor</div>
+    <div class="txt">Pan centre 180 mm from the bag's centre line on the belt. Nothing bolted, shimmed or wedged between the two frames.</div>
+    <div class="chk">Run the belt empty and watch the balance display. It must sit on 0.00 g and not flicker. If it moves, something is touching.</div>
+  </div></div>
+
+  <div class="step"><div class="no">4</div><div class="body">
+    <div class="ttl">Screw down the bridge plate over the gap</div>
+    <div class="txt">Fix it to the conveyor side only, and leave 2 mm clearance where it overhangs the pan. A plate resting on the pan makes every weight wrong by the same invisible amount.</div>
+    <div class="chk">Press the plate down hard. The balance reading must not change at all.</div>
+  </div></div>
+
+  <div class="step"><div class="no">5</div><div class="body">
+    <div class="ttl">Mount Pusher A over the belt, Pusher B beside the pan</div>
+    <div class="txt">Both on their own brackets off the conveyor frame, never off the plinth. Paddles cut so they clear the belt surface by 3 mm and the pan surface by 3 mm.</div>
+    <div class="chk">Drive each one out and back by hand power. Fully retracted, neither paddle is over the pan.</div>
+  </div></div>
+
+  <div class="step"><div class="no">6</div><div class="body">
+    <div class="ttl">Fit the chute and the pass lane</div>
+    <div class="txt">Chute from the pan edge into the bin at about 25°. Pass lane 400 mm long, dropping 30 mm, ending in a tray beside the sealer.</div>
+    <div class="chk">Slide one bag by hand down each. Neither should need a nudge.</div>
+  </div></div>
+
+  <div class="step"><div class="no">7</div><div class="body">
+    <div class="ttl">Mount the QR scanner and the through-beam sensor at the pick position</div>
+    <div class="txt">Scanner angled at the label side of a bag sitting against the end stop, post fixed to the conveyor, not the plinth. Sensor's two L-brackets bolt to the end-stop assembly, beam 8 mm upstream of the stop face, 15 mm above the belt — see B3_Sensor_Placement.html for the exact positions.</div>
+    <div class="chk">Ten bags in a row read first time without being aimed. With the belt empty, the sensor's black wire reads high; hold a bag in the beam and it reads low.</div>
+  </div></div>
+
+  <div class="step"><div class="no">8</div><div class="body">
+    <div class="ttl">Put the stack light where the sealer operator can see it</div>
+    <div class="txt">They are the only person here, and they are facing away from the machine most of the time.</div>
+  </div></div>
+
+  <div class="step"><div class="no">9</div><div class="body">
+    <div class="ttl">Wire the 24 V side</div>
+    <div class="txt">See section 07. Lever clips and screw terminals only, no soldering. Sensor's power wires (brown/blue) go straight to the 24 V supply, not through the relay board.</div>
+    <div class="chk">Before connecting the pushers, check with a meter that no relay channel is live with the board unpowered.</div>
+  </div></div>
+
+  <div class="step"><div class="no">10</div><div class="body">
+    <div class="ttl">Wire the sensor into the Arduino, then plug in the data side</div>
+    <div class="txt">Sensor's black signal wire to Arduino pin D2, 4.7 kΩ resistor from D2 to the Arduino's 5 V pin, Arduino GND tied to the 24 V supply minus — see section 07. Then balance through its adapter, the scanner, the relay board, and the Arduino all go into the hub. The hub goes into the tablet.</div>
+    <div class="chk">Plug the hub's mains supply in first. With the beam clear, D2 should read high; break it by hand and it should read low.</div>
+  </div></div>
+
+  <div class="step"><div class="no">11</div><div class="body">
+    <div class="ttl">Give the sealer its own wall socket</div>
+    <div class="txt">It draws about 700 W warming up, and it must stand at least 600 mm from the balance. It vibrates and blows warm air, and the scale should feel neither.</div>
+    <div class="chk">Steady 0.00 g on the empty pan while the sealer is running.</div>
+  </div></div>
+
+  <div class="step"><div class="no">12</div><div class="body">
+    <div class="ttl">Commission</div>
+    <div class="txt">Check the balance against the calibration weight. Dry-run both pushers with no bags. Then one correct bag and one deliberately short bag: green to the lane, red to the chute. Then run 20 bags end to end and time them.</div>
+    <div class="chk">Both verdicts landed in the right place, no bag tipped over, and the measured rate is faster than Block 2 can fill.</div>
+  </div></div>
+</section>
+
+<!-- 07 WIRING -->
+<section>
+  <h2><span class="n">07</span>Wiring</h2>
+  <p style="margin:0 0 2.5mm">Each relay channel has three screws marked COM, NO and NC. A pusher needs two channels wired as a reversing pair: both channels off leaves both motor wires at 0 V and the pusher stopped.</p>
+  <table>
+    <thead><tr><th style="width:6%">#</th><th style="width:20%">Channel</th><th style="width:37%">From</th><th style="width:37%">To</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td>all used channels</td><td>24 V supply, plus wire, split with WAGO clips</td><td>The NO screw of every channel below</td></tr>
+      <tr><td class="num">2</td><td>all used channels</td><td>24 V supply, minus wire, split with WAGO clips</td><td>The NC screw of every channel below</td></tr>
+      <tr><td class="num">3</td><td>1, 2, 3</td><td>COM of each</td><td>Red, orange and green wires on the stack light</td></tr>
+      <tr><td class="num">4</td><td>4</td><td>COM</td><td>Belt motor, plus wire. Motor minus goes straight to the supply minus.</td></tr>
+      <tr><td class="num">5</td><td>5 and 6</td><td>COM of each</td><td>The two motor wires of Pusher A. Channel 5 on = out, channel 6 on = back.</td></tr>
+      <tr><td class="num">6</td><td>7 and 8</td><td>COM of each</td><td>The two motor wires of Pusher B, the same way round.</td></tr>
+      <tr><td class="num">7</td><td>—</td><td>Stack light common 0 V wire</td><td>Back to the 24 V supply minus</td></tr>
+      <tr><td class="num">8</td><td>not a relay channel</td><td>24 V supply, direct, not through the LCUS-16</td><td>Emitter and receiver bodies of the Q31 sensor — power both continuously, they are not switched</td></tr>
+      <tr><td class="num">9</td><td>not a relay channel</td><td>Q31 receiver's black signal wire</td><td>Arduino Nano digital pin D2, with a 4.7 kΩ resistor from D2 up to the Arduino's 5 V pin (pull-up). Arduino GND ties to the 24 V supply minus, same common ground as the sensor.</td></tr>
+      <tr><td class="num">10</td><td>not a relay channel</td><td>Arduino Nano</td><td>Powered USB hub, same as the balance and scanner. Sketch reads D2 and prints "1" while the beam is broken, "0" while it is clear.</td></tr>
+    </tbody>
+  </table>
+  <div class="box" style="margin-top:3mm">
+    <p><span class="flag">Never both channels of a pair at once.</span> Channels 5 and 6 on together, or 7 and 8, puts 24 V on both motor wires. The pusher will not move and the relay board will sit there getting warm. The software must interlock the pair, and whoever tests by hand must too.</p>
+  </div>
+  <div class="box" style="margin-top:3mm">
+    <p><span class="flag">No end-stop wiring needed for the pushers.</span> The actuators have limit switches inside. Drive one against its end and it simply stops drawing current. That is why there is no position feedback wired for the pushers.</p>
+  </div>
+  <div class="box" style="margin-top:3mm">
+    <p><span class="flag">Why a pull-up, not a direct connection.</span> The Q31 is a sinking (NPN) output — it pulls the signal wire down to 0 V when the beam breaks and otherwise leaves it floating. The pull-up resistor to the Arduino's own 5 V rail is what gives that floating state a definite "1" to read. Grounds must be common between the 24 V supply and the Arduino or the reading is meaningless.</p>
+  </div>
+</section>
+
+<!-- 08 LAMPS -->
+<section>
+  <h2><span class="n">08</span>What the lamp means, and what to do</h2>
+  <table>
+    <tbody>
+      <tr><td style="width:22%" class="item">Off</td><td>Machine idle, belt empty. Nothing to do.</td></tr>
+      <tr><td class="item">Green steady</td><td>Running normally. Bags are arriving in the pass lane. Seal them.</td></tr>
+      <tr><td class="item">Orange</td><td>Belt is full and backing up. Block 2 is filling faster than this machine sorts. Nothing is wrong, but the line is now paced by this bench.</td></tr>
+      <tr><td class="item">Red</td><td>Rejects are accumulating in the bin. Empty it and carry them back to Block 2.</td></tr>
+      <tr><td class="item">Red flashing</td><td>The machine stopped and needs a person. Three causes: the balance read nothing after a push, so a bag tipped or fell; the scanner found no label; or there is no tare on record for that bag, meaning it skipped the Block 2 scan. Clear the pan by hand, set the bag aside, and tell whoever runs the tablet.</td></tr>
+    </tbody>
+  </table>
+  <div class="box" style="margin-top:3.5mm">
+    <p><span class="flag">Daily, before the first bag</span> &nbsp; Put the calibration weight on the pan and check the reading. This is the machine that decides what ships, and it is now deciding without anyone watching it.</p>
+  </div>
+</section>
+
+<footer>
+  CBDOO Automated Doypack Line &nbsp;·&nbsp; Block 3 Automatic check-weigh and sort &nbsp;·&nbsp; 3 August 2026, rev 2 (through-beam sensor added) &nbsp;·&nbsp; supersedes the hand-fed bench version of 2 August 2026, and the B3-300 rev F sheet, which also automated the sealer
+</footer>
+
+</body>
+</html>

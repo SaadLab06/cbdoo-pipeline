@@ -1,0 +1,291 @@
+<meta charset="utf-8">
+<title>CBDOO — Where the line goes in the room</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f2f3f5; font-family:"Segoe UI",Arial,Helvetica,sans-serif; color:#16181c; }
+  .card { width:1240px; background:#fff; margin:0 auto 26px; padding:38px 44px 44px; }
+  .tag { display:inline-block; font-size:19px; font-weight:800; letter-spacing:.13em;
+         color:#fff; background:#16181c; padding:7px 15px; border-radius:3px; }
+  .tag.good { background:#1f8a4c; } .tag.bad { background:#c9342f; } .tag.ask { background:#b5751a; }
+  h1 { font-size:52px; line-height:1.05; margin:18px 0 6px; font-weight:800; letter-spacing:-.02em; }
+  h1.sm { font-size:42px; }
+  .lead { font-size:27px; line-height:1.4; margin:10px 0 0; color:#3a3f47; max-width:1080px; }
+  .lead b { color:#16181c; }
+  ul { font-size:26px; line-height:1.55; margin:16px 0 0; padding-left:34px; }
+  li { margin-bottom:9px; }
+  .rule { height:5px; background:#16181c; margin:26px 0 0; }
+  .cols { display:flex; gap:26px; margin-top:26px; }
+  .box { flex:1; border:3px solid #16181c; padding:20px 22px; }
+  .box h3 { font-size:22px; margin:0 0 10px; letter-spacing:.06em; }
+  .box p { font-size:24px; line-height:1.4; margin:0; }
+  .box.y { border-color:#b5751a; background:#fdf6e8; } .box.y h3 { color:#8a5810; }
+  .box.g { border-color:#1f8a4c; background:#eef8f1; } .box.g h3 { color:#166b3a; }
+  .box.r { border-color:#c9342f; background:#fdefee; } .box.r h3 { color:#a02722; }
+  .legend { display:flex; gap:30px; flex-wrap:wrap; margin-top:20px; font-size:21px; align-items:center; }
+  .sw { display:inline-block; width:26px; height:26px; margin-right:9px; vertical-align:-6px; border:2px solid #16181c; }
+  .fine { font-size:21px; color:#6b7078; margin-top:20px; line-height:1.45; }
+  svg { display:block; margin:26px 0 0; }
+  .big { font-size:34px; font-weight:800; line-height:1.3; margin:24px 0 0; }
+</style>
+
+<!-- ============ 1. THE ROOM ============ -->
+<div class="card" id="p1">
+  <span class="tag">1 / 6 &nbsp; THE ROOM</span>
+  <h1>Good news: your plan already works.</h1>
+  <p class="lead">You said everything moves to the top floor. So I draw the room <b>empty</b> — which is exactly
+  what I already did. <b>Nothing about your shelves matters any more.</b></p>
+  <p class="lead" style="margin-top:14px">Only one thing in that room cannot move to the top floor:
+  <b>the toilet.</b> Water pipes do not go upstairs. So the black corner stays black.</p>
+  <div id="plan1"></div>
+  <div class="cols">
+    <div class="box g"><h3>WHAT I KNOW</h3><p>Room is 10 m long, 3 m wide, 3 m high. Room will be empty.</p></div>
+    <div class="box y"><h3>WHAT I GUESSED</h3><p>Toilet = 2 m long, sticks 1.2 m into the room. <b>I invented these numbers.</b></p></div>
+    <div class="box"><h3>WHY IT MATTERS</h3><p>Next to the toilet the room is not 3 m wide any more. That is the whole problem.</p></div>
+  </div>
+  <p class="fine">All 4 options below still work if the toilet is anywhere between 1 m and 2.5 m long.
+  So you are not blocking me. I keep building.</p>
+</div>
+
+<!-- ============ 2. THE PROBLEM ============ -->
+<div class="card" id="p2">
+  <span class="tag bad">2 / 6 &nbsp; THE ONLY PROBLEM</span>
+  <h1>The room is 3 m wide. I use 3 m. Not 1 cm spare.</h1>
+  <p class="lead">Across the width the room is full: <b>table 90 cm + walking path 110 cm + table 80 cm + 20 cm off the
+  walls = 300 cm.</b> Exactly 3 m. So where the toilet makes the room thinner,
+  <b>I can only put tables on ONE wall instead of two.</b></p>
+  <div id="plan2"></div>
+  <div class="cols">
+    <div class="box r"><h3>WHAT THIS COSTS</h3><p>I lose about <b>1.9 m of table</b> — the "check &amp; seal" station is standing inside the toilet.</p></div>
+    <div class="box g"><h3>WHAT DOES NOT CHANGE</h3><p>The <b>30 steps stay the same</b>. Same people, same 110 order boxes, same 300 pouches a day.</p></div>
+    <div class="box"><h3>SO THE QUESTION IS</h3><p>Where do I find those 1.9 m back? <b>4 answers on the next pages.</b></p></div>
+  </div>
+</div>
+
+<!-- ============ 3. OPTION A ============ -->
+<div class="card" id="p3">
+  <span class="tag good">3 / 6 &nbsp; OPTION A &nbsp;— MY CHOICE</span>
+  <h1>Stack the order boxes higher, not wider.</h1>
+  <p class="lead">Today the 110 order boxes sit in a wall of <b>22 across × 5 high</b>. I make it
+  <b>13 across × 9 high</b>. Same 110 boxes, but the wall becomes <b>1.6 m shorter</b>.
+  That is the space I was missing. Everything now sits in the wide part of the room.</p>
+  <div id="plan3"></div>
+  <div class="cols">
+    <div class="box g"><h3>YOU DO</h3><p><b>Nothing.</b> You do not touch the room. The toilet stays as it is.</p></div>
+    <div class="box g"><h3>EXTRA COST</h3><p><b>Almost zero.</b> Same steel, built taller instead of longer.</p></div>
+    <div class="box y"><h3>THE CATCH</h3><p>Top box is at 1.9 m. Machine puts pouches in, machine brings the finished box down. Worker never climbs.</p></div>
+  </div>
+</div>
+
+<!-- ============ 4. OPTION B ============ -->
+<div class="card" id="p4">
+  <span class="tag">4 / 6 &nbsp; OPTION B</span>
+  <h1 class="sm">Use the short wall at the far end.</h1>
+  <p class="lead">The 3 m wall at the end of the room is empty today. I turn the <b>packing table sideways</b> and put it
+  against that wall. That gives me <b>2.4 m of table for free</b>, so the box wall only needs to go
+  <b>7 high instead of 9</b>.</p>
+  <div id="plan4"></div>
+  <div class="cols">
+    <div class="box g"><h3>GOOD</h3><p>Box wall stays low and easy. Packing sits right next to the door.</p></div>
+    <div class="box y"><h3>EXTRA COST</h3><p><b>One extra corner</b> on the belt: about <b>2 000 – 3 000 €</b> and one extra day of build.</p></div>
+    <div class="box"><h3>NEEDS</h3><p>The door must be at the <b>far end</b>, not next to the toilet. <b>Confirm this.</b></p></div>
+  </div>
+</div>
+
+<!-- ============ 5. OPTION C ============ -->
+<div class="card" id="p5">
+  <span class="tag">5 / 6 &nbsp; OPTION C</span>
+  <h1 class="sm">Give the whole toilet end back to you.</h1>
+  <p class="lead">I squeeze the complete line into <b>8 m</b> and never go near the toilet. You get a clean
+  <b>2 m × 1.7 m corner (about 3.5 m²)</b> for whatever you want — pallets, stock, a desk.</p>
+  <div id="plan5"></div>
+  <div class="cols">
+    <div class="box g"><h3>GOOD</h3><p>You gain <b>3.5 m² of free floor.</b> Nobody ever works next to the toilet.</p></div>
+    <div class="box r"><h3>THE PRICE</h3><p>The labelling table gets shorter. The worker prepares <b>one batch of orders at a time instead of two.</b> Still 300 pouches a day, but no spare buffer on a bad day.</p></div>
+    <div class="box"><h3>EXTRA COST</h3><p><b>Zero.</b> This one only costs comfort, not money.</p></div>
+  </div>
+</div>
+
+<!-- ============ 6. OPTION D ============ -->
+<div class="card" id="p6">
+  <span class="tag">6 / 6 &nbsp; OPTION D</span>
+  <h1 class="sm">Pack the parcels outside the room.</h1>
+  <p class="lead">The packing table is the only part with <b>no machine on it</b> — just a person, boxes and tape.
+  It does not need to be in this room. Put it in the corridor or the next room, by the door.
+  <b>1.5 m found instantly</b> and I change almost nothing in the machine.</p>
+  <div id="plan6"></div>
+  <div class="cols">
+    <div class="box g"><h3>GOOD</h3><p>Cheapest and fastest. Box wall stays <b>6 high</b>, nearly the original design.</p></div>
+    <div class="box y"><h3>NEEDS</h3><p>About <b>2 m of space outside the door.</b> Is there any? <b>Yes / No — that is all I need.</b></p></div>
+    <div class="box"><h3>EXTRA COST</h3><p><b>Zero.</b> The parcels leave through that door anyway.</p></div>
+  </div>
+</div>
+
+<!-- ============ 7. WHAT I NEED ============ -->
+<div class="card" id="p7">
+  <span class="tag ask">WHAT I NEED FROM YOU</span>
+  <h1>2 minutes. No measuring tape.</h1>
+  <p class="lead">I am building right now with Option A. These only make it <b>exact</b> instead of <b>almost right</b>:</p>
+  <div class="cols" style="margin-top:24px">
+    <div class="box y"><h3>1 — THE TOILET</h3><p>Stand with your back to the toilet wall and <b>walk to the end of the room. How many normal steps?</b>
+      (1 step ≈ 70 cm.) And does the toilet stick out about <b>1 metre or 1.5 metre?</b></p></div>
+    <div class="box y"><h3>2 — THE DOOR</h3><p><b>Which end is the door?</b> Next to the toilet, or the far end?
+      This decides where the parcels go out. One word is enough.</p></div>
+    <div class="box y"><h3>3 — ONE PHOTO</h3><p>Stand in the doorway, take <b>one photo</b> of the empty room, toilet included. That alone replaces all the numbers above.</p></div>
+  </div>
+  <div class="rule"></div>
+  <p class="big">Nothing here is blocking me. I keep working with Option A.<br>
+  If the toilet turns out bigger than I guessed, I switch to Option C — no work lost.</p>
+  <p class="fine">CBDOO automated order line — room layout revision F. Toilet size assumed 2.0 × 1.2 m.
+  Bin counts and belt lengths are re-checked automatically once the real toilet size is known.</p>
+</div>
+
+<script>
+let S = 100, PX = 58; const PY = 74;      // px per metre, plus label margins
+const C = { mach:'#2f6fb5', chg:'#e0a020', wc:'#16181c', walk:'#dfe3e8',
+            free:'#26a15c', bad:'#c9342f', ink:'#16181c' };
+
+function el(t, a, txt) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', t);
+  for (const k in a) n.setAttribute(k, a[k]);
+  if (txt != null) n.textContent = txt;
+  return n;
+}
+// room y (metres from the toilet wall) -> svg y
+const Y = m => PY + (3 - m) * S;
+const X = m => PX + m * S;
+
+// rows: N = far wall, S = toilet wall, W = short end wall
+const ROW = { N:[2.1,2.9], S:[0.1,1.0], W:[0.1,2.9] };
+
+function plan(id, o) {
+  S = o.s || 100;
+  const w = PX * 2 + 10 * S + (o.outside ? 165 : 0), h = PY + 3 * S + 96;
+  const g = el('svg', { width:w, height:h, viewBox:`0 0 ${w} ${h}` });
+
+  // floor + walls
+  g.appendChild(el('rect', { x:X(0), y:Y(3), width:10*S, height:3*S, fill:'#fafbfc' }));
+  // walking path
+  g.appendChild(el('rect', { x:X(0.1), y:Y(2.1), width:9.8*S, height:1.1*S, fill:C.walk }));
+  g.appendChild(el('text', { x:X(5), y:Y(1.45), 'font-size':21, fill:'#6b7078',
+                             'text-anchor':'middle', 'font-weight':700 }, 'WALKING PATH'));
+
+  // free-for-you zone
+  if (o.free) {
+    const [a,b,c,d] = o.free;
+    g.appendChild(el('rect', { x:X(a), y:Y(d), width:(b-a)*S, height:(d-c)*S,
+                               fill:'#d9f0e2', stroke:C.free, 'stroke-width':4 }));
+    g.appendChild(el('text', { x:X((a+b)/2), y:Y((c+d)/2)+4, 'font-size':22, fill:'#166b3a',
+                               'text-anchor':'middle', 'font-weight':800 }, 'FREE'));
+    g.appendChild(el('text', { x:X((a+b)/2), y:Y((c+d)/2)+30, 'font-size':22, fill:'#166b3a',
+                               'text-anchor':'middle', 'font-weight':800 }, 'FOR YOU'));
+  }
+
+  // blocks
+  (o.blocks || []).forEach(b => {
+    const [y0, y1] = ROW[b.row];
+    const fill = b.chg ? C.chg : C.mach;
+    g.appendChild(el('rect', { x:X(b.x0), y:Y(y1), width:(b.x1-b.x0)*S, height:(y1-y0)*S,
+                               fill, stroke:C.ink, 'stroke-width':3 }));
+    const cx = X(b.lx != null ? b.lx : (b.x0+b.x1)/2), cy = Y((y0+y1)/2);
+    const dark = b.chg;
+    b.t.split('|').forEach((line, i, arr) => {
+      g.appendChild(el('text', { x:cx, y:cy + (i - (arr.length-1)/2) * 27 + 9, 'font-size':23,
+                                 'text-anchor':'middle', 'font-weight':800,
+                                 fill: dark ? '#3d2a00' : '#fff' }, line));
+    });
+  });
+
+  // toilet
+  if (o.wc !== false) {
+    g.appendChild(el('rect', { x:X(8), y:Y(1.2), width:2*S, height:1.2*S, fill:C.wc }));
+    g.appendChild(el('text', { x:X(9), y:Y(0.72), 'font-size':25, fill:'#fff',
+                               'text-anchor':'middle', 'font-weight':800 }, 'TOILET'));
+    g.appendChild(el('text', { x:X(9), y:Y(0.44), 'font-size':21, fill:'#c9cdd3',
+                               'text-anchor':'middle', 'font-weight':700 }, 'CANNOT USE'));
+  }
+
+  // clash marker
+  if (o.clash) {
+    const [a,b] = o.clash;
+    g.appendChild(el('rect', { x:X(a), y:Y(1.0), width:(b-a)*S, height:0.9*S,
+                               fill:'none', stroke:C.bad, 'stroke-width':6 }));
+    g.appendChild(el('line', { x1:X(a), y1:Y(1.0), x2:X(b), y2:Y(0.1),
+                               stroke:C.bad, 'stroke-width':6 }));
+    g.appendChild(el('line', { x1:X(a), y1:Y(0.1), x2:X(b), y2:Y(1.0),
+                               stroke:C.bad, 'stroke-width':6 }));
+  }
+
+  // room outline last, on top
+  g.appendChild(el('rect', { x:X(0), y:Y(3), width:10*S, height:3*S,
+                             fill:'none', stroke:C.ink, 'stroke-width':7 }));
+
+  // door
+  if (o.door) {
+    const dx = o.door === 'W' ? X(0) : X(10);
+    g.appendChild(el('rect', { x:dx-9, y:Y(2.6), width:18, height:0.9*S, fill:'#fff',
+                               stroke:C.ink, 'stroke-width':4 }));
+    g.appendChild(el('text', { x:dx, y:Y(2.75)-46, 'font-size':21, fill:C.ink,
+                               'text-anchor':'middle', 'font-weight':800 }, 'DOOR ?'));
+  }
+
+  // outside-the-room box
+  if (o.outside) {
+    g.appendChild(el('rect', { x:X(0)-46, y:Y(2.9), width:0, height:0 }));
+    g.appendChild(el('rect', { x:X(10)+26, y:Y(2.4), width:1.1*S, height:1.6*S,
+                               fill:'#eef8f1', stroke:C.free, 'stroke-width':5,
+                               'stroke-dasharray':'12 9' }));
+    ['PACK', 'OUTSIDE', 'THE ROOM'].forEach((t,i) =>
+      g.appendChild(el('text', { x:X(10)+26+0.55*S, y:Y(1.75)+i*27, 'font-size':20,
+                                 fill:'#166b3a', 'text-anchor':'middle', 'font-weight':800 }, t)));
+  }
+
+  // dimensions
+  g.appendChild(el('text', { x:X(5), y:Y(3)-24, 'font-size':25, fill:C.ink,
+                             'text-anchor':'middle', 'font-weight':800 }, '10 m long'));
+  g.appendChild(el('text', { x:X(0)-16, y:Y(1.5), 'font-size':25, fill:C.ink,
+                             'text-anchor':'middle', 'font-weight':800,
+                             transform:`rotate(-90 ${X(0)-16} ${Y(1.5)})` }, '3 m wide'));
+  if (o.note) o.note.split('|').forEach((line, i) =>
+    g.appendChild(el('text', { x:X(0), y:Y(3)+3*S+42+i*30, 'font-size':24,
+                               fill:o.noteBad ? C.bad : C.ink, 'font-weight':800 }, line)));
+  document.getElementById(id).appendChild(g);
+}
+
+const LBL = 'LABEL|+ PILE', FIL = 'FILL|+ WEIGH', SEA = 'CHECK|+ SEAL',
+      BIN = 'ORDER BOXES|+ PACK',  BINO = 'ORDER BOXES';
+
+plan('plan1', { blocks:[], wc:true, door:'W',
+  note:'This is your drawing, just turned sideways so it fits the page.|The black corner is the toilet. Everything else is empty floor.' });
+
+plan('plan2', {
+  blocks:[ {row:'N',x0:0.1,x1:5.32,t:LBL}, {row:'N',x0:6.0,x1:9.9,t:FIL},
+           {row:'S',x0:0.1,x1:6.19,t:BIN}, {row:'S',x0:6.9,x1:9.9,t:SEA,lx:7.45} ],
+  clash:[8.0,9.9], door:'W', noteBad:true,
+  note:'TODAY: 1.9 m of the CHECK + SEAL station is standing inside the toilet.|It does not fit. I need those 1.9 m back.' });
+
+plan('plan3', {
+  blocks:[ {row:'N',x0:0.1,x1:4.0,t:FIL}, {row:'N',x0:4.7,x1:9.9,t:LBL},
+           {row:'S',x0:0.1,x1:3.1,t:SEA}, {row:'S',x0:3.7,x1:7.9,t:BIN,chg:true} ],
+  door:'W',
+  note:'OPTION A: the order-box wall (orange) is 1.6 m shorter because it is|9 boxes high, not 5. Everything fits. Nothing else moves.' });
+
+plan('plan4', {
+  blocks:[ {row:'W',x0:0.1,x1:0.9,t:'PACK|+ OUT',chg:true},
+           {row:'N',x0:1.0,x1:4.9,t:FIL}, {row:'N',x0:5.5,x1:9.9,t:LBL},
+           {row:'S',x0:1.0,x1:4.0,t:SEA}, {row:'S',x0:4.6,x1:7.9,t:BINO,chg:true} ],
+  door:'W',
+  note:'OPTION B: packing turns sideways onto the short end wall (orange).|That is 2.4 m found for free, so the box wall only needs 7 high.' });
+
+plan('plan5', {
+  blocks:[ {row:'W',x0:0.1,x1:0.9,t:'PACK|+ OUT',chg:true},
+           {row:'N',x0:1.0,x1:4.4,t:FIL}, {row:'N',x0:4.8,x1:7.9,t:LBL,chg:true},
+           {row:'S',x0:1.0,x1:3.9,t:SEA}, {row:'S',x0:4.4,x1:7.9,t:BINO,chg:true} ],
+  free:[8.0,10.0,1.2,2.9], door:'W',
+  note:'OPTION C: the whole line stops at 8 m.|You keep the green corner - about 3.5 m2 - for yourself.' });
+
+plan('plan6', {
+  blocks:[ {row:'N',x0:0.1,x1:4.0,t:FIL}, {row:'N',x0:4.7,x1:9.9,t:LBL},
+           {row:'S',x0:0.1,x1:3.1,t:SEA}, {row:'S',x0:3.7,x1:7.9,t:BINO,chg:true} ],
+  outside:true, door:'E', s:88,
+  note:'OPTION D: only the packing table leaves the room.|There is no machine on it - just a person, boxes and tape.' });
+</script>

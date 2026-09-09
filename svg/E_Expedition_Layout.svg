@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="900" viewBox="0 0 1180 900">
+<rect width="1180" height="900" fill="#fff"/>
+<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#0a7a3c"/></marker></defs>
+<text x="70.0" y="34.0" font-family="Helvetica,Arial" font-size="19" fill="#111" text-anchor="start" font-weight="700">ZONE E - EXPEDITION TABLE</text>
+<text x="70.0" y="54.0" font-family="Helvetica,Arial" font-size="9.5" fill="#777" text-anchor="start">the free strip at the door, v 0-1900 (the line is slid 1900 toward the far wall). Plan view, same u/v frame as Room_4x8_Layout.</text>
+<text x="70.0" y="72.0" font-family="Helvetica,Arial" font-size="9.5" fill="#1c4fd8" text-anchor="start" font-weight="700">Work runs RIGHT -&gt; LEFT. The operator stands once and pivots: trolley on his right, sack on his left. Nothing is carried twice.</text>
+<text x="70.0" y="90.0" font-family="Helvetica,Arial" font-size="9" fill="#c02020" text-anchor="start">CHECK ON SITE: where the stair opening really is, the WC notch size, and that a 600 x 900 trolley clears the 60 cm door.</text>
+<rect x="70.0" y="150.0" width="987.0" height="446.5" fill="none" stroke="#111" stroke-width="2.2"/>
+<rect x="951.2" y="150.0" width="105.8" height="446.5" fill="#eaeaea" stroke="#111" stroke-width="1.6"/>
+<text x="1004.1" y="373.2" font-family="Helvetica,Arial" font-size="7.5" fill="#777" text-anchor="middle" transform="rotate(-90 1004.1 373.2)">WC notch - out of the room</text>
+<line x1="140.5" y1="150.0" x2="281.5" y2="150.0" stroke="#fff" stroke-width="5"/>
+<text x="211.0" y="142.0" font-family="Helvetica,Arial" font-size="8.5" fill="#777" text-anchor="middle">door 60 cm / stairs</text>
+<line x1="70.0" y1="596.5" x2="1057.0" y2="596.5" stroke="#777" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1063.0" y="600.5" font-family="Helvetica,Arial" font-size="8" fill="#777" text-anchor="start">v 1900 - the line starts here</text>
+<rect x="422.5" y="610.6" width="70.5" height="70.5" fill="none" stroke="#777" stroke-width="1.0" stroke-dasharray="4 3"/>
+<text x="457.8" y="645.8" font-family="Helvetica,Arial" font-size="7.5" fill="#777" text-anchor="middle">tote</text>
+<rect x="140.5" y="150.0" width="235.0" height="446.5" fill="#f2fbf5" stroke="#0a7a3c" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="258.0" y="351.2" font-family="Helvetica,Arial" font-size="11" fill="#0a7a3c" text-anchor="middle" font-weight="700">AISLE</text>
+<text x="258.0" y="365.2" font-family="Helvetica,Arial" font-size="8.5" fill="#0a7a3c" text-anchor="middle">1000 clear</text>
+<text x="258.0" y="387.2" font-family="Helvetica,Arial" font-size="8" fill="#0a7a3c" text-anchor="middle">door -&gt; line,</text>
+<text x="258.0" y="399.2" font-family="Helvetica,Arial" font-size="8" fill="#0a7a3c" text-anchor="middle">trolley passes</text>
+<rect x="399.0" y="150.0" width="540.5" height="164.5" fill="#fdf8ec" stroke="#111" stroke-width="2.0"/>
+<rect x="845.5" y="150.0" width="94.0" height="164.5" fill="none" stroke="#777" stroke-width="0.9"/>
+<text x="892.5" y="164.1" font-family="Helvetica,Arial" font-size="8.5" fill="#111" text-anchor="middle" font-weight="700">1 SCAN BIN</text>
+<rect x="751.5" y="150.0" width="94.0" height="164.5" fill="none" stroke="#777" stroke-width="0.9"/>
+<text x="798.5" y="164.1" font-family="Helvetica,Arial" font-size="8.5" fill="#111" text-anchor="middle" font-weight="700">2 MAILER</text>
+<rect x="610.5" y="150.0" width="141.0" height="164.5" fill="none" stroke="#777" stroke-width="0.9"/>
+<text x="681.0" y="164.1" font-family="Helvetica,Arial" font-size="8.5" fill="#111" text-anchor="middle" font-weight="700">3 PHOTO</text>
+<rect x="469.5" y="150.0" width="141.0" height="164.5" fill="none" stroke="#777" stroke-width="0.9"/>
+<text x="540.0" y="164.1" font-family="Helvetica,Arial" font-size="8.5" fill="#111" text-anchor="middle" font-weight="700">4 LABEL + SEAL</text>
+<rect x="399.0" y="150.0" width="70.5" height="164.5" fill="none" stroke="#777" stroke-width="0.9"/>
+<text x="434.2" y="164.1" font-family="Helvetica,Arial" font-size="8.5" fill="#111" text-anchor="middle" font-weight="700">5 DONE</text>
+<rect x="751.5" y="150.0" width="188.0" height="70.5" fill="none" stroke="#b06a00" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="845.5" y="188.2" font-family="Helvetica,Arial" font-size="7.5" fill="#b06a00" text-anchor="middle">shelf (extras) 1500 AFL</text>
+<rect x="615.2" y="185.2" width="131.6" height="82.2" fill="#eef3ff" stroke="#1c4fd8" stroke-width="1.4"/>
+<text x="681.0" y="230.4" font-family="Helvetica,Arial" font-size="8" fill="#1c4fd8" text-anchor="middle">photo mat 560 x 350</text>
+<rect x="880.8" y="164.1" width="28.2" height="28.2" fill="#fdecec" stroke="#c02020" stroke-width="1.2"/>
+<text x="894.8" y="200.5" font-family="Helvetica,Arial" font-size="7.5" fill="#c02020" text-anchor="middle">scanner</text>
+<rect x="481.2" y="157.1" width="75.2" height="54.0" fill="#fdecec" stroke="#c02020" stroke-width="1.2"/>
+<text x="518.9" y="181.1" font-family="Helvetica,Arial" font-size="7.5" fill="#c02020" text-anchor="middle">label</text>
+<text x="518.9" y="191.1" font-family="Helvetica,Arial" font-size="7.5" fill="#c02020" text-anchor="middle">printer</text>
+<rect x="657.5" y="154.7" width="84.6" height="16.4" fill="#eef3ff" stroke="#1c4fd8" stroke-width="1.2"/>
+<text x="699.8" y="178.2" font-family="Helvetica,Arial" font-size="7.5" fill="#1c4fd8" text-anchor="middle">tablet</text>
+<text x="403.0" y="306.5" font-family="Helvetica,Arial" font-size="8" fill="#777" text-anchor="start">bench 2300 x 700, top 900 AFL</text>
+<rect x="798.5" y="385.0" width="141.0" height="211.5" fill="#eef6ff" stroke="#111" stroke-width="1.6"/>
+<text x="869.0" y="468.8" font-family="Helvetica,Arial" font-size="10" fill="#111" text-anchor="middle" font-weight="700">TROLLEY</text>
+<text x="869.0" y="482.8" font-family="Helvetica,Arial" font-size="8" fill="#777" text-anchor="middle">600 x 900, 3 shelves</text>
+<text x="869.0" y="502.8" font-family="Helvetica,Arial" font-size="8.5" fill="#1c4fd8" text-anchor="middle">18 bins in,</text>
+<text x="869.0" y="514.8" font-family="Helvetica,Arial" font-size="8.5" fill="#1c4fd8" text-anchor="middle">empties out</text>
+<rect x="410.8" y="361.5" width="141.0" height="141.0" fill="#f6f0ff" stroke="#111" stroke-width="1.6"/>
+<text x="481.2" y="418.0" font-family="Helvetica,Arial" font-size="9.5" fill="#111" text-anchor="middle" font-weight="700">CARRIER SACK</text>
+<text x="481.2" y="434.0" font-family="Helvetica,Arial" font-size="8" fill="#777" text-anchor="middle">on castors -</text>
+<text x="481.2" y="446.0" font-family="Helvetica,Arial" font-size="8" fill="#777" text-anchor="middle">roll it out the door</text>
+<line x1="869.0" y1="333.3" x2="798.5" y2="333.3" stroke="#0a7a3c" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="798.5" y1="345.0" x2="681.0" y2="345.0" stroke="#0a7a3c" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="681.0" y1="356.8" x2="540.0" y2="356.8" stroke="#0a7a3c" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="516.5" y1="368.5" x2="481.2" y2="352.1" stroke="#0a7a3c" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="657.5" y="373.2" font-family="Helvetica,Arial" font-size="8.5" fill="#0a7a3c" text-anchor="middle">the parcel never goes back to the right</text>
+<text x="645.8" y="443.8" font-family="Helvetica,Arial" font-size="10" fill="#111" text-anchor="middle" font-weight="700">OPERATOR STANDS HERE - one spot, pivots left/right</text>
+<text x="645.8" y="479.0" font-family="Helvetica,Arial" font-size="8.5" fill="#777" text-anchor="middle">standing depth 300 mm  -  toss to sack 851 mm</text>
+<text x="70.0" y="654.5" font-family="Helvetica,Arial" font-size="12" fill="#111" text-anchor="start" font-weight="700">CYCLE, one operator</text>
+<text x="78.0" y="672.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">take bin off the trolley, set it on the scan spot</text>
+<text x="540.0" y="672.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">3.0 s</text>
+<text x="78.0" y="685.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">present bin QR (label prints from cache, no wait)</text>
+<text x="540.0" y="685.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">1.0 s</text>
+<text x="78.0" y="698.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">pull a flat mailer, pop it open</text>
+<text x="540.0" y="698.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">4.0 s</text>
+<text x="78.0" y="711.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">tip pouches from the bin into the mailer</text>
+<text x="540.0" y="711.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">3.0 s</text>
+<text x="78.0" y="724.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">extras: reach the shelf + scan (40% of orders x 6 s)</text>
+<text x="540.0" y="724.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">2.4 s</text>
+<text x="78.0" y="737.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">pedal -> photo</text>
+<text x="540.0" y="737.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">2.0 s</text>
+<text x="78.0" y="750.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">peel label, apply</text>
+<text x="540.0" y="750.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">6.0 s</text>
+<text x="78.0" y="763.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">seal the mailer strip</text>
+<text x="540.0" y="763.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">4.0 s</text>
+<text x="78.0" y="776.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">toss into the carrier sack</text>
+<text x="540.0" y="776.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">2.0 s</text>
+<text x="78.0" y="789.5" font-family="Helvetica,Arial" font-size="8.6" fill="#111" text-anchor="start">empty bin onto the stack</text>
+<text x="540.0" y="789.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">2.0 s</text>
+<text x="78.0" y="806.5" font-family="Helvetica,Arial" font-size="9.5" fill="#111" text-anchor="start" font-weight="700">per parcel at the bench</text>
+<text x="540.0" y="806.5" font-family="Helvetica,Arial" font-size="9.5" fill="#111" text-anchor="end" font-weight="700">29.4 s</text>
+<text x="78.0" y="822.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="start">+ trolley fetch, 150 s shared over 18 bins</text>
+<text x="540.0" y="822.5" font-family="Helvetica,Arial" font-size="8.6" fill="#777" text-anchor="end">8.3 s</text>
+<text x="78.0" y="838.5" font-family="Helvetica,Arial" font-size="11" fill="#0a7a3c" text-anchor="start" font-weight="700">PER PARCEL, ALL IN</text>
+<text x="540.0" y="838.5" font-family="Helvetica,Arial" font-size="11" fill="#0a7a3c" text-anchor="end" font-weight="700">38 s</text>
+<text x="630.0" y="654.5" font-family="Helvetica,Arial" font-size="12" fill="#111" text-anchor="start" font-weight="700">WHAT THAT BUYS</text>
+<text x="630.0" y="672.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">130 orders / 300 pouches = 2.3 pouches per order.</text>
+<text x="630.0" y="686.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">A 78-bag batch is about 34 orders -&gt; 21 min of packing.</text>
+<text x="630.0" y="700.5" font-family="Helvetica,Arial" font-size="9" fill="#0a7a3c" text-anchor="start">The batch itself runs ~30 min. Packing fits inside it.</text>
+<text x="630.0" y="714.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">A full 130-order day: 82 min = 1.4 h of one person.</text>
+<text x="630.0" y="728.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start"></text>
+<text x="630.0" y="742.5" font-family="Helvetica,Arial" font-size="9" fill="#c02020" text-anchor="start" font-weight="700">BUT DO NOT INTERLEAVE IT.</text>
+<text x="630.0" y="756.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">110 bins / 34 orders per batch = 3 batches before the</text>
+<text x="630.0" y="770.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">bins run out. So pack in TWO BLOCKS a day, not per batch:</text>
+<text x="630.0" y="784.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">one flush after batch 3, one at the end. The worker stops</text>
+<text x="630.0" y="798.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start">ping-ponging and the 30 s cycle stops being a deadline.</text>
+<text x="630.0" y="812.5" font-family="Helvetica,Arial" font-size="9" fill="#111" text-anchor="start"></text>
+<text x="630.0" y="826.5" font-family="Helvetica,Arial" font-size="9" fill="#777" text-anchor="start">The waits are gone because the slow parts moved off the</text>
+<text x="630.0" y="840.5" font-family="Helvetica,Arial" font-size="9" fill="#777" text-anchor="start">critical path: the carrier label is fetched and cached the</text>
+<text x="630.0" y="854.5" font-family="Helvetica,Arial" font-size="9" fill="#777" text-anchor="start">moment the bin goes complete, so the scan just prints.</text>
+<text x="70.0" y="878.0" font-family="Helvetica,Arial" font-size="8.5" fill="#777" text-anchor="start">camera: lens 650 mm above the bench, 65 deg HFOV -&gt; frame 828 x 466 mm; still 637 x 358 mm over a 150 mm tall parcel. LED bar on the same boom, 5000 K, diffused.</text>
+</svg>

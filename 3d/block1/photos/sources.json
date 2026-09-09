@@ -1,0 +1,62 @@
+{
+  "applicator": {
+    "file": "photos/applicator.jpg",
+    "image": "https://dtm-print.eu/media/banner/1280x467-pl400e-banner.jpg",
+    "credit": "https://dtm-print.eu/en/pages/pl400e.html"
+  },
+  "printer": {
+    "file": "photos/printer.jpg",
+    "image": "https://www.zebra.com/content/dam/zebra_dam/global/zcom-web-production/web-production-photography/product-cards/model/zd421-3x2-3600.jpg",
+    "credit": "https://www.zebra.com/us/en/products/printers/desktop/zd400-series/zd421.html"
+  },
+  "rail": {
+    "file": "photos/rail.jpg",
+    "image": "https://i.ytimg.com/vi/tHn-gffborc/maxresdefault.jpg",
+    "credit": "https://www.youtube.com/watch?v=tHn-gffborc"
+  },
+  "control": {
+    "file": "photos/control.jpg",
+    "image": "https://www.elecrow.com/media/catalog/product/cache/b6b9577937e6a96f50e53ddc42983628/6/x/6x_CNC_Controller_for_FluidNC_1__52053647366d6d458e52e8.jpg",
+    "credit": "https://www.elecrow.com/6x-cnc-controller-for-fluidnc.html"
+  },
+  "feeder": {
+    "file": "photos/feeder.webp",
+    "image": "https://byfeeder.net/wp-content/uploads/2024/12/custom-friction-feeders1-1.webp",
+    "credit": "https://byfeeder.net/friction-feeders/"
+  },
+  "opener": {
+    "file": "photos/opener.jpg",
+    "image": "https://www.piab.com/cdn-cgi/image/quality=80,width=632,format=auto/globalassets/applications/bagpouchopening.jpg?ref=689BC18983",
+    "credit": "https://www.piab.com/en-us/industries/packaging/bag-pouch-and-flexible-packaging-handling/bag-and-pouch-opening"
+  },
+  "conveyor": {
+    "file": "photos/conveyor.png",
+    "image": "https://img.yigetechsaas.com/90/source/c42f0017b2c295737ec9568648b57d13.png",
+    "credit": "https://www.focusmachinery.com/product/food-grade-pu-flat-belt-conveyor-supplier.html"
+  },
+  "vid_printer": {
+    "file": "photos/vid_printer.jpg",
+    "image": "https://i.ytimg.com/vi/9B5rxDYlYds/maxresdefault.jpg",
+    "credit": "https://www.youtube.com/watch?v=9B5rxDYlYds"
+  },
+  "vid_applicator": {
+    "file": "photos/vid_applicator.jpg",
+    "image": "https://i.ytimg.com/vi/gbzD8ukJocQ/maxresdefault.jpg",
+    "credit": "https://www.youtube.com/watch?v=gbzD8ukJocQ"
+  },
+  "vid_feeder": {
+    "file": "photos/vid_feeder.jpg",
+    "image": "https://i.ytimg.com/vi/VxuqFLK_SH4/maxresdefault.jpg",
+    "credit": "https://www.youtube.com/watch?v=VxuqFLK_SH4"
+  },
+  "vid_opener": {
+    "file": "photos/vid_opener.jpg",
+    "image": "https://i.ytimg.com/vi/QepEOkc6tOM/maxresdefault.jpg",
+    "credit": "https://www.youtube.com/watch?v=QepEOkc6tOM"
+  },
+  "vid_rail": {
+    "file": "photos/vid_rail.jpg",
+    "image": "https://i.ytimg.com/vi/tHn-gffborc/maxresdefault.jpg",
+    "credit": "https://www.youtube.com/watch?v=tHn-gffborc"
+  }
+}

@@ -1,0 +1,268 @@
+"""End-to-end station flow against fake hardware — the tests that matter most.
+
+These encode the safety rules the line exists to enforce. If any of them start passing
+by accident (e.g. someone loosens a tolerance), a customer gets shorted or a parcel
+ships incomplete.
+"""
+
+import pytest
+
+from cbdoo import db
+from cbdoo.domain import Status
+from cbdoo.gantry import FakeGantry
+from cbdoo.service import Config, LineService, StationError
+
+
+#: JPEG SOI and nothing else. `save_photo` checks the magic bytes, not the pixels.
+STUB_JPEG = bytes((0xFF, 0xD8, 0xFF))
+
+
+@pytest.fixture
+def svc(tmp_path):
+    return LineService(
+        Config(db_path=str(tmp_path / "t.db"),
+               photos_dir=str(tmp_path / "photos"), dry_run=True),
+        printer=lambda z: None,
+        motion=FakeGantry(),
+    )
+
+
+def photographed(svc, order_no="10001"):
+    """The pedal press. Every parcel needs one before it can ship."""
+    svc.save_photo(order_no, STUB_JPEG)
+
+
+def one_order(svc, order_no="10001", variety="Mobydick", fmt=10, qty=1, extras=0):
+    lines = [{"kind": "POUCH", "variety": variety, "format_g": fmt, "qty": qty}]
+    lines += [{"kind": "EXTRA", "sku": f"extra-{i}"} for i in range(extras)]
+    svc.import_order(order_no, lines, carrier="GLS")
+    return svc.compose_session()
+
+
+def happy_path(svc, qr, fmt=10, tare=6.08):
+    svc.verify_print(qr)
+    svc.record_tare(qr, tare)
+    svc.confirm_fill(qr, float(fmt))
+    svc.double_check(qr, round(tare + fmt, 2))
+    svc.seal(qr)
+    return svc.sort(qr)
+
+
+# -- the happy path --------------------------------------------------------------------
+
+def test_full_pouch_lifecycle(svc):
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    out = happy_path(svc, qr)
+    assert out["bin_id"] == "A1"
+    assert db.get_pouch(svc.conn, qr)["status"] == Status.SORTED.value
+
+    info = svc.open_bin("A1")
+    photographed(svc, info["order_no"])
+    svc.complete_order(info["order_no"])
+    assert db.get_pouch(svc.conn, qr)["status"] == Status.SHIPPED.value
+
+
+def test_every_step_is_in_the_event_log(svc):
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    happy_path(svc, qr)
+    events = [r["event"] for r in svc.conn.execute(
+        "SELECT event FROM events WHERE qr=? ORDER BY id", (qr,))]
+    for expected in ("PRINTED", "TARE", "FILLED", "WEIGHED_OK", "SEALED", "SORTED"):
+        assert expected in events, f"{expected} missing from traceability log"
+
+
+# -- the refusals ----------------------------------------------------------------------
+
+def test_unknown_qr_at_the_double_check_is_ejected_not_crashed(svc):
+    one_order(svc)
+    with pytest.raises(StationError, match="reject bin"):
+        svc.double_check("CB-99999-1", 16.08)
+
+
+def test_pouch_without_a_tare_cannot_be_double_checked(svc):
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    svc.verify_print(qr)
+    svc.conn.execute("UPDATE pouches SET status=? WHERE qr=?", (Status.FILLED.value, qr))
+    svc.conn.commit()
+    with pytest.raises(StationError, match="no recorded tare"):
+        svc.double_check(qr, 16.08)
+
+
+def test_wrong_pouch_on_the_scale_is_caught_at_taring(svc):
+    s = one_order(svc, fmt=10)
+    qr = s["queue"][0]["qr"]
+    svc.verify_print(qr)
+    with pytest.raises(StationError, match="wrong pouch"):
+        svc.record_tare(qr, 8.23)     # that is a 20 g pouch
+
+
+def test_1g_format_is_held_at_composition_not_after_printing(svc):
+    """No 30-bag tare sample exists for 1 g, so it must never reach a label.
+
+    Earlier this format was queued, printed, and only failed at the tare step: a wasted
+    label plus an order stalled with no recovery path.
+    """
+    s = one_order(svc, fmt=1)
+    assert s["queue"] == []
+    assert "10001" in s["held"]
+    assert "no tare sample" in s["held"]["10001"][0]
+
+
+def test_a_1g_pouch_printed_before_the_hold_refuses_readably(svc):
+    """Defence in depth: if one slipped through, the operator gets a message, not a 500."""
+    svc.import_order("10009", [{"kind": "POUCH", "variety": "M", "format_g": 4, "qty": 1}])
+    svc.compose_session()
+    qr = svc.conn.execute("SELECT qr FROM pouches").fetchone()["qr"]
+    svc.conn.execute("UPDATE pouches SET format_g=1 WHERE qr=?", (qr,))
+    svc.conn.commit()
+    svc.verify_print(qr)
+    with pytest.raises(StationError, match="tare sample"):
+        svc.record_tare(qr, 2.5)
+
+
+def test_underweight_pouch_cannot_be_validated_at_filling(svc):
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    svc.verify_print(qr)
+    svc.record_tare(qr, 6.08)
+    with pytest.raises(StationError, match="TOPUP|UNDER"):
+        svc.confirm_fill(qr, 9.5)
+
+
+def test_underweight_pouch_is_ejected_at_the_double_check(svc):
+    """The station's whole reason to exist: catching a fill error the operator missed."""
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    svc.verify_print(qr)
+    svc.record_tare(qr, 6.08)
+    svc.confirm_fill(qr, 10.0)
+    out = svc.double_check(qr, 15.50)      # 0.58 g short of 6.08 + 10.00
+    assert out["pass"] is False
+    assert out["action"] == "EJECT"
+    assert db.get_pouch(svc.conn, qr)["status"] == Status.WEIGHED_REJECT.value
+
+
+def test_rejected_pouch_can_be_reworked_and_pass(svc):
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    svc.verify_print(qr)
+    svc.record_tare(qr, 6.08)
+    svc.confirm_fill(qr, 10.0)
+    svc.double_check(qr, 15.50)
+    svc.confirm_fill(qr, 10.0)             # topped up and re-validated
+    assert svc.double_check(qr, 16.08)["pass"] is True
+
+
+def test_reprint_of_a_shipped_order_is_a_misprint(svc):
+    s = one_order(svc)
+    qr = s["queue"][0]["qr"]
+    happy_path(svc, qr)
+    photographed(svc)
+    svc.complete_order("10001")
+    with pytest.raises(StationError, match="already"):
+        svc.verify_print(qr)
+
+
+def test_gantry_timeout_does_not_falsely_mark_a_pouch_sorted(tmp_path):
+    """Found by running the service with no gantry on the network.
+
+    A motion failure must leave the pouch SEALED, not SORTED. A false SORTED would let
+    the shipping gate pass a parcel whose pouch is still in the bucket.
+    """
+    class DeadGantry:
+        def send(self, gcode):
+            raise TimeoutError("timed out")
+
+    svc = LineService(Config(db_path=str(tmp_path / "g.db"),
+                             photos_dir=str(tmp_path / "photos"), dry_run=False),
+                      printer=lambda z: None, motion=DeadGantry())
+    one_order(svc)
+    qr = svc.conn.execute("SELECT qr FROM pouches").fetchone()["qr"]
+    svc.verify_print(qr)
+    svc.record_tare(qr, 6.08)
+    svc.confirm_fill(qr, 10.0)
+    svc.double_check(qr, 16.08)
+    svc.seal(qr)
+
+    with pytest.raises(StationError, match="rework bin"):
+        svc.sort(qr)
+    assert db.get_pouch(svc.conn, qr)["status"] == Status.SEALED.value
+    assert not svc.can_ship("10001")[0]
+    assert "MOTION_FAILED" in {r["event"] for r in
+                               svc.conn.execute("SELECT event FROM events WHERE qr=?", (qr,))}
+
+
+# -- the shipping gate -----------------------------------------------------------------
+
+def test_parcel_with_a_missing_pouch_cannot_ship(svc):
+    one_order(svc, qty=2)
+    qrs = [r["qr"] for r in svc.conn.execute("SELECT qr FROM pouches")]
+    happy_path(svc, qrs[0])
+    ok, missing = svc.can_ship("10001")
+    assert not ok and "pouch" in missing[0]
+    with pytest.raises(StationError, match="Incomplete"):
+        svc.complete_order("10001")
+
+
+def test_parcel_with_an_unscanned_extra_cannot_ship(svc):
+    one_order(svc, extras=1)
+    qr = svc.conn.execute("SELECT qr FROM pouches").fetchone()["qr"]
+    happy_path(svc, qr)
+    photographed(svc)
+    with pytest.raises(StationError, match="extra"):
+        svc.complete_order("10001")
+
+    info = svc.open_bin("A1")
+    svc.pick_extra(info["extras"][0]["id"])
+    assert svc.complete_order("10001")["status"] == "SHIPPED"
+
+
+def test_shipping_table_reminds_the_operator_about_xl_formats(svc):
+    svc.import_order("10002", [
+        {"kind": "POUCH", "variety": "Gelato", "format_g": 10, "qty": 1},
+        {"kind": "POUCH", "variety": "Gelato", "format_g": 100, "qty": 1},
+    ], carrier="GLS")
+    svc.compose_session()
+    qr = svc.conn.execute("SELECT qr FROM pouches").fetchone()["qr"]
+    happy_path(svc, qr)
+    info = svc.open_bin(svc.conn.execute(
+        "SELECT bin_id FROM bins WHERE order_no='10002'").fetchone()["bin_id"])
+    assert any("100 g" in r and "XL" in r for r in info["xl_reminders"])
+
+
+def test_xl_pouches_never_enter_the_automated_queue(svc):
+    svc.import_order("10003", [
+        {"kind": "POUCH", "variety": "Gelato", "format_g": 100, "qty": 2}], carrier="GLS")
+    s = svc.compose_session()
+    assert s["queue"] == []
+
+
+# -- session composition ---------------------------------------------------------------
+
+def test_bins_are_not_stolen_from_a_wave_in_progress(svc):
+    one_order(svc, "A")
+    first = svc.conn.execute("SELECT bin_id FROM bins WHERE order_no='A'").fetchone()["bin_id"]
+    svc.import_order("B", [{"kind": "POUCH", "variety": "X", "format_g": 4, "qty": 1}])
+    svc.compose_session()
+    assert svc.conn.execute(
+        "SELECT order_no FROM bins WHERE bin_id=?", (first,)).fetchone()["order_no"] == "A"
+
+
+def test_only_orders_with_a_bin_get_printed(svc):
+    """Printing a label the gantry cannot deliver just manufactures rework."""
+    for i in range(120):
+        svc.import_order(str(i), [{"kind": "POUCH", "variety": "X", "format_g": 4, "qty": 1}])
+    s = svc.compose_session()
+    assert len(s["queue"]) == 110          # the matrix, not the order book
+    assert len(s["unplaced"]) == 10
+
+
+def test_duplicate_webhook_does_not_duplicate_pouches(svc):
+    lines = [{"kind": "POUCH", "variety": "X", "format_g": 4, "qty": 1}]
+    svc.import_order("D1", lines)
+    svc.import_order("D1", lines)          # WooCommerce fires order.updated repeatedly
+    svc.compose_session()
+    assert svc.conn.execute("SELECT COUNT(*) c FROM pouches").fetchone()["c"] == 1

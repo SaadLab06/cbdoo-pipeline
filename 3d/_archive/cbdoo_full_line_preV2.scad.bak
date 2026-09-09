@@ -1,0 +1,105 @@
+// ============================================================
+// CBDOO — AUTOMATED ORDER-PREPARATION LINE : FULL ASSEMBLY
+// Labelling > Filling > Double-check + Seal > Sorting + Shipping
+// Epoxy factory floor, safety zones, flow arrows, dimension
+// lines, engineering title block, LED legend, 1 m scale bar.
+// Units = mm. F5 preview / F6 render.
+// ============================================================
+
+use <cbdoo_lib.scad>
+use <block1_labelling.scad>
+use <block2_filling.scad>
+use <block3_doublecheck_sealing.scad>
+use <block4_sorting_shipping.scad>
+
+$fn = 20;
+
+// ---- line layout along the flow ----
+X1 = 0;      // Block 1 : Labelling        (x 0..2400)
+X2 = 2900;   // Block 2 : Filling          (x 2900..4900 + belt)
+X3 = 5300;   // Block 3 : Check + Seal     (x 5300..8200)
+X4 = 8700;   // Block 4 : Sorting+Shipping (gantry x 8700..10300)
+
+// yellow flow arrow on the floor, length len along +X
+module flow_arrow(len) color(C_YEL()) {
+    translate([0, -38, 0]) cube([len - 150, 76, 3]);
+    translate([len - 160, -105, 0]) linear_extrude(3) polygon([[0, 0], [0, 210], [160, 105]]);
+}
+
+// ============================================================
+// FACTORY FLOOR
+// ============================================================
+color([0.87, 0.87, 0.88]) translate([-3600, -3600, -40]) cube([16600, 6900, 40]);
+// subtle 1 m grid
+color([0.81, 0.82, 0.83]) for (gx = [-3000 : 1000 : 12800]) translate([gx, -3600, 0]) cube([5, 6900, 1]);
+color([0.81, 0.82, 0.83]) for (gy = [-3000 : 1000 : 3200]) translate([-3600, gy, 0]) cube([16600, 5, 1]);
+// pedestrian walkway along the front
+color([0.62, 0.64, 0.66]) translate([-3600, -3350, 0]) cube([16600, 500, 2]);
+color(C_YEL()) for (yy = [-3360, -2850]) translate([-3600, yy, 0]) cube([16600, 24, 3]);
+
+// ============================================================
+// THE FOUR BLOCKS
+// ============================================================
+translate([X1, 0, 0]) block1();
+translate([X2, 0, 0]) block2();
+translate([X3, 0, 0]) block3();
+translate([X4, 0, 0]) block4();
+
+// flow arrows between blocks
+translate([X1 + 2450, 880, 0]) flow_arrow(420);                       // stacks -> filling bench
+translate([X2 + 2030, 120, 0]) flow_arrow(X3 - X2 - 2060);            // placement belt -> buffer belt
+translate([X3 + 2950, 120, 0]) flow_arrow(X4 - X3 - 2980);            // bucket -> gantry
+translate([X4 + 800, -350, 0]) rotate([0, 0, -90]) flow_arrow(700);   // gantry -> shipping table
+
+// ============================================================
+// DIMENSIONS
+// ============================================================
+translate([X1, -2550, 0]) dim_x(X4 + 1600, str("TOTAL  ~ ", (X4 + 1600) / 1000, " m"));
+translate([X4, 2350, 0]) dim_x(1600, "GANTRY  1 600");
+translate([X4 + 1950, 0, 0]) dim_y(1100, "1 100");
+
+// ============================================================
+// TITLE BLOCK + LEGEND + SCALE BAR
+// ============================================================
+module title_block() {
+    for (xx = [120, 2960]) translate([xx, 0, 0]) post40(2050);
+    translate([0, -22, 700]) {
+        color([0.97, 0.97, 0.97]) cube([3120, 22, 1350]);
+        color(C_BLUE()) translate([0, -4, 1150]) cube([3120, 5, 200]);
+        color(C_WHITE()) translate([60, -7, 1210]) rotate([90, 0, 0]) linear_extrude(2)
+            text("CBDOO  -  AUTOMATED ORDER LINE", size = 132);
+        lines = ["300+ pouches / day   -   Monday peak ~130 orders",
+                 "3 -> 2 operators   -   QR identity on every pouch",
+                 "LABEL  >  FILL  >  CHECK + SEAL  >  SORT  >  SHIP",
+                 "Scale 1:1 (mm)  -  July 2026  -  rev. C  (40-bin sorter)"];
+        color([0.22, 0.22, 0.25]) for (i = [0 : 3])
+            translate([60, -4, 990 - i * 105]) rotate([90, 0, 0]) linear_extrude(2) text(lines[i], size = 62);
+        color(C_YEL()) translate([0, -4, 0]) cube([3120, 5, 26]);
+    }
+}
+translate([-3350, -2100, 0]) title_block();
+
+module led_legend() {
+    translate([720, 0, 0]) post40(1500);
+    translate([0, -20, 760]) {
+        color([0.97, 0.97, 0.97]) cube([1480, 20, 640]);
+        color(C_BLUE()) translate([0, -3, 540]) cube([1480, 4, 100]);
+        color(C_WHITE()) translate([40, -5, 566]) rotate([90, 0, 0]) linear_extrude(2) text("LED STATUS", size = 56);
+        chips = [[C_GREEN(), "complete / weight OK"],
+                 [C_AMBER(), "awaiting 50-100 g top-up"],
+                 [C_RED(),   "pouches missing / short"]];
+        for (i = [0 : 2]) {
+            color(chips[i][0]) translate([46, -4, 400 - i * 130]) cube([80, 5, 80]);
+            color([0.22, 0.22, 0.25]) translate([170, -4, 420 - i * 130]) rotate([90, 0, 0]) linear_extrude(2)
+                text(chips[i][1], size = 46);
+        }
+    }
+}
+translate([200, -2350, 0]) led_legend();
+
+// 1 m scale bar on the floor
+translate([2200, -2900, 0]) {
+    for (i = [0 : 3]) color(i % 2 == 0 ? [0.08, 0.08, 0.08] : [0.97, 0.97, 0.97])
+        translate([i * 250, 0, 0]) cube([250, 90, 3]);
+    color([0.08, 0.08, 0.08]) translate([1080, 0, 0]) linear_extrude(3) text("1 m", size = 110);
+}

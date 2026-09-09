@@ -1,0 +1,20 @@
+<svg viewBox="0 0 648 358" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="324" y="40" font-size="22" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Double-check</text>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker><marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a8241b"/></marker></defs>
+<rect x="60.0" y="90.0" width="105.4" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="112.7" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Filled bag</text>
+<text x="112.7" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">arrives</text>
+<rect x="211.4" y="90.0" width="187.2" height="74.0" rx="10" fill="#e6e6e6" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="305.0" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Worker weighs it</text>
+<text x="305.0" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">& scans the QR code</text>
+<rect x="444.5" y="90.0" width="143.6" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="516.4" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Good bag</text>
+<text x="516.4" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">goes to sealing</text>
+<line x1="165.4" y1="127.0" x2="205.4" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="398.5" y1="127.0" x2="438.5" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="305.0" y1="164.0" x2="305.0" y2="228.0" stroke="#a8241b" stroke-width="2" marker-end="url(#arrowRed)"/>
+<rect x="254.9" y="234.0" width="100.0" height="74.0" rx="10" fill="#f7e9e8" stroke="#a8241b" stroke-width="1.5"/>
+<text x="305.0" y="266.0" font-size="16" fill="#a8241b" text-anchor="middle">Bad bag</text>
+<text x="305.0" y="286.0" font-size="16" fill="#a8241b" text-anchor="middle">set aside</text>
+</svg>

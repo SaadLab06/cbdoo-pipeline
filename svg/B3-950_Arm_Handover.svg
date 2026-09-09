@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1159" viewBox="0 0 1660 1159">
+<rect width="1660" height="1159" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-950</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">HANDING OVER TO BLOCK 4</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Where Block 3 stops today, the one option that would let it stop later, and everything still unanswered.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">AB · THE ORDER IS FIXED, AND IT DECIDES EVERYTHING</text>
+<line x1="40.0" y1="140.0" x2="1040.0" y2="140.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="158.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The bag is weighed while it is still OPEN, because Block 2 fills it and the check has to happen before it is closed. A bag that fails must not have been sealed, or a recoverable bag</text>
+<text x="52.0" y="175.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">becomes waste. So the sequence weigh, then seal, is not a preference, it is a constraint. Everything below follows from it.</text>
+<text x="52.0" y="204.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">Today Block 3 ends at the pass shelf. A person lifts the bag off, seals it, and sets it on Block 4's gantry tray, which parks at 900 at the east end of its rail, level with this table. That person</text>
+<text x="52.0" y="220.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">is the only manual step left between two automated blocks, and that is the whole argument for changing it: a chain with one human in the middle still needs a human present the entire</text>
+<text x="52.0" y="237.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">time. Closing the gap is what turns a faster operator into a machine that runs on its own.</text>
+<text x="1080.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">AC · THE ARC IS FULL</text>
+<line x1="1080.0" y1="140.0" x2="1620.0" y2="140.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="1092.0" y="158.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">A wall-mounted arm has 180 degrees to work in. The four stations and their clearances already span</text>
+<text x="1092.0" y="174.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">177.5 of it. There is no room to append a fifth.</text>
+<rect x="1092.0" y="198.0" width="520.0" height="82.0" rx="4" fill="none" stroke="#a8241b" stroke-width="1.4"/>
+<text x="1107.0" y="220.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#a8241b" font-weight="bold" text-anchor="start">SO A SEALER CANNOT BE ADDED, ONLY SWAPPED IN</text>
+<text x="1107.0" y="238.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">If sealing joins Block 3, position 5 stops being a pass shelf and becomes seal-and-hand-over.</text>
+<text x="1107.0" y="254.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">The bag no longer waits on a shelf, so the shelf is not needed. That fits in the existing arc with</text>
+<text x="1107.0" y="270.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">nothing else moving.</text>
+<text x="40.0" y="470.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">AD · THE TWO OPTIONS</text>
+<line x1="40.0" y1="482.0" x2="1620.0" y2="482.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="60.0" y="500.0" width="760.0" height="320.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.4"/>
+<rect x="60.0" y="500.0" width="760.0" height="36.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.4"/>
+<circle cx="84.0" cy="518.0" r="12.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="84.0" y="522.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">A</text>
+<text x="108.0" y="523.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">KEEP THE HUMAN BRIDGE</text>
+<text x="76.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">This is the baseline. Nothing to buy.</text>
+<text x="76.0" y="580.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Cost</text>
+<text x="212.0" y="580.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Nothing.</text>
+<text x="76.0" y="600.9" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Cycle</text>
+<text x="212.0" y="600.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">11.6 s at the arm, then a person.</text>
+<text x="76.0" y="621.8" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">What it needs</text>
+<text x="212.0" y="621.8" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">An operator standing between Block 3 and Block 4 for the whole run.</text>
+<text x="76.0" y="642.7" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Why it might be right</text>
+<text x="212.0" y="642.7" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">300 bags a day is about an hour of work. Somebody is in the room anyway, and this is the option that cannot fail on</text>
+<text x="212.0" y="658.6" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">a technicality.</text>
+<rect x="842.0" y="500.0" width="760.0" height="320.0" rx="4" fill="#ffffff" stroke="#a8241b" stroke-width="1.4"/>
+<rect x="842.0" y="500.0" width="760.0" height="36.0" rx="4" fill="#f4f4f4" stroke="#a8241b" stroke-width="1.4"/>
+<circle cx="866.0" cy="518.0" r="12.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="866.0" y="522.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">B</text>
+<text x="890.0" y="523.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">SEAL AT POSITION 5, HAND STRAIGHT TO THE GANTRY</text>
+<text x="858.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Position 5 becomes a sealer. The arm places the sealed bag on Block 4's tray itself.</text>
+<text x="858.0" y="580.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Cost</text>
+<text x="994.0" y="580.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">A sealer, a mouth guide fixture, and the bench work to prove it. Not yet quoted.</text>
+<text x="858.0" y="600.9" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Cycle</text>
+<text x="994.0" y="600.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">About 15.6 s, so roughly 230 an hour. Still clears a day's demand in 78 minutes.</text>
+<text x="858.0" y="621.8" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">What it needs</text>
+<text x="994.0" y="621.8" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">An impulse sealer with a stationary bag and jaws that close on it. NOT an FR-900 band sealer, which pulls the bag</text>
+<text x="994.0" y="637.7" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">through moving jaws and needs human rhythm.</text>
+<text x="858.0" y="658.6" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">The catch</text>
+<text x="994.0" y="658.6" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Pneumatic sealers need a compressor, and this line deliberately avoided one; the vacuum is a 12 V diaphragm pump</text>
+<text x="994.0" y="674.5" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">for exactly that reason. Use an electrically actuated jaw, or close a manual bench sealer with one of the 24 V linear</text>
+<text x="994.0" y="690.4" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">actuators already specified in the v1 design.</text>
+<text x="40.0" y="860.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">AE · THE HARD PART OF OPTION B IS NOT THE ARM</text>
+<line x1="40.0" y1="872.0" x2="1040.0" y2="872.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="890.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">It is the bag mouth. Before the jaws close, the two film layers have to be pinched flat, and a vacuum cup cannot smooth a wrinkle. That needs a tapered mouth guide the arm pushes the</text>
+<text x="52.0" y="906.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">bag into, so the fixture flattens the film rather than the robot. Ranked risks: a wrinkle becomes a channel and the seal leaks; product or dust in the seal zone stops it bonding; and the 1 g</text>
+<text x="52.0" y="923.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">bag is the worst case, because at 2 % full its mouth is the floppiest of all six sizes. Bench-prove it with a 1 g bag before anything is fabricated.</text>
+<text x="1080.0" y="860.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">AF · STILL OPEN</text>
+<line x1="1080.0" y1="872.0" x2="1620.0" y2="872.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="1092.0" y="890.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<text x="1342.0" y="890.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<line x1="1092.0" y1="898.0" x2="1612.0" y2="898.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="1092.0" y="916.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="bold" text-anchor="start">Is the pass band 0.01 g or ±0.5 g?</text>
+<text x="1342.0" y="916.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">Asked three times, never answered. If it is ±0.5 g a</text>
+<text x="1342.0" y="931.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">much simpler machine does this job. Ask before</text>
+<text x="1342.0" y="946.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">ordering anything.</text>
+<line x1="1092.0" y1="964.0" x2="1612.0" y2="964.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1092.0" y="971.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">Does sealing join Block 3?</text>
+<text x="1342.0" y="971.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Lukas's call. Option A or B above.</text>
+<line x1="1092.0" y1="989.0" x2="1612.0" y2="989.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1092.0" y="996.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">NT-90 read range at 120 mm</text>
+<text x="1342.0" y="996.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Confirm with the supplier before the hoop is cut.</text>
+<line x1="1092.0" y1="1014.0" x2="1612.0" y2="1014.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1092.0" y="1021.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">Does the balance ship with its serial lead?</text>
+<text x="1342.0" y="1021.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Ask Mona. The same answer removes an adapter</text>
+<text x="1342.0" y="1036.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">from Block 2 too.</text>
+<line x1="1092.0" y1="1054.0" x2="1612.0" y2="1054.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1092.0" y="1061.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">Does the pan settle with the arm moving?</text>
+<text x="1342.0" y="1061.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bench test. No data sheet answers it.</text>
+<line x1="1092.0" y1="1079.0" x2="1612.0" y2="1079.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1092.0" y="1086.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">Cell risk assessment</text>
+<text x="1342.0" y="1086.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Owed by the integrator, not the supplier.</text>
+<line x1="1092.0" y1="1104.0" x2="1612.0" y2="1104.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+</svg>

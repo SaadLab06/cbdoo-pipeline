@@ -1,0 +1,316 @@
+{
+  "_comment": "SAMPLE SLICE — single conveyor module. Master dimension + part table.",
+  "_units": "mm",
+  "meta": {
+    "assembly": "CV-100",
+    "title": "Transport Conveyor Module",
+    "project": "CBDOO Automated Doypack Line",
+    "rev": "A",
+    "drawn_by": "CBDOO Engineering",
+    "sheet": "1 / 1",
+    "scale": "1:10",
+    "date": "2026-07-26"
+  },
+  "dims": {
+    "length": 1000,
+    "belt_width": 200,
+    "top_of_belt": 900,
+    "extrusion": 40,
+    "roller_dia": 50,
+    "roller_face": 210,
+    "belt_thk": 2,
+    "side_rail_gap": 260,
+    "guide_height": 30,
+    "foot_thread": 8,
+    "motor_frame": 57
+  },
+  "parts": [
+    {
+      "id": "rail",
+      "item": 1,
+      "name": "Side rail, 40x40 V-slot extrusion",
+      "qty": 2,
+      "spec": "L = 1000 mm, cut square, ends faced",
+      "material": "Aluminium 6063-T6, natural anodised",
+      "sku": "HFS5-4040-1000",
+      "supplier": "Misumi",
+      "unit_eur": 14.2,
+      "render_material": "alu_extrusion",
+      "explode": [
+        0,
+        0,
+        250
+      ]
+    },
+    {
+      "id": "crossmember",
+      "item": 2,
+      "name": "Cross member, 40x40 V-slot extrusion",
+      "qty": 2,
+      "spec": "L = 180 mm, tapped M8 both ends",
+      "material": "Aluminium 6063-T6, natural anodised",
+      "sku": "HFS5-4040-180",
+      "supplier": "Misumi",
+      "unit_eur": 4.1,
+      "render_material": "alu_extrusion",
+      "explode": [
+        0,
+        0,
+        150
+      ]
+    },
+    {
+      "id": "leg",
+      "item": 3,
+      "name": "Leg, 40x40 V-slot extrusion",
+      "qty": 4,
+      "spec": "L = {leg_len} mm (derived from top-of-belt)",
+      "material": "Aluminium 6063-T6, natural anodised",
+      "sku": "HFS5-4040-{leg_len}",
+      "supplier": "Misumi",
+      "unit_eur": 12.6,
+      "render_material": "alu_extrusion",
+      "explode": [
+        0,
+        0,
+        -40
+      ]
+    },
+    {
+      "id": "roller",
+      "item": 4,
+      "name": "Drum roller, dia 50 x 210 face",
+      "qty": 2,
+      "spec": "Crowned, sealed bearings, 8 mm hex spring shaft",
+      "material": "Stainless 304, food contact",
+      "sku": "S3500-050-210-HX",
+      "supplier": "Interroll",
+      "unit_eur": 38.0,
+      "render_material": "steel",
+      "explode": [
+        0,
+        0,
+        350
+      ]
+    },
+    {
+      "id": "belt",
+      "item": 5,
+      "name": "Conveyor belt, endless PU 2 mm",
+      "qty": 1,
+      "spec": "Width 200 mm, endless welded, FDA / EU 1935-2004",
+      "material": "Polyurethane, blue, smooth",
+      "sku": "NAT-8EIWT-200",
+      "supplier": "Habasit",
+      "unit_eur": 62.0,
+      "render_material": "belt",
+      "explode": [
+        0,
+        0,
+        500
+      ]
+    },
+    {
+      "id": "sideguide",
+      "item": 6,
+      "name": "Product side guide, 30 mm",
+      "qty": 2,
+      "spec": "Folded 2 mm sheet, radiused top edge",
+      "material": "Stainless 304, brushed",
+      "sku": "SG-030-1000",
+      "supplier": "Fabricated",
+      "unit_eur": 22.0,
+      "render_material": "steel",
+      "explode": [
+        0,
+        0,
+        610
+      ]
+    },
+    {
+      "id": "motorplate",
+      "item": 7,
+      "name": "Motor mount plate",
+      "qty": 1,
+      "spec": "6 mm plate, NEMA23 bolt circle + slotted tensioning",
+      "material": "Aluminium 5083, bead blasted",
+      "sku": "MP-N23-CV100",
+      "supplier": "Fabricated",
+      "unit_eur": 18.5,
+      "render_material": "alu_plate",
+      "explode": [
+        -230,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "motor",
+      "item": 8,
+      "name": "Stepper motor NEMA23 + 10:1 planetary",
+      "qty": 1,
+      "spec": "3.0 Nm holding, 8 mm D-shaft, IP54",
+      "material": "-",
+      "sku": "57HS76-3004-PG10",
+      "supplier": "StepperOnline",
+      "unit_eur": 74.0,
+      "render_material": "motor",
+      "explode": [
+        -420,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "bracket",
+      "item": 9,
+      "name": "Corner bracket 40x40, black",
+      "qty": 12,
+      "spec": "Incl. 2x M5x10 BHCS + 2x M5 T-nut per bracket",
+      "material": "Die-cast zinc, black",
+      "sku": "HBLFSN5",
+      "supplier": "Misumi",
+      "unit_eur": 2.3,
+      "render_material": "black_poly",
+      "explode": [
+        0,
+        0,
+        80
+      ]
+    },
+    {
+      "id": "foot",
+      "item": 10,
+      "name": "Levelling foot M8 x 50, dia 60 base",
+      "qty": 4,
+      "spec": "Adjustment range 25 mm, anti-slip pad",
+      "material": "Steel stud, nylon base",
+      "sku": "LV.F-60-M8x50",
+      "supplier": "Elesa",
+      "unit_eur": 6.4,
+      "render_material": "black_poly",
+      "explode": [
+        0,
+        0,
+        -190
+      ]
+    }
+  ],
+  "build_steps": [
+    {
+      "n": 1,
+      "parts": [
+        "leg",
+        "foot"
+      ],
+      "text": "Thread one levelling foot into the tapped end of each of the 4 legs. Leave 12 mm of stud exposed for later levelling."
+    },
+    {
+      "n": 2,
+      "parts": [
+        "rail",
+        "leg",
+        "bracket"
+      ],
+      "text": "Stand the 2 side rails on edge. Bolt 2 legs to each rail with corner brackets, set 120 mm in from each rail end. Do not fully torque yet."
+    },
+    {
+      "n": 3,
+      "parts": [
+        "crossmember",
+        "bracket"
+      ],
+      "text": "Join the 2 rail-and-leg sub-frames with the 2 cross members at 260 mm centres. Square the frame on a flat surface, then torque all M5 to 5 Nm."
+    },
+    {
+      "n": 4,
+      "parts": [
+        "roller"
+      ],
+      "text": "Drop both drum rollers into the rail end slots. Compress the hex spring shaft to seat. Check the rollers spin free by hand."
+    },
+    {
+      "n": 5,
+      "parts": [
+        "belt"
+      ],
+      "text": "Slide the endless belt over both rollers. Tension by sliding the drive roller outward 4-6 mm, then lock."
+    },
+    {
+      "n": 6,
+      "parts": [
+        "motorplate",
+        "motor"
+      ],
+      "text": "Bolt the motor plate to the drive-end rail. Mount the NEMA23 gearmotor, align the coupling to the roller shaft within 0.2 mm, then tension the plate slots."
+    },
+    {
+      "n": 7,
+      "parts": [
+        "sideguide"
+      ],
+      "text": "Fit both side guides at 210 mm centres, 4 mm clear of the belt surface. Confirm a doypack cannot pass under the guide."
+    },
+    {
+      "n": 8,
+      "parts": [],
+      "text": "Level the frame with the 4 feet to within 1 mm across the length. Jog the motor and confirm the belt tracks centre over 3 full revolutions."
+    }
+  ],
+  "render_materials": {
+    "alu_extrusion": {
+      "rgb": [
+        0.55,
+        0.57,
+        0.6
+      ],
+      "metallic": 0.55,
+      "rough": 0.44
+    },
+    "alu_plate": {
+      "rgb": [
+        0.5,
+        0.52,
+        0.55
+      ],
+      "metallic": 0.55,
+      "rough": 0.56
+    },
+    "steel": {
+      "rgb": [
+        0.62,
+        0.64,
+        0.67
+      ],
+      "metallic": 0.7,
+      "rough": 0.3
+    },
+    "belt": {
+      "rgb": [
+        0.12,
+        0.28,
+        0.48
+      ],
+      "metallic": 0.0,
+      "rough": 0.62
+    },
+    "motor": {
+      "rgb": [
+        0.17,
+        0.18,
+        0.2
+      ],
+      "metallic": 0.45,
+      "rough": 0.48
+    },
+    "black_poly": {
+      "rgb": [
+        0.13,
+        0.13,
+        0.15
+      ],
+      "metallic": 0.0,
+      "rough": 0.58
+    }
+  }
+}

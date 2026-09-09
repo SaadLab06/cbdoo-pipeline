@@ -1,0 +1,305 @@
+{
+  "_comment": "BLOCK 2 (FILLING, steps 7-15) — build-level detail for the blueprint and assembly guide.",
+  "_rule": "Shared dimensions are NOT repeated here. Bench heights, the safety zone, the block envelope and the crossover rectangle come from ../engine/params.json via lineparams. This file holds only what is specific to building B2.",
+  "_units": "mm, EUR",
+  "meta": {
+    "project": "CBDOO Automated Doypack Line",
+    "assembly": "B2-200",
+    "block": "B2",
+    "title": "Filling station + cross-transfer to the return row",
+    "steps": "Process steps 7-15",
+    "rev": "C",
+    "date": "2026-07-27",
+    "scale": "1:20",
+    "sheet": "1 of 1",
+    "drawn_by": "CBDOO Engineering",
+    "model": "blocks/block2_filling_v3.scad",
+    "spec_source": "English/PIPELINE_SCHEMA_EN.md steps 7-15",
+    "bom_source": "English/HARDWARE_BOM_EN.md section 2",
+    "pdf": "CBDOO_B2_Filling.pdf",
+    "summary": "Scans each labelled pouch to prove an open order exists for it, tares that individual bag, fills it to weight on one of four 0.01 g scales, and puts it on the belt that crosses the walkway to the check-and-seal row. The tare is per bag, not a fixed offset — a doypack's own weight varies by about 0.3 g, which is thirty times the tolerance."
+  },
+  "dims": {
+    "_note": "These are the numbers block2_filling_v3.scad builds from. Anything derivable is computed in b2params.py, not typed.",
+    "shelf_l": 1200,
+    "shelf_w": 800,
+    "bench_x": 1300,
+    "bench_l": 2000,
+    "bench_w": 800,
+    "scale_offset": 420,
+    "scale_pitch": 400,
+    "scale_count": 4,
+    "scale_w": 170,
+    "scale_d": 230,
+    "tub_count": 4,
+    "tub_offset": 120,
+    "tub_pitch": 440,
+    "tub_w": 260,
+    "tub_d": 200,
+    "tub_y": 100,
+    "cup_count": 3,
+    "cup_offset": 640,
+    "conv_x": 3400,
+    "conv_l": 500,
+    "conv_w": 240,
+    "conv_y": 250,
+    "tallest_over_bench": 250,
+    "varieties": 4
+  },
+  "schematic": {
+    "in": ["Flat trays of labelled empties, carried from B1", "Bulk product, decanted into 4 lidded tubs", "Open orders in the pouch registry"],
+    "ops": [
+      ["7", "Take a pile", "Operator lifts a tray onto the staging shelf. The tablet shows the run."],
+      ["8-9", "Scan + open", "Fixed QR reader proves an open order exists; venturi cups open the bag."],
+      ["10", "Tare THIS bag", "Empty bag on the scale, tare. Bag weight varies ~0.3 g between bags."],
+      ["11-13", "Fill to weight", "Scoop from the tub. LED: green OK, orange top-up, red short."],
+      ["14-15", "Place out", "Filled pouch onto the placement conveyor, then across the walkway."]
+    ],
+    "out": ["Filled, closed, unsealed pouches on a 912 mm belt", "Status per pouch: PILED -> PRINT_VERIFIED -> FILLED", "Misprints diverted to the reject tray"]
+  },
+  "_plan_note": "r = [x0,y0,x1,y1] in block-local mm. n/dx repeat the rectangle along X. b2params.py fails if any of these falls outside the derived envelope.",
+  "plan": [
+    {"r": [0, 0, 1200, 800], "cls": "made", "label": "STAGING SHELF {shelf_l} x {shelf_w} @ {shelf_h}"},
+    {"r": [1300, 0, 3300, 800], "cls": "made", "label": "FILL BENCH {bench_l} x {bench_w} @ {bench_h}"},
+    {"r": [1340, 120, 1400, 180], "cls": "bought", "label": "1  ENTRY QR SCAN (print verify)"},
+    {"r": [1430, 60, 1600, 260], "cls": "made", "label": "2  MISPRINT REJECT TRAY"},
+    {"r": [1720, 420, 1890, 650], "cls": "bought", "n": 4, "dx": 400, "label": "3  4x KERN PCB 1000-2 @ 0.01 g"},
+    {"r": [1775, 675, 1825, 725], "cls": "bought", "n": 4, "dx": 400, "label": "4  STACK LIGHT PER SCALE"},
+    {"r": [1450, 560, 1750, 720], "cls": "bought", "label": "5  TABLET — guidance + verify"},
+    {"r": [1900, 140, 1980, 220], "cls": "made", "n": 3, "dx": 400, "label": "6  POUR CUPS"},
+    {"r": [1420, 100, 1680, 300], "cls": "made", "n": 4, "dx": 440, "label": "7  4x 20 L DECANT TUB (lower shelf)"},
+    {"r": [3400, 205, 3900, 495], "cls": "belt", "label": "8  PLACEMENT CONVEYOR -> cross-transfer"}
+  ],
+  "flow": [[600, 400], [1370, 200], [1600, 380], [1900, 500], [2900, 500], [3350, 380], [3800, 350]],
+  "ga_dim_h": [[0, 1200, "{shelf_l}"], [1300, 3300, "{bench_l}"], [0, 3900, "{env_x1}"]],
+  "ga_dim_v": [[0, 800, "{env_depth}"]],
+  "heights": [
+    ["Staging shelf worktop", "{shelf_h}"],
+    ["Fill bench worktop", "{bench_h}"],
+    ["Placement belt surface", "{belt_top}"],
+    ["Tallest point of the block", "{env_h}"]
+  ],
+  "install": [
+    ["Power", "One 230 V 16 A socket circuit, 6 outlets. Four scales at ~15 W each, the tablet dock, the scan reader, the placement conveyor motor ~60 W and the cross-transfer conveyor motor ~90 W. Under 300 W in total; the circuit is for outlet count, not load."],
+    ["Compressed air", "6 bar, ~50 l/min free air for the bag-opener venturi. This is the primary supply; B1 tees off it."],
+    ["Network", "WiFi for the tablet and a wired drop for the Newland FM430. The four scales stream over USB to the same tablet dock — they are serial devices, not network devices."],
+    ["Floor", "Level to 3 mm over the {bench_l} mm bench. A 0.01 g scale on a rocking bench is a 0.01 g scale you cannot use."],
+    ["Light", "600 lux at the fill bench. Higher than B1 because the operator is judging a scoop against a number on a display."],
+    ["Space", "{env_x1} x {env_depth} mm hard against the NORTH wall, from x {abs_x0} to x {abs_x1} in the room. NOTE the cross-transfer conveyor reaches {cross_len} mm south of the block, across the walkway."]
+  ],
+  "open_items": [
+    ["Decanting is now a daily job", "Deleting the floor pallet bought back 0.43 m2 of a 30 m2 room, but somebody now decants the FIBC into {tub_count} tubs every morning — call it 10 minutes. If the stockroom is not next door, that number grows and the trade stops being worth it."],
+    ["The cross-transfer blocks the east walkway", "The conveyor crosses the walkway at 912 mm, {cross_len} mm of it, at the dead end of the room. Nothing is behind it, so nothing is trapped — but it must be hazard-marked and it must never become a step-over."],
+    ["Scale-to-tablet cabling", "Four USB scales into one tablet needs a powered hub the BOM does not name yet. Confirm the KUP-03 adapters enumerate as serial ports on the Galaxy Tab before ordering the fourth."]
+  ],
+  "interfaces": {
+    "in": {
+      "from": "B1 Labelling",
+      "what": "Flat trays of labelled empty doypacks, sorted by variety and weight",
+      "height": "{shelf_h} mm — the staging shelf is deliberately the same height as B1's worktop, so a tray slides across rather than being lifted",
+      "container": "Flat aluminium tray 150 x 210 mm",
+      "rate": "One tray per variety-weight run",
+      "mode": "MANUAL. The operator walks the {aisle} mm aisle between B1 and B2 along the north row."
+    },
+    "out": {
+      "to": "B3 Check + Seal, across the central walkway",
+      "what": "Filled, closed, unsealed pouches standing upright",
+      "height": "{belt_top} mm, unchanged from the placement conveyor through the cross-transfer to B3's buffer belt",
+      "container": "None — pouches ride the belt upright, single file",
+      "rate": "15-20 pouches / min, matched to B3's cycle",
+      "mode": "BELT. The cross-transfer conveyor carries them {cross_len} mm south over the walkway at the east end of the room."
+    }
+  },
+  "operation": {
+    "cycle": "About 12 s per pouch across four parallel scales, so 15-20 pouches / min sustained. The scales are the bottleneck of the whole line and the reason there are four of them rather than one.",
+    "staffing": "1 operator, continuously. This is the only station with a person in the loop for every single pouch.",
+    "procedure": [
+      "Decant the day's bulk into the {tub_count} lidded tubs on the lower shelf, one per variety, and check the lids are labelled.",
+      "Take a tray of labelled empties from the staging shelf. Work one variety at a time — the trays are already sorted, so do not mix them.",
+      "Scan the pouch's QR at the entry post. GREEN means an open order exists; RED means misprint, and it goes in the reject tray, not back on the pile.",
+      "Put the empty bag on a free scale and press tare. Tare EVERY bag: doypack weight varies by about 0.3 g and the tolerance is 0.01 g.",
+      "Open the bag on the venturi cups and scoop from the tub for that variety until the stack light goes green.",
+      "Close the pouch and stand it on the placement conveyor. It leaves on the belt; there is nothing more to do with it.",
+      "Watch for a red light that does not clear — an overfilled bag has to be emptied back into the tub before it goes anywhere."
+    ],
+    "failure_modes": [
+      ["Wrong weight leaves the station", "Operator taring once and filling several bags off that tare. The whole per-bag tare rule exists for this.", "B3's double-check rejects it, and the reject rate climbs before anyone notices at B2"],
+      ["Scan says RED on a good pouch", "The order was already closed, or the pouch is from a cancelled run.", "Tablet shows no open order for that QR; the pouch registry has the answer"],
+      ["Scale reads unstable", "Bench rocking, or a draught from the door. Both matter at 0.01 g.", "Display never settles; stack light stays amber"],
+      ["Pouch falls over on the placement belt", "Belt started before the pouch was square, or the pouch is underfilled and floppy.", "It jams at the cross-transfer transition"],
+      ["Cross-transfer stalls", "A pouch tipped at the 90-degree change of direction and wedged.", "B3's buffer belt runs empty while B2 keeps producing"]
+    ]
+  },
+  "software": {
+    "role": "B2 is the block where the software stops describing the line and starts refusing things. The entry scan is a gate: a pouch with no open order physically cannot proceed, and the per-bag tare is stored against that pouch's QR so B3 can re-check the same bag against its own tare rather than a nominal one.",
+    "components": [
+      ["Print verification", "Tablet + n8n", "Not built", "Reads the QR at the entry post and asks the registry whether an open order exists for that (variety, gram size). No open order means MISPRINT and the pouch is diverted by hand."],
+      ["Fill guidance app", "Tablet", "Built", "Shows the operator the run in progress: variety, target weight, how many left. Reads the four scales over USB serial and drives the stack lights."],
+      ["Per-bag tare store", "Database", "Built", "Writes the tare of THIS bag against THIS QR. B3's double-check subtracts that stored tare, not a nominal one — which is what makes a 0.01 g scale sufficient and a 0.001 g scale unnecessary."],
+      ["Scale reader", "Tablet / PC", "Built", "Continuous serial stream from four KERN PCB 1000-2 units. It watches for a stable reading rather than polling, so the operator never presses anything to confirm a weight."]
+    ],
+    "notes": "Described only — see software/SOFTWARE_PLAN.md. The status chain PILED -> PRINT_VERIFIED -> FILLED is enforced in the database, so a pouch that skipped the entry scan cannot be recorded as FILLED however the stations happen to fire."
+  },
+  "tools": "3 mm and 4 mm hex keys, 13 mm spanner, torque driver set to 5 Nm, spirit level, multimeter, PTFE tape, USB cable tester.",
+  "parts": [
+    {
+      "id": "P1", "item": 1, "name": "KERN PCB 1000-2 fill scale + KUP-03 USB adapter",
+      "spec": "1000 g x 0.01 g, continuous serial output. Four in parallel because the scales, not the operator, set the line's throughput.",
+      "material": "OEM unit", "sku": "PCB-1000-2", "supplier": "KERN & SOHN",
+      "qty": 4, "unit_eur": 320, "in_line_bom": true
+    },
+    {
+      "id": "P2", "item": 2, "name": "Newland FM430 fixed QR scanner",
+      "spec": "Fixed-mount imager on the entry post. Reads the front-label QR printed at B1 and hands it to the tablet.",
+      "material": "OEM unit", "sku": "FM430", "supplier": "Newland EU",
+      "qty": 1, "unit_eur": 158, "in_line_bom": true
+    },
+    {
+      "id": "P3", "item": 3, "name": "Airtac venturi pneumatics kit (bag opener)",
+      "spec": "6 bar venturi generator, twin suction cups. Primary air supply for the line; B1's bag opener tees off it.",
+      "material": "OEM unit", "sku": "AIRTAC-VTC", "supplier": "Airtac distributor",
+      "qty": 1, "unit_eur": 80, "in_line_bom": true
+    },
+    {
+      "id": "P4", "item": 4, "name": "20 L lidded decant tub, {tub_w} x {tub_d} mm",
+      "spec": "One per variety on the bench's lower shelf. Replaces the FIBC pallet that used to stand on the floor beside the bench — there is no floor for it in a {room_w} mm wide room.",
+      "material": "Food-grade PP", "sku": "TUB-20L", "supplier": "Generic",
+      "qty": 4, "unit_eur": 15, "in_line_bom": true
+    },
+    {
+      "id": "P5", "item": 5, "name": "Cross-transfer conveyor {cross_len} x 200 mm",
+      "spec": "Carries filled pouches over the central walkway at {belt_top} mm, from the north row down to B3 on the south wall. Runs at the east end of the room where the walkway is a dead end.",
+      "material": "PU belt, alu frame", "sku": "CONV-XFER-{cross_len}", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 280, "in_line_bom": true
+    },
+    {
+      "id": "P6", "item": 6, "name": "Placement conveyor {conv_l} x {conv_w} mm",
+      "spec": "Belt top {belt_top} mm at the east end of the fill bench. In v2 this belt ran the whole length of the bench front and made the block 1980 mm deep; on the end it costs nothing in depth.",
+      "material": "PU belt, alu frame", "sku": "CONV-{conv_l}x{conv_w}", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 130, "in_line_bom": false
+    },
+    {
+      "id": "P7", "item": 7, "name": "Stack light, per scale",
+      "spec": "Green = at weight, orange = top up, red = short or over. One per scale so the operator never reads a number to know what to do next.",
+      "material": "24 V LED tower", "sku": "STACK-3C", "supplier": "Generic",
+      "qty": 4, "unit_eur": 18, "in_line_bom": false
+    },
+    {
+      "id": "P8", "item": 8, "name": "Misprint reject tray",
+      "spec": "Open tray beside the scan post, labelled MISPRINT. Deliberately not a bin — a rejected pouch has to stay visible until someone decides what happened to it.",
+      "material": "1.5 mm aluminium", "sku": "B2-REJECT-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 25, "in_line_bom": false
+    },
+    {
+      "id": "P9", "item": 9, "name": "Staging shelf {shelf_l} x {shelf_w} mm",
+      "spec": "Worktop at {shelf_h} mm, matching B1's bench so a tray of empties slides across instead of being lifted. New in v3: v2 had nowhere to put an arriving tray.",
+      "material": "40x40 extrusion + 25 mm top", "sku": "B2-BENCH-A", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 180, "in_line_bom": false
+    },
+    {
+      "id": "P10", "item": 10, "name": "Fill bench {bench_l} x {bench_w} mm",
+      "spec": "Worktop at {bench_h} mm — 50 mm taller than B1's, because the operator stands here all day rather than passing through. Lower shelf carries the decant tubs.",
+      "material": "40x40 extrusion + 25 mm top", "sku": "B2-BENCH-B", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 210, "in_line_bom": false
+    },
+    {
+      "id": "P11", "item": 11, "name": "Fasteners, levelling feet and wiring loom",
+      "spec": "M5 T-nuts and cap screws, 8 levelling feet, 24 V loom for the stack lights, powered USB hub for the scales.",
+      "material": "Zinc / nylon", "sku": "B2-CONSUM", "supplier": "Generic",
+      "qty": 1, "unit_eur": 95, "in_line_bom": false
+    }
+  ],
+  "build_steps": [
+    {
+      "n": 1,
+      "text": "Assemble both frames and level them along the north wall: staging shelf worktop from x 0 to x {shelf_l} at {shelf_h} mm, fill bench from x {bench_x} to x {bench_x1} at {bench_h} mm. The two heights are different on purpose — the shelf matches B1 so trays slide, the bench is set for standing work. Level the fill bench to 3 mm over its length before anything else goes on it, because a 0.01 g scale on a rocking bench is useless.",
+      "parts": ["P9", "P10", "P11"],
+      "tools": "Spirit level, engineer's square, 4 mm hex, torque driver",
+      "fasteners": "M5x12 cap screws + M5 T-nuts; 8 levelling feet",
+      "cam": [1900, 400, 400, 5600]
+    },
+    {
+      "n": 2,
+      "text": "Fit the entry scan post at the west end of the fill bench with the Newland FM430 angled down over the read plate, and its green/red verdict LEDs where the operator can see them without leaning. This is a gate, not a log: red means the pouch stops here.",
+      "parts": ["P2"],
+      "tools": "4 mm hex, laptop for the reader's config",
+      "fasteners": "M5 T-nut post mount; M12 cable gland",
+      "cam": [1420, 200, 1050, 1500]
+    },
+    {
+      "n": 3,
+      "text": "Fit the misprint reject tray beside the scan post and placard it. Keep it open and in the operator's line of sight — a covered bin is where rejected pouches go to be forgotten.",
+      "parts": ["P8"],
+      "tools": "3 mm hex",
+      "fasteners": "2x M5x12 into the worktop T-slots",
+      "cam": [1540, 200, 1000, 1600]
+    },
+    {
+      "n": 4,
+      "text": "Install the {scale_count} KERN PCB 1000-2 scales on {scale_pitch} mm pitch from x {scale_x0}, and run each KUP-03 USB adapter back to the powered hub. Level every scale on its own feet — the bench being level is not the same as the scale being level.",
+      "parts": ["P1"],
+      "tools": "Small spirit level, USB cable tester",
+      "fasteners": "None — scales sit on their own feet",
+      "cam": [2400, 520, 950, 3400]
+    },
+    {
+      "n": 5,
+      "text": "Fit a stack light behind each scale. Green at weight, orange top up, red short or over. The operator works off the colour, not the display, which is what keeps the {scale_count} scales running in parallel at one person.",
+      "parts": ["P7"],
+      "tools": "Wire strippers, ferrule crimp, multimeter",
+      "fasteners": "M5 T-nut brackets; 24 V loom in the bench channel",
+      "cam": [2400, 700, 1080, 3400]
+    },
+    {
+      "n": 6,
+      "text": "Mount the tablet kiosk on its pole between the scan post and the first scale, angled so the operator reads it standing. It runs the guidance app, the scan verdict and all {scale_count} scale streams. Then plumb the Airtac venturi kit and its twin suction cups at the bench: this is the line's PRIMARY air supply, and B1's bag opener tees off it — so size the drop for both, not just for here.",
+      "parts": ["P3", "P11"],
+      "tools": "4 mm hex, 13 mm spanner, PTFE tape",
+      "fasteners": "M8 pole flange, 4x M5x16; 6 mm push-fit air line",
+      "cam": [1650, 640, 1000, 1900]
+    },
+    {
+      "n": 7,
+      "text": "Set out the pour cups on the bench and load the {tub_count} decant tubs on the lower shelf at y {tub_y}, one per variety, lids labelled. This shelf is where the FIBC pallet used to be: v3 deleted the pallet because a {room_w} mm wide room has no floor to spare for it.",
+      "parts": ["P4"],
+      "tools": "None",
+      "fasteners": "None — tubs are loose by design, they get carried to the stockroom",
+      "cam": [2200, 250, 900, 2800]
+    },
+    {
+      "n": 8,
+      "text": "Build the placement conveyor on the east end of the bench, belt top {belt_top} mm. Set its infeed lip flush with the worktop so a filled pouch is pushed on rather than lifted on.",
+      "parts": ["P6"],
+      "tools": "4 mm hex, spirit level, feeler gauge",
+      "fasteners": "M5 T-nuts to the bench end plate",
+      "cam": [3650, 350, 950, 1900]
+    },
+    {
+      "n": 9,
+      "text": "Build the cross-transfer conveyor running {cross_len} mm south from the placement conveyor, over the central walkway, down to B3's buffer belt. Belt top stays at {belt_top} mm the whole way — the layout check refuses a step of more than {tol} mm anywhere along it. Hazard-stripe both sides: this crosses the only walkway in the building, at the dead end where nothing is trapped behind it.",
+      "parts": ["P5"],
+      "tools": "4 mm hex, 2 m level, laser level for the run",
+      "fasteners": "M5 T-nuts; floor-fixed legs, M10 anchors",
+      "cam": [3650, -800, 900, 3800]
+    },
+    {
+      "n": 10,
+      "text": "Commission: scan a known-good pouch and a known-cancelled one, confirm green and red. Tare and fill 20 pouches, confirm every one leaves within tolerance, and watch all 20 make it across the cross-transfer standing up. If any tips over, the transition needs a guide before the line runs for real.",
+      "parts": [],
+      "tools": "Laptop, stopwatch, 20 sample pouches, calibration mass",
+      "fasteners": "None — torque check only",
+      "cam": [1900, 300, 450, 5600]
+    }
+  ],
+  "sign_off": [
+    ["Fill bench level", "<= 3 mm over {bench_l} mm"],
+    ["Each scale level and zeroed", "4 of 4"],
+    ["Scan verdict green / red", "both proven"],
+    ["Placement belt to cross-transfer step", "<= {tol} mm"],
+    ["Cross-transfer to B3 buffer belt step", "<= {tol} mm"],
+    ["Block envelope measured on the floor", "{env_x1} x {env_depth} mm"],
+    ["20-pouch dry run", "20/20 in tolerance, 20/20 upright at B3"],
+    ["All M5 torqued", "5 Nm"]
+  ],
+  "_cam_note": "build_steps[].cam is [target_x, target_y, target_z, distance] for render_steps.py."
+}

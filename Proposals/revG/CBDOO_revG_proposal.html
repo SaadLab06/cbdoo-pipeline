@@ -1,0 +1,445 @@
+<meta charset="utf-8">
+<title>CBDOO — Automated Order Line — Revision G</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body { margin:0; font-family:"Segoe UI",Arial,Helvetica,sans-serif; color:#1b1d21; }
+  .pg { width:297mm; height:210mm; padding:13mm 16mm 12mm; page-break-after:always;
+        position:relative; overflow:hidden; background:#fff; }
+  .pg:last-child { page-break-after:auto; }
+  .hd { font-size:9pt; letter-spacing:.14em; color:#7a7f86; font-weight:700;
+        border-bottom:0.5mm solid #1b1d21; padding-bottom:2mm; margin-bottom:5mm;
+        display:flex; justify-content:space-between; }
+  h1 { font-size:21pt; margin:0 0 3mm; font-weight:700; letter-spacing:-.01em; }
+  h2 { font-size:11pt; margin:0 0 2mm; font-weight:700; letter-spacing:.06em;
+       text-transform:uppercase; color:#4a4f56; }
+  p { font-size:10.5pt; line-height:1.45; margin:0 0 3mm; }
+  p.intro { font-size:11.5pt; max-width:245mm; }
+  .fig { text-align:center; margin:0 0 4mm; }
+  .fig img { max-width:100%; object-fit:contain; }
+  .cap { font-size:8.5pt; color:#7a7f86; margin-top:1mm; }
+  table { border-collapse:collapse; width:100%; font-size:10pt; margin-bottom:4mm; }
+  th,td { text-align:left; padding:2.1mm 3mm; border-bottom:0.3mm solid #dcdfe3;
+          vertical-align:top; }
+  th { font-size:8pt; letter-spacing:.1em; text-transform:uppercase; color:#7a7f86;
+       border-bottom:0.5mm solid #1b1d21; font-weight:700; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr.tot td { border-top:0.5mm solid #1b1d21; border-bottom:none; font-weight:700; }
+  .two { display:flex; gap:8mm; }
+  .two > div { flex:1; }
+  .ok { color:#1a6b3c; font-weight:700; }
+  .no { color:#a02620; font-weight:700; }
+  .note { border-left:1mm solid #1b1d21; padding:2mm 0 2mm 4mm; font-size:10pt;
+          line-height:1.45; margin-bottom:4mm; }
+  .note.w { border-color:#a87b17; } .note.g { border-color:#1a6b3c; }
+  .note.r { border-color:#a02620; }
+  .foot { position:absolute; left:16mm; right:16mm; bottom:7mm; font-size:8pt;
+          color:#9aa0a7; border-top:0.3mm solid #dcdfe3; padding-top:1.8mm;
+          display:flex; justify-content:space-between; }
+  .tight th, .tight td { padding:1.5mm 3mm; }
+  .tight table { margin-bottom:2.5mm; }
+  ul { font-size:10pt; line-height:1.5; margin:0 0 3mm; padding-left:5mm; }
+  li { margin-bottom:1mm; }
+</style>
+
+<!-- ============ COVER ============ -->
+<div class="pg">
+  <div style="border:0.5mm solid #1b1d21;padding:10mm 12mm;margin-top:8mm">
+    <p style="font-size:9pt;letter-spacing:.16em;color:#7a7f86;font-weight:700;margin-bottom:6mm">
+      CBDOO ENGINEERING — LAYOUT PROPOSAL</p>
+    <h1 style="font-size:32pt;line-height:1.15;margin-bottom:5mm">
+      Automated order line<br>Revision G — layout adapted to the toilet</h1>
+    <table style="max-width:150mm;margin-top:8mm;margin-bottom:0">
+      <tr><td>Room</td><td>10.0 × 3.0 × 3.0 m</td></tr>
+      <tr><td>Obstacle</td><td>Toilet in one corner, size assumed 2.0 × 1.2 m</td></tr>
+      <tr><td>Stations</td><td>5 (labelling, filling, check + seal, sorting, packing)</td></tr>
+      <tr><td>Process steps</td><td>30, unchanged</td></tr>
+      <tr><td>Output</td><td>300+ pouches per day, unchanged</td></tr>
+      <tr><td>Equipment cost</td><td>EUR 8 598, unchanged</td></tr>
+      <tr><td>Date</td><td>27 July 2026</td></tr>
+      <tr><td>Supersedes</td><td>Revision F</td></tr>
+    </table>
+  </div>
+  <div class="two" style="margin-top:8mm">
+    <div><h2>Why this revision exists</h2>
+      <p>The room drawing you sent shows a toilet in one corner. Revision F was drawn for an
+      empty rectangle and placed two items inside that corner. Revision G moves them.</p></div>
+    <div><h2>What does not change</h2>
+      <p>The 30 process steps, the number of people, the equipment list and the price are the
+      same as the approved plan. Only positions and the shape of the bin rack change.</p></div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>Cover</span></div>
+</div>
+
+<!-- ============ 1. THE ROOM ============ -->
+<div class="pg">
+  <div class="hd"><span>1 — THE ROOM</span><span>REVISION G</span></div>
+  <h1>The room, and what is fixed in it</h1>
+  <p class="intro">You said the room is being cleared to the upper floor. Shelving and stock
+  are therefore not constraints. The toilet is, because plumbing does not move upstairs.</p>
+  <div class="two" style="margin-top:5mm">
+    <div>
+      <h2>Known</h2>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Room length</td><td class="n">10 000 mm</td></tr>
+        <tr><td>Room width</td><td class="n">3 000 mm</td></tr>
+        <tr><td>Room height</td><td class="n">3 000 mm</td></tr>
+        <tr><td>Gap kept at each wall</td><td class="n">100 mm</td></tr>
+      </table>
+      <h2>Assumed — not measured</h2>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Toilet length along the wall</td><td class="n">2 000 mm</td></tr>
+        <tr><td>Toilet depth into the room</td><td class="n">1 200 mm</td></tr>
+        <tr><td>Position</td><td class="n">one corner</td></tr>
+      </table>
+      <p style="font-size:9.5pt;color:#4a4f56">Page 11 states how wrong this assumption is
+      allowed to be before the layout stops working.</p>
+    </div>
+    <div>
+      <h2>Why the width matters more than the length</h2>
+      <table>
+        <tr><th>Across the room</th><th class="n">mm</th></tr>
+        <tr><td>Bench on the toilet side</td><td class="n">900</td></tr>
+        <tr><td>Walking path</td><td class="n">1 100</td></tr>
+        <tr><td>Bench on the far side</td><td class="n">800</td></tr>
+        <tr><td>Wall gap, both sides</td><td class="n">200</td></tr>
+        <tr class="tot"><td>Total used</td><td class="n">3 000</td></tr>
+        <tr class="tot"><td>Room width</td><td class="n">3 000</td></tr>
+      </table>
+      <div class="note">Nothing is spare across the width. Where the toilet narrows the room,
+      only one wall can carry equipment instead of two. That is why the space lost at the
+      toilet cannot simply be moved sideways.</div>
+    </div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>1</span></div>
+</div>
+
+<!-- ============ 2. THE PROBLEM ============ -->
+<div class="pg">
+  <div class="hd"><span>2 — WHAT WAS WRONG WITH REVISION F</span><span>REVISION G</span></div>
+  <h1>Two items stood inside the toilet</h1>
+  <div class="fig"><img src="img/revG_before_top.png" style="max-height:92mm"></div>
+  <p class="cap">Revision F, with the toilet added. Red marks equipment inside it.</p>
+  <table style="margin-top:3mm">
+    <tr><th>Item</th><th class="n">Amount inside the toilet</th><th>Consequence</th></tr>
+    <tr><td>Station 3 — check + seal</td><td class="n">1 900 mm of 3 000 mm</td>
+        <td>Cannot be built as drawn</td></tr>
+    <tr><td>Cross-transfer belt (station 2 to station 3)</td><td class="n">whole unit</td>
+        <td>Pouches cannot cross the room</td></tr>
+    <tr class="tot"><td>Bench length lost on the toilet side</td><td class="n">1 900 mm</td>
+        <td>Must be recovered elsewhere</td></tr>
+  </table>
+  <div class="note r">Revision F was correct for the information available at the time: the
+  room was specified as an empty rectangle.</div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>2</span></div>
+</div>
+
+<!-- ============ 3. THE NEW LAYOUT ============ -->
+<div class="pg">
+  <div class="hd"><span>3 — REVISION G LAYOUT</span><span>REVISION G</span></div>
+  <h1>All equipment clears the toilet</h1>
+  <div class="fig"><img src="img/revG_after_top_d.png" style="max-height:107mm"></div>
+  <p class="cap">Green marks the spare length. The packing table, outside the room, is on the right.</p>
+  <div class="note r">Internal layout correction: Block 1's tray bank now sits next to Block 2 (shortest
+  carry for the one manual hand-off left in the line), and Block 2's outfeed belt now runs straight
+  into the cross-transfer conveyor with nothing in the way.</div>
+  <table style="margin-top:2mm">
+    <tr><th>Wall</th><th>Stations, in order of flow</th><th class="n">Used</th><th class="n">Available</th><th class="n">Spare</th></tr>
+    <tr><td>Far wall (no toilet)</td><td>1 Labelling → 2 Filling</td>
+        <td class="n">9 720 mm</td><td class="n">9 800 mm</td><td class="n">80 mm</td></tr>
+    <tr><td>Toilet wall</td><td>3 Check + seal → 4 Sorting</td>
+        <td class="n">6 570 mm</td><td class="n">7 800 mm</td><td class="n">1 230 mm</td></tr>
+  </table>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>3</span></div>
+</div>
+
+<!-- ============ 4. THE THREE CHANGES ============ -->
+<div class="pg">
+  <div class="hd"><span>4 — WHAT CHANGED</span><span>REVISION G</span></div>
+  <h1>What changed, station by station</h1>
+  <table style="margin-top:4mm">
+    <tr><th>Station</th><th>Equipment change</th><th>Position change</th><th class="n">Cost change</th></tr>
+    <tr><td><b>1 — Labelling</b></td><td>None</td>
+        <td>Moved to the other end of the far wall. Flow direction reversed.</td><td class="n">EUR 0</td></tr>
+    <tr><td><b>2 — Filling</b></td><td>None. The cross-transfer belt is the same unit.</td>
+        <td>Moved to the other end of the far wall. The belt now crosses the room at the free
+        end instead of the toilet end.</td><td class="n">EUR 0</td></tr>
+    <tr><td><b>3 — Check + seal</b></td><td>None</td>
+        <td>Moved out of the toilet corner to the opposite end of the toilet wall.</td><td class="n">EUR 0</td></tr>
+    <tr><td><b>4 — Sorting</b></td>
+        <td>Bin rack rebuilt: 22 columns × 5 shelves becomes 13 columns × 9 shelves.
+        Same steel, taller and narrower. 1 620 mm shorter.</td>
+        <td>Stays on the toilet wall, now clear of the toilet.</td><td class="n">EUR 0</td></tr>
+    <tr><td><b>5 — Packing</b></td><td>None</td>
+        <td>Moved outside the room, next to the door.</td><td class="n">EUR 0</td></tr>
+    <tr class="tot"><td colspan="3">Total change to the equipment list and the price</td><td class="n">EUR 0</td></tr>
+  </table>
+  <div class="two" style="margin-top:5mm">
+    <div><div class="note g"><b>Where the 1 900 mm came from.</b> The shorter bin rack gives
+      1 620 mm. Moving the packing table out gives 1 500 mm. Together that is more than the
+      1 900 mm lost, which is why there is 1 230 mm spare on the toilet wall.</div></div>
+    <div><div class="note w"><b>One change needs your confirmation.</b> The packing table
+      outside the room needs about 2 m of floor by the door. If there is none, it comes back
+      inside and the bin count drops from 113 to 108, which is below the 110 required.</div></div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>4</span></div>
+</div>
+
+<!-- ============ 5. STATION 1 ============ -->
+<div class="pg">
+  <div class="hd"><span>5 — STATION 1: LABELLING</span><span>PROCESS STEPS 1–6</span></div>
+  <h1>Station 1 — Labelling and tray loading</h1>
+  <div class="fig"><img src="img/revG_b1.png" style="max-height:72mm"></div>
+  <div class="two">
+    <div>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Footprint</td><td class="n">5 220 × 800 mm</td></tr>
+        <tr><td>Position</td><td class="n">far wall, east end</td></tr>
+        <tr><td>Bench height</td><td class="n">850 mm</td></tr>
+        <tr><td>Operators</td><td class="n">1</td></tr>
+        <tr class="tot"><td>Cost</td><td class="n">EUR 2 913</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>What it does</h2>
+      <p>Prints the pouch label, applies it, and loads the labelled pouches into 12 flat trays
+      that are carried to station 2.</p>
+      <h2>Main equipment</h2>
+      <ul><li>Zebra ZD421t label printer</li>
+          <li>DTM/Primera PL400e pouch labeler</li>
+          <li>Transport belt, paddle and 12 flat trays</li></ul>
+      <div class="note"><b>Changed in revision G:</b> nothing. The station moved along the wall
+      and now runs in the opposite direction.</div>
+    </div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>5</span></div>
+</div>
+
+<!-- ============ 6. STATION 2 ============ -->
+<div class="pg">
+  <div class="hd"><span>6 — STATION 2: FILLING</span><span>PROCESS STEPS 7–15</span></div>
+  <h1>Station 2 — Filling and weighing</h1>
+  <div class="fig"><img src="img/revG_b2.png" style="max-height:72mm"></div>
+  <div class="two">
+    <div>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Footprint</td><td class="n">3 900 × 800 mm</td></tr>
+        <tr><td>Position</td><td class="n">far wall, west end</td></tr>
+        <tr><td>Bench height</td><td class="n">900 mm</td></tr>
+        <tr><td>Fill positions</td><td class="n">4 in parallel</td></tr>
+        <tr class="tot"><td>Cost</td><td class="n">EUR 1 858</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>What it does</h2>
+      <p>Opens each pouch, fills it on one of four scales, weighs it with its own empty weight
+      subtracted, and scans the label to confirm the right product went in the right pouch.
+      Filled pouches leave on the cross-transfer belt to station 3.</p>
+      <h2>Main equipment</h2>
+      <ul><li>4 × KERN PCB 1000-2 fill scales</li>
+          <li>Newland FM430 scanner for print verification</li>
+          <li>Airtac venturi bag opener</li>
+          <li>Cross-transfer belt, 1 700 × 200 mm</li></ul>
+      <div class="note w"><b>Changed in revision G:</b> the cross-transfer belt crosses the
+      room at the free end instead of the toilet end. Same belt, same length, same price.</div>
+    </div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>6</span></div>
+</div>
+
+<!-- ============ 7. STATION 3 ============ -->
+<div class="pg">
+  <div class="hd"><span>7 — STATION 3: CHECK AND SEAL</span><span>PROCESS STEPS 16–19</span></div>
+  <h1>Station 3 — Double check and sealing</h1>
+  <div class="fig"><img src="img/revG_b3.png" style="max-height:72mm"></div>
+  <div class="two">
+    <div>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Footprint</td><td class="n">3 000 × 900 mm</td></tr>
+        <tr><td>Position</td><td class="n">toilet wall, west end</td></tr>
+        <tr><td>Belt height</td><td class="n">912 mm</td></tr>
+        <tr><td>Operators</td><td class="n">0 — pass-through</td></tr>
+        <tr class="tot"><td>Cost</td><td class="n">EUR 950</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>What it does</h2>
+      <p>Weighs each pouch a second time to 0.01 g, rejects any that are out of tolerance into
+      a bin, and seals the rest. Sealed pouches slide down to station 4. Nobody works here.</p>
+      <h2>Main equipment</h2>
+      <ul><li>Radwag WTC 600 check scale (600 g × 0.01 g)</li>
+          <li>FR-900 band sealer — already owned, EUR 0</li>
+          <li>VEVOR 1 500 mm buffer belt</li>
+          <li>Granite slab under the scale to stop vibration</li></ul>
+      <div class="note r"><b>Changed in revision G:</b> this is the station that was inside the
+      toilet. It is now at the opposite end of the same wall. The equipment is unchanged.</div>
+    </div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>7</span></div>
+</div>
+
+<!-- ============ 8. STATION 4 ============ -->
+<div class="pg">
+  <div class="hd"><span>8 — STATION 4: SORTING</span><span>PROCESS STEPS 21–26</span></div>
+  <h1>Station 4 — Sorting into order bins</h1>
+  <div class="fig"><img src="img/revG_b4.png" style="max-height:72mm"></div>
+  <div class="two">
+    <div>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Footprint</td><td class="n">2 970 × 850 mm</td></tr>
+        <tr><td>Position</td><td class="n">toilet wall, east end</td></tr>
+        <tr><td>Bins built</td><td class="n">117 (13 × 9)</td></tr>
+        <tr><td>Bins usable for orders</td><td class="n">113</td></tr>
+        <tr><td>Bins required</td><td class="n">110</td></tr>
+        <tr><td>Highest bin</td><td class="n">1 788 mm</td></tr>
+        <tr class="tot"><td>Cost</td><td class="n">EUR 2 877</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>What it does</h2>
+      <p>Reads the code on each sealed pouch, and a gantry drops it into that order's bin. A
+      light on the bin shows red while items are missing and green when the order is complete.
+      A complete bin slides forward to the operator.</p>
+      <h2>Main equipment</h2>
+      <ul><li>X-Z gantry sorter with tipping bucket</li>
+          <li>9-shelf bin rack, 13 columns</li>
+          <li>GROW GM805-L code reader on the bucket</li></ul>
+      <div class="note w"><b>Changed in revision G:</b> the rack was 22 columns × 5 shelves
+      and 3 960 mm long. It is now 13 columns × 9 shelves and 2 340 mm long — 1 620 mm shorter
+      with 7 more bins. Four bottom slots hold the 285 mm 50/100 g bags. The shelf that
+      presents a finished order rises from 850 to 910 mm.</div>
+    </div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>8</span></div>
+</div>
+
+<!-- ============ 9. STATION 5 ============ -->
+<div class="pg">
+  <div class="hd"><span>9 — STATION 5: PACKING</span><span>PROCESS STEPS 27–30</span></div>
+  <h1>Station 5 — Packing and dispatch, outside the room</h1>
+  <div class="fig"><img src="img/revG_pack_out.png" style="max-height:72mm"></div>
+  <div class="two">
+    <div>
+      <table>
+        <tr><th>Item</th><th class="n">Value</th></tr>
+        <tr><td>Footprint</td><td class="n">1 800 × 800 mm</td></tr>
+        <tr><td>Position</td><td class="n">outside, by the door</td></tr>
+        <tr><td>Bench height</td><td class="n">900 mm</td></tr>
+        <tr><td>Operators</td><td class="n">1</td></tr>
+        <tr><td>Machines on it</td><td class="n">none</td></tr>
+        <tr class="tot"><td>Cost</td><td class="n">included in station 4</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>What it does</h2>
+      <p>The operator scans the finished bin, the delivery note and carrier label print, a
+      camera photographs the order, and the parcel is packed and taped.</p>
+      <h2>Main equipment</h2>
+      <ul><li>2 × Samsung Galaxy Tab A9+ kiosk tablets</li>
+          <li>Zebra GK420d carrier-label printer</li>
+          <li>Brother HL-L2400DW delivery-note printer</li>
+          <li>Logitech C920s camera on a boom arm, USB foot pedal</li></ul>
+      <div class="note w"><b>Changed in revision G:</b> this table moved out of the room. It is
+      the only station with no machine bolted to it, so it is the only one that can stand in a
+      corridor. Moving it is what makes the rest of the layout fit.
+      <b>It needs about 2 m of floor outside the door — please confirm.</b></div>
+    </div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>9</span></div>
+</div>
+
+<!-- ============ 10. CHECKS ============ -->
+<div class="pg">
+  <div class="hd"><span>10 — FIT CHECKS</span><span>REVISION G</span></div>
+  <h1>Every check and its margin</h1>
+  <table style="margin-top:4mm">
+    <tr><th>Check</th><th class="n">Available</th><th class="n">Required</th><th class="n">Margin</th><th>Result</th></tr>
+    <tr><td>Length, far wall (stations 1 and 2)</td><td class="n">9 800</td><td class="n">9 720</td><td class="n">+80</td><td class="ok">PASS</td></tr>
+    <tr><td>Length, toilet wall (stations 3 and 4)</td><td class="n">7 800</td><td class="n">6 570</td><td class="n">+1 230</td><td class="ok">PASS</td></tr>
+    <tr><td>Width across the room</td><td class="n">3 000</td><td class="n">2 800</td><td class="n">+200</td><td class="ok">PASS</td></tr>
+    <tr><td>Height under the ceiling</td><td class="n">3 000</td><td class="n">2 000</td><td class="n">+1 000</td><td class="ok">PASS</td></tr>
+    <tr><td>Walking path, narrowest point</td><td class="n">1 100</td><td class="n">900</td><td class="n">+200</td><td class="ok">PASS</td></tr>
+    <tr><td>Gap between stations 3 and 4</td><td class="n">1 830</td><td class="n">600</td><td class="n">+1 230</td><td class="ok">PASS</td></tr>
+    <tr><td>Order bins</td><td class="n">113</td><td class="n">110</td><td class="n">+3</td><td class="ok">PASS</td></tr>
+    <tr><td>Highest bin against operator reach</td><td class="n">1 800</td><td class="n">1 788</td><td class="n">+12</td><td class="ok">PASS</td></tr>
+    <tr><td>Equipment inside the toilet</td><td class="n">0</td><td class="n">0</td><td class="n">—</td><td class="ok">PASS</td></tr>
+    <tr><td>Equipment cost, EUR</td><td class="n">9 300</td><td class="n">8 598</td><td class="n">+702</td><td class="ok">PASS</td></tr>
+  </table>
+  <div class="two tight">
+    <div><h2>Cost by station</h2>
+      <table>
+        <tr><th>Station</th><th class="n">EUR</th></tr>
+        <tr><td>1 — Labelling</td><td class="n">2 913</td></tr>
+        <tr><td>2 — Filling</td><td class="n">1 858</td></tr>
+        <tr><td>3 — Check and seal</td><td class="n">950</td></tr>
+        <tr><td>4 — Sorting, and station 5 equipment</td><td class="n">2 877</td></tr>
+        <tr class="tot"><td>Total</td><td class="n">8 598</td></tr>
+      </table></div>
+    <div><h2>How these are produced</h2>
+      <p>The layout is calculated, not drawn by hand. Station positions come from their sizes
+      and the room, and a program refuses to output a layout that breaks any of the checks
+      above. The toilet is one of its inputs. Re-running it after any change re-tests all of
+      them.</p></div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>10</span></div>
+</div>
+
+<!-- ============ 11. TOLERANCE ============ -->
+<div class="pg">
+  <div class="hd"><span>11 — IF THE TOILET IS NOT 2 m</span><span>REVISION G</span></div>
+  <h1>How wrong the assumption may be</h1>
+  <p class="intro">The toilet was not measured, so 2 000 mm is an assumption. The spare length
+  is kept in one place — the gap between station 3 and station 4 — so that a larger toilet is
+  absorbed by narrowing that gap and nothing else needs to move.</p>
+  <table style="margin-top:5mm">
+    <tr><th>Toilet length</th><th class="n">Gap between stations 3 and 4</th><th class="n">Bins</th><th>Result</th></tr>
+    <tr><td>2 000 mm (assumed)</td><td class="n">1 830 mm</td><td class="n">113</td><td class="ok">Works as drawn</td></tr>
+    <tr><td>2 500 mm</td><td class="n">1 330 mm</td><td class="n">113</td><td class="ok">Works, no change</td></tr>
+    <tr><td>3 000 mm</td><td class="n">830 mm</td><td class="n">113</td><td class="ok">Works, no change</td></tr>
+    <tr><td>3 230 mm</td><td class="n">600 mm</td><td class="n">113</td><td class="ok">Works — this is the limit</td></tr>
+    <tr><td>Over 3 230 mm</td><td class="n">600 mm minimum</td><td class="n">104</td><td class="no">One column of bins is lost — below 110</td></tr>
+  </table>
+  <div class="two" style="margin-top:5mm">
+    <div><div class="note g"><b>Conclusion.</b> The toilet can be up to 60 % longer than
+      assumed and this layout still works with no change to equipment or cost. We are
+      continuing to build against it.</div></div>
+    <div><div class="note"><b>The other assumption</b> is which end of the room the door is
+      on. It is drawn at the end away from the toilet. If it is at the toilet end, station 5
+      and the parcel route change; the rest does not.</div></div>
+  </div>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G</span><span>11</span></div>
+</div>
+
+<!-- ============ 12. WHAT WE NEED ============ -->
+<div class="pg">
+  <div class="hd"><span>12 — OPEN QUESTIONS</span><span>REVISION G</span></div>
+  <h1>Three questions. None of them stop the work.</h1>
+  <table style="margin-top:5mm">
+    <tr><th style="width:8mm"></th><th>Question</th><th>Why it matters</th><th>If we get no answer</th></tr>
+    <tr><td><b>1</b></td><td><b>How long is the toilet?</b> Stand with your back to it, walk to
+        the end wall, and count your steps. One step is about 70 cm.</td>
+        <td>Sets the gap between stations 3 and 4.</td>
+        <td>We build for 2 000 mm, which works up to 3 230 mm.</td></tr>
+    <tr><td><b>2</b></td><td><b>Which end of the room is the door on</b> — the toilet end or
+        the far end?</td>
+        <td>Sets where parcels leave and where station 5 stands.</td>
+        <td>We assume the far end.</td></tr>
+    <tr><td><b>3</b></td><td><b>Is there about 2 m of floor outside that door</b> for the
+        packing table?</td>
+        <td>If not, station 5 comes back inside.</td>
+        <td>We assume yes. If no, bins drop to 108 and we redraw.</td></tr>
+  </table>
+  <div class="note" style="margin-top:6mm"><b>One photograph taken from the doorway of the
+  empty room answers all three.</b></div>
+  <h2 style="margin-top:8mm">Next step</h2>
+  <p>On your confirmation of revision G we proceed to the build drawings and the parts order.
+  Nothing in this document changes the process, the headcount, the output or the price agreed
+  previously.</p>
+  <div class="foot"><span>CBDOO Automated Order Line — Revision G — 27 July 2026</span><span>12</span></div>
+</div>

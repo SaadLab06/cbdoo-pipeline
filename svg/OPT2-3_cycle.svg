@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="560" viewBox="0 0 1180 560"><rect width="1180" height="560" fill="#fff"/>
+<rect x="30" y="90" width="218" height="200" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.2"/>
+<text x="42.0" y="116.0" font-family="Arial,Helvetica" font-size="14" fill="#a8241b" text-anchor="start" font-weight="700">1  WAIT</text>
+<text x="42.0" y="142.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">Carriage already sits</text>
+<text x="42.0" y="160.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">at the right X. It got</text>
+<text x="42.0" y="178.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">there during the seal.</text>
+<text x="236.0" y="278.0" font-family="Arial,Helvetica" font-size="15" fill="#1a1a1a" text-anchor="end" font-weight="700">0 s</text>
+<rect x="42" y="205" width="194" height="46" fill="#fff" stroke="#b4b4b4" stroke-width="1"/>
+<line x1="42" y1="205" x2="236" y2="205" stroke="#6e6e6e" stroke-width="2"/>
+<rect x="129" y="198" width="20" height="14" fill="#fff" stroke="#a8241b" stroke-width="1.4"/>
+<rect x="254" y="90" width="218" height="200" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.2"/>
+<text x="266.0" y="116.0" font-family="Arial,Helvetica" font-size="14" fill="#a8241b" text-anchor="start" font-weight="700">2  CATCH</text>
+<text x="266.0" y="142.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">Bag reaches the</text>
+<text x="266.0" y="160.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">carriage. A paddle</text>
+<text x="266.0" y="178.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">sweeps it into the tray.</text>
+<text x="460.0" y="278.0" font-family="Arial,Helvetica" font-size="15" fill="#1a1a1a" text-anchor="end" font-weight="700">0.5 s</text>
+<rect x="266" y="205" width="194" height="46" fill="#fff" stroke="#b4b4b4" stroke-width="1"/>
+<line x1="266" y1="205" x2="460" y2="205" stroke="#6e6e6e" stroke-width="2"/>
+<rect x="353" y="198" width="20" height="14" fill="#fff" stroke="#a8241b" stroke-width="1.4"/>
+<rect x="478" y="90" width="218" height="200" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.2"/>
+<text x="490.0" y="116.0" font-family="Arial,Helvetica" font-size="14" fill="#a8241b" text-anchor="start" font-weight="700">3  RUN OUT</text>
+<text x="490.0" y="142.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">Arm carries the tray forward in Y to the target row without stopping</text>
+<text x="490.0" y="160.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">forward in Y to the row.</text>
+<text x="490.0" y="178.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">Worst case 1050 mm.</text>
+<text x="684.0" y="278.0" font-family="Arial,Helvetica" font-size="15" fill="#1a1a1a" text-anchor="end" font-weight="700">1.3 s</text>
+<rect x="490" y="205" width="194" height="46" fill="#fff" stroke="#b4b4b4" stroke-width="1"/>
+<line x1="490" y1="205" x2="684" y2="205" stroke="#6e6e6e" stroke-width="2"/>
+<rect x="577" y="228" width="20" height="14" fill="#fff" stroke="#a8241b" stroke-width="1.4"/>
+<rect x="702" y="90" width="218" height="200" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.2"/>
+<text x="714.0" y="116.0" font-family="Arial,Helvetica" font-size="14" fill="#a8241b" text-anchor="start" font-weight="700">4  TIP</text>
+<text x="714.0" y="142.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">Tray tilts. Bag falls</text>
+<text x="714.0" y="160.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">into the top-open bin</text>
+<text x="714.0" y="178.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">from above. No jam.</text>
+<text x="908.0" y="278.0" font-family="Arial,Helvetica" font-size="15" fill="#1a1a1a" text-anchor="end" font-weight="700">0.5 s</text>
+<rect x="714" y="205" width="194" height="46" fill="#fff" stroke="#b4b4b4" stroke-width="1"/>
+<line x1="714" y1="205" x2="908" y2="205" stroke="#6e6e6e" stroke-width="2"/>
+<rect x="801" y="228" width="20" height="14" fill="#fff" stroke="#a8241b" stroke-width="1.4"/>
+<rect x="926" y="90" width="218" height="200" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.2"/>
+<text x="938.0" y="116.0" font-family="Arial,Helvetica" font-size="14" fill="#a8241b" text-anchor="start" font-weight="700">5  BACK + X</text>
+<text x="938.0" y="142.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">Tray returns while X</text>
+<text x="938.0" y="160.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">already moves to the</text>
+<text x="938.0" y="178.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="start" font-weight="400">next bin. Both at once.</text>
+<text x="1132.0" y="278.0" font-family="Arial,Helvetica" font-size="15" fill="#1a1a1a" text-anchor="end" font-weight="700">1.3 s</text>
+<rect x="938" y="205" width="194" height="46" fill="#fff" stroke="#b4b4b4" stroke-width="1"/>
+<line x1="938" y1="205" x2="1132" y2="205" stroke="#6e6e6e" stroke-width="2"/>
+<rect x="1071" y="212" width="20" height="14" fill="#fff" stroke="#a8241b" stroke-width="1.4"/>
+<text x="30.0" y="338.0" font-family="Arial,Helvetica" font-size="15" fill="#1a1a1a" text-anchor="start" font-weight="700">WHAT ACTUALLY COSTS TIME  -  one bag every 6.0 s</text>
+<rect x="30" y="350" width="1120" height="34" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="30.0" y="350" width="93.3" height="34" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2" opacity="1"/>
+<text x="76.7" y="372.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="middle" font-weight="400">catch</text>
+<rect x="123.3" y="350" width="242.7" height="34" fill="#a8241b" stroke="#1a1a1a" stroke-width="1.2" opacity="0.35"/>
+<text x="244.7" y="372.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="middle" font-weight="400">Y out</text>
+<rect x="366.0" y="350" width="93.3" height="34" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2" opacity="1"/>
+<text x="412.7" y="372.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="middle" font-weight="400">tip</text>
+<rect x="459.3" y="350" width="242.7" height="34" fill="#a8241b" stroke="#1a1a1a" stroke-width="1.2" opacity="0.35"/>
+<text x="580.7" y="372.0" font-family="Arial,Helvetica" font-size="12" fill="#1a1a1a" text-anchor="middle" font-weight="400">Y back</text>
+<rect x="702.0" y="350" width="448.0" height="34" fill="#fff" stroke="#6e6e6e" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="926.0" y="372.0" font-family="Arial,Helvetica" font-size="12" fill="#6e6e6e" text-anchor="middle" font-weight="400">2.4 s spare</text>
+<text x="30.0" y="412.0" font-family="Arial,Helvetica" font-size="13" fill="#1a1a1a" text-anchor="start" font-weight="400">3.6 s used of 6.0 s. The X move is NOT on this bar - it happens during the seal, which is your lookahead.</text>
+<text x="30.0" y="434.0" font-family="Arial,Helvetica" font-size="13" fill="#1a1a1a" text-anchor="start" font-weight="400">X only becomes a problem if two consecutive bags sit at opposite ends of the table.</text>
+<text x="30.0" y="456.0" font-family="Arial,Helvetica" font-size="13" fill="#a8241b" text-anchor="start" font-weight="400">Fix, free: n8n sorts each strain batch by bin position. The carriage sweeps instead of jumping - 60-120 mm per step.</text>
+<text x="30.0" y="478.0" font-family="Arial,Helvetica" font-size="13" fill="#a8241b" text-anchor="start" font-weight="400">Fix, hardware: run the X axis at 1.0 m/s instead of 0.6. Then even fully random order never misses.</text>
+<text x="30.0" y="34.0" font-family="Arial,Helvetica" font-size="19" fill="#1a1a1a" text-anchor="start" font-weight="700">OPTION 2  -  THE CYCLE</text>
+<text x="30.0" y="55.0" font-family="Arial,Helvetica" font-size="13" fill="#6e6e6e" text-anchor="start" font-weight="400">What happens to one bag, and where the time goes.</text>
+</svg>

@@ -1,0 +1,25 @@
+<svg viewBox="0 0 919 363" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="459" y="40" font-size="22" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Approach 2: our own design</text>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker><marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a8241b"/></marker></defs>
+<rect x="60.0" y="90.0" width="162.3" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="141.1" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">All boxes stay</text>
+<text x="141.1" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">fixed, never move</text>
+<rect x="268.3" y="90.0" width="185.4" height="74.0" rx="10" fill="#e6e6e6" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="361.0" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">A small carriage</text>
+<text x="361.0" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">rides along one edge</text>
+<rect x="499.7" y="90.0" width="159.6" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="579.5" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">It reaches out</text>
+<text x="579.5" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">over the right box</text>
+<rect x="705.3" y="90.0" width="153.4" height="74.0" rx="10" fill="#e6e6e6" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="782.0" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Drops the bag in</text>
+<text x="782.0" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">from above</text>
+<line x1="222.3" y1="127.0" x2="262.3" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="453.7" y1="127.0" x2="493.7" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="659.3" y1="127.0" x2="699.3" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="60" y="238.0" font-size="13" fill="#1a1a1a">If no supplier's table does what we need, we build this ourselves. The boxes never move at all, they stay fixed in their</text>
+<text x="60" y="257.0" font-size="13" fill="#1a1a1a">places the whole time. A small carriage rides back and forth along one edge of the table, reaches out over whichever box</text>
+<text x="60" y="276.0" font-size="13" fill="#1a1a1a">is next, and drops the bag straight in from above. Because the boxes never move, the system never has to track where</text>
+<text x="60" y="295.0" font-size="13" fill="#1a1a1a">they are, their positions stay fixed. This is the option we build if the ready-made table does not come through, and it has</text>
+<text x="60" y="314.0" font-size="13" fill="#1a1a1a">already been worked out in detail on paper.</text>
+</svg>

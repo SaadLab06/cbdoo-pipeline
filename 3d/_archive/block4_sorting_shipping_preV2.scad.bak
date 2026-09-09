@@ -1,0 +1,133 @@
+// ============================================================
+// CBDOO line — BLOCK 4 : SORTING + SHIPPING  (steps 21-30)
+// 2-axis Cartesian gantry (1.6 x 1.1 m, NEMA23, V-slot — ACRO
+// 1515 class) over a 40-bin matrix (8 x 5) carried on a bench at
+// 850 mm, LED per bin, XL + rework bins, west-edge removal zone,
+// then the shipping table: bin scan -> delivery note, boom webcam
+// + foot pedal, remote double check, carrier count. Units = mm.
+//
+// rev. C : 130 bins -> ~40 (wave picking, 30-40 orders per wave)
+//          bins raised from the floor to a 850 mm table.
+// ============================================================
+
+use <cbdoo_lib.scad>
+$fn = 20;
+
+// bin bench: worktop at z = H, 6 legs (mid pair carries the span)
+module bin_table(L, W, H) {
+    for (xx = [0, (L - 40) / 2, L - 40]) for (yy = [0, W - 40])
+        translate([xx, yy, 0]) leg40(H - 25);
+    color(C_GREY()) translate([-20, -20, H - 25]) cube([L + 40, W + 40, 25]);
+    for (yy = [0, W - 40]) translate([0, yy, 150]) extr40(L);
+}
+
+module block4() {
+    GX = 1600; GY = 1100; GH = 1300;
+    COLS = 8; ROWS = 5; PX = 160; PY = 195;
+    TH = 850;                                   // bin worktop height
+
+    // safety zone around the gantry (matrix off-limits to hands)
+    translate([-700, -250, 0]) floor_zone(2800, 1600);
+    for (b = [[-350, 1250, 21], [-560, 220, 22], [-50, -1350, 24], [1550, -1750, 25], [2250, -1350, 29]])
+        translate([b[0], b[1], 0]) step_badge(b[2]);
+
+    // ---------- gantry frame ----------
+    for (xx = [0, GX - 80]) for (yy = [0, GY - 40])
+        for (dx = [0, 40]) translate([xx + dx, yy, 0]) post40(GH);        // doubled posts
+    for (yy = [0, GY - 40]) {
+        translate([0, yy, GH]) extr40(GX);                                 // X rails
+        translate([0, yy, GH + 43]) hazard_strip(GX);
+    }
+    // Y bridge (moving axis) + blue cover
+    BX = 700;
+    translate([BX + 40, -40, GH + 40]) rotate([0, 0, 90]) extr40(GY + 80);
+    color(C_BLUE()) translate([BX - 8, -40, GH + 82]) cube([56, GY + 80, 10]);
+    // carriage + tilting dropper bucket + embedded QR module
+    CY = 480;
+    color(C_DARK()) translate([BX - 30, CY, GH - 55]) cube([100, 120, 95]);
+    color(C_STEEL()) translate([BX + 20, CY + 60, GH - 190]) difference() {
+        cylinder(h = 130, r1 = 74, r2 = 44);
+        translate([0, 0, 8]) cylinder(h = 130, r1 = 63, r2 = 36);
+    }
+    color([0.10, 0.10, 0.10]) translate([BX - 25, CY + 30, GH - 120]) cube([36, 30, 26]);
+    // motors: dual-X NEMA23 + bridge motor, cable chain on the east rail
+    translate([GX - 70, -80, GH - 40]) nema23();
+    translate([10, -80, GH - 40]) nema23();
+    translate([BX - 10, GY + 20, GH + 40]) nema23();
+    translate([GX + 30, 150, GH + 40]) rotate([0, 0, 90]) cable_chain(900);
+
+    // ---------- bin matrix on its bench, LED states ----------
+    ox = (GX - ((COLS - 1) * PX + 150)) / 2;      // 165
+    oy = (GY - ((ROWS - 1) * PY + 200)) / 2;      // 60
+    translate([ox - 25, oy - 10, 0]) bin_table((COLS - 1) * PX + 200, (ROWS - 1) * PY + 220, TH);
+    for (c = [0 : COLS - 1]) for (r = [0 : ROWS - 1]) {
+        v = (c * 7 + r * 3) % 10;
+        translate([ox + c * PX, oy + r * PY, TH]) storage_bin(v == 0 ? 2 : v < 3 ? 1 : 0);
+    }
+    // XL bins + rework bin on their own bench (north edge)
+    translate([180, GY + 160, 0]) {
+        bin_table(1500, 300, TH);
+        for (i = [0 : 3]) translate([40 + i * 300, 30, TH])
+            color([0.78, 0.80, 0.83]) difference() { cube([280, 240, 210]); translate([14, 14, 14]) cube([252, 212, 210]); }
+        translate([1240, 30, TH]) {
+            color([0.72, 0.10, 0.10]) difference() { cube([280, 240, 210]); translate([14, 14, 14]) cube([252, 212, 210]); }
+            color(C_WHITE()) translate([30, -4, 90]) rotate([90, 0, 0]) linear_extrude(2) text("REWORK", size = 34);
+        }
+    }
+
+    // ---------- west-edge removal zone (hatched) + operator ----------
+    // render() bakes the clipped stripes into a mesh — plain CSG
+    // intersections here draw wrong in OpenCSG preview mode
+    color(C_YEL()) render() intersection() {
+        translate([-560, -60, 0]) cube([440, 1220, 2]);
+        for (k = [-2600 : 240 : 2600]) rotate([0, 0, 45]) translate([k, -900, 0]) cube([90, 4200, 2]);
+    }
+    translate([-820, 560, 0]) rotate([0, 0, -90]) operator();
+    translate([-1050, 410, 900]) storage_bin(2);          // green bin being carried out
+
+    // ---------- shipping table (south of the gantry) ----------
+    translate([300, -1900, 0]) {
+        bench(1500, 800, 900);
+        translate([180, 560, 900]) tablet_kiosk();                                  // carrier-count tablet
+        translate([560, 220, 900]) parcel(300, 240, 170);                           // parcel under the camera
+        // boom-arm webcam, framed once and for all
+        translate([460, 60, 900]) {
+            color(C_STEEL()) cube([26, 26, 640]);
+            color(C_STEEL()) translate([0, 0, 614]) cube([320, 26, 26]);
+            color([0.10, 0.10, 0.10]) translate([270, -12, 560]) cylinder(h = 54, r = 30);
+        }
+        translate([1020, 480, 900]) zebra_printer(200, 190, 125);                   // GK420d carrier labels
+        color(C_WHITE()) translate([1180, 120, 900]) cube([330, 340, 240]);         // Brother A4 laser
+        color(C_DARK()) translate([1240, 90, 1140]) cube([210, 40, 16]);
+        // handheld 2D scanner in its holder
+        color([0.10, 0.10, 0.10]) translate([950, 640, 900]) { cylinder(h = 90, r = 22); translate([-18, -18, 90]) cube([56, 40, 40]); }
+        // USB foot pedal on the floor
+        color([0.12, 0.12, 0.13]) translate([620, -240, 0]) rotate([12, 0, 0]) cube([180, 140, 34]);
+    }
+    translate([1350, -1450, 0]) rotate([0, 0, 180]) operator();
+
+    // ---------- add-on products shelf behind the table ----------
+    translate([2100, -1850, 0]) {
+        for (xx = [0, 1060]) translate([xx, 0, 0]) post40(1500);
+        for (zz = [500, 950, 1400]) color(C_GREY()) translate([0, -180, zz]) cube([1100, 260, 18]);
+        for (i = [0 : 5]) color([0.80, 0.52, 0.12]) translate([120 + i * 160, -80, 518]) cylinder(h = 110, r = 26);   // oils
+        for (i = [0 : 3]) color([0.88, 0.88, 0.90]) translate([160 + i * 240, -80, 968]) cylinder(h = 70, r = 38);    // gummies
+    }
+
+    // ---------- spec placards ----------
+    translate([500, 1900, 0]) placard("BLOCK 4 - SORTING GANTRY  (21-22)", [
+        "2-axis XY 1.6 x 1.1 m - ACRO 1515 class kit",
+        "40 bins (8 x 5) on a 850 mm bench + 4 XL + rework",
+        "Wave picking: 30-40 orders per wave, bins cleared",
+        "Bucket QR read -> bin coordinates -> tilt",
+        "LED: red=missing  orange=waiting 50-100 g",
+        "green=complete -> removal from WEST edge only"]);
+    translate([2650, -2500, 0]) placard("SHIPPING TABLE  (STEPS 24-30)", [
+        "Bin scan -> contents + delivery note printed",
+        "Carrier label only when every item scanned",
+        "Boom webcam + foot pedal -> photo -> order no.",
+        "Remote double check: photo vs expected match",
+        "Carrier count validated on tablet before pickup"]);
+}
+
+block4();

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CBDOO — Block 1 + Block 2 Procurement Summary</title>
+<style>
+  @page { size: A4; margin: 11mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font: 9.2pt/1.42 "Inter", "Segoe UI", Arial, sans-serif;
+    color: #14181d; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h1 { font-size: 16pt; margin: 0 0 1mm; letter-spacing: -.2px; }
+  .sub { font-size: 8.4pt; color: #5b666f; margin: 0 0 5mm; }
+  h2 {
+    font-size: 11pt; margin: 0 0 2.5mm; padding-bottom: 1.4mm;
+    border-bottom: 1.6pt solid #14181d; letter-spacing: -.1px;
+  }
+  h2 .n { color: #a8b0b7; margin-right: 2.5mm; font-variant-numeric: tabular-nums; }
+  h3 { font-size: 9.2pt; margin: 4.5mm 0 1.8mm; text-transform: uppercase; letter-spacing: .55px; color: #38424b; }
+  section { margin-bottom: 6.5mm; }
+  .page-break { break-before: page; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.3pt; }
+  th {
+    text-align: left; font-size: 7.2pt; text-transform: uppercase; letter-spacing: .5px;
+    color: #5b666f; font-weight: 600; padding: 0 2mm 1.3mm 0;
+    border-bottom: .8pt solid #b9c0c6; vertical-align: bottom;
+  }
+  td { padding: 1.7mm 2mm 1.7mm 0; border-bottom: .5pt solid #e2e6e9; vertical-align: top; }
+  tr.total td { border-bottom: none; border-top: 1.2pt solid #14181d; font-weight: 700; padding-top: 2mm; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .item { font-weight: 600; }
+  .spec { color: #4a555e; font-size: 7.8pt; display: block; margin-top: .5mm; }
+
+  a { color: #12507e; text-decoration: none; border-bottom: .5pt solid #a9c4d8; word-break: break-all; }
+  .lnk { font-size: 7.4pt; }
+
+  .tag {
+    display: inline-block; font-size: 6.7pt; font-weight: 700; letter-spacing: .5px;
+    text-transform: uppercase; padding: .5mm 1.4mm; border-radius: 1.5pt; white-space: nowrap;
+  }
+  .t-xinli { background: #dce9f5; color: #17456e; }
+  .t-radwag { background: #e0e6f7; color: #2d3b7a; }
+  .t-ali   { background: #fdeacf; color: #7c4c0a; }
+  .t-local { background: #dcefe0; color: #1d5a2c; }
+  .t-owned { background: #e6e8ea; color: #4a555e; }
+  .t-stop  { background: #f8d7d7; color: #8a1c1c; }
+
+  .cards { display: flex; gap: 3.5mm; }
+  .card {
+    flex: 1; border: .6pt solid #ccd3d8; border-left: 2.2pt solid #14181d;
+    padding: 2.4mm 3mm; background: #fafbfc;
+  }
+  .card .lbl { font-size: 6.9pt; text-transform: uppercase; letter-spacing: .55px; color: #5b666f; font-weight: 600; }
+  .card .val { font-size: 13pt; font-weight: 700; margin-top: .6mm; font-variant-numeric: tabular-nums; }
+  .card .note { font-size: 7.4pt; color: #5b666f; margin-top: .6mm; }
+
+  .note-box { border: .6pt solid #ccd3d8; background: #fafbfc; padding: 2.6mm 3mm; }
+  /* Keep boxes and table rows whole across a page break; keep headings with their content. */
+  .note-box, tr { break-inside: avoid; }
+  h3 { break-inside: avoid; break-after: avoid; }
+  .note-box.warn { border-color: #e0aeae; background: #fdf6f6; border-left: 2.2pt solid #a52a2a; }
+  .note-box.qa   { border-left: 2.2pt solid #12507e; }
+  .note-box p { margin: 0 0 1.4mm; }
+  .note-box p:last-child { margin-bottom: 0; }
+
+  ol, ul { margin: 0; padding-left: 4.6mm; }
+  li { margin-bottom: 1.3mm; }
+  li:last-child { margin-bottom: 0; }
+  .k { font-weight: 600; }
+  .strike { color: #8a939a; text-decoration: line-through; }
+  code { font: 8pt/1.3 "JetBrains Mono", "Consolas", monospace; background: #eef1f3; padding: .2mm .9mm; border-radius: 1.5pt; }
+  footer { font-size: 7pt; color: #8a939a; border-top: .5pt solid #d8dde1; padding-top: 1.6mm; margin-top: 5mm; }
+</style>
+</head>
+<body>
+
+<h1>CBDOO — Block 1 + Block 2: what to buy</h1>
+<p class="sub">Hardware settled 29 July 2026 &nbsp;·&nbsp; supersedes <code>block1_block2_blueprint.png</code> &nbsp;·&nbsp; every link below is the one actually sent to Lukas</p>
+
+<div class="cards" style="margin-bottom:6mm">
+  <div class="card">
+    <div class="lbl">Block 1 — labelling</div>
+    <div class="val">€1,773</div>
+    <div class="note">+ friction feeder &amp; 2 belts, all quote-pending</div>
+  </div>
+  <div class="card">
+    <div class="lbl">Block 2 — filling</div>
+    <div class="val">~€1,100</div>
+    <div class="note">2 balances dominate; Radwag price not published</div>
+  </div>
+  <div class="card">
+    <div class="lbl">Blocked before ordering</div>
+    <div class="val">6 items</div>
+    <div class="note">2 bad links, 1 legal question, 1 file conflict</div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ BLOCK 1 ══════════════════════════ -->
+<section>
+  <h2><span class="n">01</span>Block 1 — Labelling</h2>
+  <p style="margin:0 0 3mm">One supplier for everything: <span class="k">Dongguan Xinli Intelligent Equipment</span>, via Alibaba. One machine, one wiring job, one warranty.</p>
+
+  <table>
+    <thead>
+      <tr><th style="width:29%">Item</th><th style="width:34%">Spec</th><th style="width:15%">Source</th><th class="num" style="width:11%">Price</th><th style="width:11%">Link</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="item">XL-T966 print &amp; apply
+          <span class="spec">The machine. Prints each label in real time, then applies it.</span></td>
+        <td>TSC print engine 300 dpi · ZPL over Ethernet, port 9100 · 70 pcs/min · label 60 × 75 mm · <span class="k">belt included</span></td>
+        <td><span class="tag t-xinli">Xinli</span></td>
+        <td class="num">€1,773<span class="spec">1–2 sets<br>€1,330 at 3+</span></td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/subject_1600923042630.html">alibaba<br>…630</a></td>
+      </tr>
+      <tr>
+        <td class="item">Friction feeder — doypack dispatch
+          <span class="spec">Feeds the empty pouches in one at a time.</span></td>
+        <td>Same supplier already ships one on their XL-T832. Quote it <span class="k">on the same line as the XL-T966</span>, not as a second machine from a second supplier.</td>
+        <td><span class="tag t-xinli">Xinli</span></td>
+        <td class="num">quote<br>pending</td>
+        <td class="lnk">same order</td>
+      </tr>
+      <tr>
+        <td class="item">Fill-bench end conveyor
+          <span class="spec">Carries trays off the end of the B2 bench.</span></td>
+        <td>Add to the Xinli order — same supplier, <span class="k">same belt height</span> as the B1 bench so trays slide across instead of being lifted.</td>
+        <td><span class="tag t-xinli">Xinli</span></td>
+        <td class="num">quote<br>pending</td>
+        <td class="lnk">same order</td>
+      </tr>
+      <tr>
+        <td class="item strike">XL-T832</td>
+        <td><span class="k">Rejected.</span> Applicator only — it sticks on pre-printed labels. Every CBDOO label is different, so real-time printing is not optional.</td>
+        <td><span class="tag t-stop">rejected</span></td>
+        <td class="num">—</td>
+        <td class="lnk">—</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Lukas's question, answered</h3>
+  <div class="note-box qa">
+    <p><span class="k">“OK but there is no printer in the machine?”</span></p>
+    <p>There is. Xinli sell this frame in several configurations, and the XL-T966 is the <span class="k">real-time print-and-apply</span> one — the TSC print engine sits inside it and prints each label a moment before it is applied. That is exactly why we cannot use the cheaper XL-T832: that model only applies labels that were printed somewhere else, and no two CBDOO labels are the same.</p>
+  </div>
+
+  <h3>One message to Xinli — ask all seven at once</h3>
+  <ol>
+    <li>Price for <span class="k">XL-T966 + friction feeder quoted as a single machine</span> — one wiring job, one warranty.</li>
+    <li>Friction feeder price on its own, <span class="k">and a video of it feeding empty soft flat pouches</span> — not filled products. Empty doypacks are floppy and this is the part most likely to fail.</li>
+    <li>Cost of the ZPL / Ethernet port 9100 option, if it is not standard.</li>
+    <li>Confirm the applicator handles a <span class="k">60 × 75 mm</span> label.</li>
+    <li>Confirm it exposes a <span class="k">start/stop input and an applied/error output</span> we can wire to.</li>
+    <li>Quote the two belts on the same order: the fill-bench end conveyor, and the B2 → B3 belt, both at matched belt height.</li>
+    <li><span class="k">DDP France</span>, and lead time.</li>
+  </ol>
+</section>
+
+<!-- ══════════════════════════ BLOCK 2 ══════════════════════════ -->
+<section class="page-break">
+  <h2><span class="n">02</span>Block 2 — Filling</h2>
+  <p style="margin:0 0 3mm">Mixed sourcing. The balances come direct from Radwag, the electrical odds and ends are worth buying <span class="k">locally</span> rather than waiting on a container, and the tables we already own.</p>
+
+  <table>
+    <thead>
+      <tr><th style="width:24%">Item</th><th class="num" style="width:5%">Qty</th><th style="width:36%">Spec &amp; why</th><th style="width:15%">Source</th><th style="width:20%">Link</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="item">Radwag PS 750.R1 balance</td>
+        <td class="num">2</td>
+        <td>750 g × <span class="k">0.001 g</span> · pan 128 × 128 mm · open top · 2 × RS232.
+          <span class="spec">Buy 2 first. Four was a paper estimate — only add more if the operator is visibly standing and waiting.</span></td>
+        <td><span class="tag t-radwag">Radwag EU</span></td>
+        <td class="lnk"><a href="https://radwag.com/en/ps-750r1-precision-balance,w1,HUB,101-102-126-100">radwag.com/en/ps-750r1</a><span class="spec">no price on the page</span></td>
+      </tr>
+      <tr>
+        <td class="item">RS232 → USB adapter</td>
+        <td class="num">2</td>
+        <td>FTDI chipset. Nothing expensive.
+          <span class="spec">Use the balance's <span class="k">RS232</span> port, not its USB port — the USB side needs Radwag's own driver, the serial side is plain text we can read from anything.</span></td>
+        <td><span class="tag t-local">local</span></td>
+        <td class="lnk">any electronics shop</td>
+      </tr>
+      <tr>
+        <td class="item">QR scanner</td>
+        <td class="num">1</td>
+        <td>Fixed-mount, auto-sensing, USB. Reads the label on each pouch to bind it to a scale.
+          <span class="spec">A very common part — <span class="k">buy it locally</span>, don't ship it. Alibaba link is only an example of the right shape.</span></td>
+        <td><span class="tag t-local">local</span></td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/China-Manufacture-Auto-Sensor-QR-Code_1600627483673.html">example only<br>alibaba …673</a></td>
+      </tr>
+      <tr>
+        <td class="item">ONN M4 stack light</td>
+        <td class="num">2</td>
+        <td><span class="k">3 colours</span>, one light per balance.
+          <span class="spec">This is how a pouch gets bound to a scale — see the note below.</span></td>
+        <td><span class="tag t-ali">Alibaba</span></td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/ONN-Light-Stack-M4-CE-TUV_1601126344576.html">alibaba …576</a></td>
+      </tr>
+      <tr>
+        <td class="item">LCUS-16 relay board</td>
+        <td class="num">1</td>
+        <td>16-channel, USB. The box that lets the tablet switch the lights.
+          <span class="spec">4 lights × 3 colours = 12 wires, so 16 channels is the right size with room to spare.</span></td>
+        <td><span class="tag t-ali">Alibaba</span></td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/LCUS-16-Type-16-Channel-USB_1601551659496.html">alibaba …496</a></td>
+      </tr>
+      <tr>
+        <td class="item">24 V DC power supply</td>
+        <td class="num">1</td>
+        <td>Normal plug adapter, 24 V DC, <span class="k">1 A or more</span>, EU plug. Powers the stack lights.</td>
+        <td><span class="tag t-local">local</span></td>
+        <td class="lnk"><span class="tag t-stop">link never sent</span></td>
+      </tr>
+      <tr>
+        <td class="item">WAGO lever connectors</td>
+        <td class="num">1 bag</td>
+        <td>Push the wire in, flip the lever.
+          <span class="spec">Chosen so <span class="k">nobody has to solder anything</span> — the team is not technical.</span></td>
+        <td><span class="tag t-local">local</span></td>
+        <td class="lnk">any hardware store</td>
+      </tr>
+      <tr>
+        <td class="item">Powered USB hub</td>
+        <td class="num">1</td>
+        <td>Everything plugs into it — both balances, the scanner, the relay board — and the hub plugs into the tablet. Must be <span class="k">powered</span>, not bus-powered.</td>
+        <td><span class="tag t-local">local</span></td>
+        <td class="lnk"><span class="tag t-stop">wrong link</span><span class="spec">the one sent is an AC-DC power adapter, not a hub</span></td>
+      </tr>
+      <tr>
+        <td class="item">Tablet</td>
+        <td class="num">0–1</td>
+        <td>Runs the fill station screen.
+          <span class="spec"><span class="k">Only if the station doesn't already have one.</span></span></td>
+        <td><span class="tag t-local">local</span></td>
+        <td class="lnk">check first</td>
+      </tr>
+      <tr>
+        <td class="item">B2 → B3 belt</td>
+        <td class="num">1</td>
+        <td>PVC, 1–2 m, adjustable speed. Takes filled pouches to the next block.
+          <span class="spec"><span class="k">This is a second, separate belt</span> — the fill-bench end conveyor is on the Xinli order, this one is not.</span></td>
+        <td><span class="tag t-ali">Alibaba</span></td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/Customizable-PVC-Model-1m-2m-Mini_1601208482678.html">alibaba …678</a></td>
+      </tr>
+      <tr>
+        <td class="item">Tables and benches</td>
+        <td class="num">0</td>
+        <td>Use what the team already owns. Buy nothing — but make two checks, below.</td>
+        <td><span class="tag t-owned">owned</span></td>
+        <td class="lnk">—</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Two site checks instead of buying tables</h3>
+  <ol>
+    <li><span class="k">The fill table must not wobble at all.</span> A 0.001 g scale on a table that moves is useless — it will never settle and the operator will wait on every pouch.</li>
+    <li><span class="k">The tray shelf must be the same height as the Block 1 bench</span>, so a tray slides across instead of being lifted. Lifting trays all day is how this station gets quietly abandoned.</li>
+  </ol>
+
+  <h3>How the operator knows which scale to use</h3>
+  <div class="note-box">
+    <p>The operator <span class="k">never picks a balance.</span> They scan the pouch's QR code, and the software lights <span class="k">one lamp</span>. That is the whole binding mechanism — the lit lamp is the instruction.</p>
+    <p><span class="k">off</span> = free &nbsp;·&nbsp; <span class="k">red</span> = this one is yours, still short &nbsp;·&nbsp; <span class="k">orange</span> = nearly there &nbsp;·&nbsp; <span class="k">green</span> = done &nbsp;·&nbsp; <span class="k">red flashing</span> = overfilled</p>
+    <p>A black-and-white wiring diagram for the balance table already exists — <code>block2_balance_table_wiring.png</code> — so whoever builds it does not have to guess.</p>
+  </div>
+
+  <h3>Design changes made on 29 July — deliberately buying less</h3>
+  <ul>
+    <li><span class="k">Suction cups and the venturi bag opener: deleted from B2.</span> The operator opens the doypack by hand. This may also remove the compressed-air supply entirely — see item 6 opposite.</li>
+    <li><span class="k">The separate 500 mm placement conveyor: deleted.</span> One belt off the bench, not two.</li>
+    <li><span class="k">Lids on the product tubs: dropped.</span></li>
+    <li><span class="k">Calibration weight: dropped for now</span> — can be added any time.</li>
+  </ul>
+</section>
+
+<!-- ══════════════════════════ OPEN ══════════════════════════ -->
+<section>
+  <h2><span class="n">03</span>Open before anyone places an order</h2>
+
+  <table>
+    <thead><tr><th style="width:4%">#</th><th style="width:29%">What</th><th style="width:52%">Why it blocks</th><th style="width:15%">Who</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td class="item">Powered USB hub link is wrong</td>
+        <td>The link sent points at an <span class="k">AC-DC power adapter</span>, not a hub. Everything at the fill station plugs into this part, so it has to be right. Needs replacing with a real powered hub.</td><td>Saad</td></tr>
+      <tr><td class="num">2</td><td class="item">24 V PSU link was never sent</td>
+        <td>The message ends on the colon with no link. Cheap and local, but Lukas can't buy from nothing.</td><td>Saad</td></tr>
+      <tr><td class="num">3</td><td class="item">Radwag price and RS232 mode</td>
+        <td>No price is published on the product page — ask for 2 and for 4. Separately, confirm the balance supports <span class="k">continuous RS232 output</span>: it must stream the weight as it changes, not wait to be asked. If it only answers when polled, the live fill bar doesn't work.</td><td>Lukas → Radwag</td></tr>
+      <tr><td class="num">4</td><td class="item">Legal weight verification in France</td>
+        <td>If the weight printed on the pouch is a legal declaration, the scale may have to be a <span class="k">verified</span> instrument — which means the <code>.M</code> variant of the Radwag, a different part number and a different price. <span class="k">Still unasked.</span> Cheap to ask now, expensive to discover after two balances arrive.</td><td>Lukas</td></tr>
+      <tr><td class="num">5</td><td class="item">Which end the bench belt leaves from</td>
+        <td><code>3d/block2/params.json</code> says <span class="k">EAST</span>; <code>3d/engine/params.json</code> rev G says <span class="k">WEST</span>, because east is the toilet wall. The two files disagree and this decides where the bench physically stands.</td><td>Saad</td></tr>
+      <tr><td class="num">6</td><td class="item">Compressor: yes or no</td>
+        <td>B2's venturi is deleted, but <span class="k">B1's bag opener is still in the design at 50 l/min</span> — and it is the only thing that justifies buying a compressor at all. Decide this before anyone buys one. It also decides whether Block 3's metering gate and pusher stay pneumatic or go electric.</td><td>Lukas + Saad</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note-box warn" style="margin-top:4mm">
+    <p><span class="k">Also worth fixing in the files, not urgent:</span> <code>3d/block1/params.json</code> still names the <span class="k">DTM PL400e</span> applicator throughout, including its price and its air consumption. Block 1 was settled on the Xinli XL-T966 on 29 July. Any drawing or BOM regenerated from that file today will print the wrong machine.</p>
+  </div>
+</section>
+
+<footer>
+  CBDOO Automated Doypack Line &nbsp;·&nbsp; Blocks 1–2 procurement summary &nbsp;·&nbsp; 29 July 2026 &nbsp;·&nbsp;
+  Companion documents: <code>block1_block2_blueprint.png</code> (process &amp; control), <code>block2_balance_table_wiring.png</code> (wiring)
+</footer>
+
+</body>
+</html>

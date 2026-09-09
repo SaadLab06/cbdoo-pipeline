@@ -1,0 +1,224 @@
+"""Label generation (raw ZPL) and getting it to a printer.
+
+Raw ZPL rather than a driver, whichever way the bytes travel: the printer is handed the
+label as written, with no spooler dialog and nothing to break on a machine nobody is
+logged into. A network printer takes a socket on port 9100; a USB one is a Windows queue
+written in RAW mode, which bypasses the driver for the same reason. `send_to()` at the
+bottom of this file picks between them from one config string.
+
+Preview any label produced here for free at http://labelary.com/viewer.html by pasting
+the string, or run `python -m cbdoo.zpl preview`.
+
+>>> WHAT IS NOT FINAL <<<
+The layout below is a working placeholder. Final coordinates need three things that do
+not exist yet: the exact label stock dimensions, Karol's front-label design, and the CBD
+legal text block. Everything is expressed in dots at `DPI` so re-laying it out is
+arithmetic, not a rewrite.
+"""
+
+from __future__ import annotations
+
+import socket
+from dataclasses import dataclass
+
+DPI = 300                     # ZD421t 300 dpi — required if fine legal text goes on the front
+MM = DPI / 25.4               # dots per mm
+
+
+def mm(v: float) -> int:
+    return round(v * MM)
+
+
+@dataclass(frozen=True)
+class LabelStock:
+    """Physical label geometry. PLACEHOLDER — measure the real roll before production."""
+
+    width_mm: float = 100.0
+    height_mm: float = 60.0
+    darkness: int = 20        # ^MD, 0-30; thermal transfer on glossy film usually wants more
+    speed_ips: int = 4        # ^PR; slower = crisper QR edges, and we are nowhere near
+                              # throughput-limited (1300 labels/h vs ~300 pouches/day)
+
+
+DEFAULT_STOCK = LabelStock()
+
+#: QR error-correction level. Q (25%) rather than the usual M (15%): the documented risk
+#: on this line is glare on glossy pouch film, and ECC is the one defence that costs
+#: nothing but a couple of millimetres of label.
+QR_ECC = "Q"
+QR_MAGNIFICATION = 8          # at 300 dpi -> 0.68 mm modules -> ~17 mm symbol for our payload
+
+
+def build_label(
+    qr: str,
+    variety: str,
+    format_g: int,
+    order_no: str,
+    location: str = "",
+    stock: LabelStock = DEFAULT_STOCK,
+) -> str:
+    """Render one front label as a ZPL string.
+
+    `location` is the warehouse pick location, printed large because it is what the
+    operator's eye lands on — the QR is for machines, the big text is for people.
+    """
+    w, h = mm(stock.width_mm), mm(stock.height_mm)
+    qr_x, qr_y = w - mm(22), mm(4)
+
+    return "\n".join([
+        "^XA",
+        f"^PW{w}",
+        f"^LL{h}",
+        "^LH0,0",
+        f"^MD{stock.darkness}",
+        f"^PR{stock.speed_ips}",
+        "^CI28",                                   # UTF-8, so accented variety names print
+        # --- human-readable block -------------------------------------------------
+        f"^FO{mm(4)},{mm(4)}^A0N,{mm(7)},{mm(7)}^FD{_esc(variety)}^FS",
+        f"^FO{mm(4)},{mm(14)}^A0N,{mm(10)},{mm(10)}^FD{format_g} g^FS",
+        f"^FO{mm(4)},{mm(28)}^A0N,{mm(5)},{mm(5)}^FD{_esc(location)}^FS",
+        f"^FO{mm(4)},{mm(36)}^A0N,{mm(4)},{mm(4)}^FDCmd {_esc(order_no)}^FS",
+        # --- machine-readable block -----------------------------------------------
+        f"^FO{qr_x},{qr_y}^BQN,2,{QR_MAGNIFICATION}^FD{QR_ECC}A,{qr}^FS",
+        f"^FO{qr_x},{qr_y + mm(20)}^A0N,{mm(3)},{mm(3)}^FD{qr}^FS",  # fallback for humans
+        "^XZ",
+    ])
+
+
+def _esc(s: str) -> str:
+    """ZPL control characters inside field data would end the field early."""
+    return s.replace("^", " ").replace("~", " ").replace("\\", " ")
+
+
+def build_batch(labels: list[str]) -> str:
+    return "\n".join(labels)
+
+
+def send(zpl: str, host: str, port: int = 9100, timeout: float = 5.0) -> None:
+    """Push ZPL straight at the printer.
+
+    Deliberately fire-and-forget: the printer does not acknowledge a successful print,
+    so the real confirmation is the print-verification scan at Block 2 (call log §5).
+    Trusting a TCP write to mean "a label exists on a pouch" would be a lie.
+    """
+    with socket.create_connection((host, port), timeout=timeout) as s:
+        s.sendall(zpl.encode("utf-8"))
+
+
+def preview_url(zpl: str, stock: LabelStock = DEFAULT_STOCK) -> str:
+    """Labelary render URL. POST the ZPL here to see the label without a printer."""
+    return (f"http://api.labelary.com/v1/printers/{DPI // 25}dpmm/labels/"
+            f"{stock.width_mm / 25.4:.2f}x{stock.height_mm / 25.4:.2f}/0/")
+
+
+# --------------------------------------------------------------------------------------
+# Where the bytes go
+# --------------------------------------------------------------------------------------
+#
+# One config string names the printer, because the answer is not the same on every
+# machine and we do not get to pick. A network Zebra takes TCP 9100; a USB printer only
+# exists as a Windows queue. Guessing wrong is a station that silently prints nothing.
+#
+#   tcp://192.168.1.50:9100     network printer, port optional (defaults to 9100)
+#   windows:ZDesigner ZD421     any printer installed on this PC, USB included
+#   file:labels.zpl             append to a file: bring-up, and paste into Labelary
+#
+# `windows:` sends RAW, which means the driver is bypassed entirely and the printer is
+# handed the ZPL as written. That is the point: a Windows label driver will happily
+# rasterise your ZPL into a picture of the text "^XA^FO50,50...".
+
+
+def send_to(target: str, zpl: str, timeout: float = 5.0) -> None:
+    """Push ZPL at whatever `target` names."""
+    scheme, _, rest = target.partition(":")
+    if scheme == "tcp":
+        host, _, port = rest.lstrip("/").partition(":")
+        return send(zpl, host, int(port) if port else 9100, timeout)
+    if scheme == "windows":
+        return _send_windows(rest, zpl)
+    if scheme == "file":
+        with open(rest, "a", encoding="utf-8") as fh:
+            fh.write(zpl + "\n")
+        return None
+    raise ValueError(
+        f"Unknown printer target {target!r}. "
+        "Use tcp://host[:port], windows:<printer name>, or file:<path>.")
+
+
+def _send_windows(printer_name: str, zpl: str) -> None:
+    try:
+        import win32print                                   # from pywin32
+    except ImportError as e:                                # pragma: no cover
+        raise RuntimeError(
+            "A windows: printer target needs pywin32 (pip install pywin32). "
+            "If the printer is on the network, use tcp://<ip>:9100 instead and "
+            "no extra package is required.") from e
+    h = win32print.OpenPrinter(printer_name)
+    try:
+        # ("job name", output file = spool normally, "RAW" = do not let the driver
+        # touch these bytes)
+        win32print.StartDocPrinter(h, 1, ("CBDOO label", None, "RAW"))
+        try:
+            win32print.StartPagePrinter(h)
+            win32print.WritePrinter(h, zpl.encode("utf-8"))
+            win32print.EndPagePrinter(h)
+        finally:
+            win32print.EndDocPrinter(h)
+    finally:
+        win32print.ClosePrinter(h)
+
+
+def windows_printers() -> list[str]:
+    """Every printer queue on this PC. Printed by the CLI so nobody has to guess at
+    the exact spelling of a driver name."""
+    try:
+        import win32print
+    except ImportError:                                     # pragma: no cover
+        return []
+    return [p[2] for p in win32print.EnumPrinters(
+        win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS)]
+
+
+TEST_LABEL = build_label("CB-TEST-1", "TEST", 10, "0000", location="A-1")
+
+
+def _main(argv: list[str] | None = None) -> int:
+    """Bring-up CLI. `python -m cbdoo.zpl --help`"""
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m cbdoo.zpl",
+                                 description="Find the label printer and print to it.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("printers", help="list the printers installed on this PC")
+    t = sub.add_parser("test", help="print one test label")
+    t.add_argument("--to", required=True, metavar="TARGET",
+                   help="tcp://host[:port] | windows:<name> | file:<path>")
+    sub.add_parser("preview", help="dump the test label's ZPL for labelary.com")
+
+    a = ap.parse_args(argv)
+    if a.cmd == "printers":
+        names = windows_printers()
+        if not names:
+            print("No Windows printers found (or pywin32 is not installed).")
+            print("A network printer does not appear here: use tcp://<ip>:9100.")
+            return 1
+        for n in names:
+            print(f'  windows:{n}')
+        return 0
+    if a.cmd == "preview":
+        print(TEST_LABEL)
+        print(f"\nPaste that at {preview_url(TEST_LABEL)} or labelary.com/viewer.html")
+        return 0
+    # A stack trace is the wrong answer for someone standing at a printer with a
+    # typo in a queue name.
+    try:
+        send_to(a.to, TEST_LABEL)
+    except (ValueError, RuntimeError, OSError) as e:
+        print(f"Could not print: {e}")
+        return 1
+    print(f"Sent a test label to {a.to}. Nothing is acknowledged, so go look at the "
+          "printer: the confirmation is a label in your hand.")
+    return 0
+
+
+if __name__ == "__main__":                                  # pragma: no cover
+    raise SystemExit(_main())

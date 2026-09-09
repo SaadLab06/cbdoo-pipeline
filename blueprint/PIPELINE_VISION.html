@@ -1,0 +1,342 @@
+<meta charset="utf-8">
+<title>CBDOO — Pipeline Vision</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2b3444;
+    --ink:#e6edf3; --dim:#8b98a9; --faint:#5b6673;
+    --now:#f0883e;      /* current / manual = amber */
+    --future:#3fb950;   /* automated = green */
+    --data:#58a6ff;     /* data backbone = blue */
+    --qr:#bc8cff;       /* QR spine = purple */
+    --warn:#f85149;     /* NOK / caution = red */
+    --gold:#e3b341;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1240px;margin:0 auto;padding:32px 24px 80px}
+  h1{font-size:30px;margin:0 0 4px;letter-spacing:-.4px}
+  h2{font-size:20px;margin:0 0 4px;letter-spacing:-.2px}
+  .sub{color:var(--dim);margin:0 0 8px}
+  .kicker{text-transform:uppercase;letter-spacing:2px;font-size:11px;font-weight:700;color:var(--faint)}
+  section{margin-top:52px}
+  .sechead{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:24px}
+  .secnum{font-size:13px;font-weight:800;color:var(--bg);background:var(--dim);border-radius:6px;padding:3px 9px;flex:none}
+
+  /* stat strip */
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:20px 0 4px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat b{display:block;font-size:26px;line-height:1.1}
+  .stat span{color:var(--dim);font-size:12.5px}
+
+  /* generic pipeline row */
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap}
+  .node{flex:1;min-width:150px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:14px;position:relative}
+  .arrow{align-self:center;color:var(--faint);font-size:22px;padding:0 6px;flex:none}
+  .node .n{font-size:11px;color:var(--faint);font-weight:700}
+  .node h3{margin:4px 0 6px;font-size:15px}
+  .node p{margin:0;color:var(--dim);font-size:12.5px}
+
+  .now h3{color:var(--now)} .future h3{color:var(--future)}
+  .now{border-top:3px solid var(--now)} .future{border-top:3px solid var(--future)}
+
+  .pain{margin-top:6px;font-size:12px;color:var(--warn)}
+  .pain::before{content:"⚠ "}
+
+  /* the train */
+  .train{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .block{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:0;overflow:hidden}
+  .block .bh{padding:12px 14px;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center}
+  .b1 .bh{background:rgba(240,136,62,.14);color:var(--now)}
+  .b2 .bh{background:rgba(63,185,80,.14);color:var(--future)}
+  .b3 .bh{background:rgba(88,166,255,.14);color:var(--data)}
+  .b4 .bh{background:rgba(188,140,255,.14);color:var(--qr)}
+  .block .bb{padding:12px 14px}
+  .st{padding:9px 0;border-bottom:1px solid var(--line)}
+  .st:last-child{border-bottom:0}
+  .st .t{font-weight:600;font-size:13px}
+  .st .d{color:var(--dim);font-size:12px;margin-top:2px}
+  .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:20px;margin-left:6px;vertical-align:middle}
+  .tag.keep{background:rgba(227,179,65,.16);color:var(--gold)}
+  .tag.new{background:rgba(63,185,80,.16);color:var(--future)}
+
+  /* qr backbone */
+  .qrline{background:linear-gradient(90deg,rgba(188,140,255,.12),rgba(88,166,255,.10));
+    border:1px solid var(--line);border-left:3px solid var(--qr);border-radius:12px;padding:16px 18px;margin-top:18px}
+  .qrline b{color:var(--qr)}
+  .datagrid{display:grid;grid-template-columns:1.1fr auto 2fr;gap:14px;align-items:center;margin-top:16px}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .chip .c{font-size:11px;color:var(--faint);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+  .chip h4{margin:4px 0 2px;font-size:14px;color:var(--data)}
+  .chip p{margin:0;font-size:12px;color:var(--dim)}
+  .fanout{display:grid;gap:10px}
+
+  /* BOM */
+  .bom{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .card .st#{}
+  .card h4{margin:0;font-size:14px}
+  .card .price{font-weight:800;color:var(--future);font-size:14px;white-space:nowrap}
+  .card ul{margin:8px 0 0;padding-left:16px;color:var(--dim);font-size:12px}
+  .card li{margin:2px 0}
+  .card .own{margin-top:8px;font-size:11px;color:var(--faint)}
+
+  .budget{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px}
+  .bcard{flex:1;min-width:200px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .bcard .p{font-size:22px;font-weight:800}
+  .bcard.total{border-color:var(--future);background:rgba(63,185,80,.08)}
+  .bcard.total .p{color:var(--future)}
+  .bcard small{color:var(--dim)}
+
+  /* phases */
+  .phases{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .phase{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
+  .phase.p1{border-top:3px solid var(--future)}
+  .phase.p2{border-top:3px solid var(--data)}
+  .phase.p3{border-top:3px solid var(--faint)}
+  .phase h3{margin:0 0 2px;font-size:15px}
+  .phase .when{font-size:11.5px;color:var(--faint);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+  .phase ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--dim)}
+  .phase li{margin:4px 0}
+
+  /* scope + decisions */
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .box h3{margin:0 0 10px;font-size:14px}
+  .who{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .todo{margin:0;padding-left:18px;font-size:13px;color:var(--dim)}
+  .todo li{margin:6px 0}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 0;font-size:12px;color:var(--dim)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+  @media(max-width:960px){
+    .stats,.train,.bom,.phases{grid-template-columns:1fr 1fr}
+    .split,.datagrid{grid-template-columns:1fr}
+  }
+  @media(max-width:640px){.stats,.train,.bom,.phases{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+
+  <div class="kicker">CBDOO · CBD Order-Fulfillment Automation</div>
+  <h1>The Pipeline — current process, the vision & what to build</h1>
+  <p class="sub">One line, four blocks, one QR identity. Automating the 95% (1–20 g flowers &amp; resins); 50/100/200 g stay manual.</p>
+
+  <div class="legend">
+    <span><i class="sw" style="background:var(--now)"></i>Manual today</span>
+    <span><i class="sw" style="background:var(--future)"></i>Automated (new)</span>
+    <span><i class="sw" style="background:var(--gold)"></i>Reuse existing kit</span>
+    <span><i class="sw" style="background:var(--data)"></i>Software / data</span>
+    <span><i class="sw" style="background:var(--qr)"></i>QR identity spine</span>
+  </div>
+
+  <!-- ============ 1. TODAY ============ -->
+  <section>
+    <div class="sechead"><span class="secnum">1</span><h2>Where it stands today</h2>
+      <span class="sub">30 manual steps · 3 operators · order integrity depends on pouches staying in physical order</span></div>
+
+    <div class="stats">
+      <div class="stat"><b>50–200</b><span>orders / day (Mon–Fri)</span></div>
+      <div class="stat"><b>~130</b><span>different products in stock</span></div>
+      <div class="stat"><b>3</b><span>operators today → target 2</span></div>
+      <div class="stat"><b>2×</b><span>manual weigh (fill + re-check)</span></div>
+      <div class="stat"><b>~130</b><span>orders on the Monday peak</span></div>
+    </div>
+
+    <div class="flow" style="margin-top:22px">
+      <div class="node now"><div class="n">STEPS 1–6</div><h3>Label by hand</h3>
+        <p>Stick back labels weekly, print front labels, sort by station, apply fronts by hand.</p>
+        <div class="pain">manual peel & place, size errors</div></div>
+      <div class="arrow">→</div>
+      <div class="node now"><div class="n">STEPS 7–14</div><h3>Weigh & fill</h3>
+        <p>Fetch stock bag, weigh to gram target on one scale, tip into doypack, zip, drop in weight bin.</p>
+        <div class="pain">one product at a time</div></div>
+      <div class="arrow">→</div>
+      <div class="node now"><div class="n">STEPS 15–19</div><h3>Re-check & seal</h3>
+        <p>Re-weigh <i>every</i> closed doypack to catch errors, then seal on the VEVOR band sealer.</p>
+        <div class="pain">100% manual re-weigh</div></div>
+      <div class="arrow">→</div>
+      <div class="node now"><div class="n">STEPS 20–30</div><h3>Sort & ship</h3>
+        <p>Hand-sort into ~130 numbered order bins, photo to Signal, bag, label, count for carriers.</p>
+        <div class="pain">a dropped pouch = wrong order</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 2. THE VISION / THE TRAIN ============ -->
+  <section>
+    <div class="sechead"><span class="secnum">2</span><h2>The vision — one automated “train”</h2>
+      <span class="sub">Placement belt → weigh → seal → gantry sort. A single straight axis, QR read at every stop.</span></div>
+
+    <div class="train">
+      <div class="block b1">
+        <div class="bh"><span>BLOCK 1 · Labelling</span><span>Station A</span></div>
+        <div class="bb">
+          <div class="st"><div class="t">Labeller-printer <span class="tag new">new</span></div><div class="d">Thermal front label + QR printed on the fly, in the n8n queue order</div></div>
+          <div class="st"><div class="t">Back labels (weekly)</div><div class="d">Applied off-production to a format buffer shelf F1/F2/F3</div></div>
+          <div class="st"><div class="t">Stack cut by variety</div><div class="d">Colour tab separates varieties</div></div>
+        </div>
+      </div>
+
+      <div class="block b2">
+        <div class="bh"><span>BLOCK 2 · Filling</span><span>Station B</span></div>
+        <div class="bb">
+          <div class="st"><div class="t">Scan variety → tablet <span class="tag new">new</span></div><div class="d">4-screen guide: variety → distribution → tare → live weigh</div></div>
+          <div class="st"><div class="t">4 connected scales 0.01 g</div><div class="d">LED per scale: green OK · red short · yellow over</div></div>
+          <div class="st"><div class="t">Pour cup + zip by hand</div><div class="d">Lay flat on belt, QR up, one per marker</div></div>
+        </div>
+      </div>
+
+      <div class="block b3">
+        <div class="bh"><span>BLOCK 3 · Check + seal</span><span>Station C · D</span></div>
+        <div class="bb">
+          <div class="st"><div class="t">Static weigh 0.01 g <span class="tag new">new</span></div><div class="d">QR → target weight → OK / NOK verdict (no dynamic checkweigher)</div></div>
+          <div class="st"><div class="t">NOK → eject to rework</div><div class="d">Bad weight or unreadable QR returns to filling</div></div>
+          <div class="st"><div class="t">Band sealer <span class="tag keep">reuse</span></div><div class="d">Existing VEVOR, mounted flat → drops into gantry bucket</div></div>
+        </div>
+      </div>
+
+      <div class="block b4">
+        <div class="bh"><span>BLOCK 4 · Sort + ship</span><span>Station E · F</span></div>
+        <div class="bb">
+          <div class="st"><div class="t">2-axis gantry, ~130 bins <span class="tag new">new</span></div><div class="d">QR read → bin coordinates → tilt. LED: red/orange/green per order</div></div>
+          <div class="st"><div class="t">Bin scan → note prints</div><div class="d">Delivery note + inserts on the spot; label prints only if complete</div></div>
+          <div class="st"><div class="t">Auto photo + remote check</div><div class="d">Foot-pedal webcam, auto-named; Catherine checks match remotely</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="qrline">
+      <b>The spine:</b> the QR = <b>order № + product ref</b>, printed at Station A and re-read pouch-by-pouch at weigh (C), sort (E) and ship (F).
+      Never a sequence count — <b>remove a pouch mid-line and nothing shifts.</b> This is what makes the whole line robust.
+    </div>
+  </section>
+
+  <!-- ============ 3. DATA BACKBONE ============ -->
+  <section>
+    <div class="sechead"><span class="secnum">3</span><h2>The brain — n8n + QR data backbone</h2>
+      <span class="sub">~€16 of software. Everything open-source, self-hosted on one workshop mini-PC.</span></div>
+
+    <div class="datagrid">
+      <div class="chip"><div class="c">Trigger</div><h4>Online store</h4><p>Paid-order webhook → n8n orchestrator</p></div>
+      <div class="arrow">→</div>
+      <div class="fanout">
+        <div class="chip"><div class="c">n8n routes to →</div><h4>Print queue → Labeller (A)</h4><p>ZPL QR job over TCP 9100, sorted variety → weight</p></div>
+        <div class="chip"><div class="c">Bridge service</div><h4>pyserial → MQTT → tablets & LEDs</h4><p>4 scales stream weight; ESP32 drives gates, cylinders, lights</p></div>
+        <div class="chip"><div class="c">Order DB + weigh log</div><h4>Every pouch traced</h4><p>Feeds weigh verdict, bin coords, delivery note, remote check</p></div>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:14px">Stack: <b>n8n</b> (orchestrator) · <b>Mosquitto MQTT</b> (devices ↔ tablets) · <b>ESPHome</b> on ESP32 (sensors/relays) · <b>FluidNC</b> on the gantry · raw <b>ZPL</b> to printers. &nbsp;⚠ One open item: confirm the e-commerce platform (Shopify / Woo / Presta) — it decides the input connector.</p>
+  </section>
+
+  <!-- ============ 4. WHAT TO BUILD & BUY ============ -->
+  <section>
+    <div class="sechead"><span class="secnum">4</span><h2>What to build &amp; buy</h2>
+      <span class="sub">8 subsystems, prices verified July 2026 (±40%). Full line ≈ €7,700–9,300.</span></div>
+
+    <div class="bom">
+      <div class="card"><div class="top"><h4>A · Labelling</h4><span class="price">~€2,450</span></div>
+        <ul><li>Zebra ZD421t 300 dpi (QR in ZPL)</li><li>DTM PL400e pouch applicator, 1,300/h</li></ul>
+        <div class="own">⚠ Free placement test on your 3 formats before buying · Owners: Karol + Michal</div></div>
+
+      <div class="card"><div class="top"><h4>B · 4 fill scales</h4><span class="price">~€0.6–1.4k</span></div>
+        <ul><li>KERN PCB 1000-2 ×4 (0.01 g, KCP protocol)</li><li>Or test 1× G&amp;G JJ1000B first → half price</li></ul>
+        <div class="own">Buy 1 test unit before the fleet</div></div>
+
+      <div class="card"><div class="top"><h4>C · Check scale</h4><span class="price">~€0.5k</span></div>
+        <ul><li>Radwag WTC 600 (2 s stabilise, RS232)</li><li>DIY granite + sorbothane decoupling</li></ul>
+        <div class="own">Pusher: 2× servo now, pneumatic upgrade later</div></div>
+
+      <div class="card"><div class="top"><h4>· QR scanners</h4><span class="price">~€200</span></div>
+        <ul><li>Newland FM430 at weigh station</li><li>GM805-L on gantry · handheld at shipping</li></ul>
+        <div class="own">⚠ Real risk is glossy-film glare — mount at 15°</div></div>
+
+      <div class="card"><div class="top"><h4>· Conveyors + IO</h4><span class="price">~€0.7–1k</span></div>
+        <ul><li>VEVOR belt + rough-top belt 2</li><li>Airtac pneumatics · Waveshare ESP32 8DI/8RO</li></ul>
+        <div class="own">The physical “train” glue</div></div>
+
+      <div class="card"><div class="top"><h4>E · Gantry sorter</h4><span class="price">~€1.3–2k</span></div>
+        <ul><li>DIY V-slot, OpenBuilds ACRO @ 2.7×2.0 m</li><li>NEMA23 + closed-loop X · FluidNC · WLED bins</li></ul>
+        <div class="own">130 bins + XL + rework</div></div>
+
+      <div class="card"><div class="top"><h4>F · Shipping</h4><span class="price">~€0.85–1k</span></div>
+        <ul><li>2 tablets · Zebra label + Brother A4</li><li>Webcam boom arm + USB foot pedal</li></ul>
+        <div class="own">Replaces manual photo + Signal</div></div>
+
+      <div class="card"><div class="top"><h4>· Software</h4><span class="price">~€16</span></div>
+        <ul><li>n8n · Mosquitto · ESPHome · ZPL — all FOSS</li><li>Only paid item: 2× Fully Kiosk PLUS</li></ul>
+        <div class="own">vs €23k for one industrial print-and-apply station</div></div>
+
+      <div class="card" style="border-color:var(--gold)"><div class="top"><h4>Already owned</h4><span class="price" style="color:var(--gold)">€0</span></div>
+        <ul><li>VEVOR band sealer — mounted flat</li><li>Existing shelving &amp; bins</li></ul>
+        <div class="own">Reused, not replaced</div></div>
+    </div>
+
+    <div class="budget">
+      <div class="bcard"><small>Phase 1 · stations</small><div class="p">€5.3–6k</div><small>priority 1, works with no conveyor</small></div>
+      <div class="bcard"><small>Phase 2 · the train</small><div class="p">€2.4–3.3k</div><small>conveyors + gantry</small></div>
+      <div class="bcard"><small>Software</small><div class="p">€16</div><small>open source</small></div>
+      <div class="bcard total"><small>Complete line</small><div class="p">€7.7–9.3k</div><small>vs €23k for one industrial labeller alone</small></div>
+    </div>
+  </section>
+
+  <!-- ============ 5. ROADMAP ============ -->
+  <section>
+    <div class="sechead"><span class="secnum">5</span><h2>How we roll it out</h2>
+      <span class="sub">Station-by-station value first; the conveyor comes second; tidy-up last.</span></div>
+
+    <div class="phases">
+      <div class="phase p1"><div class="when">Phase 1 · start now</div><h3>Stations, no conveyor</h3>
+        <ul>
+          <li>Labeller + n8n print automation + QR</li>
+          <li>4 scales + LED indicators + 3D cups</li>
+          <li>Check scale in semi-auto (used by hand)</li>
+          <li>Shipping: bin scan, auto photo, carrier count</li>
+        </ul></div>
+      <div class="phase p2"><div class="when">Phase 2 · depends on P1</div><h3>The train + gantry</h3>
+        <ul>
+          <li>Filling tablet guidance</li>
+          <li>Full conveyor chain (belts, gate, pusher, seal)</li>
+          <li>130-bin sorting gantry</li>
+          <li>Delivery note at table + remote double-check</li>
+        </ul></div>
+      <div class="phase p3"><div class="when">Phase 3 · optimise</div><h3>Finishing touches</h3>
+        <ul>
+          <li>Shelf-location guidance (steps 3, 8)</li>
+          <li>Automatic doypack opening (suction + air)</li>
+          <li>Sorting carousel — only if it pays off</li>
+        </ul></div>
+    </div>
+    <p class="sub" style="margin-top:14px"><b>Week 1 to unblock everything (~€1,700):</b> order the check scale, scanners, tablets, printers, webcam, pedal + 1 test fill-scale — and ask DTM for the free PL400e placement test on your 3 pouch formats.</p>
+  </section>
+
+  <!-- ============ 6. SCOPE + DECISIONS ============ -->
+  <section>
+    <div class="sechead"><span class="secnum">6</span><h2>Who owns what · what still blocks us</h2></div>
+    <div class="split">
+      <div class="box"><h3>Ownership</h3>
+        <div class="who"><span class="dot" style="background:var(--future)"></span><b>Saad</b> — steps 14–29: conveying, double-check weigh, gantry sort, shipping, + the whole software system (n8n · MQTT · ESPHome)</div>
+        <div class="who"><span class="dot" style="background:var(--now)"></span><b>Karol</b> — labels, sizes, process, locations</div>
+        <div class="who"><span class="dot" style="background:var(--data)"></span><b>Michal</b> — labelling machines</div>
+        <div class="who"><span class="dot" style="background:var(--qr)"></span><b>Lucho</b> — field process</div>
+      </div>
+      <div class="box"><h3>Open decisions before hardware commits</h3>
+        <ol class="todo">
+          <li>Confirm the <b>e-commerce platform</b> (Shopify / Woo / Presta) — sets the n8n connector</li>
+          <li>PL400e <b>placement test</b> on all 3 pouch formats</li>
+          <li>NOK ejection: stop-and-resume vs dedicated ejector</li>
+          <li>VEVOR sealer — does the flat-mount test hold up?</li>
+          <li>Control-PC choice + per-pouch logging schema</li>
+          <li>Budget sign-off (€7.7–9.3k)</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <p class="sub" style="margin-top:48px;text-align:center;color:var(--faint)">
+    CBDOO pipeline vision · generated from the 3 source documents (current process · planning grid · per-step schematics) + verified hardware research.
+  </p>
+</div>

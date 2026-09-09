@@ -1,0 +1,1093 @@
+<meta charset="utf-8">
+<title>CBDOO: Automated Order Line — Revision G</title>
+
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --paper:    #EDEEF1;
+    --card:     #E4E6EB;
+    --sunk:     #DADDE3;
+    --ink:      #161A22;
+    --ink-2:    #454D5C;
+    --ink-3:    #757D8B;
+    --rule:     #C9CDD6;
+    --rule-2:   #B4BAC5;
+
+    --accent:   #B87A0A;
+    --accent-2: #8A5A04;
+    --accent-w: #F0E3C4;
+
+    --ok:       #2C7A52;
+    --ok-w:     #D8EADF;
+    --warn:     #A8620C;
+    --crit:     #A82820;
+    --crit-w:   #F2DAD8;
+    --blue:     #2B5A8C;
+    --blue-w:   #D9E5F2;
+
+    --shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px -12px rgba(20,24,34,.18);
+
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper:  #0F131A;
+      --card:   #161B23;
+      --sunk:   #1C222C;
+      --ink:    #E3E7EE;
+      --ink-2:  #9FA7B6;
+      --ink-3:  #6B7382;
+      --rule:   #262D38;
+      --rule-2: #333B48;
+
+      --accent:   #E0A030;
+      --accent-2: #F0BC63;
+      --accent-w: #2A2114;
+
+      --ok:   #46A96F;
+      --ok-w: #12291D;
+      --warn: #D3922C;
+      --crit: #DB6259;
+      --crit-w: #2C1614;
+      --blue: #5E9AD6;
+      --blue-w: #131F2C;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:#0F131A; --card:#161B23; --sunk:#1C222C;
+    --ink:#E3E7EE; --ink-2:#9FA7B6; --ink-3:#6B7382;
+    --rule:#262D38; --rule-2:#333B48;
+    --accent:#E0A030; --accent-2:#F0BC63; --accent-w:#2A2114;
+    --ok:#46A96F; --ok-w:#12291D; --warn:#D3922C;
+    --crit:#DB6259; --crit-w:#2C1614; --blue:#5E9AD6; --blue-w:#131F2C;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+  :root[data-theme="light"] {
+    --paper:#EDEEF1; --card:#E4E6EB; --sunk:#DADDE3;
+    --ink:#161A22; --ink-2:#454D5C; --ink-3:#757D8B;
+    --rule:#C9CDD6; --rule-2:#B4BAC5;
+    --accent:#B87A0A; --accent-2:#8A5A04; --accent-w:#F0E3C4;
+    --ok:#2C7A52; --ok-w:#D8EADF; --warn:#A8620C;
+    --crit:#A82820; --crit-w:#F2DAD8; --blue:#2B5A8C; --blue-w:#D9E5F2;
+    --shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px -12px rgba(20,24,34,.18);
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sheet {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px 20px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 60px;
+  }
+
+  .prose { max-width: 68ch; }
+
+  p { margin: 0 0 .9em; }
+  p:last-child { margin-bottom: 0; }
+  strong { font-weight: 650; color: var(--ink); }
+  a { color: var(--accent-2); }
+
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- title block ---------- */
+  .titleblock {
+    border: 1.5px solid var(--ink);
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+  .tb-main { padding: 26px 24px 22px; border-bottom: 1.5px solid var(--ink); }
+  .tb-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent-2); margin: 0 0 12px;
+  }
+  h1 {
+    font-size: clamp(28px, 5.2vw, 46px);
+    line-height: 1.04;
+    letter-spacing: -.025em;
+    font-weight: 700;
+    margin: 0 0 14px;
+    text-wrap: balance;
+  }
+  .tb-sub { color: var(--ink-2); font-size: clamp(15px, 2.2vw, 18px); max-width: 62ch; margin: 0; }
+  .tb-grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .tb-cell { padding: 12px 16px; border-right: 1px solid var(--rule-2); min-width: 0; }
+  .tb-cell:last-child { border-right: 0; }
+  .tb-cell dt {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-3); margin: 0 0 4px;
+  }
+  .tb-cell dd { margin: 0; font-size: 14px; font-weight: 600; }
+  .tb-rule { height: 5px; background: var(--accent); }
+
+  /* ---------- sections ---------- */
+  section { display: flex; flex-direction: column; gap: 22px; }
+  .sechead { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--rule); padding-bottom: 14px; }
+  .kicker {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--ink-3);
+  }
+  h2 { font-size: clamp(21px, 3.2vw, 27px); letter-spacing: -.018em; font-weight: 680; margin: 0; text-wrap: balance; }
+  h3 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+
+  /* ---------- figures ---------- */
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .plate {
+    background: var(--sunk);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+    line-height: 0;
+  }
+  .plate img { width: 100%; height: auto; display: block; }
+  figcaption {
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+    color: var(--ink-3); letter-spacing: .01em;
+  }
+  figcaption b { color: var(--ink-2); font-weight: 600; }
+  .figpair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+
+  /* ---------- stat strip ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .stat { background: var(--card); padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .stat b { font-family: var(--mono); font-size: clamp(19px, 3.4vw, 26px); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--ink-2); line-height: 1.35; }
+
+  /* ---------- block cards ---------- */
+  .blocks { display: flex; flex-direction: column; gap: 52px; }
+  .block { display: flex; flex-direction: column; gap: 18px; }
+  .block-head { display: flex; align-items: baseline; gap: 14px; border-bottom: 1px solid var(--rule); padding-bottom: 10px; flex-wrap: wrap; }
+  .step {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .04em;
+    color: var(--paper); background: var(--ink);
+    padding: 3px 8px; border-radius: 2px; flex: none;
+  }
+  .block-head .steps { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); margin-left: auto; flex: none; }
+  .block-body { display: grid; grid-template-columns: 1.05fr .95fr; gap: 26px; align-items: start; }
+  .spec { display: flex; flex-direction: column; gap: 16px; }
+  .spec-title { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
+  .kit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .kit li { display: flex; gap: 10px; font-size: 13.5px; line-height: 1.45; align-items: baseline; }
+  .kit li::before { content: "▸"; color: var(--accent); flex: none; font-size: 11px; }
+  .kit .p { font-family: var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-left: auto; flex: none; padding-left: 10px; }
+  .kit li.sum { border-top: 1px solid var(--rule); padding-top: 8px; font-weight: 650; }
+  .kit li.sum::before { content: "="; color: var(--ink-3); }
+  .kit li.sum .p { color: var(--ink); font-weight: 650; }
+
+  /* ---------- scenarios ---------- */
+  .scenwrap { display: flex; flex-direction: column; gap: 10px; }
+  .scengroup { font-size: 13.5px; color: var(--ink-2); margin: 0 0 2px; }
+  .scengroup b { color: var(--ink); }
+  .scens { display: flex; flex-direction: column; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .scen { background: var(--card); padding: 11px 14px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+  .scen .tag {
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase;
+    font-weight: 700; padding: 3px 6px; border-radius: 2px; white-space: nowrap; margin-top: 2px;
+    min-width: 82px; text-align: center;
+  }
+  .tag.go   { background: var(--ok-w);    color: var(--ok); }
+  .tag.alt  { background: var(--sunk);    color: var(--ink-2); }
+  .tag.no   { background: var(--crit-w);  color: var(--crit); }
+  .tag.ask  { background: var(--accent-w); color: var(--accent-2); }
+  .tag.dec  { background: var(--accent-w); color: var(--accent-2); }
+  .tag.act  { background: var(--sunk);    color: var(--ink-2); }
+  .tag.open { background: var(--blue-w);  color: var(--blue); }
+  .scen h4 { font-size: 13.5px; margin: 0 0 2px; font-weight: 650; }
+  .scen p { font-size: 13px; color: var(--ink-2); margin: 0; line-height: 1.45; max-width: 88ch; }
+  .scen .c { font-family: var(--mono); font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+
+  /* ---------- change-since-v2 note ---------- */
+  .chg {
+    background: var(--card); border: 1px solid var(--rule);
+    border-left: 3px solid var(--blue);
+    padding: 13px 16px; font-size: 13.5px; line-height: 1.5;
+  }
+  .chg .h {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .13em;
+    text-transform: uppercase; color: var(--blue); font-weight: 700;
+    display: block; margin-bottom: 5px;
+  }
+  .chg p { margin: 0 0 .7em; max-width: 92ch; }
+  .chg p:last-child { margin-bottom: 0; }
+  .chg.none { border-left-color: var(--rule-2); }
+  .chg.none .h { color: var(--ink-3); }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--rule); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  thead th {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase;
+    color: var(--ink-3); font-weight: 600; background: var(--sunk); white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.money, td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.money { font-weight: 600; }
+  tr.total td { background: var(--sunk); font-weight: 700; border-top: 1.5px solid var(--ink); }
+  .yes { color: var(--ok); font-weight: 700; }
+  .nope { color: var(--crit); font-weight: 700; }
+
+  /* ---------- asks ---------- */
+  .asks { display: flex; flex-direction: column; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .ask { background: var(--card); padding: 15px 18px; display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  .ask .tag {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+    font-weight: 700; padding: 3px 7px; border-radius: 2px; white-space: nowrap; margin-top: 2px;
+    min-width: 88px; text-align: center;
+  }
+  .ask h3 { font-size: 15px; margin: 0 0 3px; }
+  .ask p { font-size: 13.5px; color: var(--ink-2); margin: 0; }
+
+  .callout {
+    background: var(--card); border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    padding: 16px 18px; font-size: 14.5px;
+  }
+  .callout.g { border-left-color: var(--ok); }
+  .callout.r { border-left-color: var(--crit); }
+  .callout p:last-child { margin-bottom: 0; }
+
+  .q { border-left: 2px solid var(--ink-3); padding: 2px 0 2px 12px; color: var(--ink-2); font-size: 13px; }
+
+  footer {
+    border-top: 1px solid var(--rule); padding-top: 18px;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); line-height: 1.7;
+  }
+
+  @media (max-width: 820px) {
+    .tb-grid  { grid-template-columns: repeat(2, 1fr); }
+    .tb-cell:nth-child(2) { border-right: 0; }
+    .tb-cell:nth-child(-n+2) { border-bottom: 1px solid var(--rule-2); }
+    .stats    { grid-template-columns: repeat(2, 1fr); }
+    .block-body { grid-template-columns: 1fr; gap: 20px; }
+    .figpair  { grid-template-columns: 1fr; }
+    .scen     { grid-template-columns: 1fr; gap: 6px; }
+    .sheet    { gap: 46px; padding-bottom: 64px; }
+  }
+</style>
+
+<div class="sheet">
+
+  <!-- ============ TITLE BLOCK ============ -->
+  <header class="titleblock">
+    <div class="tb-main">
+      <p class="tb-eyebrow">Proposal · revision G · supersedes the version you approved</p>
+      <h1>Automated order-preparation line</h1>
+      <p class="tb-sub">Same document as before, brought up to date. Five stations, each one shown
+      in 3D, with what it costs, what changed since the version you approved and why, and — where
+      a station can be built more than one way — every option I considered and which one I am
+      building unless you say otherwise.</p>
+    </div>
+    <dl class="tb-grid">
+      <div class="tb-cell"><dt>Project</dt><dd>CBDOO fulfilment line</dd></div>
+      <div class="tb-cell"><dt>Prepared by</dt><dd>Saad</dd></div>
+      <div class="tb-cell"><dt>Date</dt><dd class="num">27 July 2026</dd></div>
+      <div class="tb-cell"><dt>Revision</dt><dd class="num">G</dd></div>
+    </dl>
+    <div class="tb-rule"></div>
+  </header>
+
+  <!-- ============ THE TARGET ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The target</span>
+      <h2>What the line has to do</h2>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>300+</b><span>pouches per day, Monday peak ~130 orders</span></div>
+      <div class="stat"><b>110</b><span>order bins required; 117 built, 113 usable</span></div>
+      <div class="stat"><b>0.01 g</b><span>weighing accuracy, with every bag tared individually</span></div>
+      <div class="stat"><b>€8,598</b><span>complete line, priced item by item</span></div>
+    </div>
+    <div class="prose">
+      <p>The 30 process steps have not changed. What has changed is everything we learned since
+      the last version: the <strong>real room</strong> (10.0 × 3.0 × 3.0 m with a toilet in one
+      corner, not an open floor), the <strong>real bin count</strong> (110, not 40), and the
+      <strong>real bag weights</strong> from your 30-sample tare sheets.</p>
+      <p>Each of those forced a design change. This document walks through all five stations and
+      states, for each one, what changed and the measurement or the constraint that forced it.
+      Nothing here is a preference.</p>
+    </div>
+  </section>
+
+  <!-- ============ WHAT CHANGED, SUMMARY ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Since the version you approved</span>
+      <h2>Six changes, and what forced each one</h2>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Station</th><th>Was</th><th>Now</th><th>What forced it</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1 Labelling</strong></td>
+            <td>Operator hand-stacks pouches into cubbies, or a 2-axis gantry with a camera reads
+                and routes every pouch</td>
+            <td>One belt, one motor sliding one paddle, 12 flat trays. No camera.</td>
+            <td>n8n already prints the queue sorted variety → gram size, so pouches arrive already
+                grouped. Nothing needs routing, only positioning.</td>
+          </tr>
+          <tr>
+            <td><strong>2 Filling</strong></td>
+            <td>0.001 g scales, as you asked for</td>
+            <td>0.01 g scales, with every bag tared individually</td>
+            <td>Your 30-sample tare sheets: empty bags vary by up to <span class="num">0.31 g</span>.
+                That is <strong>300× larger</strong> than the gap between a 0.01 g and a 0.001 g
+                reading. The bag is the error, not the scale.</td>
+          </tr>
+          <tr>
+            <td><strong>3 Check + seal</strong></td>
+            <td>Your VEVOR sealer, laid horizontal, assumed to work</td>
+            <td>FR-900 continuous band sealer, inline, self-feeding — <span class="num">€0</span>,
+                you already own it</td>
+            <td>You sent the reference. It turns out to be a continuous belt machine, so there is
+                nothing to automate inside it — only to feed it square.</td>
+          </tr>
+          <tr>
+            <td><strong>4 Sorting</strong></td>
+            <td>40 bins in an 8 × 5 matrix, flat on a bench at 850 mm</td>
+            <td>117 bins in a 13 × 9 rack standing up to 1 788 mm</td>
+            <td>You confirmed 100–120 bins, not 40. 117 bins laid flat need ~4 m of floor. The room
+                is 10 m long with a toilet in it. The only spare dimension is height.</td>
+          </tr>
+          <tr>
+            <td><strong>4 Sorting</strong></td>
+            <td>50 g and 100 g pouches go in the same bins as everything else</td>
+            <td>They get four dedicated bottom slots</td>
+            <td>Measured from your dimension sheet: 100 g bags are <span class="num">28.5 cm</span>
+                long against a <span class="num">23 cm</span> bin. No orientation fits.</td>
+          </tr>
+          <tr>
+            <td><strong>5 Packing</strong></td>
+            <td>Part of the sorting block, inside the room</td>
+            <td>Its own station, outside the room by the door</td>
+            <td>The toilet takes <span class="num">1 900 mm</span> off one wall. Packing is the only
+                station with no machine bolted to it, so it is the only one that can stand in a
+                corridor. Moving it is what makes the rest fit.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p><strong>What did not change:</strong> the 30 process steps, the number of people, the flow
+      order, and the budget envelope. The line still comes in inside the
+      <span class="num">€7,700–9,300</span> you approved, at <strong class="num">€8,598</strong>.</p>
+    </div>
+  </section>
+
+  <!-- ============ THE ROOM ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The constraint</span>
+      <h2>The room, and the one thing in it that does not move</h2>
+    </div>
+    <div class="prose">
+      <p>You are clearing the room to the upper floor, so shelving and stock are not constraints.
+      The toilet is, because plumbing does not go upstairs. The previous layout was drawn for an
+      empty rectangle and put two things inside that corner.</p>
+    </div>
+    <figure>
+      <div class="plate"><img src="img/revG_before_top.png" alt="Top view of the previous layout with the toilet drawn in, showing the check-and-seal station and the cross-transfer conveyor overlapping the toilet footprint in red."></div>
+      <figcaption><b>FIG. 1: The problem.</b> Red marks equipment standing inside the toilet:
+      <span class="num">1 900 mm</span> of the check + seal station, and the whole cross-transfer
+      belt. Neither can be built as drawn.</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Across the width of the room</th><th class="n">mm</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td>Bench on the toilet side</td><td class="n">900</td><td></td></tr>
+          <tr><td>Walking path</td><td class="n">1 100</td><td>clear for 9 300 mm of its 9 800 mm run</td></tr>
+          <tr><td>Bench on the far side</td><td class="n">800</td><td></td></tr>
+          <tr><td>Wall gap, both sides</td><td class="n">200</td><td>100 mm each side</td></tr>
+          <tr class="total"><td>Total used vs. room width</td><td class="n">3 000 / 3 000</td><td>nothing spare across the width</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p><strong>Why this is not simply solved by shuffling sideways.</strong> Nothing is spare
+      across the width. Where the toilet narrows the room, only one wall can carry equipment
+      instead of two — so the <span class="num">1 900 mm</span> lost at the toilet has to be found
+      lengthwise, somewhere else entirely. Two changes found it: the bin rack got
+      <span class="num">1 620 mm</span> shorter by standing up, and the packing table moved out of
+      the room, worth <span class="num">1 500 mm</span>.</p>
+    </div>
+  </section>
+
+  <!-- ============ THE LINE ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The line</span>
+      <h2>What it looks like now</h2>
+    </div>
+    <figure>
+      <div class="plate"><img src="img/web_hero.png" alt="Perspective 3D view of the revision G line inside the 10 by 3 metre room: labelling and filling along the far wall, check and seal plus the tall bin rack along the near wall, the toilet block in the far corner, and the packing bench outside the room."></div>
+      <figcaption><b>FIG. 2: The complete line, perspective.</b> The room folds the line into two
+      rows with a <span class="num">1 100 mm</span> walkway between them. The black block is the
+      toilet. The bench at bottom right is station 5, outside the room. Modelled 1:1 in
+      millimetres, so every bench, belt and bin is at its real size.</figcaption>
+    </figure>
+    <figure>
+      <div class="plate"><img src="img/web_top.png" alt="Orthographic top-down plan of the revision G layout showing both rows, the walkway, the green reserve zone between stations 3 and 4, and the packing bench outside the room."></div>
+      <figcaption><b>FIG. 3: Top view, to check against the room.</b> Flow runs
+      <span class="num">1 → 2</span> along the far wall, crosses at the free end, then
+      <span class="num">3 → 4 → 5</span> back along the toilet wall. The green band is
+      <span class="num">1 830 mm</span> of deliberate spare — see the tolerance section below.</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Wall</th><th>Stations, in flow order</th><th class="n">Used</th><th class="n">Available</th><th class="n">Spare</th></tr></thead>
+        <tbody>
+          <tr><td>Far wall, no toilet</td><td>1 Labelling → 2 Filling</td><td class="n">9 720 mm</td><td class="n">9 800 mm</td><td class="n">80 mm</td></tr>
+          <tr><td>Toilet wall</td><td>3 Check + seal → 4 Sorting</td><td class="n">6 570 mm</td><td class="n">7 800 mm</td><td class="n">1 230 mm</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ THE FIVE STATIONS ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Station by station</span>
+      <h2>The five stations, in flow order</h2>
+    </div>
+    <div class="prose">
+      <p>Each station below gives you the same four things: what it does, the kit and its price,
+      the ways it could be built where more than one way exists, and what changed since the
+      version you approved.</p>
+    </div>
+    <div class="blocks">
+
+      <!-- ---------------- STATION 1 ---------------- -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">01</span>
+          <h3>Labelling and tray loading</h3>
+          <span class="steps">steps 1–6 · far wall, east end · 5 220 × 800 mm · €2,913</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="img/revG_b1.png" alt="3D view of station 1: label reel stand, thermal transfer printer, pouch applicator, then a transport belt running along a bank of twelve flat trays with a single paddle above it."></div>
+            <figcaption><b>FIG. 4.</b> Printer and applicator on the left bench; the belt and the
+            12-tray bank on the right. The single rail above the belt carries the paddle.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What it does</p>
+              <p>Prints the pouch label and applies it. The label carries a
+              <strong>QR = order number + reference</strong>, which every station downstream reads
+              pouch by pouch — so we never count a sequence, and a pouch set aside shifts nothing.</p>
+              <p>Labelled pouches then land in <strong>12 flat trays</strong> (4 varieties × 3
+              weights), one pile per variety-and-weight, never mixed. A single motor slides a
+              deflector paddle along the belt to the tray for the run that is currently printing;
+              the pouch is nudged off the belt and slides in flat under gravity. The paddle only
+              moves when n8n signals the run changed.</p>
+            </div>
+            <div>
+              <p class="spec-title">Kit</p>
+              <ul class="kit">
+                <li>Zebra ZD421t 300 dpi thermal transfer printer<span class="p">€650</span></li>
+                <li>DTM/Primera PL400e pouch applicator<span class="p">€1,795</span></li>
+                <li>Transport belt + single-axis paddle + 12 flat trays<span class="p">€468</span></li>
+                <li class="sum">Station 1<span class="p">€2,913</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="scenwrap">
+              <p class="spec-title">Ways this can be built</p>
+              <p class="scengroup"><b>Getting pouches into the right pile</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Building</span>
+                  <div><h4>One paddle on one rail, no camera</h4>
+                  <p>The print queue is already sorted variety → gram size, so 90 % of the sorting
+                  is done for free before a pouch exists. Only <em>position</em> is needed, not
+                  routing. <span class="c">€468</span></p></div></div>
+                <div class="scen"><span class="tag alt">Fallback</span>
+                  <div><h4>Mini-gantry diverter with a QR camera</h4>
+                  <p>Reads and routes every pouch individually. Only worth building if reprints and
+                  misprints turn out to break the queue's order in practice. That is the trigger to
+                  revisit it — not before.</p></div></div>
+                <div class="scen"><span class="tag alt">Cheapest</span>
+                  <div><h4>Labelled cubbies, operator places by hand</h4>
+                  <p>No new hardware beyond the table. Works, but keeps a person on a step that a
+                  €468 belt removes.</p></div></div>
+              </div>
+              <p class="scengroup" style="margin-top:6px"><b>Front and back labels</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Assumed</span>
+                  <div><h4>Two passes</h4>
+                  <p>Back label is identical for every pouch of a variety, so it runs weekly in
+                  apply-only mode and builds a stock of pre-labelled empties. Front label is
+                  order-specific and runs daily, print-and-apply in flow.</p></div></div>
+                <div class="scen"><span class="tag open">Open</span>
+                  <div><h4>One pass, if the supplier confirms it</h4>
+                  <p>If the PL400e can apply to both faces in a single pass, the weekly back-label
+                  run disappears and this station gets simpler. I am assuming it cannot until they
+                  say so. <b>Still unanswered — please pass me the supplier thread.</b></p></div></div>
+              </div>
+            </div>
+            <div class="chg">
+              <span class="h">Changed since the version you approved — and why</span>
+              <p><strong>The 2-axis gantry with a camera is gone.</strong> The first design read
+              every pouch and routed it — full machine-vision sortation. That is the wrong tool
+              here, because n8n already prints the queue pre-grouped, so pouches arrive in runs of
+              the same kind, in order. Routing logic is not needed; only knowing which run is
+              active. Cut to one motor, one rail, no camera.</p>
+              <p><strong>Also €95 cheaper.</strong> The earlier price included a feed conveyor that
+              turned the pouch through 90° into the tray bank. The current in-line layout does not
+              turn the pouch, so that conveyor went with it: €563 → €468.</p>
+        </div>
+      </article>
+
+      <!-- ---------------- STATION 2 ---------------- -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">02</span>
+          <h3>Filling and weighing</h3>
+          <span class="steps">steps 7–15 · far wall, west end · 3 900 × 800 mm · €1,858</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="img/revG_b2.png" alt="3D view of station 2: guidance tablet, four scales in a row each with a status light, decant tubs of bulk product, and the cross-transfer belt leaving at the end."></div>
+            <figcaption><b>FIG. 5.</b> Four fill positions in parallel, each with its own scale and
+            status light. The belt at the end crosses the walkway to station 3.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What it does</p>
+              <p>The operator scans the printed QR <strong>before filling</strong>. The tablet
+              checks that an open order exists for that variety and weight — if not, the pouch is a
+              misprint and goes to a small reject tray instead of being filled and wasted.</p>
+              <p>Then: the empty pouch goes on the scale, <strong>the scale tares to zero for that
+              specific bag</strong>, and it is filled to the net target. That tare value is written
+              against the pouch's QR so station 3 can pull it back. Four scales run in parallel,
+              each with a status light: green when the weight is right, amber for a top-up, red
+              when short.</p>
+              <p>This block stays human on purpose. The bottleneck here is the hand, not the
+              machine, and automating the filling itself is not worth it at this volume.</p>
+            </div>
+            <div>
+              <p class="spec-title">Kit</p>
+              <ul class="kit">
+                <li>4 × KERN PCB 1000-2 fill scale + USB adapter<span class="p">€1,280</span></li>
+                <li>Newland FM430 fixed QR scanner, print verification<span class="p">€158</span></li>
+                <li>Airtac venturi pneumatics, bag opener<span class="p">€80</span></li>
+                <li>4 × 20 L lidded decant tub for bulk product<span class="p">€60</span></li>
+                <li>Cross-transfer belt to station 3, 1 700 × 200 mm<span class="p">€280</span></li>
+                <li class="sum">Station 2<span class="p">€1,858</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="scenwrap">
+              <p class="spec-title">Ways this can be built</p>
+              <p class="scengroup"><b>Weighing accuracy — this one needs your sign-off</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag ask">Sign-off</span>
+                  <div><h4>0.01 g scales, every bag tared individually</h4>
+                  <p>Real accuracy lands at the scale's own resolution, 0.01–0.02 g, regardless of
+                  which bag came off the roll. This is a workflow change on scales already in the
+                  budget, not a hardware swap. <span class="c">€1,280</span></p></div></div>
+                <div class="scen"><span class="tag no">Rejected</span>
+                  <div><h4>0.001 g scales, as originally asked</h4>
+                  <p>Buys nothing here — see the change note below — and mg-resolution scales are
+                  lab analytical balances: draft shield, vibration-isolated bench, multi-second
+                  settle in still air. Not compatible with a line doing 15–20 pouches a minute.</p></div></div>
+              </div>
+              <p class="scengroup" style="margin-top:6px"><b>Opening the doypacks</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Building</span>
+                  <div><h4>Two suction cups on a pivot, semi-automatic</h4>
+                  <p>Cups press onto front and back and pull apart just before filling. The operator
+                  still guides the bag onto the cups. <b>Order one test unit first</b> — this is the
+                  hard part of doypack automation and static cling may defeat plain suction.
+                  <span class="c">€80</span></p></div></div>
+                <div class="scen"><span class="tag alt">Next step up</span>
+                  <div><h4>Add an air-puff assist between the cups</h4>
+                  <p>Only if the test unit fails on static. Still well under industrial cost.</p></div></div>
+                <div class="scen"><span class="tag no">Rejected</span>
+                  <div><h4>Industrial doypack opener</h4>
+                  <p>Machines that do this reliably and hands-free are €12,000–23,000. That is more
+                  than the entire line. <span class="c">€12k–23k</span></p></div></div>
+              </div>
+            </div>
+            <div class="chg">
+              <span class="h">Changed since the version you approved — and why</span>
+              <p><strong>0.001 g is not the fix, and this contradicts what you asked for, so it
+              needs your explicit yes.</strong> Your own 30-sample tare sheets show the empty bags
+              vary by up to <span class="num">0.31 g</span> on the 50 g size — that is
+              <strong>300 times bigger</strong> than the difference between a 0.01 g and a 0.001 g
+              reading. Upgrading the scale measures the same unknown bag more precisely. Taring
+              each bag individually removes the unknown entirely. That is the whole gain, and it
+              costs nothing.</p>
+              <p><strong>A print-verification scan was added</strong> before the fill step. It costs
+              one scan the operator is already positioned to make, and it catches a misprint before
+              product goes into it.</p>
+              <p><strong>The bulk bag on a floor pallet became four lidded decant tubs.</strong> A
+              pallet does not fit a 3 m wide room once the walkway is taken out.</p>
+        </div>
+      </article>
+
+      <!-- ---------------- STATION 3 ---------------- -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">03</span>
+          <h3>Double check and sealing</h3>
+          <span class="steps">steps 16–19 · toilet wall, west end · 3 000 × 900 mm · €950</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="img/revG_b3.png" alt="3D view of station 3: buffer belt, metering gate, weighing island decoupled on a granite slab, reject chute and bin, and the FR-900 band sealer inline at the end."></div>
+            <figcaption><b>FIG. 6.</b> Buffer belt, then the decoupled weighing island, then the
+            FR-900 inline. The red bin at the side takes rejects. Nobody works here.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What it does</p>
+              <p>This is the station I am most confident about, and the one where the obvious answer
+              is wrong. The pouch <em>stops</em>: a gate meters one pouch onto a scale that is
+              decoupled from the belt vibration, it is weighed static against
+              <strong>that same bag's tare, looked up by QR</strong>, then a pusher moves it on. A
+              pouch that fails goes down a dedicated chute into a reject bin rather than stopping
+              the line.</p>
+              <p>Cycle is 3–4 s → <strong>15–20 pouches per minute</strong>, far above the 300/day
+              we need, so this station will never be the constraint. Sealed pouches leave on a
+              gravity slide straight into station 4's gantry bucket — no manual carry.</p>
+            </div>
+            <div>
+              <p class="spec-title">Kit</p>
+              <ul class="kit">
+                <li>Radwag WTC 600 check scale, 600 g × 0.01 g<span class="p">€424</span></li>
+                <li>VEVOR buffer belt, 1 500 × 198 mm<span class="p">€251</span></li>
+                <li>Stainless feed guide rail + manual height crank<span class="p">€120</span></li>
+                <li>Granite slab vibration decoupling, shop-built<span class="p">€95</span></li>
+                <li>Sealer exit gravity slide, 710 mm into station 4<span class="p">€60</span></li>
+                <li>FR-900 continuous band sealer — you own it<span class="p">€0</span></li>
+                <li class="sum">Station 3<span class="p">€950</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="scenwrap">
+              <p class="spec-title">Ways this can be built</p>
+              <p class="scengroup"><b>How the pouch is weighed</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Building</span>
+                  <div><h4>Stop, weigh static, push on</h4>
+                  <p>The only way to hold 0.01 g. Costs 3–4 s per pouch, which we can afford twenty
+                  times over. <span class="c">€424 + €95</span></p></div></div>
+                <div class="scen"><span class="tag no">Rejected</span>
+                  <div><h4>Dynamic checkweigher, weighs in motion</h4>
+                  <p>The obvious answer, and it cannot do the job: the best on the market manage
+                  ±0.05–0.08 g on a five-figure European machine. We need 0.01 g.
+                  <span class="c">five figures</span></p></div></div>
+              </div>
+              <p class="scengroup" style="margin-top:6px"><b>How the sealer is fed — now resolved</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Confirmed</span>
+                  <div><h4>Inline, self-feeding, nobody in the loop</h4>
+                  <p>The FR-900 you sent is a continuous band machine. The belt grabs the bag and
+                  drags it through heat → cool → emboss on its own. There is no cycle button and
+                  nothing to automate inside it — only to feed it square, which the guide rail does.
+                  Height crank set a handful of times per shift, not per bag, because the queue
+                  groups bags of the same size together.</p></div></div>
+                <div class="scen"><span class="tag alt">No longer needed</span>
+                  <div><h4>Operator hand-feeds a standalone sealer</h4>
+                  <p>This was the risk if the sealer turned out to be desktop-only. Your reference
+                  closed it. It would have cost an operator-in-the-loop step, but was never a
+                  blocker.</p></div></div>
+              </div>
+            </div>
+            <div class="chg">
+              <span class="h">Changed since the version you approved — and why</span>
+              <p><strong>The sealer question is closed and it costs nothing.</strong> The previous
+              version assumed your VEVOR unit laid horizontal and left three questions open. The
+              FR-900 reference you sent answers all three: inline-capable, fits the existing station
+              layout with no rework, and continuous feed that matches line cadence. Integration is
+              three things — inline placement, a bent stainless guide rail into the belt nip, and a
+              height crank. <span class="num">€180</span> total, and the machine itself is
+              <span class="num">€0</span>.</p>
+              <p><strong>The re-weigh now compares against that bag's own tare</strong>, looked up
+              by QR, instead of a generic constant. This follows directly from the station 2 change
+              and is the reason the per-bag tare has to be written to the pouch's record.</p>
+              <p><strong>This is the station that was standing inside the toilet.</strong>
+              <span class="num">1 900 mm</span> of it. It is now at the opposite end of the same
+              wall. The equipment did not change.</p>
+        </div>
+      </article>
+
+      <!-- ---------------- STATION 4 ---------------- -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">04</span>
+          <h3>Sorting into order bins</h3>
+          <span class="steps">steps 21–26 · toilet wall, east end · 2 970 × 850 mm · €2,877</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="img/revG_b4.png" alt="3D view of station 4: a tall bin rack of 13 columns by 9 shelves with an X-Z gantry rail running across the top and a tipping bucket, plus a red rework bin at floor level."></div>
+            <figcaption><b>FIG. 7: The rack stands up.</b> 13 columns × 9 shelves = 117 bins in
+            <span class="num">2 340 mm</span> of wall, reaching <span class="num">1 788 mm</span>
+            high. The rail across the top carries the tipping bucket.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What it does</p>
+              <p>A gantry with a QR reader and a tipping bucket on board reads each sealed pouch,
+              n8n resolves which order it belongs to, and the bucket drops it into that order's bin.
+              <strong>An LED under each bin</strong> shows red while items are missing and green
+              when the order is complete, so an operator sees at a glance which orders are done.</p>
+              <p>The shelf that presents a finished order sits at <strong>910 mm</strong>, so the
+              operator clears completed orders standing upright.</p>
+            </div>
+            <div>
+              <p class="spec-title">Kit</p>
+              <ul class="kit">
+                <li>X-Z gantry sorter, V-slot + NEMA23 + FluidNC<span class="p">€1,650</span></li>
+                <li>Tipping bucket + servo, replaces the Y axis<span class="p">€90</span></li>
+                <li>9-tier bin rack, 13 columns, shop-built<span class="p">€240</span></li>
+                <li>GROW GM805-L QR module on the bucket<span class="p">€15</span></li>
+                <li>2 × Samsung Galaxy Tab A9+ kiosk tablet<span class="p">€390</span></li>
+                <li>Zebra GK420d carrier-label printer, refurb<span class="p">€238</span></li>
+                <li>Brother HL-L2400DW delivery-note printer<span class="p">€116</span></li>
+                <li>Logitech C920s webcam + boom arm<span class="p">€112</span></li>
+                <li>USB foot pedal<span class="p">€26</span></li>
+                <li class="sum">Station 4, incl. station 5 equipment<span class="p">€2,877</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="scenwrap">
+              <p class="spec-title">Ways this can be built</p>
+              <p class="scengroup"><b>How a pouch gets into its bin</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Building</span>
+                  <div><h4>X-Z gantry with a tipping bucket</h4>
+                  <p>Reads, moves, tips. No operator on this step at all. The Z axis exists because
+                  the rack is now vertical; the old Y axis is replaced by the bucket tipping.
+                  <span class="c">€1,740</span></p></div></div>
+                <div class="scen"><span class="tag alt">Cheaper</span>
+                  <div><h4>Put-to-light: the bin lights up, a person drops the pouch in</h4>
+                  <p>Same LEDs, same software, no gantry. Saves about
+                  <span class="num">€1,740</span> of hardware and costs an operator standing at the
+                  rack for every pouch of every order — roughly 300 drops a day.</p></div></div>
+                <div class="scen"><span class="tag no">Rejected</span>
+                  <div><h4>Robot arm picking filled pouches</h4>
+                  <p>Filled doypacks are soft, unstable and vary in size. An arm that grips them
+                  reliably costs more than the whole line and adds a failure mode the gantry does
+                  not have.</p></div></div>
+              </div>
+              <p class="scengroup" style="margin-top:6px"><b>Getting a finished bin to the operator without making them walk</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Do first</span>
+                  <div><h4>Predictive front-row assignment — software only</h4>
+                  <p>n8n knows how many pouches an order has left. When an order is down to its last
+                  pouch, that pouch is dropped into a reserved front-row bin instead of wherever the
+                  order started. Free, ships with the software, no mechanical risk.
+                  <span class="c">€0</span></p></div></div>
+                <div class="scen"><span class="tag go">Then this</span>
+                  <div><h4>Per-row pop-forward slide rails</h4>
+                  <p>Each row on drawer slides, released when that row's bin turns green, so the bin
+                  comes forward on its own row. Shortens the <em>reach</em>, not a full relocation.
+                  <span class="c">~€150 for all rows</span></p></div></div>
+                <div class="scen"><span class="tag no">Rejected</span>
+                  <div><h4>Motorised shelving or a carousel</h4>
+                  <p>This is what real warehouse AS/RS systems do. Technically possible, tens of
+                  thousands of euros for a problem the rest of this project solves with a €50
+                  controller. On record as considered, not missed.</p></div></div>
+              </div>
+              <p class="scengroup" style="margin-top:6px"><b>The 50 g and 100 g pouches</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag go">Building</span>
+                  <div><h4>Four dedicated bottom slots, off the main matrix</h4>
+                  <p>They physically do not fit the standard bin — see the change note. The tablet
+                  adds them to the picking checklist when an order includes one, so nothing gets
+                  forgotten. That is software, no extra hardware.</p></div></div>
+                <div class="scen"><span class="tag no">Rejected</span>
+                  <div><h4>Force them into the standard bins</h4>
+                  <p>Means folding or bending the pouch: risks product damage, blocks the QR read on
+                  the bucket, and complicates the station 3 re-weigh.</p></div></div>
+              </div>
+            </div>
+            <div class="chg">
+              <span class="h">Changed since the version you approved — and why</span>
+              <p><strong>40 bins became 110, and that reversal has a cost.</strong> The previous
+              version proposed 40 bins with wave picking, which let a small ACRO-class frame at
+              €400–650 double as the production machine. You confirmed 100–120 bins on the call, so
+              wave picking is off and the frame has to span a real rack: the gantry is now
+              <span class="num">€1,650</span>. I am flagging this plainly because it is the one
+              place the line got more expensive rather than less.</p>
+              <p><strong>The rack stands up because the floor ran out.</strong> 117 bins laid flat
+              at the existing bin pitch need about <span class="num">4 m</span> of floor. The room
+              is 10 m long, has a toilet in one corner, and nothing spare across its width. It has
+              <span class="num">1 000 mm</span> spare in height. So the matrix went vertical: 13
+              columns × 9 shelves, <span class="num">2 340 mm</span> long — that is
+              <span class="num">1 620 mm</span> shorter than laying it flat, with 7 more bins than
+              the minimum.</p>
+              <p><strong>50 g and 100 g pouches now get their own slots, because they measure
+              wrong.</strong> From your dimension sheet: 100 g bags run <span class="num">28.5
+              cm</span> long and up to <span class="num">17 cm</span> wide; 50 g bags run
+              <span class="num">26–26.4 cm</span>. The bin is <span class="num">23 × 15 ×
+              12.5 cm</span> internal. No orientation lays either one flat. Your instinct on this
+              was right.</p>
+        </div>
+      </article>
+
+      <!-- ---------------- STATION 5 ---------------- -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">05</span>
+          <h3>Packing and dispatch</h3>
+          <span class="steps">steps 27–30 · outside the room, by the door · 1 800 × 800 mm</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="img/revG_pack_out.png" alt="3D view of station 5: a plain bench outside the room with a kiosk tablet, a carrier-label printer, a delivery-note printer, a boom-arm camera and a parcel being taped."></div>
+            <figcaption><b>FIG. 8: The only station with no machine bolted to it.</b> Scan, print,
+            photograph, tape. That is why it is the one that can stand in a corridor.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What it does</p>
+              <p>Scan the finished bin → the packing slip prints and the contents appear on screen →
+              ancillary items are scanned one by one → <strong>the carrier label only prints once
+              everything is there</strong>. A foot pedal takes the parcel photo, auto-named, no
+              phone and no typing. The count per carrier is blocking at the end of the day.</p>
+            </div>
+            <div>
+              <p class="spec-title">Kit</p>
+              <ul class="kit">
+                <li>Kiosk tablet, carrier-label printer, delivery-note printer, boom camera, foot pedal<span class="p">in station 4</span></li>
+                <li>Bench, 1 800 × 800 mm at 900 mm<span class="p">—</span></li>
+                <li class="sum">Additional cost to move it out<span class="p">€0</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="scenwrap">
+              <p class="spec-title">Ways this can be built</p>
+              <p class="scengroup"><b>Where the bench stands — this is the one open decision that changes the drawing</b></p>
+              <div class="scens">
+                <div class="scen"><span class="tag ask">Confirm</span>
+                  <div><h4>Outside the room, immediately by the door</h4>
+                  <p>Needs about <span class="num">2 m</span> of floor out there. Recovers
+                  <span class="num">1 500 mm</span> inside, which is a large part of what makes the
+                  rest of the layout fit. <b>Please confirm that floor exists.</b></p></div></div>
+                <div class="scen"><span class="tag no">If it does not</span>
+                  <div><h4>Back inside the room</h4>
+                  <p>The bin count drops from <span class="num">113</span> to
+                  <span class="num">108</span>, below the 110 you need, and the layout has to be
+                  redrawn. This is the only answer that costs real work.</p></div></div>
+              </div>
+            </div>
+            <div class="chg">
+              <span class="h">Changed since the version you approved — and why</span>
+              <p><strong>This used to be part of the sorting block, inside the room.</strong> The
+              toilet took <span class="num">1 900 mm</span> off the wall that carries stations 3 and
+              4, and that length had to come from somewhere. Every other station has a machine
+              bolted to it — a printer, an applicator, scales, a sealer, a gantry — so every other
+              station has to be inside, near power and near the belt. This one has a person, a
+              scanner, two printers and a roll of tape. It is the only thing in the line that can
+              move to a corridor without breaking anything, so it is the one that moved.</p>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ============ TOLERANCE ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">If the toilet is not 2 m</span>
+      <h2>How wrong the assumption is allowed to be</h2>
+    </div>
+    <div class="prose">
+      <p>The toilet was never measured, so <span class="num">2 000 mm</span> is a guess. Rather than
+      spread the spare length thinly across the line, it is all kept in
+      <strong>one place</strong> — the gap between stations 3 and 4 — so that a bigger toilet is
+      absorbed by narrowing that one gap and nothing else has to move.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>If the toilet turns out to be</th><th class="n">Gap between stations 3 and 4</th><th class="n">Usable bins</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>2 000 mm — what is drawn</td><td class="n">1 830 mm</td><td class="n">113</td><td class="yes">Works as drawn</td></tr>
+          <tr><td>2 500 mm</td><td class="n">1 330 mm</td><td class="n">113</td><td class="yes">Works, nothing changes</td></tr>
+          <tr><td>3 000 mm</td><td class="n">830 mm</td><td class="n">113</td><td class="yes">Works, nothing changes</td></tr>
+          <tr><td>3 230 mm</td><td class="n">600 mm</td><td class="n">113</td><td class="yes">Works — this is the limit</td></tr>
+          <tr><td>Over 3 230 mm</td><td class="n">600 mm floor</td><td class="n">104</td><td class="nope">A column of bins is lost, below 110</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout g">
+      <p><strong>The toilet can be 60 % longer than assumed and this layout still works</strong>
+      with no change to equipment and no change to cost. We are continuing to build against it
+      rather than waiting for a measurement.</p>
+    </div>
+  </section>
+
+  <!-- ============ BUDGET ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Budget</span>
+      <h2>Every line priced against a real vendor</h2>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Station</th><th>What it covers</th><th class="n">Cost</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1 — Labelling</strong></td><td>Printer, pouch applicator, belt, paddle, 12 trays</td><td class="money">€2,913</td></tr>
+          <tr><td><strong>2 — Filling</strong></td><td>4 scales, verification scanner, bag opener, decant tubs, cross-transfer belt</td><td class="money">€1,858</td></tr>
+          <tr><td><strong>3 — Check + seal</strong></td><td>Check scale, buffer belt, guide rail, granite slab, exit slide. Sealer €0.</td><td class="money">€950</td></tr>
+          <tr><td><strong>4 — Sorting</strong></td><td>Gantry, tipping bucket, 117-bin rack, QR module</td><td class="money">€1,995</td></tr>
+          <tr><td><strong>5 — Packing</strong></td><td>Tablets, both printers, camera, foot pedal</td><td class="money">€882</td></tr>
+          <tr class="total"><td>Complete line</td><td>Everything above, hardware verified</td><td class="money">€8,598</td></tr>
+          <tr class="total"><td>Envelope you approved</td><td>Still inside it, with €702 to spare</td><td class="money">€7,700–9,300</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p><strong>Software is €16 a year.</strong> n8n, MQTT, ESPHome and raw ZPL are all open
+      source and self-hosted, so it sits outside the hardware total above rather than inside it.</p>
+      <p>For scale: a single industrial print-and-apply labelling station is
+      <strong class="num">~€23,000</strong>, and a dynamic checkweigher sorter — which we cannot use
+      anyway, because it cannot hold 0.01 g — is five figures on its own. The whole line comes in
+      under half the price of one industrial station because we build the motion ourselves and buy
+      precision only where precision actually matters.</p>
+    </div>
+  </section>
+
+  <!-- ============ CHECKS ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Proof it fits</span>
+      <h2>Every check and its margin</h2>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Check</th><th class="n">Available</th><th class="n">Required</th><th class="n">Margin</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Length, far wall — stations 1 and 2</td><td class="n">9 800</td><td class="n">9 720</td><td class="n">+80</td><td class="yes">PASS</td></tr>
+          <tr><td>Length, toilet wall — stations 3 and 4</td><td class="n">7 800</td><td class="n">6 570</td><td class="n">+1 230</td><td class="yes">PASS</td></tr>
+          <tr><td>Width across the room</td><td class="n">3 000</td><td class="n">2 800</td><td class="n">+200</td><td class="yes">PASS</td></tr>
+          <tr><td>Height under the ceiling</td><td class="n">3 000</td><td class="n">2 000</td><td class="n">+1 000</td><td class="yes">PASS</td></tr>
+          <tr><td>Walking path at its narrowest</td><td class="n">1 100</td><td class="n">900</td><td class="n">+200</td><td class="yes">PASS</td></tr>
+          <tr><td>Gap between stations 3 and 4</td><td class="n">1 830</td><td class="n">600</td><td class="n">+1 230</td><td class="yes">PASS</td></tr>
+          <tr><td>Order bins</td><td class="n">113</td><td class="n">110</td><td class="n">+3</td><td class="yes">PASS</td></tr>
+          <tr><td>Highest bin against operator reach</td><td class="n">1 800</td><td class="n">1 788</td><td class="n">+12</td><td class="yes">PASS</td></tr>
+          <tr><td>Equipment standing inside the toilet</td><td class="n">0</td><td class="n">0</td><td class="n">—</td><td class="yes">PASS</td></tr>
+          <tr><td>Equipment cost, €</td><td class="n">9 300</td><td class="n">8 598</td><td class="n">+702</td><td class="yes">PASS</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p><strong>These are not drawn by hand.</strong> Station positions are calculated from their
+      sizes and the room, and the program refuses to output a layout that breaks any check above.
+      The toilet is one of its inputs. Change any number — the toilet, a bench length, the bin count
+      — and all twelve checks re-run automatically.</p>
+    </div>
+  </section>
+
+  <!-- ============ THE ASK ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">What I need from you</span>
+      <h2>Two photographs and four decisions</h2>
+    </div>
+    <div class="prose">
+      <p>Nothing below stops the work. I am building against the assumptions as stated. But each
+      one is a place where an answer from you either confirms what is drawn or saves a rework.</p>
+    </div>
+    <div class="asks">
+      <div class="ask">
+        <span class="tag act">Photograph</span>
+        <div>
+          <h3>One photo from the doorway of the empty room</h3>
+          <p>It answers three questions at once: <strong>how long the toilet is</strong> (drawn at
+          2 000 mm, works up to 3 230 mm), <strong>which end the door is on</strong> (drawn at the
+          far end, away from the toilet), and <strong>whether there is about 2 m of floor outside
+          it</strong> for the packing table. If there is no floor out there, station 5 comes back
+          inside, bins drop to 108, and the layout gets redrawn.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Sign off</span>
+        <div>
+          <h3>0.01 g scales with per-bag taring, instead of 0.001 g</h3>
+          <p>This is a direct pushback on what you asked for, so I will not do it silently. Your own
+          tare sheets are the argument: the bags vary 300× more than the scale resolution you asked
+          me to buy. Taring each bag removes that error completely; buying finer scales does not
+          touch it. <strong>Say yes and this closes.</strong></p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Confirm</span>
+        <div>
+          <h3>110 bins is the number, superseding the earlier ~130</h3>
+          <p>Everything in station 4 is sized from it — the rack, the gantry span, the wall it
+          stands on. The build is 117 bins, 113 usable for orders. I need this settled before any
+          steel is cut, not after.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag act">Re-read</span>
+        <div>
+          <h3>The handwritten tare numbers, checked once against the originals</h3>
+          <p>I read the 30-sample sheets off your photos and some digits are genuinely ambiguous
+          (0/6/8, 2/7). The averages and the conclusion are solid either way, but these values would
+          otherwise get wired into the scale firmware. One pass over the original sheet is enough.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag act">Send me</span>
+        <div>
+          <h3>The étiqueteuse supplier thread</h3>
+          <p>Still open from the last version. I need to know whether the PL400e can apply to both
+          faces in a single pass — if it can, the weekly back-label run disappears and station 1 gets
+          simpler. Pass me the contact and any quote so I pick up that conversation rather than
+          starting a second one in parallel.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Agree</span>
+        <div>
+          <h3>One test unit before any fleet</h3>
+          <p>Unchanged from the last version and still the single most important thing protecting
+          us. For every uncertain part — the bag opener suction cups above all — we buy
+          <strong>one</strong> and prove it against your real pouches before ordering the rest.</p>
+        </div>
+      </div>
+    </div>
+    <div class="callout">
+      <p><strong>My proposed next step:</strong> on your confirmation of this revision, I move to
+      build drawings and the parts order — test units first, bulk order only for what has proven
+      itself on your own pouches.</p>
+    </div>
+  </section>
+
+  <footer>
+    CBDOO: automated order-preparation line · revision G · 27 July 2026<br>
+    3D model built 1:1 in millimetres · layout derived by program, not drawn by hand · full hardware BOM and station-by-station specification available on request
+  </footer>
+
+</div>

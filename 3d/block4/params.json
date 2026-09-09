@@ -1,0 +1,364 @@
+{
+  "_comment": "BLOCK 4 (SORTING + SHIPPING, steps 21-30) — build-level detail for the blueprint and assembly guide.",
+  "_rule": "Shared dimensions are NOT repeated here. The bin matrix, worktop and gantry heights, the safety zone and the block envelope come from ../engine/params.json via lineparams. This file holds only what is specific to building B4.",
+  "_units": "mm, EUR",
+  "meta": {
+    "project": "CBDOO Automated Doypack Line",
+    "assembly": "B4-400",
+    "block": "B4",
+    "title": "Sorting gantry + shipping station",
+    "steps": "Process steps 21-30",
+    "rev": "E",
+    "date": "2026-07-27",
+    "scale": "1:20",
+    "sheet": "1 of 1",
+    "drawn_by": "CBDOO Engineering",
+    "model": "blocks/block4_sorting_shipping_v4.scad",
+    "spec_source": "English/ADDENDUM_2026-07-22_FOLLOWUP_LUKAS_EN.md sections 8-11",
+    "bom_source": "English/HARDWARE_BOM_EN.md section 4",
+    "pdf": "CBDOO_B4_Sorting_Shipping.pdf",
+    "summary": "Reads each sealed pouch's QR, drops it into that order's bin on a 110-bin wall rack, and slides the bin forward to the operator when the order is complete. The rack stands up rather than lying flat, which is what turned a 17.1 m2 block into a 5.2 m2 one and let the whole line into a 30 m2 room."
+  },
+  "dims": {
+    "_note": "These are the numbers block4_sorting_shipping_v4.scad builds from. The bin matrix itself lives in ../engine/params.json because the layout check has to see it. Anything derivable is computed in b4params.py, not typed.",
+    "_clearance_note": "shelf_thk, bin_lip and the four bucket_* numbers exist so b4params can DERIVE tier_clear, bin_open_h and tip_clash instead of anyone quoting them from memory. They are the geometry of the .scad, retyped here only because Python cannot read OpenSCAD. Change the bucket in the model and change them here in the same edit.",
+    "ship_l": 1500,
+    "ship_w": 800,
+    "ship_h": 900,
+    "rework_x": 1550,
+    "rework_w": 300,
+    "rework_d": 260,
+    "rework_y": 590,
+    "gantry_x0": 1900,
+    "gantry_x1": 6090,
+    "rack_y": 40,
+    "gantry_y": 560,
+    "bin_h": 118,
+    "bin_lip": 45,
+    "shelf_thk": 6,
+    "pouch_h": 170,
+    "bucket_r_top": 84,
+    "bucket_y_back": 110,
+    "bucket_pivot_up": 150,
+    "tip_deg": 52,
+    "ready_out": 200,
+    "xl_x": 2150,
+    "xl_l": 1180,
+    "xl_shelves": 2,
+    "xl_bag_mm": 285,
+    "max_reach": 1800,
+    "v2_footprint_m2": 17.1
+  },
+  "schematic": {
+    "in": ["Sealed pouches, one per order line, from B3's gravity slide", "Order contents from the pouch registry", "Carrier and delivery-note templates"],
+    "ops": [
+      ["21", "Read", "GM805-L on the bucket reads the QR and asks which bin."],
+      ["22", "Sort", "X-Z gantry runs to the column and tier, and TIPS the pouch through the bin's {bin_open_h} mm FRONT opening — not over the rim, there is only {tier_clear} mm up there."],
+      ["23", "Signal", "Bin LED: red missing, orange waiting, green complete."],
+      ["24-26", "Present", "A green tier-0 bin slides forward to the operator."],
+      ["27-30", "Ship", "Scan the bin, print the note and the carrier label, photograph, pack."]
+    ],
+    "out": ["Packed parcels with a carrier label", "Oversize 50/100 g bags picked from the XL shelf by hand", "Status per pouch: SORTED (bin id) -> SHIPPED"]
+  },
+  "_plan_note": "r = [x0,y0,x1,y1] in block-local mm. Flow runs -X: the pouch arrives in the bucket at the east end, the parcel leaves at the west. The XL shelf is drawn dashed because it is UNDER the rack, not beside it.",
+  "plan": [
+    {"r": [0, 0, 1500, 800], "cls": "made", "label": "SHIPPING BENCH {ship_l} x {ship_w} @ {ship_h}"},
+    {"r": [1550, 590, 1850, 850], "cls": "made", "label": "1  REWORK BIN"},
+    {"r": [1900, 560, 6090, 600], "cls": "rail", "label": "2  X-Z GANTRY RAIL, {gantry_span} mm"},
+    {"r": [2030, 20, 5960, 280], "cls": "made", "label": "3  BIN RACK — {cols} columns x {tiers} tiers"},
+    {"r": [2030, 40, 2180, 240], "cls": "bought", "n": 22, "dx": 180, "label": "4  {bins_total} BINS {bin_w} x {bin_d}"},
+    {"r": [2570, 240, 2720, 440], "cls": "belt", "label": "5  READY ROW — tier 0 slides out {ready_out}"},
+    {"r": [2150, 40, 3330, 280], "cls": "under", "label": "6  50/100 g XL SHELF, under the rack"},
+    {"r": [200, 500, 500, 700], "cls": "bought", "label": "7  SHIPPING TABLET"},
+    {"r": [560, 200, 860, 440], "cls": "made", "label": null},
+    {"r": [470, 60, 790, 120], "cls": "made", "label": "8  WEBCAM BOOM + FOOT PEDAL"},
+    {"r": [1020, 480, 1220, 670], "cls": "bought", "label": "9  ZEBRA GK420d LABELS"},
+    {"r": [1100, 100, 1430, 400], "cls": "bought", "label": "10  BROTHER A4 DELIVERY NOTES"}
+  ],
+  "flow": [[6050, 300], [5400, 300], [4000, 300], [2900, 320], [2650, 420], [1700, 500], [900, 400], [250, 300]],
+  "ga_dim_h": [[0, 1500, "{ship_l}"], [1900, 6090, "{gantry_span}"], [0, 6090, "{env_x1}"]],
+  "ga_dim_v": [[0, 850, "{env_depth}"]],
+  "heights": [
+    ["Tier 0 / ready row worktop", "{worktop_h}"],
+    ["Shipping bench worktop", "{ship_h}"],
+    ["Top bin, tier {top_tier}", "{rack_top}"],
+    ["Gantry X rail", "{gantry_h}"],
+    ["Tallest point of the block", "{env_h}"]
+  ],
+  "install": [
+    ["Power", "One 230 V 16 A circuit for the gantry and one for the shipping station. The gantry draws about 350 W moving, the two printers about 400 W peak, the tablets and the webcam the rest. Keep them on separate outlets: a label printer that browns out mid-job wastes a label and a carrier slot."],
+    ["Compressed air", "None. The X-Z gantry and the tipping bucket are all electric — there is no pneumatics in this block at all."],
+    ["Network", "Wired drop to the gantry ESP32 and WiFi for both tablets. The GK420d and the Brother both need addresses; the GM805-L is TTL to the ESP32, not networked."],
+    ["Floor", "The rack carries {bins_total} bins of product at up to about 180 kg all told, on a {gantry_span} mm frame. Bolt the rack uprights to the wall as well as the floor — it is 1.7 m tall and 280 mm deep, and it must not be able to rock."],
+    ["Light", "500 lux at the shipping bench, 300 lux at the rack face. The operator is reading bin LEDs, not labels, so the rack does not need bench lighting."],
+    ["Space", "{env_x1} x {env_depth} mm hard against the SOUTH wall, from x {abs_x0} to x {abs_x1} in the room — the west end of the block is the door end. Headroom {headroom} mm above the gantry."]
+  ],
+  "open_items": [
+    ["Bolting the rack to the wall", "A {rack_top} mm rack, {rack_depth} mm deep, loaded with {bins_total} bins, standing in a walkway. Floor fixings alone are not enough; it needs top fixings into the south wall. Confirm the wall will take an M10 anchor before the rack is fabricated."],
+    ["Reaching tier {top_tier}", "The top bin sits at {rack_top} mm, which is inside normal reach and is exactly why the rack is {tiers} tiers and not seven. If the SKU list grows and someone proposes a sixth tier, that decision moves the top bin to {sixth_tier} mm and puts a step ladder in a 1100 mm walkway."],
+    ["Tipping vs lowering", "The X-Y gantry in v2 lowered the bucket into an open bin. An X-Z gantry cannot: it TIPS. Prove the tip angle empties a sealed pouch cleanly into a {bin_d} mm deep bin before the bucket is fabricated — a pouch that half-tips is a pouch on the floor."],
+    ["Bin opening — RESOLVED in v4", "A top-open bin on a {pitch_z} mm tier pitch leaves {tier_clear} mm between its rim and the shelf above ({pitch_z} pitch less {bin_h} bin less {shelf_thk} shelf). A pouch is {pouch_h} mm. Nothing went in from the top and v3 never showed it, because the bucket was never drawn against that shelf. v4 uses front-open louvre bins instead: back wall full height, sides raked to a {bin_lip} mm front lip, giving a {bin_w} x {bin_open_h} mm opening in the bin face. The rack, the pitch and the {bins_total} bin addresses are unchanged — only the bin moulding is."],
+    ["Bucket tip envelope — STILL OPEN", "The bin fix serves the HAND, not the bucket. Tipping swings the bucket's far rim {tip_rise} mm above the arm end while it is still {bucket_y_back}-{bucket_r_top} mm behind it, i.e. inside the rack depth, so it enters the shelf above the target by {tip_clash} mm. The {bin_open_h} mm front opening does not rescue it either: the bucket is {bucket_pivot_up} mm deep and {bucket_r_top} mm in mouth radius, so it fits through neither route. Clearing it needs a shallower front-tipping bucket that stays clear of the rack depth and chutes the pouch through the bin face. Not designed yet, deliberately — the manual no-gantry option would delete this part entirely, so the decision comes first."]
+  ],
+  "interfaces": {
+    "in": {
+      "from": "B3 Check + Seal",
+      "what": "Sealed pouches, one per order line",
+      "height": "{belt_in} mm into the gantry bucket, fed by B3's {slide_note} gravity slide across the aisle",
+      "container": "None — the bucket catches them one at a time",
+      "rate": "15-20 pouches / min",
+      "mode": "BELT into a gravity slide. Matched to B3's exit within {tol} mm."
+    },
+    "out": {
+      "to": "The carrier",
+      "what": "Packed parcels, labelled, with a delivery note and a photograph on file",
+      "height": "{ship_h} mm shipping bench, at the WEST end of the block beside the door",
+      "container": "Cardboard parcel",
+      "rate": "Whatever the courier collection window is — this is the one station that is not paced by the line",
+      "mode": "MANUAL, and deliberately so. Nothing about packing a parcel is worth automating at 300 pouches a day."
+    }
+  },
+  "operation": {
+    "cycle": "Sorting keeps pace with B3 at 15-20 pouches / min: the gantry travels while the next pouch is still being sealed. Shipping is batch work and runs to the courier's clock, not the line's.",
+    "staffing": "0.5 operator, at the shipping end. Nobody attends the gantry.",
+    "procedure": [
+      "Home the gantry at the start of the day and confirm the bucket is parked before B3 starts feeding.",
+      "Leave the rack alone while it fills. The LEDs are the interface: red means the order is missing items, orange means it is waiting on something, green means it is complete.",
+      "When a tier-0 bin goes green it slides forward {ready_out} mm on its own. Lift it out; do not reach into the gantry envelope for a bin on a higher tier.",
+      "Scan the bin at the shipping bench. The tablet lists the contents and the Brother prints the delivery note.",
+      "Check the tablet's 50/100 g flag. Those bags do not fit a bin and are on the XL shelf under the rack — the order is not complete until they are in the parcel.",
+      "Scan every item into the parcel. The carrier label only prints once the last one is scanned; that is the check, not a habit.",
+      "Foot pedal, photograph, close the parcel. The photo files against the order number automatically.",
+      "Anything that will not scan or does not match goes in the rework bin, not in the parcel."
+    ],
+    "failure_modes": [
+      ["Pouch on the floor under the rack", "The bucket tipped short, or the gantry moved before the tip completed.", "Bin count disagrees with the registry; you find it by looking down"],
+      ["Bin LED stuck red on a complete order", "A 50/100 g bag was never picked from the XL shelf — the registry counts it, the bin does not hold it.", "Tablet flags the missing oversize item at scan time"],
+      ["Gantry loses position", "Belt skipped on the long X axis under load. The closed-loop driver on X exists for exactly this.", "Driver faults out rather than silently drifting — which is why it is closed-loop"],
+      ["Ready-row bin will not slide", "Drawer slides fouled by a bin that was put back crooked, or the rack has racked over.", "Operator has to pull; do not force it, check the rack is still plumb"],
+      ["Carrier label prints early", "Somebody scanned the bin instead of each item. The rule exists because a short parcel costs a return.", "Item count on the tablet is lower than the order line count"]
+    ]
+  },
+  "software": {
+    "role": "B4 is the block with the most software and the least mechanism. The gantry has no idea what an order is: it is told a column and a tier. Every decision — which bin, when a bin is complete, whether a parcel may be labelled — is a query against the same pouch registry the other three blocks write to.",
+    "components": [
+      ["Bin allocation", "n8n + database", "Not built", "Assigns an order to a free bin and returns column and tier. There is no sequence counting anywhere, so a pouch pulled out of the flow shifts nothing and a bin can be reassigned mid-day."],
+      ["Gantry firmware", "ESP32 + FluidNC", "Not built", "Takes a (column, tier) target over MQTT, drives X and Z, reads the QR on the bucket and tips. Same firmware family as B1's SORT-CTRL, which is the whole reason both are ESP32 and not a PLC."],
+      ["Bin state LEDs", "ESP32", "Not built", "Drives {bins_total} LED bars from the registry: red missing, orange waiting, green complete. This is the operator's only interface to the rack."],
+      ["Shipping station app", "Tablet", "Partly built", "Bin scan lists the contents, prints the delivery note and flags any 50/100 g item that lives on the XL shelf rather than in the bin. It withholds the carrier label until every item has been scanned into the parcel."],
+      ["Photo capture", "Webcam + foot pedal", "Built", "One pedal press files a photograph of the open parcel against the order number. It is the cheapest dispute defence in the whole system."]
+    ],
+    "notes": "Described only — see software/SOFTWARE_PLAN.md. Note what the state machine buys here: a pouch cannot be recorded as SHIPPED without a SORTED row, and cannot be SORTED without SEALED. The gantry can be wrong about a bin; it cannot be wrong about whether a pouch was ever weighed."
+  },
+  "tools": "3 mm, 4 mm and 5 mm hex keys, 13 mm and 17 mm spanners, torque driver set to 5 Nm, 2 m spirit level, plumb line, SDS drill for the wall anchors, multimeter, laptop for FluidNC.",
+  "parts": [
+    {
+      "id": "P1", "item": 1, "name": "Gantry sorter, X-Z",
+      "spec": "V-slot X rail {gantry_span} mm with a closed-loop CL57T on the long axis, NEMA23 on Z. X-Z rather than X-Y because the bins now stand up: the axis that used to reach across a bench now climbs a rack.",
+      "material": "V-slot, NEMA23, FluidNC", "sku": "B4-GANTRY-XZ", "supplier": "Motedis / OpenBuilds",
+      "qty": 1, "unit_eur": 1650, "in_line_bom": true
+    },
+    {
+      "id": "P2", "item": 2, "name": "Tipping bucket + servo",
+      "spec": "L-arm reaching {reach} mm back over the rack face with a tipping bucket on the end. Replaces the Y axis: an X-Z gantry cannot lower a bucket into a bin, so it tips into it instead. NOT YET BUILDABLE AS DRAWN — the modelled bucket swings {tip_clash} mm through the shelf above its target. See open items before this is fabricated.",
+      "material": "Alu + RDS3225 servo", "sku": "B4-TIPPER-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 90, "in_line_bom": true
+    },
+    {
+      "id": "P3", "item": 3, "name": "Bin rack, {cols} columns x {tiers} tiers",
+      "spec": "Full-length shelves on uprights every four columns, tier pitch {pitch_z} mm, top bin at {rack_top} mm. Replaces the 2.28 x 2.0 m bin bench of v2 and is the single change that let the line into the building.",
+      "material": "40x40 extrusion + 6 mm shelf", "sku": "B4-RACK-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 240, "in_line_bom": true
+    },
+    {
+      "id": "P4", "item": 4, "name": "GROW GM805-L QR module",
+      "spec": "On the gantry bucket, TTL UART to the ESP32. Reads the pouch as it lands so the gantry knows what it is carrying before it moves.",
+      "material": "OEM module", "sku": "GM805-L", "supplier": "Generic",
+      "qty": 1, "unit_eur": 15, "in_line_bom": true
+    },
+    {
+      "id": "P5", "item": 5, "name": "Samsung Galaxy Tab A9+ kiosk tablet",
+      "spec": "One at the shipping bench, one spare on charge. Runs the bin-scan app, the contents list and the 50/100 g flag.",
+      "material": "OEM unit", "sku": "SM-X210", "supplier": "Samsung reseller",
+      "qty": 2, "unit_eur": 195, "in_line_bom": true
+    },
+    {
+      "id": "P6", "item": 6, "name": "Zebra GK420d label printer, refurbished",
+      "spec": "Carrier labels. Refurbished on purpose — it is a direct-thermal workhorse and a new one buys nothing.",
+      "material": "OEM unit", "sku": "GK420d", "supplier": "Refurb reseller",
+      "qty": 1, "unit_eur": 238, "in_line_bom": true
+    },
+    {
+      "id": "P7", "item": 7, "name": "Brother HL-L2400DW printer",
+      "spec": "A4 delivery notes. Networked, so n8n prints straight to it.",
+      "material": "OEM unit", "sku": "HL-L2400DW", "supplier": "Brother reseller",
+      "qty": 1, "unit_eur": 116, "in_line_bom": true
+    },
+    {
+      "id": "P8", "item": 8, "name": "Logitech C920s webcam + boom arm",
+      "spec": "Looks down into the open parcel. One foot-pedal press files the photograph against the order number.",
+      "material": "OEM unit + shop boom", "sku": "C920s", "supplier": "Logitech reseller",
+      "qty": 1, "unit_eur": 112, "in_line_bom": true
+    },
+    {
+      "id": "P9", "item": 9, "name": "USB foot pedal",
+      "spec": "Because both of the operator's hands are holding a parcel at the moment the photograph needs taking.",
+      "material": "OEM unit", "sku": "FS-USB-1", "supplier": "Generic",
+      "qty": 1, "unit_eur": 26, "in_line_bom": true
+    },
+    {
+      "id": "P10", "item": 10, "name": "Order bin, FRONT-OPEN, {bin_w} x {bin_d} mm",
+      "spec": "One per order in progress. {bins_total} of them, {cols} across and {tiers} up. Louvre/pick style, NOT a top-open tub: back wall full height, sides raked down to a {bin_lip} mm front lip, leaving a {bin_w} x {bin_open_h} mm opening in the face. On a {pitch_z} mm tier pitch a top-open bin leaves only {tier_clear} mm above its rim, which is no use to a {pouch_h} mm pouch or to the hand holding it.",
+      "material": "PP louvre pick bin", "sku": "BIN-FO-150x200", "supplier": "Generic",
+      "qty": 110, "unit_eur": 2.2, "in_line_bom": false
+    },
+    {
+      "id": "P11", "item": 11, "name": "READY ROW drawer slide pair",
+      "spec": "Tier 0 only. A complete bin runs forward {ready_out} mm to the walkway face so the operator never reaches into the gantry envelope.",
+      "material": "Ball-bearing slides", "sku": "SLIDE-250", "supplier": "Generic",
+      "qty": 22, "unit_eur": 6, "in_line_bom": false
+    },
+    {
+      "id": "P12", "item": 12, "name": "Per-bin LED bar + loom",
+      "spec": "Red missing, orange waiting, green complete. This is the only interface the rack has, so it is per bin and not per column.",
+      "material": "Addressable LED strip", "sku": "B4-LED-01", "supplier": "Generic",
+      "qty": 110, "unit_eur": 0.9, "in_line_bom": false
+    },
+    {
+      "id": "P13", "item": 13, "name": "XL under-rack shelves + oversize totes",
+      "spec": "Two shelves in the dead space below tier 0, {xl_l} mm long, with four totes. The {xl_bag_mm} mm 50/100 g bags do not fit a {bin_d} mm bin; this landing costs no extra floor at all because it is inside the gantry footprint.",
+      "material": "6 mm shelf + PP totes", "sku": "B4-XL-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 120, "in_line_bom": false
+    },
+    {
+      "id": "P14", "item": 14, "name": "Shipping bench {ship_l} x {ship_w} mm",
+      "spec": "Worktop at {ship_h} mm at the WEST end of the block, beside the door. The parcel leaves the building three metres from where the empty pouch came in.",
+      "material": "40x40 extrusion + 25 mm top", "sku": "B4-BENCH-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 210, "in_line_bom": false
+    },
+    {
+      "id": "P15", "item": 15, "name": "Rework bin",
+      "spec": "On the walkway face between the shipping bench and the rack. Anything that will not scan goes here rather than into a parcel.",
+      "material": "PP bin", "sku": "B4-REWORK-01", "supplier": "Generic",
+      "qty": 1, "unit_eur": 30, "in_line_bom": false
+    },
+    {
+      "id": "P16", "item": 16, "name": "Fasteners, wall anchors and wiring loom",
+      "spec": "M5 T-nuts and cap screws, M10 wall anchors for the rack top fixings, levelling feet, 24 V loom, drag-chain wiring.",
+      "material": "Zinc / nylon / steel", "sku": "B4-CONSUM", "supplier": "Generic",
+      "qty": 1, "unit_eur": 120, "in_line_bom": false
+    }
+  ],
+  "build_steps": [
+    {
+      "n": 1,
+      "text": "Erect the bin rack against the south wall: {cols} columns on {pitch_x} mm pitch, {tiers} shelves on {pitch_z} mm pitch, tier 0 at {worktop_h} mm. Plumb it, then fix it BOTH to the floor and to the wall. It is {rack_top} mm tall, {rack_depth} mm deep and it will carry {bins_total} bins of product beside the only walkway in the building — floor fixings alone are not enough.",
+      "parts": ["P3", "P16"],
+      "tools": "2 m level, plumb line, SDS drill, 5 mm hex, torque driver",
+      "fasteners": "M5 T-nuts throughout; M10 anchors, floor and wall",
+      "cam": [4000, 300, 900, 5400]
+    },
+    {
+      "n": 2,
+      "text": "Stand the two gantry posts at x {gantry_x0} and x {gantry_x1} on the walkway side of the rack and run the X rail between them at z {gantry_h}. Hazard-stripe the rail. Check the rail is parallel to the rack face along its whole {gantry_span} mm — the bucket has to clear every bin on every tier.",
+      "parts": ["P1"],
+      "tools": "2 m level, laser level, 5 mm hex",
+      "fasteners": "M5 T-nuts; M10 floor anchors under both posts",
+      "cam": [4000, 450, 1350, 5600]
+    },
+    {
+      "n": 3,
+      "text": "Fit the X axis drive: NEMA23 at each end with the CL57T closed-loop driver on the long axis, the belt, and the cable chain. Closed loop on X specifically because it is a {gantry_span} mm axis carrying a cantilevered arm — an open-loop skip here is a pouch in the wrong order.",
+      "parts": ["P16"],
+      "tools": "5 mm hex, belt tension gauge, multimeter",
+      "fasteners": "4x M5x20 per motor; chain anchors M4",
+      "cam": [5600, 480, 1800, 2400]
+    },
+    {
+      "n": 4,
+      "text": "Fit the Z column to the X carriage and the L-arm that reaches {reach} mm back over the rack face. Run the Z axis top to bottom empty and confirm it clears tier {top_tier} at the top and the XL shelf at the bottom.",
+      "parts": ["P1"],
+      "tools": "5 mm hex, steel rule, laptop for FluidNC",
+      "fasteners": "8x M5x16 into the carriage plate",
+      "cam": [3700, 420, 1300, 2600]
+    },
+    {
+      "n": 5,
+      "text": "Bolt the tipping bucket and its servo to the end of the L-arm and fit the GM805-L QR module beside it. Set the tip angle on the bench first: a pouch that half-tips is a pouch on the floor, and you will not see it happen from the shipping end.",
+      "parts": ["P2", "P4"],
+      "tools": "3 mm hex, protractor, laptop",
+      "fasteners": "4x M4x12 servo mount; M3 QR module",
+      "cam": [3700, 350, 1250, 1500]
+    },
+    {
+      "n": 6,
+      "text": "Load the bins into tiers 1 to {top_tier}, {cols} per tier, ALL facing the walkway — these are front-open bins and a bin turned round is a bin nothing can be put into. Check a {pouch_h} mm pouch actually goes through the {bin_open_h} mm face opening on the tier you are standing at before you load the other {top_tier} tiers. Number them column then tier — the software addresses a bin as a column and a tier, and a rack numbered any other way will be renumbered by whoever wires the LEDs.",
+      "parts": ["P10"],
+      "tools": "Label printer, steel rule",
+      "fasteners": "None — bins are loose",
+      "cam": [4000, 250, 1300, 5200]
+    },
+    {
+      "n": 7,
+      "text": "Fit the drawer slides to tier 0 and set every bin to run forward {ready_out} mm. This is the READY ROW: a complete order comes to the operator rather than the operator reaching into a moving gantry's envelope. Check the slid-out bin still clears the gantry plane at y {gantry_y}.",
+      "parts": ["P11"],
+      "tools": "3 mm hex, steel rule",
+      "fasteners": "M4x10 per slide, 4 per bin",
+      "cam": [3200, 300, 900, 3200]
+    },
+    {
+      "n": 8,
+      "text": "Fit the LED bar to every bin and dress the loom down the rack uprights. Red missing, orange waiting, green complete. {bins_total} of them, because the rack has no screen and no buttons — the LEDs are the whole interface.",
+      "parts": ["P12"],
+      "tools": "Wire strippers, ferrule crimp, multimeter",
+      "fasteners": "Adhesive channel; 24 V loom in the upright slots",
+      "cam": [3000, 250, 1250, 2800]
+    },
+    {
+      "n": 9,
+      "text": "Fit the two XL shelves in the dead space under tier 0 and load the four oversize totes. The {xl_bag_mm} mm 50/100 g bags do not fit a {bin_d} mm bin and never did; putting their landing UNDER the rack rather than beside it is what makes the zone cost nothing in floor area.",
+      "parts": ["P13"],
+      "tools": "4 mm hex",
+      "fasteners": "M5 T-nuts into the rack uprights",
+      "cam": [2700, 250, 600, 2400]
+    },
+    {
+      "n": 10,
+      "text": "Build the shipping bench at the WEST end of the block, worktop {ship_h} mm, and set the rework bin beside it on the walkway face. West end because that is the door end: the finished parcel leaves the building near where the empty pouch came in.",
+      "parts": ["P14", "P15"],
+      "tools": "Spirit level, 4 mm hex, torque driver",
+      "fasteners": "M5x12 + T-nuts; 4 levelling feet",
+      "cam": [750, 400, 500, 2800]
+    },
+    {
+      "n": 11,
+      "text": "Fit the shipping station: both tablets on their docks, the GK420d for carrier labels, the Brother for delivery notes, the webcam on its boom looking down into the parcel, and the foot pedal on the floor. Give both printers fixed addresses — n8n prints to them directly.",
+      "parts": ["P5", "P6", "P7", "P8", "P9"],
+      "tools": "4 mm hex, laptop, label stock",
+      "fasteners": "M8 tablet poles; boom clamp M6",
+      "cam": [750, 420, 1050, 2800]
+    },
+    {
+      "n": 12,
+      "text": "Commission: home X and Z, then run 20 sorts across the full rack — corner bins first, because the extremes are where a gantry is wrong. Confirm every pouch lands IN its bin, that a green tier-0 bin slides out cleanly, and that a carrier label refuses to print until the last item is scanned.",
+      "parts": [],
+      "tools": "Laptop, stopwatch, 20 sample pouches",
+      "fasteners": "None — torque check only",
+      "cam": [3000, 400, 800, 8200]
+    }
+  ],
+  "sign_off": [
+    ["Rack plumb and fixed floor AND wall", "confirmed, M10 both"],
+    ["X rail parallel to the rack face", "<= 3 mm over {gantry_span} mm"],
+    ["Bucket clears every tier", "tier 0 and tier {top_tier} both"],
+    ["Bucket tip envelope clears the shelf ABOVE the target", "measured, not assumed — as drawn it fouls by {tip_clash} mm"],
+    ["Bins all face the walkway, opening clear", "{bin_w} x {bin_open_h} mm, all {bins_total}"],
+    ["Tip empties a pouch into a bin", "20/20, no pouch on the floor"],
+    ["Ready-row bin slides out", "{ready_out} mm, all 22"],
+    ["Top bin within reach", "{rack_top} mm, no step needed"],
+    ["Carrier label withheld until all items scanned", "proven on a short parcel"],
+    ["Block envelope measured on the floor", "{env_x1} x {env_depth} mm"],
+    ["All M5 torqued", "5 Nm"]
+  ],
+  "_cam_note": "build_steps[].cam is [target_x, target_y, target_z, distance] for render_steps.py."
+}

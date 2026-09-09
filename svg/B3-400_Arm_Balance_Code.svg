@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="940" viewBox="0 0 1660 940">
+<rect width="1660" height="940" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-400</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">WEIGH STATION — THE CODE, AND WHEN IT STOPS</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Where the code sits on the bag so it is always readable, and the five things that interrupt the cycle.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">I · WHERE THE CODE SITS ON THE BAG</text>
+<text x="40.0" y="147.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The 100 g bag, the biggest of the five. The label goes high and the cup lands low, so the two can never meet — and the rule is the same on every size.</text>
+<line x1="40.0" y1="158.0" x2="1620.0" y2="158.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="100.0" y="194.0" width="208.0" height="370.5" rx="5" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.8"/>
+<rect x="100.0" y="194.0" width="208.0" height="15.6" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.4"/>
+<rect x="102.0" y="438.5" width="204.0" height="90.0" rx="0" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="100.0" y="528.5" width="208.0" height="36.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.4"/>
+<rect x="165.0" y="229.1" width="78.0" height="52.0" rx="0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<rect x="170.0" y="234.1" width="42.0" height="42.0" rx="0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+<rect x="173.0" y="237.1" width="10.0" height="10.0" rx="0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<rect x="199.0" y="237.1" width="10.0" height="10.0" rx="0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<rect x="173.0" y="263.1" width="10.0" height="10.0" rx="0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<line x1="217.0" y1="241.1" x2="237.0" y2="241.1" stroke="#b4b4b4" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="217.0" y1="250.1" x2="237.0" y2="250.1" stroke="#b4b4b4" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="217.0" y1="259.1" x2="237.0" y2="259.1" stroke="#b4b4b4" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="204.0" cy="326.6" r="19.5" fill="none" stroke="#1a1a1a" stroke-width="1.5" stroke-dasharray="4 3"/>
+<circle cx="204.0" cy="326.6" r="45.5" fill="none" stroke="#b4b4b4" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="76.0" y1="209.6" x2="76.0" y2="229.1" stroke="#1a1a1a" stroke-width="1" stroke-linecap="round"/>
+<line x1="71.0" y1="209.6" x2="81.0" y2="209.6" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="71.0" y1="229.1" x2="81.0" y2="229.1" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="52.0" y1="209.6" x2="52.0" y2="326.6" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<line x1="47.0" y1="209.6" x2="57.0" y2="209.6" stroke="#6e6e6e" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="47.0" y1="326.6" x2="57.0" y2="326.6" stroke="#6e6e6e" stroke-width="1.3" stroke-linecap="round"/>
+<text x="45.0" y="268.1" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="middle" transform="rotate(-90 45.0 268.1)">90</text>
+<line x1="318.0" y1="233.1" x2="304.0" y2="233.1" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="322.0" y="237.1" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">LABEL 60 × 40</text>
+<line x1="318.0" y1="281.1" x2="243.0" y2="281.1" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="322.0" y="285.1" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="bold" text-anchor="start">20 CLEAR</text>
+<line x1="318.0" y1="327.6" x2="224.8" y2="327.6" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="322.0" y="331.6" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">CUP Ø30</text>
+<line x1="318.0" y1="480.5" x2="310.0" y2="480.5" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="322.0" y="484.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PRODUCT SITS HERE</text>
+<line x1="318.0" y1="548.5" x2="310.0" y2="548.5" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="322.0" y="552.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">GUSSET — NO LABEL</text>
+<text x="70.0" y="220.6" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="normal" text-anchor="end">15</text>
+<text x="580.0" y="184.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="middle">AT THE SCAN HOOP, SEEN FROM ABOVE</text>
+<rect x="573.0" y="238.0" width="14.0" height="120.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="566.0" y="250.0" width="7.0" height="64.0" rx="0" fill="#a8241b" stroke="#a8241b" stroke-width="1"/>
+<rect x="468.0" y="278.0" width="40.0" height="40.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="508.0" y1="298.0" x2="564.0" y2="298.0" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<rect x="652.0" y="278.0" width="40.0" height="40.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="652.0" y1="298.0" x2="596.0" y2="298.0" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<line x1="508.0" y1="372.0" x2="573.0" y2="372.0" stroke="#a8241b" stroke-width="1" stroke-linecap="round"/>
+<line x1="508.0" y1="367.0" x2="508.0" y2="377.0" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="573.0" y1="367.0" x2="573.0" y2="377.0" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<text x="540.5" y="365.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#a8241b" font-weight="bold" text-anchor="middle">120</text>
+<text x="580.0" y="220.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">LABEL FACES LEFT</text>
+<text x="488.0" y="303.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="middle">L</text>
+<text x="672.0" y="303.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="middle">R</text>
+<text x="580.0" y="394.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle">L returns the code, R sees blank film</text>
+<rect x="573.0" y="438.0" width="14.0" height="120.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="587.0" y="450.0" width="7.0" height="64.0" rx="0" fill="#a8241b" stroke="#a8241b" stroke-width="1"/>
+<rect x="468.0" y="478.0" width="40.0" height="40.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="508.0" y1="498.0" x2="564.0" y2="498.0" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<rect x="652.0" y="478.0" width="40.0" height="40.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="652.0" y1="498.0" x2="596.0" y2="498.0" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<line x1="508.0" y1="572.0" x2="573.0" y2="572.0" stroke="#a8241b" stroke-width="1" stroke-linecap="round"/>
+<line x1="508.0" y1="567.0" x2="508.0" y2="577.0" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="573.0" y1="567.0" x2="573.0" y2="577.0" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<text x="540.5" y="565.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#a8241b" font-weight="bold" text-anchor="middle">120</text>
+<text x="580.0" y="420.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">LABEL FACES RIGHT</text>
+<text x="488.0" y="503.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="middle">L</text>
+<text x="672.0" y="503.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="middle">R</text>
+<text x="580.0" y="594.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle">R returns the code, L sees blank film</text>
+<text x="830.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">One label, one face</text>
+<text x="830.0" y="191.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Block 1 puts a single label on one face. Which face ends up upward</text>
+<text x="830.0" y="206.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">in the magazine is not controlled — and does not have to be. That is</text>
+<text x="830.0" y="221.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">the whole thing the second reader buys.</text>
+<text x="830.0" y="252.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Never on a seal or the gusset</text>
+<text x="830.0" y="268.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The top seal and the bottom gusset both crease, and a creased</text>
+<text x="830.0" y="283.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">code will not read. The label sits in the flat band, top edge 15 below</text>
+<text x="830.0" y="298.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">the seal.</text>
+<text x="830.0" y="329.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">The cup lands 90 below the seal</text>
+<text x="830.0" y="344.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">It is 30 across and keeps a 20 mm clear ring, so it can never come</text>
+<text x="830.0" y="359.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">down on the code — not even when the label happens to be facing</text>
+<text x="830.0" y="374.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">up in the magazine.</text>
+<text x="1240.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Every size registers the same way</text>
+<text x="1240.0" y="191.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The magazine has a back stop on the top seal edge, so the pick point</text>
+<text x="1240.0" y="206.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">is 90 below the seal on an 85 mm bag and on a 160 mm bag alike.</text>
+<text x="1240.0" y="221.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">One taught XY point covers the whole range; only Z changes, and the</text>
+<text x="1240.0" y="236.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">vacuum switch finds that.</text>
+<text x="1240.0" y="267.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">The readers sit across the thickness</text>
+<text x="1240.0" y="283.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">One faces each face of the hanging bag, 120 away. Nothing in the</text>
+<text x="1240.0" y="298.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">cycle depends on which of the two returns the code, and the arm</text>
+<text x="1240.0" y="313.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">never turns a bag over.</text>
+<text x="1240.0" y="344.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#a8241b" font-weight="bold" text-anchor="start">CONFIRM BEFORE ORDERING LABEL STOCK</text>
+<text x="1240.0" y="359.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">This assumes a 25 mm QR read at 80–150 mm, which is what the</text>
+<text x="1240.0" y="374.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">NT-90 is quoted for. Neither the range nor the smallest module it can</text>
+<text x="1240.0" y="389.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">hold has been confirmed with the supplier.</text>
+<text x="40.0" y="662.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">G · WHEN IT STOPS</text>
+<text x="40.0" y="681.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Four ways to stop, one way to reject. Nothing else on this station should ever need a person.</text>
+<line x1="40.0" y1="692.0" x2="1620.0" y2="692.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="64.0" y="712.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHAT HAPPENED</text>
+<text x="500.0" y="712.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHAT YOU SEE</text>
+<text x="940.0" y="712.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHAT TO DO</text>
+<line x1="52.0" y1="720.0" x2="1608.0" y2="720.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="64.0" y="740.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Cup will not seal on the bag</text>
+<text x="500.0" y="740.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Arm waits at the magazine, does not lift.</text>
+<text x="940.0" y="740.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Magazine is empty, or the top bag is creased where the cup lands. Refill it, or flatten the bag and press cycle.</text>
+<line x1="52.0" y1="762.0" x2="1608.0" y2="762.0" stroke="#b4b4b4" stroke-width="0.7" stroke-linecap="round"/>
+<text x="64.0" y="772.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">No code after two reads</text>
+<text x="500.0" y="772.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bag goes down the chute, station keeps running.</text>
+<text x="940.0" y="772.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The bag was never labelled at Block 1. Set it aside; it cannot be identified here.</text>
+<line x1="52.0" y1="794.0" x2="1608.0" y2="794.0" stroke="#b4b4b4" stroke-width="0.7" stroke-linecap="round"/>
+<text x="64.0" y="804.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Code reads, but no tare on record</text>
+<text x="500.0" y="804.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Station stops, bag still on the pan.</text>
+<text x="940.0" y="804.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The bag skipped its Block 2 scan, so its empty weight was never captured. Nothing at this station can recover it.</text>
+<line x1="52.0" y1="826.0" x2="1608.0" y2="826.0" stroke="#b4b4b4" stroke-width="0.7" stroke-linecap="round"/>
+<text x="64.0" y="836.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Balance reads nothing after a place</text>
+<text x="500.0" y="836.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Station stops.</text>
+<text x="940.0" y="836.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The bag slid off or missed the pan. Clear the pan by hand and put the bag back in the magazine.</text>
+<line x1="52.0" y1="858.0" x2="1608.0" y2="858.0" stroke="#b4b4b4" stroke-width="0.7" stroke-linecap="round"/>
+<text x="64.0" y="868.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Weight outside the band</text>
+<text x="500.0" y="868.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bag goes down the chute, station keeps running.</text>
+<text x="940.0" y="868.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Normal operation, not a fault. Empty the reject bin when it fills and carry those bags back to Block 2.</text>
+<line x1="52.0" y1="890.0" x2="1608.0" y2="890.0" stroke="#b4b4b4" stroke-width="0.7" stroke-linecap="round"/>
+</svg>

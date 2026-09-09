@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1327.0" viewBox="0 0 1660 1327.0">
+<rect width="1660" height="1327.0" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-900</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">PROGRAMMING, WHAT IS TAUGHT AND WHAT IS CODED</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Two jobs, two different people, two different places. Motion is taught by hand on site. Decisions are written as code and can be written before the arm is even delivered.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">X · ON SITE, THE TEACHING</text>
+<text x="40.0" y="147.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">No text programming. This is the part that happens in the warehouse, with the arm in front of you.</text>
+<line x1="40.0" y1="158.0" x2="820.0" y2="158.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">The FR3 is programmed from a browser. Put a laptop on the same Ethernet cable, open the arm's WebApp, and there are two things to do. First,</text>
+<text x="52.0" y="192.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">teach the points: hold the arm, push it where you want it, press record. It is called freedrive and it needs no skill at all. Second, build the loop:</text>
+<text x="52.0" y="209.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">drag blocks into order in a graphical editor built on Blockly, the same thing schools use to teach children programming. The blocks compile to</text>
+<text x="52.0" y="225.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">Lua behind the scenes, and nobody has to look at the Lua. A teach pendant exists as an option and is not needed. There is no licence fee and</text>
+<text x="52.0" y="242.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">the full software is included.</text>
+<text x="52.0" y="266.5" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<text x="108.0" y="266.5" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">POINT</text>
+<text x="308.0" y="266.5" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHAT IT IS</text>
+<line x1="52.0" y1="274.5" x2="828.0" y2="274.5" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="292.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P0</text>
+<text x="108.0" y="292.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">HOME</text>
+<text x="308.0" y="292.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Safe park above the island. Where it sits when idle and where it returns after a stop.</text>
+<line x1="52.0" y1="310.5" x2="828.0" y2="310.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="317.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P1</text>
+<text x="108.0" y="317.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">TOTE APPROACH</text>
+<text x="308.0" y="317.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">120 above the top of a full stack, cup already angled 10 degrees to match the tilt.</text>
+<line x1="52.0" y1="335.5" x2="828.0" y2="335.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="342.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P2</text>
+<text x="108.0" y="342.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">TOTE SEARCH</text>
+<text x="308.0" y="342.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Start of the slow descent. The end of this move is not taught, the vacuum switch ends it.</text>
+<line x1="52.0" y1="360.5" x2="828.0" y2="360.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="367.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P3</text>
+<text x="108.0" y="367.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">HOOP ENTRY</text>
+<text x="308.0" y="367.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Just before the readers, bag hanging.</text>
+<line x1="52.0" y1="385.5" x2="828.0" y2="385.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="392.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P4</text>
+<text x="108.0" y="392.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">HOOP EXIT</text>
+<text x="308.0" y="392.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Just after. P3 to P4 is a straight slow move so the bag is not swinging.</text>
+<line x1="52.0" y1="410.5" x2="828.0" y2="410.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="417.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P5</text>
+<text x="108.0" y="417.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PAN APPROACH</text>
+<text x="308.0" y="417.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">150 above the pan centre.</text>
+<line x1="52.0" y1="435.5" x2="828.0" y2="435.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="442.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P6</text>
+<text x="108.0" y="442.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PAN PLACE</text>
+<text x="308.0" y="442.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Contact plus 5 mm, so the bag takes its own weight before the cup vents.</text>
+<line x1="52.0" y1="460.5" x2="828.0" y2="460.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="467.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P7</text>
+<text x="108.0" y="467.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PAN CLEAR</text>
+<text x="308.0" y="467.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">150 above the pan. The arm stops dead here and the wait begins.</text>
+<line x1="52.0" y1="485.5" x2="828.0" y2="485.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="492.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P8</text>
+<text x="108.0" y="492.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">REJECT RELEASE</text>
+<text x="308.0" y="492.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Over the chute mouth. A drop, not a place.</text>
+<line x1="52.0" y1="510.5" x2="828.0" y2="510.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="517.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">P9</text>
+<text x="108.0" y="517.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PASS RELEASE</text>
+<text x="308.0" y="517.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Over the shelf, low enough that the bag does not flop off.</text>
+<line x1="52.0" y1="535.5" x2="828.0" y2="535.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="550.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Ten points, and one of them (P2) is not really a position at all because the vacuum switch decides where the move ends. The vacuum solenoid and the</text>
+<text x="52.0" y="566.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">vacuum switch are blocks in the same graphical program, because both are wired to the arm's own tool flange.</text>
+<text x="860.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Y · REMOTE, THE CODE</text>
+<text x="860.0" y="147.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Everything that is not motion. This can be written and tested against a simulator before the arm arrives.</text>
+<line x1="860.0" y1="158.0" x2="1620.0" y2="158.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="872.0" y="176.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">The arm cannot read a barcode, cannot talk to a balance over RS232, and has never heard of an order. Those all live on the mini PC that</text>
+<text x="872.0" y="192.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">the line already runs. So there is one small program, and its whole job is: take the code the reader typed, look up the tare that Block 2 filed</text>
+<text x="872.0" y="209.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">against it, ask the balance for a stable gross, subtract, compare against the order, and tell the arm which way to turn. Then write the result to</text>
+<text x="872.0" y="225.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">the same database the rest of the line uses.</text>
+<text x="872.0" y="248.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">It talks to the arm over Modbus TCP, which the arm speaks natively as a server. The graphical program on the arm polls one register and branches</text>
+<text x="872.0" y="264.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">on it. That means no SDK, no robotics library, no threading, and no vendor lock-in: if the arm is ever replaced, four registers is the entire porting</text>
+<text x="872.0" y="280.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">job.</text>
+<text x="872.0" y="306.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">REGISTER</text>
+<text x="960.0" y="306.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">DIRECTION</text>
+<text x="1068.0" y="306.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">NAME</text>
+<text x="1178.0" y="306.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">VALUES</text>
+<line x1="872.0" y1="314.0" x2="1620.0" y2="314.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="872.0" y="332.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">40001</text>
+<text x="960.0" y="332.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PC to arm</text>
+<text x="1068.0" y="332.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">COMMAND</text>
+<text x="1178.0" y="332.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0 idle · 1 run one cycle · 2 go to pass · 3 go to reject · 9 stop now</text>
+<line x1="872.0" y1="350.0" x2="1620.0" y2="350.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="872.0" y="357.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">40002</text>
+<text x="960.0" y="357.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">arm to PC</text>
+<text x="1068.0" y="357.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">STATE</text>
+<text x="1178.0" y="357.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0 idle · 1 picking · 2 at the hoop · 3 placing · 4 clear of the pan · 5 cycle done</text>
+<line x1="872.0" y1="375.0" x2="1620.0" y2="375.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="872.0" y="382.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">40003</text>
+<text x="960.0" y="382.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">arm to PC</text>
+<text x="1068.0" y="382.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">FAULT</text>
+<text x="1178.0" y="382.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0 none · 1 no vacuum seal · 2 tote empty · 3 e-stop pressed</text>
+<line x1="872.0" y1="400.0" x2="1620.0" y2="400.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="872.0" y="407.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">40004</text>
+<text x="960.0" y="407.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PC to arm</text>
+<text x="1068.0" y="407.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">BAG SIZE</text>
+<text x="1178.0" y="407.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">1 to 6, selects the approach height. The only recipe value in the whole station.</text>
+<line x1="872.0" y1="425.0" x2="1620.0" y2="425.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="872.0" y="442.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Size: 150 to 250 lines of Python. The balance driver and the reader handling already exist at Block 2 and are reused as they are.</text>
+<text x="872.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Everything genuinely new is the compare and the branch.</text>
+<text x="40.0" y="760.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Z · THE HANDSHAKE, ONE BAG</text>
+<text x="40.0" y="779.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Six exchanges. This is the entire protocol.</text>
+<line x1="40.0" y1="790.0" x2="1620.0" y2="790.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="60.0" y="808.0" width="500.0" height="118.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="60.0" y="808.0" width="500.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="82.0" cy="824.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="82.0" y="828.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">1</text>
+<text x="104.0" y="829.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">PC writes COMMAND = 1</text>
+<text x="76.0" y="862.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Run one cycle. The PC has already checked there is an open order to weigh against.</text>
+<rect x="582.0" y="808.0" width="500.0" height="118.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="582.0" y="808.0" width="500.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="604.0" cy="824.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="604.0" y="828.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">2</text>
+<text x="626.0" y="829.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Arm picks and reports STATE = 2</text>
+<text x="598.0" y="862.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">It has a bag and is at the hoop. If it never sealed, it writes FAULT = 1 instead and stops.</text>
+<rect x="1104.0" y="808.0" width="500.0" height="118.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="1104.0" y="808.0" width="500.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="1126.0" cy="824.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="1126.0" y="828.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">3</text>
+<text x="1148.0" y="829.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">A reader types the code into the PC</text>
+<text x="1120.0" y="862.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">The NT-90s are USB keyboards and fire on their own. Whichever one sees the label wins.</text>
+<text x="1120.0" y="877.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">No code within two seconds and the PC writes COMMAND = 3.</text>
+<rect x="60.0" y="940.0" width="500.0" height="118.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="60.0" y="940.0" width="500.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="82.0" cy="956.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="82.0" y="960.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">4</text>
+<text x="104.0" y="961.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Arm places and reports STATE = 4</text>
+<text x="76.0" y="994.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bag on the pan, cup vented, arm stopped and 150 clear. Only now does the PC ask the</text>
+<text x="76.0" y="1009.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">balance.</text>
+<rect x="582.0" y="940.0" width="500.0" height="118.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="582.0" y="940.0" width="500.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="604.0" cy="956.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="604.0" y="960.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">5</text>
+<text x="626.0" y="961.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">PC reads the stable gross and decides</text>
+<text x="598.0" y="994.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">NET = GROSS - TARE, compared against the order. Then it writes COMMAND = 2 for pass</text>
+<text x="598.0" y="1009.9" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">or 3 for reject.</text>
+<rect x="1104.0" y="940.0" width="500.0" height="118.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="1104.0" y="940.0" width="500.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="1126.0" cy="956.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="1126.0" y="960.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">6</text>
+<text x="1148.0" y="961.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Arm places the bag and reports STATE = 5</text>
+<text x="1120.0" y="994.0" font-family="Arial, Helvetica, sans-serif" font-size="11.4" fill="#6e6e6e" font-weight="normal" text-anchor="start">Shelf or chute. It returns to the tote and waits for the next 1.</text>
+<text x="40.0" y="1080.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">AA · HOW MUCH WORK IS IT, HONESTLY</text>
+<line x1="40.0" y1="1092.0" x2="1040.0" y2="1092.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="1110.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<text x="382.0" y="1110.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<text x="632.0" y="1110.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<line x1="52.0" y1="1118.0" x2="1042.0" y2="1118.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="1136.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Teach the ten points</text>
+<text x="382.0" y="1136.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">2 to 4 hours</text>
+<text x="632.0" y="1136.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">On site. No programming skill. Anyone who can be shown once.</text>
+<line x1="52.0" y1="1154.5" x2="1042.0" y2="1154.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1161.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Build the graphical loop</text>
+<text x="382.0" y="1161.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">3 to 4 hours</text>
+<text x="632.0" y="1161.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">On site, in the browser. Drag and drop.</text>
+<line x1="52.0" y1="1180.0" x2="1042.0" y2="1180.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1187.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Write the PC program</text>
+<text x="382.0" y="1187.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">2 to 3 days</text>
+<text x="632.0" y="1187.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Remote, before delivery. Reuses Block 2's balance and reader code.</text>
+<line x1="52.0" y1="1205.5" x2="1042.0" y2="1205.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1212.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Bench tuning</text>
+<text x="382.0" y="1212.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">2 days</text>
+<text x="632.0" y="1212.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Crawl speeds, the vacuum threshold, the settle timeout, the tilt angle. This is</text>
+<text x="632.0" y="1228.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">the part that always takes longer than expected.</text>
+<line x1="52.0" y1="1246.5" x2="1042.0" y2="1246.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="1253.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="bold" text-anchor="start">TOTAL</text>
+<text x="382.0" y="1253.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">about one week of one person</text>
+<text x="632.0" y="1253.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start"></text>
+<line x1="52.0" y1="1272.0" x2="1042.0" y2="1272.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1090.0" y="1110.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">This closes a risk that was open</text>
+<text x="1090.0" y="1125.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">When a cheap SDK-only arm was the candidate, Block 3 was heading for a few hundred lines of</text>
+<text x="1090.0" y="1140.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">motion code that somebody would own forever. Choosing an arm with graphical programming</text>
+<text x="1090.0" y="1155.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">moves all the motion into something a non-programmer can re-teach, and leaves only a short</text>
+<text x="1090.0" y="1170.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">decision script, which is the same class of thing Block 2 already runs.</text>
+<text x="1090.0" y="1199.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Get it in writing anyway</text>
+<text x="1090.0" y="1215.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">TMC's own product page states full software access with no licence fees. Put that line on the</text>
+<text x="1090.0" y="1230.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">quotation before paying.</text>
+</svg>

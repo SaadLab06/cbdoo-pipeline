@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Runtime data. The line's database and the parcel photos are production records,
+# not source: they belong in a backup of software/data/, not in git.
+software/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Tool and editor state
+.omc/
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# Logs
+logs/
+*.log
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store

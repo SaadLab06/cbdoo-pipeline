@@ -1,0 +1,293 @@
+# Zone E: installing the expedition station
+
+*Written 2026-09-09, after the hardware arrived. For whoever sets the bench up, once.
+The operator's one-page version is `EXPEDITION_OPERATOR_GUIDE_FR.md`.*
+
+*Design and dimensions: `EXPEDITION_TABLE.md`. Code: `software/`.*
+
+---
+
+## 1. What runs where, and why it is split in two
+
+```
+   LAPTOP  (on the bench, or on its shelf under it)      TABLET  (on the arm, eye level)
+   ─────────────────────────────────────────────        ──────────────────────────────
+   desktop\start-expedition.bat                          http://<laptop-ip>:8000/view
+     ├── python -m uvicorn cbdoo.api:app  :8000            read-only mirror
+     │     ├── data\cbdoo.db      the line                 no camera, no buttons
+     │     └── data\photos\       parcel photos            says what to do next
+     └── Chrome --app=localhost:8000/ship
+           ├── scanner  → HID keyboard, types + Enter
+           ├── pedal    → HID keyboard, sends F13
+           └── camera   → getUserMedia
+```
+
+The split is not a preference. **`getUserMedia()` only runs in a browser "secure
+context".** `http://localhost` counts as one by specification; `http://192.168.1.x:8000`
+does not. So a tablet loading the bench page over the LAN gets everything except the
+camera, silently. No error, just a black rectangle. The devices therefore have to live
+on the machine that serves the page, and the tablet becomes a display.
+
+That is the same reason the mini-PC-vs-tablet diagram exists
+(`png/E_MiniPC_vs_Tablet.png`). The laptop replaced the mini PC; the argument is
+unchanged.
+
+**One consequence worth knowing:** the laptop is now the line's server. If the rest of
+the line (filling tablet, station 17, gantry) runs against this same machine, it must
+stay on and on the network during production. If the expedition bench is being
+commissioned on its own, that is fine too (see §8).
+
+---
+
+## 2. Install, once, on the laptop
+
+Python 3.11 or newer, "Add python.exe to PATH" ticked at install time.
+
+```bat
+cd software
+pip install -r requirements.txt
+python -m pytest tests -q
+```
+
+87 tests, about 5 seconds, no hardware needed. If they pass, the logic is intact and
+anything that fails from here is wiring.
+
+Then double-click **`software\desktop\start-expedition.bat`**.
+
+It starts the service, waits until it actually answers rather than sleeping and hoping,
+and opens Chrome (or Edge) in `--app` mode: a window with no tabs and no address bar,
+so there is nothing for the operator to navigate away into.
+
+Windows Firewall asks once, on the first run. Answer **Private networks**, which is what
+lets the tablet reach it. Answering "no" is the single most common reason the tablet
+shows nothing later.
+
+### Where the data lives
+
+Everything the station produces goes in **`software\data\`**:
+
+| | |
+|---|---|
+| `data\cbdoo.db` | orders, pouches, bins, and the append-only event log |
+| `data\photos\7001.jpg` | one parcel photo per order, named after the order |
+
+Back up that folder and you have backed up the station. Nothing else on the laptop
+matters.
+
+---
+
+## 3. The three devices
+
+Run **`software\desktop\check-devices.bat`** and work down the page. It prints the
+value it actually saw for each device, because all three fail the same way from the
+operator's side (nothing happens) while the fixes are completely different.
+
+### Scanner (E3): must send an Enter suffix
+
+The page reads keystrokes, so the scanner has to behave like a keyboard that finishes
+each code with Enter. Out of the box many do not.
+
+- Set it to **presentation / auto-sense mode** so it fires when a code enters its field
+  and the operator never pulls a trigger.
+- Set the suffix to **Enter (CR)**. Both settings are configuration barcodes in the
+  scanner's own manual. Scan them once, they stick in the scanner.
+
+The check page distinguishes the scanner from the keyboard by timing: a scanner types a
+12-character code in under a tenth of a second, a person cannot. If it reports *"lu :
+XYZ mais sans Entrée à la fin"*, the read is fine and only the suffix is missing.
+
+### Pedal (E8): must send F13
+
+PCsensor pedals ship with their own configuration utility. Open it, set the single
+pedal to send **F13**, save to the pedal.
+
+F13 and not, say, F5, because F13 is a key that exists in the HID tables but on no
+keyboard anyone owns, so nothing else on the machine claims it. The check page names
+whichever key it received, so a wrong mapping is readable rather than guessable.
+
+### Camera (E5/E6/E7): mount, then permit
+
+- Lens **650 mm above the bench top** (1550 AFL), pointing straight down at the mat.
+- Prefer **fixed focus**. Autofocus hunts on a flat mat and costs about a second per
+  shot, 130 times a day.
+- LED bar on the same boom, 5000 K, diffused. A photo used as proof of contents needs
+  even light.
+
+Chrome asks for camera permission on the first shot. Allow it. The permission is
+remembered in the station's own browser profile (`%LocalAppData%\cbdoo-station`), which
+is why both `.bat` files use that same profile: the permission you grant on the check
+page is the one the bench app will use.
+
+Check the framing on the check page: a 65° 1080p webcam at that height frames about
+828 × 466 mm, and still 637 × 358 mm when a 150 mm-tall parcel raises the subject. The
+560 × 350 mat fits inside both, so the framing never needs re-tuning per parcel size.
+
+---
+
+## 4. The label printer
+
+The printer was already on site, so this is a matter of pointing at it rather than
+buying one. Which way it is wired decides one config string, and getting it wrong is a
+station that silently prints nothing, so find out first.
+
+Ask the printer one question: **does it have an Ethernet port with an IP on it?**
+
+```bat
+cd software
+python -m cbdoo.zpl printers
+```
+
+That lists every printer queue installed on this PC, ready to paste. A USB printer
+appears there. A network printer does **not**, because it is not a queue, it is an
+address.
+
+| How it is wired | Set | Test it |
+|---|---|---|
+| Network (Ethernet / Wi-Fi) | `set CBDOO_PRINTER=tcp://192.168.1.50:9100` | `python -m cbdoo.zpl test --to tcp://192.168.1.50:9100` |
+| USB | `set CBDOO_PRINTER=windows:ZDesigner ZD421` (the exact name from the list) | `python -m cbdoo.zpl test --to "windows:ZDesigner ZD421"` |
+| No printer yet | `set CBDOO_PRINTER=file:data\labels.zpl` | paste the file at labelary.com/viewer.html |
+
+A test label comes out, or nothing does. **Nothing is acknowledged**: a printer does not
+report a successful print, so the only confirmation that means anything is a label in
+your hand. That is also why the line re-scans every pouch label at Block 2 instead of
+trusting the print call.
+
+USB needs one extra package, once: `pip install pywin32`. Network needs nothing.
+
+Whichever it is, the bytes go out as **RAW**: the ZPL reaches the printer exactly as
+written, with the Windows driver bypassed. This is not an optimisation. A label driver
+left in the path will cheerfully rasterise your ZPL into a picture of the text
+`^XA^FO50,50...` and print that.
+
+Put the line in `start-expedition.bat` next to the other two `set` lines so it survives
+a reboot.
+
+### What it prints today, and what it does not
+
+Right now the printer serves the **pouch labels** (`/print/queue`). The **carrier
+label** is still applied by hand: nothing generates one until the carrier account exists
+and we know whether Colissimo/Chronopost/GLS hand back ZPL or PDF. When that lands, this
+same target prints it and nothing else changes.
+
+---
+
+## 5. The tablet
+
+The check page prints the exact address at step 5. It asks the server for its own LAN
+IP, because a browser cannot see its host's address, and reading it off `ipconfig` over
+the phone is a support call.
+
+On the tablet, open **`http://<laptop-ip>:8000/view`** in Fully Kiosk (or any browser
+in fullscreen). There is no app to install and no APK to sign.
+
+Two settings worth turning on in Fully Kiosk:
+
+- **Keep screen on.** The page redraws itself when the tablet wakes, but a screen that
+  is off is a screen nobody glances at.
+- **Restart on boot / relaunch on crash.** So a flat battery does not end with someone
+  hunting for a URL.
+
+The tablet has no buttons on purpose. Every action already has a physical trigger on the
+bench (the scanner, the pedal) and the operator's hands are full of a parcel. A second
+place to press things is a second place to press the wrong thing.
+
+If the laptop's IP moves, the tablet stops updating and shows **hors ligne** in the
+footer. Give the laptop a DHCP reservation on the router and it never moves again.
+
+---
+
+## 6. Start it automatically
+
+Press `Win+R`, type `shell:startup`, put a shortcut to `start-expedition.bat` in the
+folder that opens. The station then comes up on its own after a power cut, which is the
+only failure mode where nobody is standing there to fix it.
+
+---
+
+## 7. What the software enforces, so you know what you cannot skip
+
+The gate moved (`EXPEDITION_TABLE.md` §2, now implemented): the carrier label is a piece
+of paper that commits nothing, so it is free to print early, but **nothing becomes
+SHIPPED without a photo on disk.**
+
+`can_ship()` refuses on any of three conditions, and it is checked on the server, so it
+holds even if someone opens the page in a different browser and clicks around:
+
+1. a pouch of that order is not in the bin,
+2. an extra product has not been scanned,
+3. **no parcel photo exists.**
+
+The photo test is literally "does `data\photos\<order>.jpg` exist". No column, no
+cache, which means it survives a service restart mid-batch and cannot drift out of step
+with what is actually on disk.
+
+Before this, the page invented a filename and uploaded nothing: "photo taken" was a
+claim the server had no way to check. Now the pedal uploads the JPEG, the server writes
+it, and the same file is what Catherine's remote double-check page will read later.
+
+---
+
+## 8. Commissioning the bench on its own
+
+The gantry lives at `CBDOO_GANTRY_HOST` and the printer at `CBDOO_PRINTER` (§4). If
+the gantry is not on the network yet, the sort step refuses with *"Gantry did not respond"*:
+correct behaviour, but it stops you from making a test parcel to practise on.
+
+For a bench-only day, set dry run before starting:
+
+```bat
+set CBDOO_DRY_RUN=1
+desktop\start-expedition.bat
+```
+
+Everything runs, nothing is sent to hardware that is not there. **Do not leave this set
+in production**: it also silences the label printer.
+
+---
+
+## 9. When something is wrong
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Scanning a bin does nothing | Scanner has no Enter suffix | Check page step 2. Rescan the suffix barcode from the scanner manual. |
+| Scanning types into the wrong place | Focus left the hidden input | Click once anywhere on the page; it re-grabs focus every second anyway. |
+| Pedal does nothing | Not mapped to F13 | Check page step 3 names the key it sent. Remap in the PCsensor utility. |
+| Camera area is black, red warning | Page opened over the LAN, not localhost | Reopen with `start-expedition.bat`. The bench app only works on the laptop. |
+| Camera black, no warning | Another app holds the camera | Close Teams/Zoom. Check page step 4 shows the real error name. |
+| Tablet stuck on "hors ligne" | Firewall, or the laptop's IP moved | Allow Python on private networks; give the laptop a DHCP reservation. |
+| Tablet shows an old parcel | Nothing. It refetches on wake and every 15 s | If it persists, the socket is down: see the row above. |
+| "COLIS TERMINÉ" stays greyed out | One of the three gate conditions | The red line under the button names which one. |
+| "Bin X is not assigned to an order" | The bin was already shipped, or never allocated | Correct refusal. Put it on the empty stack. |
+| Service window closes immediately | Missing dependencies | `pip install -r requirements.txt` in `software\`. |
+
+The `data\cbdoo.db` event log answers "what happened to order 7001" without guessing:
+
+```bat
+curl "http://localhost:8000/events?limit=50"
+```
+
+---
+
+## 10. Still open, and what each one blocks
+
+Unchanged from `EXPEDITION_TABLE.md` §6 except where noted.
+
+1. **Carrier account and output format.** Nothing prints a carrier label yet: the
+   station works, but that label is applied by hand until we know whether
+   Colissimo/Chronopost/GLS return ZPL or PDF. **This is the last thing between the
+   bench and full production.**
+2. ~~**Paper delivery note: yes or no?**~~ **Decided 2026-09-09: no paper note.** It
+   costs about 6 s per parcel (13 minutes a day at 130 orders), an A4 printer on a bench
+   that was sized around one thermal printer, and the paper. The invoice already goes
+   out by email from the shop, and the CBD legal text is on the pouch label, so the note
+   would be a second copy of information the customer already has. **One exception to
+   watch:** a French B2B delivery may want a paper *bon de livraison*. If wholesale
+   orders turn out to need one, do not print it per parcel: batch-print all 18 when the
+   trolley is pulled, in trolley order, and the 6 s becomes about 1 s.
+3. **Where parcel photos live long term.** Answered for now: `data\photos\`, one file
+   per order, served back at `/photos/<order>.jpg`. That is enough for the bench and it
+   is what Catherine's remote double-check page will read. If those photos should leave
+   the laptop (a NAS, a bucket, a retention limit), that is a decision, not a rewrite.
+4. ~~**Label printer on the bench.**~~ **Answered 2026-09-09: it already exists.**
+   Both wirings are supported now, network and USB, from one `CBDOO_PRINTER` string.
+   See §4.

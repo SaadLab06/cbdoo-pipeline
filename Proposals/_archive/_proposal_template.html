@@ -1,0 +1,590 @@
+<title>CBDOO: Automated Order Line Proposal</title>
+
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --paper:    #EDEEF1;
+    --card:     #E4E6EB;
+    --sunk:     #DADDE3;
+    --ink:      #161A22;
+    --ink-2:    #454D5C;
+    --ink-3:    #757D8B;
+    --rule:     #C9CDD6;
+    --rule-2:   #B4BAC5;
+
+    --accent:   #B87A0A;
+    --accent-2: #8A5A04;
+    --accent-w: #F0E3C4;
+
+    --ok:       #2C7A52;
+    --warn:     #A8620C;
+    --crit:     #A82820;
+    --blue:     #2B5A8C;
+
+    --shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px -12px rgba(20,24,34,.18);
+
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper:  #0F131A;
+      --card:   #161B23;
+      --sunk:   #1C222C;
+      --ink:    #E3E7EE;
+      --ink-2:  #9FA7B6;
+      --ink-3:  #6B7382;
+      --rule:   #262D38;
+      --rule-2: #333B48;
+
+      --accent:   #E0A030;
+      --accent-2: #F0BC63;
+      --accent-w: #2A2114;
+
+      --ok:   #46A96F;
+      --warn: #D3922C;
+      --crit: #DB6259;
+      --blue: #5E9AD6;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:#0F131A; --card:#161B23; --sunk:#1C222C;
+    --ink:#E3E7EE; --ink-2:#9FA7B6; --ink-3:#6B7382;
+    --rule:#262D38; --rule-2:#333B48;
+    --accent:#E0A030; --accent-2:#F0BC63; --accent-w:#2A2114;
+    --ok:#46A96F; --warn:#D3922C; --crit:#DB6259; --blue:#5E9AD6;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+  :root[data-theme="light"] {
+    --paper:#EDEEF1; --card:#E4E6EB; --sunk:#DADDE3;
+    --ink:#161A22; --ink-2:#454D5C; --ink-3:#757D8B;
+    --rule:#C9CDD6; --rule-2:#B4BAC5;
+    --accent:#B87A0A; --accent-2:#8A5A04; --accent-w:#F0E3C4;
+    --ok:#2C7A52; --warn:#A8620C; --crit:#A82820; --blue:#2B5A8C;
+    --shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px -12px rgba(20,24,34,.18);
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sheet {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px 20px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 60px;
+  }
+
+  .prose { max-width: 68ch; }
+
+  p { margin: 0 0 .9em; }
+  p:last-child { margin-bottom: 0; }
+  strong { font-weight: 650; color: var(--ink); }
+  a { color: var(--accent-2); }
+
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- title block (echoes the drawing title block in the model) ---------- */
+  .titleblock {
+    border: 1.5px solid var(--ink);
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+  .tb-main { padding: 26px 24px 22px; border-bottom: 1.5px solid var(--ink); }
+  .tb-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent-2); margin: 0 0 12px;
+  }
+  h1 {
+    font-size: clamp(28px, 5.2vw, 46px);
+    line-height: 1.04;
+    letter-spacing: -.025em;
+    font-weight: 700;
+    margin: 0 0 14px;
+    text-wrap: balance;
+  }
+  .tb-sub { color: var(--ink-2); font-size: clamp(15px, 2.2vw, 18px); max-width: 60ch; margin: 0; }
+  .tb-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .tb-cell {
+    padding: 12px 16px;
+    border-right: 1px solid var(--rule-2);
+    min-width: 0;
+  }
+  .tb-cell:last-child { border-right: 0; }
+  .tb-cell dt {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-3); margin: 0 0 4px;
+  }
+  .tb-cell dd { margin: 0; font-size: 14px; font-weight: 600; }
+  .tb-rule { height: 5px; background: var(--accent); }
+
+  /* ---------- sections ---------- */
+  section { display: flex; flex-direction: column; gap: 22px; }
+  .sechead { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--rule); padding-bottom: 14px; }
+  .kicker {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--ink-3);
+  }
+  h2 { font-size: clamp(21px, 3.2vw, 27px); letter-spacing: -.018em; font-weight: 680; margin: 0; text-wrap: balance; }
+  h3 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+
+  /* ---------- figures ---------- */
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .plate {
+    background: var(--sunk);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+    line-height: 0;
+  }
+  .plate img { width: 100%; height: auto; display: block; }
+  figcaption {
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+    color: var(--ink-3); letter-spacing: .01em;
+  }
+  figcaption b { color: var(--ink-2); font-weight: 600; }
+
+  /* ---------- stat strip ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .stat { background: var(--card); padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .stat b { font-family: var(--mono); font-size: clamp(19px, 3.4vw, 26px); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--ink-2); line-height: 1.35; }
+
+  /* ---------- block cards ---------- */
+  .blocks { display: flex; flex-direction: column; gap: 44px; }
+  .block { display: flex; flex-direction: column; gap: 18px; }
+  .block-head { display: flex; align-items: baseline; gap: 14px; border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
+  .step {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .04em;
+    color: var(--paper); background: var(--ink);
+    padding: 3px 8px; border-radius: 2px; flex: none;
+  }
+  .block-head .steps { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); margin-left: auto; flex: none; }
+  .block-body { display: grid; grid-template-columns: 1.15fr .85fr; gap: 26px; align-items: start; }
+  .spec { display: flex; flex-direction: column; gap: 14px; }
+  .spec-title { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
+  .kit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .kit li { display: flex; gap: 10px; font-size: 13.5px; line-height: 1.45; align-items: baseline; }
+  .kit li::before { content: "▸"; color: var(--accent); flex: none; font-size: 11px; }
+  .kit .p { font-family: var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-left: auto; flex: none; padding-left: 10px; }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--rule); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  thead th {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase;
+    color: var(--ink-3); font-weight: 600; background: var(--sunk); white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.money { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  tr.total td { background: var(--sunk); font-weight: 700; border-top: 1.5px solid var(--ink); }
+
+  /* ---------- phases ---------- */
+  .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .phase { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--rule-2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .phase.now { border-top-color: var(--accent); }
+  .phase h3 { font-size: 15px; }
+  .phase .when { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+  .phase ul { margin: 0; padding-left: 17px; font-size: 13.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 5px; color: var(--ink-2); }
+  .phase .cost { font-family: var(--mono); font-size: 13px; font-weight: 600; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+
+  /* ---------- asks ---------- */
+  .asks { display: flex; flex-direction: column; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .ask { background: var(--card); padding: 15px 18px; display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  .ask .tag {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+    font-weight: 700; padding: 3px 7px; border-radius: 2px; white-space: nowrap; margin-top: 2px;
+  }
+  .tag.dec { background: var(--accent-w); color: var(--accent-2); }
+  .tag.act { background: var(--sunk); color: var(--ink-2); }
+  .ask h3 { font-size: 15px; margin: 0 0 3px; }
+  .ask p { font-size: 13.5px; color: var(--ink-2); margin: 0; }
+
+  .callout {
+    background: var(--card); border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    padding: 16px 18px; font-size: 14.5px;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+
+  /* open question back to the supplier / to Ukas */
+  .q {
+    border-left: 2px solid var(--ink-3);
+    padding: 2px 0 2px 12px;
+    color: var(--ink-2); font-size: 13px;
+  }
+
+  footer {
+    border-top: 1px solid var(--rule); padding-top: 18px;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); line-height: 1.7;
+  }
+
+  @media (max-width: 820px) {
+    .tb-grid  { grid-template-columns: repeat(2, 1fr); }
+    .tb-cell:nth-child(2) { border-right: 0; }
+    .tb-cell:nth-child(-n+2) { border-bottom: 1px solid var(--rule-2); }
+    .stats    { grid-template-columns: repeat(2, 1fr); }
+    .block-body { grid-template-columns: 1fr; gap: 20px; }
+    .phases   { grid-template-columns: 1fr; }
+    .sheet    { gap: 46px; padding-bottom: 64px; }
+  }
+</style>
+
+<div class="sheet">
+
+  <!-- ============ TITLE BLOCK ============ -->
+  <header class="titleblock">
+    <div class="tb-main">
+      <p class="tb-eyebrow">Proposal · for review</p>
+      <h1>Automated order-preparation line</h1>
+      <p class="tb-sub">Here is the whole thing on one page: what I understood from the three documents, what I propose to build, what it looks like in 3D, what it costs, and the five things I need from you to start.</p>
+    </div>
+    <dl class="tb-grid">
+      <div class="tb-cell"><dt>Project</dt><dd>CBDOO fulfilment line</dd></div>
+      <div class="tb-cell"><dt>Prepared by</dt><dd>Saad</dd></div>
+      <div class="tb-cell"><dt>Date</dt><dd class="num">July 2026</dd></div>
+      <div class="tb-cell"><dt>Revision</dt><dd class="num">C (draft for approval)</dd></div>
+    </dl>
+    <div class="tb-rule"></div>
+  </header>
+
+  <!-- ============ THE TARGET ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The target</span>
+      <h2>What the line has to do</h2>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>300+</b><span>pouches per day, Monday peak ~130 orders</span></div>
+      <div class="stat"><b>3 → 2</b><span>operators on the line</span></div>
+      <div class="stat"><b>0.01 g</b><span>weighing accuracy, kept at every check</span></div>
+      <div class="stat"><b>~40</b><span>order bins, revised down from 130</span></div>
+    </div>
+    <div class="prose">
+      <p>The three documents you shared describe the same 30 steps three times: the current process in photos, the planning table, and the illustrated target. I read all three in full and turned them into <strong>one physical line of four blocks</strong>, in flow order, with every step assigned to a block.</p>
+      <p>The whole line measures <strong class="num">≈ 10.3 m long × ~3.5 m deep</strong> including the operator walkway, roughly <strong class="num">40 m²</strong>. On <span class="num">110 m²</span> over two floors, it fits on stage 0 with a lot of room to spare, and it does not depend on moving reception upstairs. If you later move reception to the top floor, the line does not change; we just gain space around it.</p>
+    </div>
+  </section>
+
+  <!-- ============ THE LINE (HERO RENDER) ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The line</span>
+      <h2>What it looks like</h2>
+    </div>
+    <figure>
+      <div class="plate"><img src="{{IMG_HERO}}" alt="Perspective 3D view of the complete CBDOO automated order-preparation line, showing all four blocks on the factory floor with flow arrows and a drawing title block."></div>
+      <figcaption><b>FIG. 1: Complete line, perspective.</b> Flow runs left to right: labelling → filling → weight double-check &amp; sealing → sorting &amp; shipping. Yellow floor arrows mark the pouch path; the walkway runs along the front. Modelled 1:1 in millimetres, so every bench, belt and bin is at its real size.</figcaption>
+    </figure>
+    <figure>
+      <div class="plate"><img src="{{IMG_TOP}}" alt="Orthographic top-down plan view of the complete line showing the footprint of the four blocks."></div>
+      <figcaption><b>FIG. 2: Top view, orthographic.</b> This is the plan to check against the warehouse: total length <span class="num">≈ 10.3 m</span>, sorting gantry <span class="num">1.6 × 1.1 m</span> at the far end.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ THE FOUR BLOCKS ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Block by block</span>
+      <h2>The four blocks, in flow order</h2>
+    </div>
+    <div class="blocks">
+
+      <!-- BLOCK 1 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">01</span>
+          <h3>Labelling</h3>
+          <span class="steps">steps 1–6</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="{{IMG_B1}}" alt="3D view of the labelling block: label reel stand, thermal transfer printer, pouch feeder, print-and-apply applicator bridge, and output stacks sorted by variety."></div>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>One labeller-printer does both faces, but in <strong>two separate passes, not one</strong>. The back label is identical for every pouch of a variety, so it runs <strong>weekly in apply-only mode</strong> and builds a stock of pre-labelled empties. The front label is order-specific, so it runs <strong>daily, print-and-apply in flow</strong>, pulling from that stock. n8n pulls the paid orders from WooCommerce, builds the print queue sorted variety → gram size, and sends the job straight to the labeller.</p>
+              <p class="q"><strong>Question for the supplier:</strong> can the PL400e apply to both faces in a single pass? If it can, the weekly back-label run disappears and block 1 gets simpler. I'm assuming it cannot until they confirm.</p>
+              <p>The front label carries a <strong>QR = order number + reference</strong>. Every station downstream reads that QR pouch by pouch, so we never count a sequence and a pouch set aside shifts nothing.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>Zebra ZD421t 300 dpi Ethernet<span class="p">~€650</span></li>
+                <li>DTM PL400e pouch applicator<span class="p">€1,795</span></li>
+                <li>1,300 labels/h (Monday peak clears in &lt;30 min)<span class="p"></span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- BLOCK 2 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">02</span>
+          <h3>Filling</h3>
+          <span class="steps">steps 7–15</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="{{IMG_B2}}" alt="3D view of the filling block: guidance tablet, four connected scales with status lights, pouring cups, bulk bag on a pallet, operator, and placement belt."></div>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p><strong>Four scales at 0.01 g on a serial link</strong>, streaming continuously, with a coloured status light per scale: green when the weight is right, amber when it needs a small top-up, red when it's short. Auto-tare on return to zero, so the operator never touches a button.</p>
+              <p>A tablet above the bench tells the operator what to fill next. This block stays human on purpose. The bottleneck here is the hand, not the machine, and automating the filling itself is not worth it at this volume.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>4× scale 0.01 g, serial stream<span class="p">€600–1,450</span></li>
+                <li>Status light per scale<span class="p"></span></li>
+                <li>Guidance tablet + kiosk app<span class="p">~€155</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- BLOCK 3 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">03</span>
+          <h3>Weight double-check &amp; sealing</h3>
+          <span class="steps">steps 16–19</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="{{IMG_B3}}" alt="3D view of the double-check and sealing block: buffer belt, metering gate, decoupled weighing island, two-axis pusher, controller cabinet, reject chute and bin, and band sealer."></div>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>This is the station I am most confident about, and the one where the obvious answer is wrong. <strong>Dynamic checkweighers are ruled out</strong>: the best on the market manage ±0.05–0.08 g on a five-figure European machine, and we need 0.01 g. So the pouch <em>stops</em>: a gate meters one pouch onto a scale that is decoupled from the belt vibration, it is weighed static, then a pusher moves it on.</p>
+              <p>Cycle is 3–4 s → <strong>15–20 pouches/min</strong>. That is far above the 300/day we need, so this station will never be the constraint. A pouch that fails goes down a dedicated chute into a reject bin rather than stopping the line.</p>
+              <p>Sealing keeps <strong>your existing VEVOR sealer</strong>, laid horizontal so the pouch mouth overhangs the belt and passes flat through the slot, zip already closed, for a clean weld.</p>
+              <p><strong>Handoff to block 4:</strong> a sealed pouch leaves the sealer on a short rough-top belt and drops down a steel chute straight into the sorting gantry's tipping bucket, no manual carry and no separate conveyor needed for this last metre. In Phase 1, before the stations are joined by the full conveyor train, an operator carries the sealed batch across this same short gap by hand; the chute is what replaces that carry once Phase 2 is built.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>Radwag WTC 600, 0.01 g, 2 s settle<span class="p">€424</span></li>
+                <li>Granite + sorbothane decoupling<span class="p">€70–120</span></li>
+                <li>2× servo pusher<span class="p">€30–50</span></li>
+                <li>Newland FM430 fixed QR reader<span class="p">€138</span></li>
+                <li>ESP32 IO controller on DIN rail<span class="p">€50–65</span></li>
+                <li>VEVOR sealer<span class="p">kept</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- BLOCK 4 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">04</span>
+          <h3>Sorting &amp; shipping</h3>
+          <span class="steps">steps 20–30</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="{{IMG_B4}}" alt="3D view of the sorting and shipping block: two-axis gantry over a bench carrying a 8x5 matrix of order bins with LED indicators, oversize and rework bins on a second bench, shipping table, product shelf, and two operators."></div>
+            <figcaption><b>FIG. 4: Sorting gantry, revised.</b> 40 bins in an 8 × 5 matrix on a bench at <span class="num">850 mm</span>, not on the floor, so the operator clears completed orders standing upright, from the west edge only. Gantry envelope <span class="num">1.6 × 1.1 m</span>.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>A <strong>2-axis gantry</strong> (the same mechanics as a large 3D printer) runs over a matrix of <strong>~40 order bins</strong> on a bench at working height, with a tipping bucket and a QR reader on board. It reads the pouch, n8n resolves which order it belongs to, and the gantry drops it in that order's bin. <strong>An LED under each bin</strong> shows red / amber / green so an operator sees at a glance which orders are complete.</p>
+              <p><strong>Why 40 and not 130.</strong> The 130 figure assumed no bin is ever reused during the day: one bin per order, all day. What actually sets the number is how long an order <em>occupies</em> a bin: at ~16 orders/hour and ~30 min occupancy, work-in-progress is under ten bins. It got sized at 130 because the print queue is sorted by variety and gram size to keep filling efficient, which means one order's pouches can be produced hours apart. <strong>Wave picking fixes that</strong>: run the day in waves of 30–40 orders, keep the variety sort <em>inside</em> a wave, clear every bin, start the next wave.</p>
+              <p>At the shipping table: scan the bin → the packing slip prints and the contents appear on screen → ancillary items are scanned one by one → <strong>the carrier label only prints once everything is there</strong>. A foot pedal takes the parcel photo, auto-named, no phone and no typing. Count per carrier is blocking at the end of the day.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>ACRO 1515 kit ~1.6 × 1.1 m<span class="p">€400–650</span></li>
+                <li>NEMA23 + closed-loop long axis<span class="p">€200–260</span></li>
+                <li>FluidNC controller (WiFi G-code)<span class="p">~€50</span></li>
+                <li>40× bin + LED strip + WLED<span class="p">€120–180</span></li>
+                <li>Bin bench 1.5 × 1.1 m at 850 mm<span class="p">€90–140</span></li>
+                <li>Carrier label + A4 printer<span class="p">€280–367</span></li>
+                <li>Boom webcam + foot pedal<span class="p">€115–162</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+    <div class="callout">
+      <p><strong>What the bin reduction actually buys us.</strong> At <span class="num">1.6 × 1.1 m</span> the gantry fits inside a standard <strong>ACRO 1515 kit</strong> at <span class="num">€400–650</span>. The plan currently lists that kit as a throwaway half-scale prototype, to be built and then discarded before committing to a full-size <span class="num">€1,500</span> frame. At 40 bins <strong>the prototype becomes the production machine</strong>: one entire build stage disappears, along with the weeks and the money spent on it. This is the payoff, not the €140 saved on plastic bins.</p>
+    </div>
+  </section>
+
+  <!-- ============ BUDGET ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Budget</span>
+      <h2>The first real cost estimate</h2>
+    </div>
+    <div class="prose">
+      <p>The target budget was left blank in all three documents. This is the number that fills it: every line researched and price-verified against a real vendor, not estimated.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Scope</th><th>What it covers</th><th>Cost</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Phase 1: stations</strong></td>
+            <td>Labeller + printer, 5 scales, QR readers, shipping station, status lights</td>
+            <td class="money">€5,300–6,000</td>
+          </tr>
+          <tr>
+            <td><strong>Phase 2: the train</strong></td>
+            <td>Conveyors, pneumatics, automatic weighing station, ~40-bin gantry sorter</td>
+            <td class="money">€2,400–3,300</td>
+          </tr>
+          <tr>
+            <td><strong>Software</strong></td>
+            <td>n8n, MQTT, ESPHome, raw ZPL: all open source, self-hosted</td>
+            <td class="money">€16</td>
+          </tr>
+          <tr class="total">
+            <td>Complete line</td>
+            <td>Everything above, hardware verified</td>
+            <td class="money">≈ €7,700–9,300</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p>For scale: a single industrial print-and-apply labelling station is <strong class="num">~€23,000</strong>, and a dynamic checkweigher sorter (which we cannot use anyway, because it can't hold 0.01 g) is five figures on its own. The whole line comes in under half the price of one industrial station because we build the motion ourselves and buy precision only where precision actually matters.</p>
+    </div>
+  </section>
+
+  <!-- ============ PHASING ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Sequencing</span>
+      <h2>How I want to roll it out</h2>
+    </div>
+    <div class="prose">
+      <p>The important property of this plan: <strong>Phase 1 works with no conveyor at all.</strong> Each station is useful standing alone, so we get the accuracy and the traceability gains months before anything is joined together, and if we stopped after Phase 1, the money would still have bought something that works.</p>
+    </div>
+    <div class="phases">
+      <div class="phase now">
+        <span class="when">Phase 1 · start now</span>
+        <h3>Station by station</h3>
+        <ul>
+          <li>Labeller-printer + n8n print queue + QR</li>
+          <li>4 connected scales + status lights</li>
+          <li>Static 0.01 g double-check, semi-automatic</li>
+          <li>Bin scan + packing slip at shipping</li>
+          <li>Automatic parcel photo, blocking carrier count</li>
+        </ul>
+        <span class="cost">€5,300–6,000</span>
+      </div>
+      <div class="phase">
+        <span class="when">Phase 2 · the train</span>
+        <h3>Joining it together</h3>
+        <ul>
+          <li>Full conveyor chain between stations</li>
+          <li>Automatic transfer at the double-check</li>
+          <li>~40-bin sorting gantry + LEDs</li>
+          <li>Block 3 → block 4 hand-fed first; the belt (<span class="num">€250–350</span>) only once the gantry is proven</li>
+          <li>Filling tablet, remote double-check</li>
+        </ul>
+        <span class="cost">€2,400–3,300</span>
+      </div>
+      <div class="phase">
+        <span class="when">Phase 3 · tidying up</span>
+        <h3>Optimisation</h3>
+        <ul>
+          <li>Shelf locations reorganised</li>
+          <li>Doypack opening step</li>
+          <li>Layout rework if reception moves upstairs</li>
+        </ul>
+        <span class="cost">process, not hardware</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ THE ASK ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">What I need from you</span>
+      <h2>Five things, then I start buying</h2>
+    </div>
+    <div class="prose">
+      <p>You told me nothing has been bought yet and I can check everything, including the étiqueteuse supplier. Good, that means we can do this the safe way.</p>
+    </div>
+    <div class="asks">
+      <div class="ask">
+        <span class="tag dec">Decide</span>
+        <div>
+          <h3>Approve the bin reduction</h3>
+          <p>Design for <strong>~40 bins with wave picking</strong> instead of 130. This is the decision that removes a whole build stage: all the gantry sizing follows from it, so I need it settled before I order any frame. If you want 130 bins kept for a reason I haven't seen, tell me now rather than after the extrusion is cut.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Decide</span>
+        <div>
+          <h3>Approve the budget envelope</h3>
+          <p>Confirm <span class="num">≈ €7,700–9,300</span> is acceptable for the complete line before I start collecting quotes; otherwise I'll source equipment you'd veto on price.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag act">Send me</span>
+        <div>
+          <h3>The étiqueteuse supplier thread</h3>
+          <p>Pass me the contact and any quote you already have, so I pick up that conversation instead of opening a second one in parallel. I'll ask them for a test video on our actual doypacks before we commit.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Agree</span>
+        <div>
+          <h3>One test unit before any fleet</h3>
+          <p>For every uncertain part (scale, applicator, QR reader) we buy <strong>one</strong> and prove it against our real pouches and weights before ordering the rest. Roughly <span class="num">€1,700</span> of test kit unblocks five steps and tells us whether the scale fleet costs <span class="num">€600</span> or <span class="num">€1,400</span>. This is the single biggest thing protecting us from a wrong bulk order.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Confirm</span>
+        <div>
+          <h3>Ground floor for now</h3>
+          <p>I'm sizing everything for stage 0 as it is today. If reception moves upstairs later the line doesn't change, but I need to know now if anything else is moving, because it affects conveyor length and cable runs.</p>
+        </div>
+      </div>
+    </div>
+    <div class="callout">
+      <p><strong>My proposed next step:</strong> quotes and test units ordered this week → validate each piece against real orders → then bulk order only what has proven itself. Nothing gets bought in quantity until it has run on our own pouches.</p>
+    </div>
+  </section>
+
+  <footer>
+    CBDOO: automated order-preparation line · proposal rev. C · July 2026<br>
+    3D model built 1:1 in millimetres · full hardware BOM and station-by-station specification available on request
+  </footer>
+
+</div>

@@ -1,0 +1,681 @@
+<title>CBDOO: Automated Order Line Proposal — Rev. D</title>
+
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --paper:    #EDEEF1;
+    --card:     #E4E6EB;
+    --sunk:     #DADDE3;
+    --ink:      #161A22;
+    --ink-2:    #454D5C;
+    --ink-3:    #757D8B;
+    --rule:     #C9CDD6;
+    --rule-2:   #B4BAC5;
+
+    --accent:   #B87A0A;
+    --accent-2: #8A5A04;
+    --accent-w: #F0E3C4;
+
+    --ok:       #2C7A52;
+    --warn:     #A8620C;
+    --crit:     #A82820;
+    --blue:     #2B5A8C;
+
+    --shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px -12px rgba(20,24,34,.18);
+
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper:  #0F131A;
+      --card:   #161B23;
+      --sunk:   #1C222C;
+      --ink:    #E3E7EE;
+      --ink-2:  #9FA7B6;
+      --ink-3:  #6B7382;
+      --rule:   #262D38;
+      --rule-2: #333B48;
+
+      --accent:   #E0A030;
+      --accent-2: #F0BC63;
+      --accent-w: #2A2114;
+
+      --ok:   #46A96F;
+      --warn: #D3922C;
+      --crit: #DB6259;
+      --blue: #5E9AD6;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:#0F131A; --card:#161B23; --sunk:#1C222C;
+    --ink:#E3E7EE; --ink-2:#9FA7B6; --ink-3:#6B7382;
+    --rule:#262D38; --rule-2:#333B48;
+    --accent:#E0A030; --accent-2:#F0BC63; --accent-w:#2A2114;
+    --ok:#46A96F; --warn:#D3922C; --crit:#DB6259; --blue:#5E9AD6;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+  :root[data-theme="light"] {
+    --paper:#EDEEF1; --card:#E4E6EB; --sunk:#DADDE3;
+    --ink:#161A22; --ink-2:#454D5C; --ink-3:#757D8B;
+    --rule:#C9CDD6; --rule-2:#B4BAC5;
+    --accent:#B87A0A; --accent-2:#8A5A04; --accent-w:#F0E3C4;
+    --ok:#2C7A52; --warn:#A8620C; --crit:#A82820; --blue:#2B5A8C;
+    --shadow: 0 1px 2px rgba(20,24,34,.06), 0 8px 24px -12px rgba(20,24,34,.18);
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sheet {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px 20px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 60px;
+  }
+
+  .prose { max-width: 68ch; }
+
+  p { margin: 0 0 .9em; }
+  p:last-child { margin-bottom: 0; }
+  strong { font-weight: 650; color: var(--ink); }
+  a { color: var(--accent-2); }
+
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- title block (echoes the drawing title block in the model) ---------- */
+  .titleblock {
+    border: 1.5px solid var(--ink);
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+  .tb-main { padding: 26px 24px 22px; border-bottom: 1.5px solid var(--ink); }
+  .tb-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent-2); margin: 0 0 12px;
+  }
+  h1 {
+    font-size: clamp(28px, 5.2vw, 46px);
+    line-height: 1.04;
+    letter-spacing: -.025em;
+    font-weight: 700;
+    margin: 0 0 14px;
+    text-wrap: balance;
+  }
+  .tb-sub { color: var(--ink-2); font-size: clamp(15px, 2.2vw, 18px); max-width: 60ch; margin: 0; }
+  .tb-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .tb-cell {
+    padding: 12px 16px;
+    border-right: 1px solid var(--rule-2);
+    min-width: 0;
+  }
+  .tb-cell:last-child { border-right: 0; }
+  .tb-cell dt {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-3); margin: 0 0 4px;
+  }
+  .tb-cell dd { margin: 0; font-size: 14px; font-weight: 600; }
+  .tb-rule { height: 5px; background: var(--accent); }
+
+  /* ---------- sections ---------- */
+  section { display: flex; flex-direction: column; gap: 22px; }
+  .sechead { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--rule); padding-bottom: 14px; }
+  .kicker {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--ink-3);
+  }
+  h2 { font-size: clamp(21px, 3.2vw, 27px); letter-spacing: -.018em; font-weight: 680; margin: 0; text-wrap: balance; }
+  h3 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+
+  /* ---------- figures ---------- */
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .plate {
+    background: var(--sunk);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+    line-height: 0;
+  }
+  .plate img { width: 100%; height: auto; display: block; }
+  figcaption {
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+    color: var(--ink-3); letter-spacing: .01em;
+  }
+  figcaption b { color: var(--ink-2); font-weight: 600; }
+
+  /* ---------- stat strip ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .stat { background: var(--card); padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .stat b { font-family: var(--mono); font-size: clamp(19px, 3.4vw, 26px); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--ink-2); line-height: 1.35; }
+
+  /* ---------- block cards ---------- */
+  .blocks { display: flex; flex-direction: column; gap: 44px; }
+  .block { display: flex; flex-direction: column; gap: 18px; }
+  .block-head { display: flex; align-items: baseline; gap: 14px; border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
+  .step {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .04em;
+    color: var(--paper); background: var(--ink);
+    padding: 3px 8px; border-radius: 2px; flex: none;
+  }
+  .block-head .steps { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); margin-left: auto; flex: none; }
+  .block-body { display: grid; grid-template-columns: 1.15fr .85fr; gap: 26px; align-items: start; }
+  .spec { display: flex; flex-direction: column; gap: 14px; }
+  .spec-title { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
+  .kit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .kit li { display: flex; gap: 10px; font-size: 13.5px; line-height: 1.45; align-items: baseline; }
+  .kit li::before { content: "▸"; color: var(--accent); flex: none; font-size: 11px; }
+  .kit .p { font-family: var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; margin-left: auto; flex: none; padding-left: 10px; }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--rule); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  thead th {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase;
+    color: var(--ink-3); font-weight: 600; background: var(--sunk); white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.money { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  tr.total td { background: var(--sunk); font-weight: 700; border-top: 1.5px solid var(--ink); }
+
+  /* ---------- phases ---------- */
+  .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .phase { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--rule-2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .phase.now { border-top-color: var(--accent); }
+  .phase h3 { font-size: 15px; }
+  .phase .when { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+  .phase ul { margin: 0; padding-left: 17px; font-size: 13.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 5px; color: var(--ink-2); }
+  .phase .cost { font-family: var(--mono); font-size: 13px; font-weight: 600; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+
+  /* ---------- asks ---------- */
+  .asks { display: flex; flex-direction: column; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .ask { background: var(--card); padding: 15px 18px; display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  .ask .tag {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+    font-weight: 700; padding: 3px 7px; border-radius: 2px; white-space: nowrap; margin-top: 2px;
+  }
+  .tag.dec { background: var(--accent-w); color: var(--accent-2); }
+  .tag.act { background: var(--sunk); color: var(--ink-2); }
+  .tag.done { background: var(--sunk); color: var(--ok); }
+  .ask h3 { font-size: 15px; margin: 0 0 3px; }
+  .ask p { font-size: 13.5px; color: var(--ink-2); margin: 0; }
+
+  .callout {
+    background: var(--card); border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    padding: 16px 18px; font-size: 14.5px;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout.ok { border-left-color: var(--ok); }
+
+  /* open question back to the supplier / to Lukas */
+  .q {
+    border-left: 2px solid var(--ink-3);
+    padding: 2px 0 2px 12px;
+    color: var(--ink-2); font-size: 13px;
+  }
+
+  footer {
+    border-top: 1px solid var(--rule); padding-top: 18px;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); line-height: 1.7;
+  }
+
+  @media (max-width: 820px) {
+    .tb-grid  { grid-template-columns: repeat(2, 1fr); }
+    .tb-cell:nth-child(2) { border-right: 0; }
+    .tb-cell:nth-child(-n+2) { border-bottom: 1px solid var(--rule-2); }
+    .stats    { grid-template-columns: repeat(2, 1fr); }
+    .block-body { grid-template-columns: 1fr; gap: 20px; }
+    .phases   { grid-template-columns: 1fr; }
+    .sheet    { gap: 46px; padding-bottom: 64px; }
+  }
+</style>
+
+<div class="sheet">
+
+  <!-- ============ TITLE BLOCK ============ -->
+  <header class="titleblock">
+    <div class="tb-main">
+      <p class="tb-eyebrow">Proposal · updated after the 22 July call</p>
+      <h1>Automated order-preparation line</h1>
+      <p class="tb-sub">This revises the line proposal after our 3-hour call: the bin count, block 1's auto-sort table, and the confirmed sealer are folded in, with the new equipment that unlocks and the software's job spelled out end to end.</p>
+    </div>
+    <dl class="tb-grid">
+      <div class="tb-cell"><dt>Project</dt><dd>CBDOO fulfilment line</dd></div>
+      <div class="tb-cell"><dt>Prepared by</dt><dd>Saad</dd></div>
+      <div class="tb-cell"><dt>Date</dt><dd class="num">24 July 2026</dd></div>
+      <div class="tb-cell"><dt>Revision</dt><dd class="num">D — supersedes Rev. C</dd></div>
+    </dl>
+    <div class="tb-rule"></div>
+  </header>
+
+  <!-- ============ THE TARGET ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The target</span>
+      <h2>What the line has to do</h2>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>300+</b><span>pouches per day, Monday peak ~130 orders</span></div>
+      <div class="stat"><b>3 → 2</b><span>operators on the line</span></div>
+      <div class="stat"><b>0.01 g</b><span>weighing accuracy, kept at every check</span></div>
+      <div class="stat"><b>110</b><span>order bins (11 × 10) — confirmed with you on the call, up from the 40 I proposed in Rev. C</span></div>
+    </div>
+    <div class="prose">
+      <p>Same four-block line as last time, same footprint. What changed on the 22 July call: you asked to keep close to full-day bin allocation rather than the wave-picking cut to 40 bins, block 1's automatic hand-off from labelling to filling got a final design, and you sent through the reference for the sealer you already own. This revision folds all three in, prices what's newly needed, and adds the section you asked for on how the software actually runs the line.</p>
+    </div>
+  </section>
+
+  <!-- ============ THE LINE (HERO RENDER) ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">The line</span>
+      <h2>What it looks like</h2>
+    </div>
+    <figure>
+      <div class="plate"><img src="../3d/cbdoo_full_line_v2.png" alt="Full line, perspective"></div>
+      <figcaption><b>FIG. 1: Complete line, perspective — layout reference.</b> Flow runs left to right: labelling → filling → weight double-check &amp; sealing → sorting &amp; shipping. This render fixes the <em>footprint</em>; each block below shows its own latest revision in more detail (block 1's tray bank and block 3's sealer are newer than what's pictured here).</figcaption>
+    </figure>
+    <figure>
+      <div class="plate"><img src="../3d/cbdoo_full_line_v2_top.png" alt="Full line, top view"></div>
+      <figcaption><b>FIG. 2: Top view, orthographic.</b> Total length <span class="num">≈ 10.3 m</span>. The block 4 bin table has since grown to <span class="num">2.28 × 2.20 m</span> (110 bins + a ready row) — still smaller than the 2.7 × 2.0 m envelope this drawing already reserves.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ THE FOUR BLOCKS ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Block by block</span>
+      <h2>The four blocks, in flow order</h2>
+    </div>
+    <div class="blocks">
+
+      <!-- BLOCK 1 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">01</span>
+          <h3>Labelling &amp; auto-sort</h3>
+          <span class="steps">steps 1–6</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="../3d/block1_labelling_v3.png" alt="Block 1, labelling and auto-sort tray bank"></div>
+            <figcaption><b>FIG. 3: Block 1, latest revision.</b> Printed empties travel a transport belt to a bank of 12 flat trays (4 varieties × 3 weights); a single motor slides a deflector paddle to the active tray.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>Printing stays as before: back label weekly, apply-only, builds a stock of pre-labelled empties by variety; front label daily, print-and-apply in flow, order-specific, QR = order number + reference.</p>
+              <p><strong>New this revision — the auto-sort hand-off, finalized.</strong> Printed pouches ride a belt straight to a bank of <strong>12 flat trays</strong> (4 varieties × 3 weights). n8n's print queue is already grouped by variety → gram size, so <strong>one motor</strong> slides a small paddle to the tray for the run currently printing; the paddle only moves when the run changes, otherwise it stays put and pouches keep landing in the same pile. No camera, no per-pouch routing — the queue already did that sorting for free.</p>
+              <p>Empty doypacks are thin and floppy: they never stand up or drop cleanly through a channel, so they're <strong>never gripped</strong> — they lie flat in the tray, exactly as they arrive from the manufacturer. The only place a single pouch is ever picked up is at the fill station, where a vacuum suction cup lifts one off the flat stack — reusing the same venturi already budgeted for the bag-opener, no new pneumatic type introduced.</p>
+              <p class="q"><strong>Escalation path, not built now:</strong> if reprints or misprints ever break the queue's order in practice, that's the trigger to add a QR reader + mini-diverter here — not before. Flagging it so it's on record, same as the call log does.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>Zebra ZD421t 300 dpi Ethernet<span class="p">~€650</span></li>
+                <li>DTM PL400e pouch applicator<span class="p">€1,795</span></li>
+                <li>Transport belt to tray bank<span class="p">€150–220</span></li>
+                <li>NEMA17 belt actuator + paddle<span class="p">€65–110</span></li>
+                <li>12× flat sorting tray<span class="p">€100–180</span></li>
+                <li>IR fill sensor × 12<span class="p">€90–110</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- BLOCK 2 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">02</span>
+          <h3>Filling</h3>
+          <span class="steps">steps 7–15</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="../3d/block2_filling_v2.png" alt="Block 2, filling station"></div>
+            <figcaption><b>FIG. 4: Block 2, filling.</b> Four scales at 0.01 g, coloured status light per scale, guidance tablet above the bench.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>Unchanged from Rev. C: <strong>four scales at 0.01 g on a serial link</strong>, streaming continuously, green/amber/red status light per scale, auto-tare on return to zero. A tablet above the bench tells the operator what to fill next — this block stays human on purpose, the hand is the bottleneck here, not the machine.</p>
+              <p>The one addition: the operator pulls the next empty pouch from block 1's flat tray for the current variety/weight — no change in motion, just a defined source instead of a loose pile.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>4× scale 0.01 g, serial stream<span class="p">€600–1,450</span></li>
+                <li>Status light per scale<span class="p"></span></li>
+                <li>Guidance tablet + kiosk app<span class="p">~€155</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- BLOCK 3 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">03</span>
+          <h3>Weight double-check &amp; sealing</h3>
+          <span class="steps">steps 16–19</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="../3d/block3_doublecheck_sealing_v3.png" alt="Block 3, double-check weighing and FR-900 sealer"></div>
+            <figcaption><b>FIG. 5: Block 3, sealer confirmed.</b> Static 0.01 g weighing island, then the FR-900 with its stainless feed-guide rail — self-feeding, nothing to automate inside it.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>Weighing is unchanged: <strong>dynamic checkweighers are still ruled out</strong> (best on the market ±0.05–0.08 g, we need 0.01 g), so the pouch stops, is weighed static on a vibration-decoupled scale, then a pusher moves it on. Cycle 3–4 s → 15–20 pouches/min, far above the 300/day we need.</p>
+              <p><strong>New this revision — the sealer has a name.</strong> The reference you sent identifies your existing sealer as an <strong>FR-900 continuous band sealer</strong>. It's self-feeding: the belt grips the bag and drags it through heat → cool → emboss on its own, so there is nothing to automate <em>inside</em> it, only to feed it correctly. Integration is three things: inline placement right after this weighing station, a short stainless guide rail that funnels the upright weighed pouch into the FR-900's belt nip, and a height crank set once per batch (a print run shares one weight/size, so this is a handful of adjustments per shift, not per bag — not worth motorising).</p>
+              <p><strong>Handoff to block 4:</strong> unchanged — a short rough-top belt and steel chute drop the sealed pouch straight into the sorting gantry's tipping bucket. In Phase 1, before the full conveyor train is built, an operator carries the sealed batch across this same short gap by hand.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>Radwag WTC 600, 0.01 g, 2 s settle<span class="p">€424</span></li>
+                <li>Granite + sorbothane decoupling<span class="p">€70–120</span></li>
+                <li>2× servo pusher<span class="p">€30–50</span></li>
+                <li>Newland FM430 fixed QR reader<span class="p">€138</span></li>
+                <li>ESP32 IO controller on DIN rail<span class="p">€50–65</span></li>
+                <li>FR-900 band sealer<span class="p">already owned</span></li>
+                <li>Stainless feed-guide rail (fabricated)<span class="p">€20–40</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- BLOCK 4 -->
+      <article class="block">
+        <div class="block-head">
+          <span class="step">04</span>
+          <h3>Sorting &amp; shipping</h3>
+          <span class="steps">steps 20–30</span>
+        </div>
+        <div class="block-body">
+          <figure>
+            <div class="plate"><img src="../3d/block4_sorting_shipping_v2.png" alt="Block 4, 110-bin sorting gantry"></div>
+            <figcaption><b>FIG. 6: Sorting gantry, 110 bins.</b> 11 × 10 matrix, <span class="num">2.28 × 2.00 m</span> table (<span class="num">2.20 m</span> deep with the ready row), operator clears from the front edge.</figcaption>
+          </figure>
+          <div class="spec">
+            <div>
+              <p class="spec-title">What I propose</p>
+              <p>Same 2-axis gantry mechanics as Rev. C, resized. <strong>Bin count is now 110 (11 × 10)</strong>, confirmed on the call: you preferred staying close to full-day allocation over the wave-picking cut to 40, and 110 sits comfortably in the 100–120 range we discussed and is barely different from the original ~130 estimate — so this is not a rework, just a return closer to the original sizing. Same behaviour as before: the gantry reads each pouch's QR, n8n resolves the order, drops it in that order's bin, an LED under each bin shows red/amber/green.</p>
+              <p><strong>New — closing the reach gap.</strong> With more bins, the operator can end up reaching to row 8 while standing at row 1. Software handles most of this for free (see the software section below); on top of that, each row can sit on drawer-style slide rails that spring forward toward the operator once that row's active bin turns green — shortens reach, doesn't require a full carousel.</p>
+              <p>50 g / 100 g bags don't fit the small-bin matrix (they run 26–28.5 cm, the bin's longest side is 23 cm) — they're handled in a dedicated XL zone at the end of the table instead of forcing a fold. The shipping tablet adds the XL item to the checklist automatically when it's in the order.</p>
+            </div>
+            <div>
+              <p class="spec-title">Key kit</p>
+              <ul class="kit">
+                <li>V-slot gantry frame, custom-cut for 2.28×2.20 m<span class="p">€300–450</span></li>
+                <li>NEMA23 + closed-loop long axis<span class="p">€200–260</span></li>
+                <li>FluidNC controller (WiFi G-code)<span class="p">~€50</span></li>
+                <li>110× spout bin<span class="p">€165–330</span></li>
+                <li>Drawer slide rails, ready row × 10–12<span class="p">~€150</span></li>
+                <li>Bin bench, 2.28 × 2.20 m<span class="p">€150–230</span></li>
+                <li>LED per bin + WLED controller<span class="p">€60–75</span></li>
+                <li>Carrier label + A4 printer<span class="p">€280–367</span></li>
+                <li>Boom webcam + foot pedal<span class="p">€115–162</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+    <div class="callout ok">
+      <p><strong>Trade-off, said plainly.</strong> At 40 bins, the gantry fit inside a €400–650 off-the-shelf kit and doubled as its own prototype. At 110 bins that kit's envelope is too small, so it's back to a custom-cut V-slot frame — closer in cost to the original ~€1,300–2,000 estimate for the 130-bin version. That's the real price of the bin-count decision; the ready-row slides and software queueing below are what keep the <em>operator experience</em> close to what 40 bins would have given you.</p>
+    </div>
+  </section>
+
+  <!-- ============ NEW EQUIPMENT ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">New since Rev. C</span>
+      <h2>What this revision adds to the shopping list</h2>
+    </div>
+    <div class="prose">
+      <p>Everything below is new or changed because of the 22 July call — the rest of the BOM (labeller, scales, printers, conveyors) is unchanged and already cross-verified. These lines are priced from a single research pass, not yet the two-agent cross-check the rest of the BOM got — treat as a starting point for quotes, not a locked number.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Item</th><th>Price</th><th>Where</th><th>How it's used</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>FR-900 continuous band sealer</strong></td>
+            <td class="money">already owned</td>
+            <td><a href="https://www.vevor.com/sealing-machine-c_10462/automatic-horizontal-continuous-plastic-bag-band-sealing-sealer-machine-fr900-p_010527362439">vevor.com</a> (~$186 if a spare/replacement is ever needed)</td>
+            <td>Inline continuous belt sealer — grips, drags through heat/cool/emboss, and drops the pouch out sealed. Self-feeding; the line only has to place the pouch correctly at its mouth.</td>
+          </tr>
+          <tr>
+            <td>Stainless feed-guide rail</td>
+            <td class="money">€20–40</td>
+            <td>fabricated locally (two bent strips)</td>
+            <td>Funnels the upright, just-weighed pouch square into the FR-900's belt nip so it enters straight.</td>
+          </tr>
+          <tr>
+            <td>Transport belt, block 1 → tray bank</td>
+            <td class="money">€150–220</td>
+            <td><a href="https://www.vevor.fr/">vevor.fr</a> (same family as the other line belts already in the BOM)</td>
+            <td>Carries each printed pouch from the labeller/applicator to the front of the 12-tray bank.</td>
+          </tr>
+          <tr>
+            <td>NEMA17 belt-driven linear actuator + paddle</td>
+            <td class="money">€65–110</td>
+            <td><a href="https://bulkman3d.com/product/v-slot-nema-17-linear-actuator/">bulkman3d.com</a> / <a href="https://us.openbuilds.com/v-slot-nema-17-linear-actuator-bundle-belt-driven/">openbuilds.com</a></td>
+            <td>Slides a small deflector paddle along the belt to the tray for the run currently printing; only moves when n8n signals a variety/weight change.</td>
+          </tr>
+          <tr>
+            <td>12× flat sorting tray</td>
+            <td class="money">€100–180</td>
+            <td><a href="https://www.manutan.fr/fr/maf/bac-a-bec-plastique">manutan.fr — bac à bec plastique</a></td>
+            <td>Shallow trays (one per variety × weight) where printed empty pouches lie flat and stack against a backstop, ready to be pulled at the fill station.</td>
+          </tr>
+          <tr>
+            <td>IR fill sensor × 12</td>
+            <td class="money">€90–110</td>
+            <td>generic M18 NPN photocell (e.g. Automation24, AliExpress) — same part family as the E3F-DS30C4 already in the BOM</td>
+            <td>One per tray, low/side-mounted, tells n8n when a tray is getting low so the operator restocks before it runs dry.</td>
+          </tr>
+          <tr>
+            <td>110× spout storage bin</td>
+            <td class="money">€165–330</td>
+            <td><a href="https://www.manutan.fr/fr/maf/bac-a-bec-plastique">manutan.fr — bac à bec plastique</a></td>
+            <td>One bin per active order on the gantry table, 11 × 10 grid, ~150×230×125 mm each, matching the existing bin pitch.</td>
+          </tr>
+          <tr>
+            <td>Drawer slide rails, ready row × 10–12</td>
+            <td class="money">~€150</td>
+            <td><a href="https://www.amazon.com/200mmx45mm-Bearing-Cabinet-Drawer-Runners/dp/B01480G7KE">amazon — 200 mm ball-bearing slide</a></td>
+            <td>Each bin row rides a pair of these; the active row's rail is spring-released so it pops forward toward the operator when that row goes green, shortening reach without a full carousel.</td>
+          </tr>
+          <tr>
+            <td>Bin bench, upsized to 2.28 × 2.20 m</td>
+            <td class="money">€150–230</td>
+            <td>aluminium profile, custom cut (Motedis/Systeal FR — same source as before)</td>
+            <td>Supports the larger 110-bin matrix plus the ready row, at 850 mm working height.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ SOFTWARE ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">You asked how this actually runs</span>
+      <h2>The software's job, station by station</h2>
+    </div>
+    <div class="prose">
+      <p>Nothing on this line moves on its own — every belt, light, and printer takes its instruction from one of five pieces of software, all open source, all self-hosted on a mini-PC in the workshop. Here's what each one actually does, not just its name.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Component</th><th>Its job on this line</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>n8n</strong><br><span style="color:var(--ink-3); font-size:12px;">the brain</span></td>
+            <td>Pulls paid orders from WooCommerce the moment they're marked processing. Builds the print queue, grouped variety → gram size. Sends print jobs to the Zebra printers as raw ZPL. Tracks every pouch through one status chain: <span class="num">PRINTED → FILLED → WEIGHED_OK/REJECT → SEALED → SORTED(bin) → SHIPPED</span>. Resolves each QR read to an order and a bin, and streams the corresponding move to the gantry. Runs the predictive front-row bin assignment (see below). Drives the red/amber/green bin LEDs. Assembles the packing slip and only releases the carrier label once every item for that order is scanned in. Adds the "+ grab 1× XL bag" line to the shipping checklist when an order includes a 50 g/100 g item.</td>
+          </tr>
+          <tr>
+            <td><strong>Python line service</strong><br><span style="color:var(--ink-3); font-size:12px;">the device driver</span></td>
+            <td>One small Windows service that talks to the physical ports n8n can't reach directly: renders and spools the raw ZPL to the printers, and runs one thread per scale (5 total) reading the serial stream and parsing weight + stable-flag. Publishes everything it reads onto MQTT so n8n never has to know a COM port exists.</td>
+          </tr>
+          <tr>
+            <td><strong>Mosquitto (MQTT)</strong><br><span style="color:var(--ink-3); font-size:12px;">the nervous system</span></td>
+            <td>Every sensor and actuator on the line — scales, photocells, tray IR sensors, the block 1 paddle, the bin LEDs — publishes or subscribes here instead of talking to n8n directly. This is what lets a station be added or swapped without touching the orchestration logic.</td>
+          </tr>
+          <tr>
+            <td><strong>ESPHome on ESP32s</strong><br><span style="color:var(--ink-3); font-size:12px;">the hands</span></td>
+            <td>Firmware on the IO boards at each station — the block 1 paddle driver, the tray fill sensors, the block 3 weighing-gate and pusher, the WLED bin-light controller. Each subscribes to its MQTT commands and publishes its own sensor state; updates over WiFi (OTA), with rollback if a flash goes wrong.</td>
+          </tr>
+          <tr>
+            <td><strong>FluidNC</strong><br><span style="color:var(--ink-3); font-size:12px;">gantry motion only</span></td>
+            <td>Runs on the gantry's own ESP32. n8n resolves "this order → bin (x,y)" and streams that as G-code over WiFi; FluidNC is the only piece of software that talks motion, kept separate from the general MQTT traffic on purpose.</td>
+          </tr>
+          <tr>
+            <td><strong>Tablets — Fully Kiosk</strong><br><span style="color:var(--ink-3); font-size:12px;">what the operators see</span></td>
+            <td>A kiosk web page served by the workshop PC, live over MQTT-over-WebSocket — no app to install or update. At filling: what to fill next. At shipping: the packing-slip checklist, the XL-zone reminder, and the blocking end-of-day carrier count.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p><strong>The one new piece of logic this revision adds: predictive front-row bin assignment.</strong> n8n already knows how many pouches an order has left. When an order is down to its last pouch, its drop is assigned to a small pool of reserved front-row bins instead of wherever the rest of that order landed — so a worker standing at row 1 doesn't have to walk to row 8 for a bin that's about to complete. This is <strong>free</strong>: it ships with the same software already running the queue, no new hardware. The pop-forward slide rails (previous section) are the hardware backup for the cases prediction can't fully solve.</p>
+    </div>
+  </section>
+
+  <!-- ============ BUDGET ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">Budget</span>
+      <h2>The cost estimate, revised</h2>
+    </div>
+    <div class="prose">
+      <p>Phase 1 is untouched by this revision. Phase 2 absorbs the bigger gantry, the ready-row slides, and the new block 1 auto-sort kit — built up from the kit lists above, not a patch on the old total.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Scope</th><th>What it covers</th><th>Cost</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Phase 1: stations</strong></td>
+            <td>Labeller + printer, 5 scales, QR readers, shipping station, status lights — unchanged</td>
+            <td class="money">€5,300–6,000</td>
+          </tr>
+          <tr>
+            <td><strong>Phase 2: the train</strong></td>
+            <td>Conveyors + pneumatics (€700–1,000), block 3 automatic weighing extras (€700–810), <strong>block 1 auto-sort kit (€420–620, new)</strong>, <strong>110-bin gantry sorter complete incl. bench + ready row (€1,450–2,300, revised up from the 40-bin figure)</strong>, filling tablet (~€155)</td>
+            <td class="money">€3,400–4,700</td>
+          </tr>
+          <tr>
+            <td><strong>Software</strong></td>
+            <td>n8n, Mosquitto, ESPHome, raw ZPL: open source — unchanged</td>
+            <td class="money">€16</td>
+          </tr>
+          <tr class="total">
+            <td>Complete line</td>
+            <td>Everything above</td>
+            <td class="money">≈ €8,700–10,700</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p>For scale, unchanged from Rev. C: a single industrial print-and-apply labelling station alone is <strong class="num">~€23,000</strong>. Even at the revised total, the whole line stays under half that, because precision is bought only where it's actually needed (the 0.01 g scales) and everything else is built from off-the-shelf motion parts.</p>
+    </div>
+  </section>
+
+  <!-- ============ THE ASK ============ -->
+  <section>
+    <div class="sechead">
+      <span class="kicker">What I still need from you</span>
+      <h2>Four things left open</h2>
+    </div>
+    <div class="prose">
+      <p>The call closed two of the five asks from Rev. C outright — the sealer reference and the bin-count direction are both settled below. These four are what's left, taken straight from the addendum's open-items table.</p>
+    </div>
+    <div class="asks">
+      <div class="ask">
+        <span class="tag done">Settled</span>
+        <div>
+          <h3>Sealer confirmed — FR-900</h3>
+          <p>No action needed. The reference you sent locks this in; block 3's design above reflects it.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag done">Settled</span>
+        <div>
+          <h3>Bin count — 110</h3>
+          <p>Locked in at 11 × 10 unless you tell me otherwise; this is what block 4's redesign above is sized for.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Decide</span>
+        <div>
+          <h3>0.01 g scales + per-bag taring, instead of 0.001 g</h3>
+          <p>Bag tare varies ~0.3 g between manufacturing runs, so per-bag taring on the existing 0.01 g scales is the real fix, not a finer scale. Needs your sign-off before I finalize the filling-station spec.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag act">Confirm</span>
+        <div>
+          <h3>Handwritten tare numbers</h3>
+          <p>These need re-verification against the current bag stock before they go into the per-bag tare lookup table.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Decide</span>
+        <div>
+          <h3>Queue mechanism — is predictive + pop-forward enough?</h3>
+          <p>Confirm the software-first approach above (predictive front-row assignment, backed by pop-forward slide rails) is enough, or if you want full motorized bin relocation. The full version exists as an option but is tens of thousands of euros of AS/RS-style infrastructure for a problem this otherwise solves for the price of a few rails.</p>
+        </div>
+      </div>
+      <div class="ask">
+        <span class="tag dec">Approve</span>
+        <div>
+          <h3>Revised budget envelope</h3>
+          <p>Confirm <span class="num">≈ €8,700–10,700</span> for the complete line, up from the €7,700–9,300 in Rev. C, before I start collecting quotes on the new items above.</p>
+        </div>
+      </div>
+    </div>
+    <div class="callout">
+      <p><strong>My proposed next step:</strong> same as before — one test unit for every uncertain part before any fleet order. The new block 1 kit and the ready-row rails are cheap enough to just build once and see; nothing here changes that principle.</p>
+    </div>
+  </section>
+
+  <footer>
+    CBDOO: automated order-preparation line · proposal rev. D · 24 July 2026 · supersedes rev. C<br>
+    3D model built 1:1 in millimetres · full hardware BOM and station-by-station specification available on request
+  </footer>
+
+</div>

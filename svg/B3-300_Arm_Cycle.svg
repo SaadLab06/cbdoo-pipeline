@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="980" viewBox="0 0 1660 980">
+<rect width="1660" height="980" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-300</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">WEIGH STATION — ONE BAG, START TO FINISH</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The cycle end to end, then the part of it that is hardest to get right: putting a bag on a 0.001 g pan without corrupting the reading.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">F · ONE BAG, START TO FINISH</text>
+<line x1="40.0" y1="140.0" x2="1620.0" y2="140.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="60.0" y="158.0" width="288.0" height="236.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="60.0" y="158.0" width="288.0" height="34.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="82.0" cy="175.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="82.0" y="179.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">1</text>
+<text x="102.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">PICK</text>
+<text x="332.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="bold" text-anchor="end">1.5 s</text>
+<text x="76.0" y="214.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Cup descends onto the top bag of the stack. The</text>
+<text x="76.0" y="230.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">vacuum switch confirms a seal before the arm lifts</text>
+<text x="76.0" y="246.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">— no seal, no move.</text>
+<polyline points="250.0,324.0 250.0,326.0 249.8,328.0 249.6,330.0 249.3,332.0 248.9,334.0 248.4,335.9 247.9,337.8 247.2,339.7 246.5,341.6 245.7,343.4 244.8,345.2 243.8,347.0 242.8,348.7 241.7,350.4 240.5,352.0 239.2,353.6 237.9,355.1 236.5,356.5 235.1,357.9 233.6,359.2 232.0,360.5 230.4,361.7 228.7,362.8 227.0,363.8 225.2,364.8 223.4,365.7 221.6,366.5 219.7,367.2 217.8,367.9 215.9,368.4 214.0,368.9 212.0,369.3 210.0,369.6 208.0,369.8 206.0,370.0 204.0,370.0 202.0,370.0 200.0,369.8 198.0,369.6 196.0,369.3 194.0,368.9 192.1,368.4 190.2,367.9 188.3,367.2 186.4,366.5 184.6,365.7 182.8,364.8 181.0,363.8 179.3,362.8 177.6,361.7 176.0,360.5 174.4,359.2 172.9,357.9 171.5,356.5 170.1,355.1 168.8,353.6 167.5,352.0 166.3,350.4 165.2,348.7 164.2,347.0 163.2,345.2 162.3,343.4 161.5,341.6 160.8,339.7 160.1,337.8 159.6,335.9 159.1,334.0 158.7,332.0 158.4,330.0 158.2,328.0 158.0,326.0 158.0,324.0" fill="none" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="158.0" y1="324.0" x2="250.0" y2="324.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3" stroke-linecap="round"/>
+<circle cx="246.5" cy="341.6" r="7.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="221.6" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="186.4" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="161.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="223.5" cy="343.5" r="4.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+<circle cx="204.0" cy="324.0" r="5.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<rect x="372.0" y="158.0" width="288.0" height="236.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="372.0" y="158.0" width="288.0" height="34.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="394.0" cy="175.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="394.0" y="179.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">2</text>
+<text x="414.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">SCAN</text>
+<text x="644.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="bold" text-anchor="end">1.5 s</text>
+<text x="388.0" y="214.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Arm carries the hanging bag between the two</text>
+<text x="388.0" y="230.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">readers. Either one returns the code. No read</text>
+<text x="388.0" y="246.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">after two tries and it is rejected.</text>
+<polyline points="562.0,324.0 562.0,326.0 561.8,328.0 561.6,330.0 561.3,332.0 560.9,334.0 560.4,335.9 559.9,337.8 559.2,339.7 558.5,341.6 557.7,343.4 556.8,345.2 555.8,347.0 554.8,348.7 553.7,350.4 552.5,352.0 551.2,353.6 549.9,355.1 548.5,356.5 547.1,357.9 545.6,359.2 544.0,360.5 542.4,361.7 540.7,362.8 539.0,363.8 537.2,364.8 535.4,365.7 533.6,366.5 531.7,367.2 529.8,367.9 527.9,368.4 526.0,368.9 524.0,369.3 522.0,369.6 520.0,369.8 518.0,370.0 516.0,370.0 514.0,370.0 512.0,369.8 510.0,369.6 508.0,369.3 506.0,368.9 504.1,368.4 502.2,367.9 500.3,367.2 498.4,366.5 496.6,365.7 494.8,364.8 493.0,363.8 491.3,362.8 489.6,361.7 488.0,360.5 486.4,359.2 484.9,357.9 483.5,356.5 482.1,355.1 480.8,353.6 479.5,352.0 478.3,350.4 477.2,348.7 476.2,347.0 475.2,345.2 474.3,343.4 473.5,341.6 472.8,339.7 472.1,337.8 471.6,335.9 471.1,334.0 470.7,332.0 470.4,330.0 470.2,328.0 470.0,326.0 470.0,324.0" fill="none" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="470.0" y1="324.0" x2="562.0" y2="324.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3" stroke-linecap="round"/>
+<circle cx="558.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="533.6" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="498.4" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="473.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="535.5" cy="343.5" r="4.5" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.2"/>
+<circle cx="516.0" cy="324.0" r="5.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<rect x="684.0" y="158.0" width="288.0" height="236.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="684.0" y="158.0" width="288.0" height="34.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="706.0" cy="175.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="706.0" y="179.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">3</text>
+<text x="726.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">WEIGH</text>
+<text x="956.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="bold" text-anchor="end">3.5 s</text>
+<text x="700.0" y="214.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bag is set on the pan and RELEASED. The arm</text>
+<text x="700.0" y="230.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">backs off before the reading is taken; it must not</text>
+<text x="700.0" y="246.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">still be touching.</text>
+<polyline points="874.0,324.0 874.0,326.0 873.8,328.0 873.6,330.0 873.3,332.0 872.9,334.0 872.4,335.9 871.9,337.8 871.2,339.7 870.5,341.6 869.7,343.4 868.8,345.2 867.8,347.0 866.8,348.7 865.7,350.4 864.5,352.0 863.2,353.6 861.9,355.1 860.5,356.5 859.1,357.9 857.6,359.2 856.0,360.5 854.4,361.7 852.7,362.8 851.0,363.8 849.2,364.8 847.4,365.7 845.6,366.5 843.7,367.2 841.8,367.9 839.9,368.4 838.0,368.9 836.0,369.3 834.0,369.6 832.0,369.8 830.0,370.0 828.0,370.0 826.0,370.0 824.0,369.8 822.0,369.6 820.0,369.3 818.0,368.9 816.1,368.4 814.2,367.9 812.3,367.2 810.4,366.5 808.6,365.7 806.8,364.8 805.0,363.8 803.3,362.8 801.6,361.7 800.0,360.5 798.4,359.2 796.9,357.9 795.5,356.5 794.1,355.1 792.8,353.6 791.5,352.0 790.3,350.4 789.2,348.7 788.2,347.0 787.2,345.2 786.3,343.4 785.5,341.6 784.8,339.7 784.1,337.8 783.6,335.9 783.1,334.0 782.7,332.0 782.4,330.0 782.2,328.0 782.0,326.0 782.0,324.0" fill="none" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="782.0" y1="324.0" x2="874.0" y2="324.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3" stroke-linecap="round"/>
+<circle cx="870.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="845.6" cy="366.5" r="7.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="810.4" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="785.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="847.5" cy="343.5" r="4.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+<circle cx="828.0" cy="324.0" r="5.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<rect x="996.0" y="158.0" width="288.0" height="236.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="996.0" y="158.0" width="288.0" height="34.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="1018.0" cy="175.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="1018.0" y="179.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">4</text>
+<text x="1038.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">DECIDE</text>
+<text x="1268.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="bold" text-anchor="end">0.2 s</text>
+<text x="1012.0" y="214.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Software compares against the tare recorded at</text>
+<text x="1012.0" y="230.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Block 2. Pass or fail; there is no third answer.</text>
+<polyline points="1186.0,324.0 1186.0,326.0 1185.8,328.0 1185.6,330.0 1185.3,332.0 1184.9,334.0 1184.4,335.9 1183.9,337.8 1183.2,339.7 1182.5,341.6 1181.7,343.4 1180.8,345.2 1179.8,347.0 1178.8,348.7 1177.7,350.4 1176.5,352.0 1175.2,353.6 1173.9,355.1 1172.5,356.5 1171.1,357.9 1169.6,359.2 1168.0,360.5 1166.4,361.7 1164.7,362.8 1163.0,363.8 1161.2,364.8 1159.4,365.7 1157.6,366.5 1155.7,367.2 1153.8,367.9 1151.9,368.4 1150.0,368.9 1148.0,369.3 1146.0,369.6 1144.0,369.8 1142.0,370.0 1140.0,370.0 1138.0,370.0 1136.0,369.8 1134.0,369.6 1132.0,369.3 1130.0,368.9 1128.1,368.4 1126.2,367.9 1124.3,367.2 1122.4,366.5 1120.6,365.7 1118.8,364.8 1117.0,363.8 1115.3,362.8 1113.6,361.7 1112.0,360.5 1110.4,359.2 1108.9,357.9 1107.5,356.5 1106.1,355.1 1104.8,353.6 1103.5,352.0 1102.3,350.4 1101.2,348.7 1100.2,347.0 1099.2,345.2 1098.3,343.4 1097.5,341.6 1096.8,339.7 1096.1,337.8 1095.6,335.9 1095.1,334.0 1094.7,332.0 1094.4,330.0 1094.2,328.0 1094.0,326.0 1094.0,324.0" fill="none" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1094.0" y1="324.0" x2="1186.0" y2="324.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3" stroke-linecap="round"/>
+<circle cx="1182.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1157.6" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1122.4" cy="366.5" r="7.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1097.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1159.5" cy="343.5" r="4.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+<circle cx="1140.0" cy="324.0" r="5.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<rect x="1308.0" y="158.0" width="288.0" height="236.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="1308.0" y="158.0" width="288.0" height="34.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<circle cx="1330.0" cy="175.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="1330.0" y="179.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">5</text>
+<text x="1350.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">PLACE</text>
+<text x="1580.0" y="180.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="bold" text-anchor="end">2.0 s</text>
+<text x="1324.0" y="214.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Pass goes to the shelf, fail goes down the chute,</text>
+<text x="1324.0" y="230.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">then the arm returns to the magazine.</text>
+<polyline points="1498.0,324.0 1498.0,326.0 1497.8,328.0 1497.6,330.0 1497.3,332.0 1496.9,334.0 1496.4,335.9 1495.9,337.8 1495.2,339.7 1494.5,341.6 1493.7,343.4 1492.8,345.2 1491.8,347.0 1490.8,348.7 1489.7,350.4 1488.5,352.0 1487.2,353.6 1485.9,355.1 1484.5,356.5 1483.1,357.9 1481.6,359.2 1480.0,360.5 1478.4,361.7 1476.7,362.8 1475.0,363.8 1473.2,364.8 1471.4,365.7 1469.6,366.5 1467.7,367.2 1465.8,367.9 1463.9,368.4 1462.0,368.9 1460.0,369.3 1458.0,369.6 1456.0,369.8 1454.0,370.0 1452.0,370.0 1450.0,370.0 1448.0,369.8 1446.0,369.6 1444.0,369.3 1442.0,368.9 1440.1,368.4 1438.2,367.9 1436.3,367.2 1434.4,366.5 1432.6,365.7 1430.8,364.8 1429.0,363.8 1427.3,362.8 1425.6,361.7 1424.0,360.5 1422.4,359.2 1420.9,357.9 1419.5,356.5 1418.1,355.1 1416.8,353.6 1415.5,352.0 1414.3,350.4 1413.2,348.7 1412.2,347.0 1411.2,345.2 1410.3,343.4 1409.5,341.6 1408.8,339.7 1408.1,337.8 1407.6,335.9 1407.1,334.0 1406.7,332.0 1406.4,330.0 1406.2,328.0 1406.0,326.0 1406.0,324.0" fill="none" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1406.0" y1="324.0" x2="1498.0" y2="324.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="4 3" stroke-linecap="round"/>
+<circle cx="1494.5" cy="341.6" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1469.6" cy="366.5" r="7.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1434.4" cy="366.5" r="7.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1409.5" cy="341.6" r="7.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.3"/>
+<circle cx="1471.5" cy="343.5" r="4.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+<circle cx="1452.0" cy="324.0" r="5.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<text x="60.0" y="426.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Round trip about 9 s, so roughly 400 bags an hour. Demand peaks near 300 bags a DAY — this station is not the constraint and never will be.</text>
+<text x="40.0" y="488.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">H · THE BALANCE — WHAT THE ARM ACTUALLY DOES</text>
+<text x="40.0" y="507.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Scale 1:4, looking north. The arm is touching the bag in frames 1 and 2 only, and is clear of the balance before any number is read.</text>
+<line x1="40.0" y1="518.0" x2="1620.0" y2="518.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="60.0" y="536.0" width="265.0" height="306.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="60.0" y="536.0" width="265.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="166.5" y="737.0" width="52.0" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="147.5" y="731.0" width="90.0" height="6.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<rect x="172.5" y="640.0" width="40.0" height="71.0" rx="3" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="178.5" y="688.0" width="28.0" height="23.0" rx="2" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="181.5" y="632.0" width="22.0" height="8.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.6"/>
+<line x1="192.5" y1="632.0" x2="192.5" y2="612.0" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<line x1="192.5" y1="612.0" x2="258.5" y2="612.0" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<line x1="192.5" y1="714.0" x2="192.5" y2="720.0" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="192.5,727.0 189.3,720.0 195.7,720.0" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1"/>
+<circle cx="82.0" cy="552.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="82.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">1</text>
+<text x="102.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">APPROACH</text>
+<text x="311.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="end">0.8 s</text>
+<text x="70.0" y="735.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">PAN</text>
+<text x="70.0" y="765.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">PLINTH</text>
+<text x="200.5" y="726.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">lower</text>
+<text x="76.0" y="798.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bag is brought over the pan centre and</text>
+<text x="76.0" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">lowered. The last 40 mm at crawl speed so it</text>
+<text x="76.0" y="830.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">does not land hard.</text>
+<rect x="345.0" y="536.0" width="265.0" height="306.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="345.0" y="536.0" width="265.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="451.5" y="737.0" width="52.0" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="432.5" y="731.0" width="90.0" height="6.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<rect x="457.5" y="660.0" width="40.0" height="71.0" rx="3" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="463.5" y="708.0" width="28.0" height="23.0" rx="2" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="466.5" y="652.0" width="22.0" height="8.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.6"/>
+<line x1="477.5" y1="652.0" x2="477.5" y2="632.0" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<line x1="477.5" y1="632.0" x2="543.5" y2="632.0" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<circle cx="367.0" cy="552.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="367.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">2</text>
+<text x="387.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">TOUCH DOWN</text>
+<text x="596.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="end">0.3 s</text>
+<text x="503.5" y="676.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">cup vents</text>
+<text x="361.0" y="798.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Bag lands flat. The arm pushes 5 mm further</text>
+<text x="361.0" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">so the bag takes its own weight, then the cup</text>
+<text x="361.0" y="830.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">vents.</text>
+<rect x="630.0" y="536.0" width="265.0" height="306.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="630.0" y="536.0" width="265.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="736.5" y="737.0" width="52.0" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="717.5" y="731.0" width="90.0" height="6.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<rect x="742.5" y="660.0" width="40.0" height="71.0" rx="3" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="748.5" y="708.0" width="28.0" height="23.0" rx="2" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="751.5" y="615.0" width="22.0" height="8.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.6"/>
+<line x1="762.5" y1="615.0" x2="762.5" y2="595.0" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<line x1="762.5" y1="595.0" x2="828.5" y2="595.0" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<line x1="788.5" y1="615.0" x2="788.5" y2="660.0" stroke="#1a1a1a" stroke-width="1" stroke-linecap="round"/>
+<line x1="783.5" y1="615.0" x2="793.5" y2="615.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="783.5" y1="660.0" x2="793.5" y2="660.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<text x="795.5" y="642.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#a8241b" font-weight="bold" text-anchor="start">150 clear</text>
+<circle cx="652.0" cy="552.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="652.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">3</text>
+<text x="672.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">RETRACT</text>
+<text x="881.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="end">0.6 s</text>
+<text x="646.0" y="798.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Cup lifts 150 clear and the arm STOPS.</text>
+<text x="646.0" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Nothing is touching the bag, the pan or the</text>
+<text x="646.0" y="830.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">plinth.</text>
+<rect x="915.0" y="536.0" width="265.0" height="306.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="915.0" y="536.0" width="265.0" height="32.0" rx="4" fill="#f4f4f4" stroke="#b4b4b4" stroke-width="1.3"/>
+<rect x="1021.5" y="737.0" width="52.0" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="1002.5" y="731.0" width="90.0" height="6.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<rect x="1027.5" y="660.0" width="40.0" height="71.0" rx="3" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="1033.5" y="708.0" width="28.0" height="23.0" rx="2" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="1036.5" y="615.0" width="22.0" height="8.0" rx="0" fill="none" stroke="#b4b4b4" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="1047.5" y1="615.0" x2="1047.5" y2="595.0" stroke="#b4b4b4" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round"/>
+<line x1="1047.5" y1="595.0" x2="1113.5" y2="595.0" stroke="#b4b4b4" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round"/>
+<rect x="981.5" y="588.0" width="132.0" height="36.0" rx="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<line x1="1113.5" y1="606.0" x2="1147.5" y2="606.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round"/>
+<line x1="1147.5" y1="606.0" x2="1147.5" y2="764.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round"/>
+<line x1="1147.5" y1="764.0" x2="1074.5" y2="764.0" stroke="#b4b4b4" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round"/>
+<circle cx="937.0" cy="552.0" r="11.0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="937.0" y="556.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">4</text>
+<text x="957.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">READ</text>
+<text x="1166.0" y="557.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="end">1.5 s</text>
+<text x="1047.5" y="602.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="bold" text-anchor="middle">GROSS</text>
+<text x="1047.5" y="618.0" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">118.462 g</text>
+<text x="931.0" y="798.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Balance settles, sends the gross weight.</text>
+<text x="931.0" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Software subtracts the tare and decides.</text>
+<text x="1230.0" y="538.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHERE THE NUMBER COMES FROM</text>
+<rect x="1230.0" y="552.0" width="390.0" height="66.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<text x="1245.0" y="574.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">BLOCK 1 · THE LABEL</text>
+<text x="1245.0" y="592.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Prints and applies one label per bag. From here on, that code is the</text>
+<text x="1245.0" y="608.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">bag's name.</text>
+<line x1="1425.0" y1="621.0" x2="1425.0" y2="628.0" stroke="#6e6e6e" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="1425.0,637.0 1421.0,628.0 1429.0,628.0" fill="#6e6e6e" stroke="#6e6e6e" stroke-width="1"/>
+<rect x="1230.0" y="640.0" width="390.0" height="66.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<text x="1245.0" y="662.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">BLOCK 2 · THE TARE</text>
+<text x="1245.0" y="680.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Weighs the empty bag and files that weight against the code, before</text>
+<text x="1245.0" y="696.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">anything goes in it.</text>
+<line x1="1425.0" y1="709.0" x2="1425.0" y2="716.0" stroke="#6e6e6e" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="1425.0,725.0 1421.0,716.0 1429.0,716.0" fill="#6e6e6e" stroke="#6e6e6e" stroke-width="1"/>
+<rect x="1230.0" y="728.0" width="390.0" height="66.0" rx="4" fill="#ffffff" stroke="#b4b4b4" stroke-width="1.3"/>
+<text x="1245.0" y="750.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">BLOCK 3 · THE NET</text>
+<text x="1245.0" y="768.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Reads the code, reads the gross. NET = GROSS − TARE, compared</text>
+<text x="1245.0" y="784.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">against what the order says. Pass or fail.</text>
+<rect x="1230.0" y="828.0" width="390.0" height="98.0" rx="4" fill="none" stroke="#a8241b" stroke-width="1.4"/>
+<text x="1245.0" y="850.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#a8241b" font-weight="bold" text-anchor="start">0.001 g WANTS A DRAFT SHIELD</text>
+<text x="1245.0" y="868.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">The arm has to come in from above, so a full draft shield is out — a</text>
+<text x="1245.0" y="884.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">low collar at best. Ask Radwag what the PS 750.R1 really holds with</text>
+<text x="1245.0" y="900.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">an open pan before the frame is cut. The pass band itself has still</text>
+<text x="1245.0" y="916.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">never been answered.</text>
+</svg>

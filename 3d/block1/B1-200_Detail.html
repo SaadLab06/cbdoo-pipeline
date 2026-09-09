@@ -1,0 +1,1547 @@
+<!doctype html><meta charset="utf-8"><title>B1-100 — B1-200 Mechanical Detail</title><style>
+@page { size: A3 landscape; margin: 0; }
+html,body { margin:0; padding:0; background:#5a6472; }
+.sheet { display:block; margin:0 auto 8mm; background:#fff;
+         box-shadow:0 2px 14px rgba(0,0,0,0.35); }
+@media print { html,body{background:#fff;} .sheet{box-shadow:none;margin:0;
+         page-break-after:always;} }
+text { font-family:'Helvetica Neue',Arial,sans-serif; fill:#111; }
+.solid  { fill:none; stroke:#111; stroke-width:0.6; }
+.hair   { fill:none; stroke:#666; stroke-width:0.2; }
+.thin   { fill:none; stroke:#333; stroke-width:0.35; }
+.hid    { fill:none; stroke:#777; stroke-width:0.3; stroke-dasharray:2.6 1.6; }
+.ctr    { fill:none; stroke:#b3540f; stroke-width:0.28; stroke-dasharray:6 1.6 1.2 1.6; }
+.bought { fill:#cfe0f2; stroke:#0b4f9e; stroke-width:0.45; }
+.made   { fill:#eceff2; stroke:#333;    stroke-width:0.45; }
+.belt   { fill:#5a6472; stroke:#222;    stroke-width:0.4; }
+.rail   { fill:#f2c9c3; stroke:#c0392b; stroke-width:0.45; }
+.pouch  { fill:#cfe8d6; stroke:#12873f; stroke-width:0.4; }
+.steel  { fill:#dfe4ea; stroke:#333;    stroke-width:0.45; }
+.dark   { fill:#3b424c; stroke:#111;    stroke-width:0.4; }
+.cut    { fill:url(#hatch); stroke:#111; stroke-width:0.55; }
+.air    { fill:none; stroke:#0b7ba8; stroke-width:0.7; }
+.pwr    { fill:none; stroke:#c0392b; stroke-width:0.7; }
+.net    { fill:none; stroke:#12873f; stroke-width:0.7; }
+.sig    { fill:none; stroke:#b3540f; stroke-width:0.55; stroke-dasharray:3 1.4; }
+.flow   { fill:none; stroke:#12873f; stroke-width:1.5; stroke-linejoin:round;
+          stroke-linecap:round; opacity:0.9; }
+.mot    { fill:none; stroke:#b3540f; stroke-width:1.1; }
+.dim    { fill:none; stroke:#0b4f9e; stroke-width:0.3; }
+.leader { fill:none; stroke:#0b4f9e; stroke-width:0.3; }
+.leaderdot { fill:#0b4f9e; stroke:none; }
+.bal    { fill:#fff; stroke:#0b4f9e; stroke-width:0.5; }
+.baltxt { fill:#0b2d52; font-weight:700; }
+.dimtxt { fill:#0b4f9e; font-weight:600; }
+.vtitle { fill:#111; font-weight:700; letter-spacing:0.6px; }
+.stitle { fill:#0b2d52; font-weight:700; letter-spacing:0.4px; }
+.note   { fill:#555; }
+.warn   { fill:#b3540f; font-weight:600; }
+.band   { fill:#f4f6f8; stroke:none; }
+.head   { fill:#e3e9f0; stroke:none; }
+.box    { fill:#fff; stroke:#111; stroke-width:0.5; }
+.tbl    { fill:none; stroke:#111; stroke-width:0.6; }
+.th     { font-weight:700; }
+.td     { fill:#111; }
+.tval   { fill:#c0392b; font-weight:700; }
+.tbig   { font-weight:700; }
+line    { stroke:#111; stroke-width:0.4; }
+</style><svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 1   PLAN — EVERY STATION, EVERY X AND Y</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >scale 1:15 · mm</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<rect x="34.00" y="44.00" width="348.00" height="53.33" class="hid" />
+<rect x="34.00" y="54.67" width="181.33" height="42.67" class="made" />
+<rect x="222.00" y="44.00" width="160.00" height="53.33" class="made" />
+<line x1="34.00" y1="74.67" x2="215.33" y2="74.67" class="hid"/>
+<rect x="34.00" y="50.67" width="13.33" height="24.00" class="bought" />
+<rect x="45.33" y="72.00" width="168.00" height="7.47" class="made" />
+<rect x="39.33" y="58.67" width="173.33" height="13.33" class="belt" />
+<rect x="39.33" y="58.27" width="173.33" height="0.40" class="made" />
+<rect x="50.67" y="56.00" width="168.00" height="2.67" class="rail" />
+<rect x="43.20" y="54.87" width="7.47" height="3.80" class="bought" />
+<rect x="210.33" y="56.00" width="6.67" height="16.20" class="bought" />
+<rect x="211.33" y="58.67" width="17.33" height="13.33" class="made" />
+<rect x="228.67" y="60.67" width="102.67" height="17.33" class="belt" />
+<rect x="262.67" y="71.33" width="2.67" height="2.67" class="made" />
+<rect x="287.33" y="58.67" width="10.67" height="20.00" class="bought" />
+<rect x="300.33" y="77.33" width="1.00" height="1.00" class="bought" />
+<rect x="314.67" y="60.40" width="14.00" height="16.93" class="made" />
+<rect x="312.93" y="58.00" width="2.13" height="20.00" class="bought" />
+<rect x="337.33" y="56.00" width="16.67" height="16.00" class="bought" />
+<rect x="354.00" y="47.33" width="20.00" height="17.33" class="made" />
+<rect x="207.00" y="71.00" width="1.00" height="1.00" class="bought" />
+<rect x="200.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="205.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >0</text>
+<rect x="186.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="191.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >1</text>
+<rect x="172.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="177.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >2</text>
+<rect x="158.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="163.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >3</text>
+<rect x="144.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="149.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >4</text>
+<rect x="130.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="135.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >5</text>
+<rect x="116.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="121.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >6</text>
+<rect x="102.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="107.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >7</text>
+<rect x="88.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="93.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >8</text>
+<rect x="74.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="79.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >9</text>
+<rect x="60.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="65.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >10</text>
+<rect x="46.00" y="80.67" width="10.00" height="14.00" class="made" />
+<text x="51.00" y="87.67" font-size="2.6" class="td" text-anchor="middle" >11</text>
+<polygon points="222.33,58.27 205.00,72.20 205.27,72.20 222.60,58.27" class="rail"/>
+<path d="M321.67,69.33 L314.00,69.33 L292.67,68.67 L266.00,68.67 L228.67,66.00 L212.67,65.33 L216.33,65.33 L205.00,77.33 L205.00,86.67" class="flow" marker-end="url(#f)"/>
+<text x="254.00" y="54.67" font-size="3.0" class="stitle" text-anchor="start" >FLOW  -X</text>
+<path d="M274.00,56.00 L247.33,56.00" class="flow" marker-end="url(#f)"/>
+<line x1="40.67" y1="62.67" x2="40.67" y2="34.00" class="leader"/>
+<circle cx="40.67" cy="62.67" r="0.70" class="leaderdot"/>
+<circle cx="40.67" cy="34.00" r="3.10" class="bal"/>
+<text x="40.67" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >1</text>
+<line x1="46.93" y1="56.77" x2="48.07" y2="34.00" class="leader"/>
+<circle cx="46.93" cy="56.77" r="0.70" class="leaderdot"/>
+<circle cx="48.07" cy="34.00" r="3.10" class="bal"/>
+<text x="48.07" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >8</text>
+<line x1="126.00" y1="65.33" x2="126.00" y2="34.00" class="leader"/>
+<circle cx="126.00" cy="65.33" r="0.70" class="leaderdot"/>
+<circle cx="126.00" cy="34.00" r="3.10" class="bal"/>
+<text x="126.00" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >5</text>
+<line x1="126.00" y1="58.47" x2="133.40" y2="34.00" class="leader"/>
+<circle cx="126.00" cy="58.47" r="0.70" class="leaderdot"/>
+<circle cx="133.40" cy="34.00" r="3.10" class="bal"/>
+<text x="133.40" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >6</text>
+<line x1="134.67" y1="57.33" x2="140.80" y2="34.00" class="leader"/>
+<circle cx="134.67" cy="57.33" r="0.70" class="leaderdot"/>
+<circle cx="140.80" cy="34.00" r="3.10" class="bal"/>
+<text x="140.80" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >7</text>
+<line x1="213.67" y1="64.10" x2="213.67" y2="34.00" class="leader"/>
+<circle cx="213.67" cy="64.10" r="0.70" class="leaderdot"/>
+<circle cx="213.67" cy="34.00" r="3.10" class="bal"/>
+<text x="213.67" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >9</text>
+<line x1="220.00" y1="65.33" x2="221.07" y2="34.00" class="leader"/>
+<circle cx="220.00" cy="65.33" r="0.70" class="leaderdot"/>
+<circle cx="221.07" cy="34.00" r="3.10" class="bal"/>
+<text x="221.07" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >10</text>
+<line x1="280.00" y1="69.33" x2="280.00" y2="34.00" class="leader"/>
+<circle cx="280.00" cy="69.33" r="0.70" class="leaderdot"/>
+<circle cx="280.00" cy="34.00" r="3.10" class="bal"/>
+<text x="280.00" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >11</text>
+<line x1="292.67" y1="68.67" x2="292.67" y2="34.00" class="leader"/>
+<circle cx="292.67" cy="68.67" r="0.70" class="leaderdot"/>
+<circle cx="292.67" cy="34.00" r="3.10" class="bal"/>
+<text x="292.67" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >13</text>
+<line x1="302.00" y1="70.67" x2="302.00" y2="34.00" class="leader"/>
+<circle cx="302.00" cy="70.67" r="0.70" class="leaderdot"/>
+<circle cx="302.00" cy="34.00" r="3.10" class="bal"/>
+<text x="302.00" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >19</text>
+<line x1="314.00" y1="68.00" x2="314.00" y2="34.00" class="leader"/>
+<circle cx="314.00" cy="68.00" r="0.70" class="leaderdot"/>
+<circle cx="314.00" cy="34.00" r="3.10" class="bal"/>
+<text x="314.00" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >16</text>
+<line x1="321.67" y1="68.87" x2="321.67" y2="34.00" class="leader"/>
+<circle cx="321.67" cy="68.87" r="0.70" class="leaderdot"/>
+<circle cx="321.67" cy="34.00" r="3.10" class="bal"/>
+<text x="321.67" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >15</text>
+<line x1="345.67" y1="64.00" x2="345.67" y2="34.00" class="leader"/>
+<circle cx="345.67" cy="64.00" r="0.70" class="leaderdot"/>
+<circle cx="345.67" cy="34.00" r="3.10" class="bal"/>
+<text x="345.67" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >17</text>
+<line x1="364.00" y1="56.00" x2="364.00" y2="34.00" class="leader"/>
+<circle cx="364.00" cy="56.00" r="0.70" class="leaderdot"/>
+<circle cx="364.00" cy="34.00" r="3.10" class="bal"/>
+<text x="364.00" y="35.15" font-size="3.1" class="baltxt" text-anchor="middle" >18</text>
+<line x1="124.67" y1="76.00" x2="124.67" y2="106.00" class="leader"/>
+<circle cx="124.67" cy="76.00" r="0.70" class="leaderdot"/>
+<circle cx="124.67" cy="106.00" r="3.10" class="bal"/>
+<text x="124.67" y="107.15" font-size="3.1" class="baltxt" text-anchor="middle" >2</text>
+<line x1="128.00" y1="87.67" x2="132.07" y2="106.00" class="leader"/>
+<circle cx="128.00" cy="87.67" r="0.70" class="leaderdot"/>
+<circle cx="132.07" cy="106.00" r="3.10" class="bal"/>
+<text x="132.07" y="107.15" font-size="3.1" class="baltxt" text-anchor="middle" >3</text>
+<line x1="129.33" y1="75.73" x2="139.47" y2="106.00" class="leader"/>
+<circle cx="129.33" cy="75.73" r="0.70" class="leaderdot"/>
+<circle cx="139.47" cy="106.00" r="3.10" class="bal"/>
+<text x="139.47" y="107.15" font-size="3.1" class="baltxt" text-anchor="middle" >4</text>
+<line x1="207.50" y1="71.50" x2="207.50" y2="106.00" class="leader"/>
+<circle cx="207.50" cy="71.50" r="0.70" class="leaderdot"/>
+<circle cx="207.50" cy="106.00" r="3.10" class="bal"/>
+<text x="207.50" y="107.15" font-size="3.1" class="baltxt" text-anchor="middle" >20</text>
+<line x1="264.00" y1="72.67" x2="264.00" y2="106.00" class="leader"/>
+<circle cx="264.00" cy="72.67" r="0.70" class="leaderdot"/>
+<circle cx="264.00" cy="106.00" r="3.10" class="bal"/>
+<text x="264.00" y="107.15" font-size="3.1" class="baltxt" text-anchor="middle" >12</text>
+<line x1="300.83" y1="77.83" x2="300.83" y2="106.00" class="leader"/>
+<circle cx="300.83" cy="77.83" r="0.70" class="leaderdot"/>
+<circle cx="300.83" cy="106.00" r="3.10" class="bal"/>
+<text x="300.83" y="107.15" font-size="3.1" class="baltxt" text-anchor="middle" >14</text>
+<line x1="34.00" y1="97.33" x2="34.00" y2="151.33" class="hair"/>
+<line x1="382.00" y1="97.33" x2="382.00" y2="151.33" class="hair"/>
+<line x1="34.00" y1="151.33" x2="382.00" y2="151.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="208.00" y="150.03" font-size="2.7" class="dimtxt" text-anchor="middle" >5220  BLOCK ENVELOPE</text>
+<line x1="34.00" y1="97.33" x2="34.00" y2="143.33" class="hair"/>
+<line x1="215.33" y1="97.33" x2="215.33" y2="143.33" class="hair"/>
+<line x1="34.00" y1="143.33" x2="215.33" y2="143.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="124.67" y="142.03" font-size="2.7" class="dimtxt" text-anchor="middle" >2720</text>
+<line x1="215.33" y1="97.33" x2="215.33" y2="143.33" class="hair"/>
+<line x1="222.00" y1="97.33" x2="222.00" y2="143.33" class="hair"/>
+<line x1="215.33" y1="143.33" x2="222.00" y2="143.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="218.67" y="142.03" font-size="2.7" class="dimtxt" text-anchor="middle" >100</text>
+<line x1="222.00" y1="97.33" x2="222.00" y2="143.33" class="hair"/>
+<line x1="382.00" y1="97.33" x2="382.00" y2="143.33" class="hair"/>
+<line x1="222.00" y1="143.33" x2="382.00" y2="143.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="302.00" y="142.03" font-size="2.7" class="dimtxt" text-anchor="middle" >2400</text>
+<line x1="34.00" y1="97.33" x2="34.00" y2="135.33" class="hair"/>
+<line x1="47.33" y1="97.33" x2="47.33" y2="135.33" class="hair"/>
+<line x1="34.00" y1="135.33" x2="47.33" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="40.67" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >200</text>
+<line x1="39.33" y1="97.33" x2="39.33" y2="135.33" class="hair"/>
+<line x1="212.67" y1="97.33" x2="212.67" y2="135.33" class="hair"/>
+<line x1="39.33" y1="135.33" x2="212.67" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="126.00" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >2600</text>
+<line x1="211.33" y1="97.33" x2="211.33" y2="135.33" class="hair"/>
+<line x1="228.67" y1="97.33" x2="228.67" y2="135.33" class="hair"/>
+<line x1="211.33" y1="135.33" x2="228.67" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="220.00" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >260</text>
+<line x1="228.67" y1="97.33" x2="228.67" y2="135.33" class="hair"/>
+<line x1="331.33" y1="97.33" x2="331.33" y2="135.33" class="hair"/>
+<line x1="228.67" y1="135.33" x2="331.33" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="280.00" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >1540</text>
+<line x1="314.67" y1="97.33" x2="314.67" y2="135.33" class="hair"/>
+<line x1="328.67" y1="97.33" x2="328.67" y2="135.33" class="hair"/>
+<line x1="314.67" y1="135.33" x2="328.67" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="321.67" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >210</text>
+<line x1="337.33" y1="97.33" x2="337.33" y2="135.33" class="hair"/>
+<line x1="354.00" y1="97.33" x2="354.00" y2="135.33" class="hair"/>
+<line x1="337.33" y1="135.33" x2="354.00" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="345.67" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >250</text>
+<line x1="354.00" y1="97.33" x2="354.00" y2="135.33" class="hair"/>
+<line x1="374.00" y1="97.33" x2="374.00" y2="135.33" class="hair"/>
+<line x1="354.00" y1="135.33" x2="374.00" y2="135.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="364.00" y="134.03" font-size="2.7" class="dimtxt" text-anchor="middle" >300</text>
+<line x1="50.67" y1="97.33" x2="50.67" y2="127.33" class="hair"/>
+<line x1="218.67" y1="97.33" x2="218.67" y2="127.33" class="hair"/>
+<line x1="50.67" y1="127.33" x2="218.67" y2="127.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="134.67" y="126.03" font-size="2.7" class="dimtxt" text-anchor="middle" >2520  RAIL</text>
+<line x1="196.00" y1="97.33" x2="196.00" y2="119.33" class="hair"/>
+<line x1="210.00" y1="97.33" x2="210.00" y2="119.33" class="hair"/>
+<line x1="196.00" y1="119.33" x2="210.00" y2="119.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="203.00" y="118.03" font-size="2.7" class="dimtxt" text-anchor="middle" >210</text>
+<line x1="59.67" y1="97.33" x2="59.67" y2="119.33" class="hair"/>
+<line x1="213.67" y1="97.33" x2="213.67" y2="119.33" class="hair"/>
+<line x1="59.67" y1="119.33" x2="213.67" y2="119.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="136.67" y="118.03" font-size="2.7" class="dimtxt" text-anchor="middle" >2310  CARRIAGE TRAVEL</text>
+<line x1="382.00" y1="97.33" x2="388.00" y2="97.33" class="hair"/>
+<line x1="382.00" y1="94.67" x2="388.00" y2="94.67" class="hair"/>
+<line x1="388.00" y1="97.33" x2="388.00" y2="94.67" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="389.40" y="97.00" font-size="2.7" class="dimtxt" text-anchor="start" >40</text>
+<line x1="382.00" y1="94.67" x2="388.00" y2="94.67" class="hair"/>
+<line x1="382.00" y1="80.67" x2="388.00" y2="80.67" class="hair"/>
+<line x1="388.00" y1="94.67" x2="388.00" y2="80.67" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="389.40" y="88.67" font-size="2.7" class="dimtxt" text-anchor="start" >210</text>
+<line x1="382.00" y1="80.67" x2="388.00" y2="80.67" class="hair"/>
+<line x1="382.00" y1="72.00" x2="388.00" y2="72.00" class="hair"/>
+<line x1="388.00" y1="80.67" x2="388.00" y2="72.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="389.40" y="77.33" font-size="2.7" class="dimtxt" text-anchor="start" >130</text>
+<line x1="382.00" y1="72.00" x2="388.00" y2="72.00" class="hair"/>
+<line x1="382.00" y1="58.67" x2="388.00" y2="58.67" class="hair"/>
+<line x1="388.00" y1="72.00" x2="388.00" y2="58.67" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="389.40" y="66.33" font-size="2.7" class="dimtxt" text-anchor="start" >200</text>
+<line x1="382.00" y1="58.67" x2="388.00" y2="58.67" class="hair"/>
+<line x1="382.00" y1="56.00" x2="388.00" y2="56.00" class="hair"/>
+<line x1="388.00" y1="58.67" x2="388.00" y2="56.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="389.40" y="58.33" font-size="2.7" class="dimtxt" text-anchor="start" >40</text>
+<line x1="382.00" y1="56.00" x2="388.00" y2="56.00" class="hair"/>
+<line x1="382.00" y1="44.00" x2="388.00" y2="44.00" class="hair"/>
+<line x1="388.00" y1="56.00" x2="388.00" y2="44.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="389.40" y="51.00" font-size="2.7" class="dimtxt" text-anchor="start" >180</text>
+<line x1="382.00" y1="97.33" x2="400.00" y2="97.33" class="hair"/>
+<line x1="382.00" y1="44.00" x2="400.00" y2="44.00" class="hair"/>
+<line x1="400.00" y1="97.33" x2="400.00" y2="44.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="401.40" y="71.67" font-size="2.7" class="dimtxt" text-anchor="start" >800  DEPTH</text>
+<text x="34.00" y="156.00" font-size="2.7" class="note" text-anchor="start" >12 tray slots at 210 pitch · slot 0 east (filled first), slot 11 west · tray 0 centreline x 2565 · the carriage centre for slot i sits at x 2695 - 210 i</text>
+<text x="34.00" y="161.00" font-size="2.7" class="note" text-anchor="start" >The tray-bank bench top is STEPPED (dashed line at y 340): front y 0..340 at z 750 carries the trays, rear y 340..640 at z 850 carries the belt and the rail. Sheet 6 shows why.</text>
+<text x="34.00" y="166.00" font-size="3.4" class="stitle" text-anchor="start" >KEY</text>
+<rect x="34.00" y="168.00" width="7.00" height="3.80" class="bought" />
+<text x="43.00" y="171.20" font-size="2.6" class="td" text-anchor="start" >Bought in</text>
+<rect x="80.00" y="168.00" width="7.00" height="3.80" class="made" />
+<text x="89.00" y="171.20" font-size="2.6" class="td" text-anchor="start" >Shop-built</text>
+<rect x="126.00" y="168.00" width="7.00" height="3.80" class="belt" />
+<text x="135.00" y="171.20" font-size="2.6" class="td" text-anchor="start" >Belt</text>
+<rect x="172.00" y="168.00" width="7.00" height="3.80" class="rail" />
+<text x="181.00" y="171.20" font-size="2.6" class="td" text-anchor="start" >Moving axis</text>
+<rect x="218.00" y="168.00" width="7.00" height="3.80" class="hid" />
+<text x="227.00" y="171.20" font-size="2.6" class="td" text-anchor="start" >Hidden / behind</text>
+<path d="M266,170 L280,170" class="flow" marker-end="url(#f)"/>
+<text x="284.00" y="171.20" font-size="2.6" class="td" text-anchor="start" >The pouch's path</text>
+<text x="34.00" y="182.00" font-size="3.4" class="stitle" text-anchor="start" >STATION COORDINATES  —  as-installed frame</text>
+<rect x="34.00" y="184.60" width="151.00" height="4.60" class="head" />
+<text x="35.20" y="188.00" font-size="2.5" class="th" text-anchor="start" ></text>
+<text x="42.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >ITEM</text>
+<text x="116.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >X</text>
+<text x="142.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >Y</text>
+<text x="164.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >Z</text>
+<rect x="34.00" y="189.30" width="151.00" height="4.60" class="band" />
+<text x="35.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >1</text>
+<text x="42.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >SORT-CTRL cabinet, ESP32 + FluidNC</text>
+<text x="116.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >0 .. 200</text>
+<text x="142.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >340 .. 700</text>
+<text x="164.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >0 .. 480</text>
+<text x="35.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >2</text>
+<text x="42.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >Tray-bank bench — STEPPED top</text>
+<text x="116.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >0 .. 2720</text>
+<text x="142.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >0 .. 640</text>
+<text x="164.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >0 .. 850</text>
+<rect x="34.00" y="198.50" width="151.00" height="4.60" class="band" />
+<text x="35.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >3</text>
+<text x="42.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >12 flat trays @ 210 pitch</text>
+<text x="116.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >180 .. 2640</text>
+<text x="142.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >40 .. 250</text>
+<text x="164.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >750 .. 826</text>
+<text x="35.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >4</text>
+<text x="42.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >Lay-down apron, one fixed plate</text>
+<text x="116.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >170 .. 2690</text>
+<text x="142.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >268 .. 380</text>
+<text x="164.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >818 .. 860</text>
+<rect x="34.00" y="207.70" width="151.00" height="4.60" class="band" />
+<text x="35.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >5</text>
+<text x="42.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >Transport belt 2600 x 200</text>
+<text x="116.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >80 .. 2680</text>
+<text x="142.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >380 .. 580</text>
+<text x="164.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >850 .. 862</text>
+<text x="35.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >6</text>
+<text x="42.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >Belt back guide</text>
+<text x="116.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >80 .. 2680</text>
+<text x="142.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >580 .. 586</text>
+<text x="164.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >862 .. 892</text>
+<rect x="34.00" y="216.90" width="151.00" height="4.60" class="band" />
+<text x="35.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >7</text>
+<text x="42.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >Paddle rail, 40x40 V-slot 2520</text>
+<text x="116.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >250 .. 2770</text>
+<text x="142.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >580 .. 620</text>
+<text x="164.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >1170 .. 1210</text>
+<text x="35.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >8</text>
+<text x="42.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >NEMA23 + GT2 drive, paddle axis</text>
+<text x="116.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >138 .. 250</text>
+<text x="142.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >580 .. 637</text>
+<text x="164.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >1162 .. 1219</text>
+<rect x="34.00" y="226.10" width="151.00" height="4.60" class="band" />
+<text x="35.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >9</text>
+<text x="42.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >Carriage + deflector blade</text>
+<text x="116.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >2645 .. 2745</text>
+<text x="142.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >377 .. 620</text>
+<text x="164.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >864 .. 1216</text>
+<text x="35.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >10</text>
+<text x="42.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >Discharge transfer plate 260</text>
+<text x="116.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >2660 .. 2920</text>
+<text x="142.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >380 .. 580</text>
+<text x="164.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >864 .. 882</text>
+<line x1="34.00" y1="235.30" x2="185.00" y2="235.30" class="hair"/>
+<rect x="192.00" y="184.60" width="151.00" height="4.60" class="head" />
+<text x="193.20" y="188.00" font-size="2.5" class="th" text-anchor="start" ></text>
+<text x="200.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >ITEM</text>
+<text x="274.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >X</text>
+<text x="300.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >Y</text>
+<text x="322.20" y="188.00" font-size="2.5" class="th" text-anchor="start" >Z</text>
+<rect x="192.00" y="189.30" width="151.00" height="4.60" class="band" />
+<text x="193.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >11</text>
+<text x="200.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >Bench conveyor 1540 x 260</text>
+<text x="274.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >2920 .. 4460</text>
+<text x="300.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >290 .. 550</text>
+<text x="322.20" y="192.60" font-size="2.55" class="td" text-anchor="start" >850 .. 882</text>
+<text x="193.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >12</text>
+<text x="200.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >Twin suction bag opener</text>
+<text x="274.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >3430 .. 3470</text>
+<text x="300.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >350 .. 390</text>
+<text x="322.20" y="197.20" font-size="2.55" class="td" text-anchor="start" >882 .. 1122</text>
+<rect x="192.00" y="198.50" width="151.00" height="4.60" class="band" />
+<text x="193.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >13</text>
+<text x="200.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >DTM PL400e pouch applicator</text>
+<text x="274.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >3800 .. 3960</text>
+<text x="300.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >280 .. 580</text>
+<text x="322.20" y="201.80" font-size="2.55" class="td" text-anchor="start" >882 .. 1230</text>
+<text x="193.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >14</text>
+<text x="200.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >Pouch photo-eye (applicator trigger)</text>
+<text x="274.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >3995 .. 4010</text>
+<text x="300.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >285 .. 300</text>
+<text x="322.20" y="206.40" font-size="2.55" class="td" text-anchor="start" >912 .. 942</text>
+<rect x="192.00" y="207.70" width="151.00" height="4.60" class="band" />
+<text x="193.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >15</text>
+<text x="200.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >Pouch magazine, ~200 flat empties</text>
+<text x="274.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >4210 .. 4420</text>
+<text x="300.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >300 .. 554</text>
+<text x="322.20" y="211.00" font-size="2.55" class="td" text-anchor="start" >882 .. 1212</text>
+<text x="193.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >16</text>
+<text x="200.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >Feed roller dia 32 + 2 mm knife gate</text>
+<text x="274.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >4184 .. 4216</text>
+<text x="300.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >290 .. 590</text>
+<text x="322.20" y="215.60" font-size="2.55" class="td" text-anchor="start" >850 .. 882</text>
+<rect x="192.00" y="216.90" width="151.00" height="4.60" class="band" />
+<text x="193.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >17</text>
+<text x="200.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >Zebra ZD421t 300 dpi</text>
+<text x="274.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >4550 .. 4800</text>
+<text x="300.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >380 .. 620</text>
+<text x="322.20" y="220.20" font-size="2.55" class="td" text-anchor="start" >850 .. 1005</text>
+<text x="193.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >18</text>
+<text x="200.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >Label + ribbon spindles</text>
+<text x="274.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >4800 .. 5100</text>
+<text x="300.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >490 .. 750</text>
+<text x="322.20" y="224.80" font-size="2.55" class="td" text-anchor="start" >970 .. 1230</text>
+<rect x="192.00" y="226.10" width="151.00" height="4.60" class="band" />
+<text x="193.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >19</text>
+<text x="200.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >Labelling bench</text>
+<text x="274.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >2820 .. 5220</text>
+<text x="300.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >0 .. 800</text>
+<text x="322.20" y="229.40" font-size="2.55" class="td" text-anchor="start" >0 .. 850</text>
+<text x="193.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >20</text>
+<text x="200.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >Belt-entry photo-eye</text>
+<text x="274.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >2595 .. 2610</text>
+<text x="300.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >380 .. 395</text>
+<text x="322.20" y="234.00" font-size="2.55" class="td" text-anchor="start" >882 .. 912</text>
+<line x1="192.00" y1="235.30" x2="343.00" y2="235.30" class="hair"/>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 1 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 2   ELEVATION FROM THE WALKWAY — EVERY Z</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >scale 1:15 · looking north · mm</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<line x1="37.33" y1="128.00" x2="398.67" y2="128.00" class="solid"/>
+<line x1="44.00" y1="128.00" x2="42.00" y2="131.00" class="hair"/>
+<line x1="57.33" y1="128.00" x2="55.33" y2="131.00" class="hair"/>
+<line x1="70.67" y1="128.00" x2="68.67" y2="131.00" class="hair"/>
+<line x1="84.00" y1="128.00" x2="82.00" y2="131.00" class="hair"/>
+<line x1="97.33" y1="128.00" x2="95.33" y2="131.00" class="hair"/>
+<line x1="110.67" y1="128.00" x2="108.67" y2="131.00" class="hair"/>
+<line x1="124.00" y1="128.00" x2="122.00" y2="131.00" class="hair"/>
+<line x1="137.33" y1="128.00" x2="135.33" y2="131.00" class="hair"/>
+<line x1="150.67" y1="128.00" x2="148.67" y2="131.00" class="hair"/>
+<line x1="164.00" y1="128.00" x2="162.00" y2="131.00" class="hair"/>
+<line x1="177.33" y1="128.00" x2="175.33" y2="131.00" class="hair"/>
+<line x1="190.67" y1="128.00" x2="188.67" y2="131.00" class="hair"/>
+<line x1="204.00" y1="128.00" x2="202.00" y2="131.00" class="hair"/>
+<line x1="217.33" y1="128.00" x2="215.33" y2="131.00" class="hair"/>
+<line x1="230.67" y1="128.00" x2="228.67" y2="131.00" class="hair"/>
+<line x1="244.00" y1="128.00" x2="242.00" y2="131.00" class="hair"/>
+<line x1="257.33" y1="128.00" x2="255.33" y2="131.00" class="hair"/>
+<line x1="270.67" y1="128.00" x2="268.67" y2="131.00" class="hair"/>
+<line x1="284.00" y1="128.00" x2="282.00" y2="131.00" class="hair"/>
+<line x1="297.33" y1="128.00" x2="295.33" y2="131.00" class="hair"/>
+<line x1="310.67" y1="128.00" x2="308.67" y2="131.00" class="hair"/>
+<line x1="324.00" y1="128.00" x2="322.00" y2="131.00" class="hair"/>
+<line x1="337.33" y1="128.00" x2="335.33" y2="131.00" class="hair"/>
+<line x1="350.67" y1="128.00" x2="348.67" y2="131.00" class="hair"/>
+<line x1="364.00" y1="128.00" x2="362.00" y2="131.00" class="hair"/>
+<line x1="377.33" y1="128.00" x2="375.33" y2="131.00" class="hair"/>
+<line x1="390.67" y1="128.00" x2="388.67" y2="131.00" class="hair"/>
+<rect x="44.00" y="78.00" width="181.33" height="47.33" class="made" />
+<rect x="44.00" y="71.33" width="181.33" height="54.00" class="hid" />
+<rect x="232.00" y="71.33" width="160.00" height="54.00" class="made" />
+<rect x="46.67" y="125.33" width="2.67" height="2.67" class="dark" />
+<rect x="220.00" y="125.33" width="2.67" height="2.67" class="dark" />
+<rect x="234.67" y="125.33" width="2.67" height="2.67" class="dark" />
+<rect x="386.67" y="125.33" width="2.67" height="2.67" class="dark" />
+<text x="332.00" y="122.00" font-size="2.4" class="note" text-anchor="end" >8 levelling feet, +-15 mm</text>
+<rect x="210.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="210.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="196.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="196.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="182.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="182.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="168.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="168.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="154.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="154.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="140.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="140.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="126.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="126.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="112.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="112.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="98.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="98.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="84.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="84.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="70.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="70.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="56.00" y="72.93" width="10.00" height="5.07" class="made" />
+<rect x="56.53" y="74.80" width="8.93" height="3.07" class="pouch" />
+<rect x="49.33" y="70.53" width="173.33" height="0.80" class="belt" />
+<rect x="49.33" y="68.53" width="173.33" height="2.00" class="hid" />
+<circle cx="49.33" cy="72.00" r="1.47" class="steel"/>
+<circle cx="222.67" cy="72.00" r="1.47" class="steel"/>
+<rect x="60.67" y="47.33" width="168.00" height="2.67" class="rail" />
+<rect x="53.20" y="46.73" width="7.47" height="3.80" class="bought" />
+<rect x="220.33" y="46.93" width="6.67" height="3.33" class="dark" />
+<rect x="215.00" y="64.40" width="17.33" height="6.00" class="rail" />
+<rect x="44.00" y="96.00" width="13.33" height="32.00" class="bought" />
+<rect x="221.33" y="69.20" width="17.33" height="1.20" class="steel" />
+<rect x="238.67" y="69.20" width="102.67" height="2.13" class="belt" />
+<rect x="272.67" y="53.20" width="2.67" height="16.00" class="made" />
+<circle cx="274.00" cy="55.20" r="3.00" class="steel"/>
+<line x1="274.00" y1="55.20" x2="276.67" y2="44.93" class="thin"/>
+<line x1="274.00" y1="55.20" x2="271.33" y2="44.93" class="thin"/>
+<rect x="297.33" y="46.00" width="10.67" height="23.20" class="bought" />
+<rect x="300.00" y="55.33" width="5.33" height="5.33" class="dark" />
+<rect x="324.67" y="47.20" width="14.00" height="22.00" class="made" />
+<rect x="325.47" y="67.87" width="12.40" height="0.67" class="pouch" />
+<rect x="325.47" y="66.93" width="12.40" height="0.67" class="pouch" />
+<rect x="325.47" y="66.00" width="12.40" height="0.67" class="pouch" />
+<rect x="325.47" y="65.07" width="12.40" height="0.67" class="pouch" />
+<rect x="325.47" y="64.13" width="12.40" height="0.67" class="pouch" />
+<rect x="325.47" y="63.20" width="12.40" height="0.67" class="pouch" />
+<rect x="325.47" y="62.27" width="12.40" height="0.67" class="pouch" />
+<rect x="322.93" y="69.20" width="2.13" height="2.13" class="steel" />
+<rect x="347.33" y="61.00" width="16.67" height="10.33" class="bought" />
+<circle cx="369.33" cy="54.67" r="8.67" class="steel"/>
+<circle cx="379.33" cy="54.67" r="8.67" class="steel"/>
+<rect x="366.00" y="54.00" width="17.33" height="1.33" class="hid" />
+<line x1="42.00" y1="128.00" x2="394.67" y2="128.00" class="ctr"/>
+<line x1="42.00" y1="128.00" x2="39.00" y2="128.00" class="hair"/>
+<text x="37.50" y="129.00" font-size="2.6" class="dimtxt" text-anchor="end" >0  FLOOR</text>
+<line x1="42.00" y1="78.00" x2="394.67" y2="78.00" class="ctr"/>
+<line x1="42.00" y1="78.00" x2="39.00" y2="78.00" class="hair"/>
+<text x="37.50" y="79.00" font-size="2.6" class="dimtxt" text-anchor="end" >750  TRAY SHELF</text>
+<line x1="42.00" y1="71.33" x2="394.67" y2="71.33" class="ctr"/>
+<line x1="42.00" y1="71.33" x2="39.00" y2="71.33" class="hair"/>
+<text x="37.50" y="72.33" font-size="2.6" class="dimtxt" text-anchor="end" >850  WORKTOP</text>
+<line x1="42.00" y1="70.53" x2="394.67" y2="70.53" class="ctr"/>
+<line x1="42.00" y1="70.53" x2="39.00" y2="67.13" class="hair"/>
+<text x="37.50" y="68.13" font-size="2.6" class="dimtxt" text-anchor="end" >862  BELT</text>
+<line x1="42.00" y1="69.20" x2="394.67" y2="69.20" class="ctr"/>
+<line x1="42.00" y1="69.20" x2="39.00" y2="62.40" class="hair"/>
+<text x="37.50" y="63.40" font-size="2.6" class="dimtxt" text-anchor="end" >882  CONVEYOR</text>
+<line x1="42.00" y1="48.67" x2="394.67" y2="48.67" class="ctr"/>
+<line x1="42.00" y1="48.67" x2="39.00" y2="48.67" class="hair"/>
+<text x="37.50" y="49.67" font-size="2.6" class="dimtxt" text-anchor="end" >1190  RAIL AXIS</text>
+<line x1="42.00" y1="46.00" x2="394.67" y2="46.00" class="ctr"/>
+<line x1="42.00" y1="46.00" x2="39.00" y2="42.60" class="hair"/>
+<text x="37.50" y="43.60" font-size="2.6" class="dimtxt" text-anchor="end" >1230  TALLEST</text>
+<line x1="394.67" y1="128.00" x2="400.67" y2="128.00" class="hair"/>
+<line x1="394.67" y1="78.00" x2="400.67" y2="78.00" class="hair"/>
+<line x1="400.67" y1="128.00" x2="400.67" y2="78.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="402.07" y="104.00" font-size="2.7" class="dimtxt" text-anchor="start" >750</text>
+<line x1="394.67" y1="78.00" x2="400.67" y2="78.00" class="hair"/>
+<line x1="394.67" y1="71.33" x2="400.67" y2="71.33" class="hair"/>
+<line x1="400.67" y1="78.00" x2="400.67" y2="71.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="402.07" y="75.67" font-size="2.7" class="dimtxt" text-anchor="start" >100</text>
+<line x1="394.67" y1="71.33" x2="400.67" y2="71.33" class="hair"/>
+<line x1="394.67" y1="69.20" x2="400.67" y2="69.20" class="hair"/>
+<line x1="400.67" y1="71.33" x2="400.67" y2="69.20" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="402.07" y="71.27" font-size="2.7" class="dimtxt" text-anchor="start" >32</text>
+<line x1="394.67" y1="69.20" x2="400.67" y2="69.20" class="hair"/>
+<line x1="394.67" y1="48.67" x2="400.67" y2="48.67" class="hair"/>
+<line x1="400.67" y1="69.20" x2="400.67" y2="48.67" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="402.07" y="59.93" font-size="2.7" class="dimtxt" text-anchor="start" >308</text>
+<line x1="394.67" y1="48.67" x2="400.67" y2="48.67" class="hair"/>
+<line x1="394.67" y1="46.00" x2="400.67" y2="46.00" class="hair"/>
+<line x1="400.67" y1="48.67" x2="400.67" y2="46.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="402.07" y="48.33" font-size="2.7" class="dimtxt" text-anchor="start" >40</text>
+<line x1="394.67" y1="128.00" x2="410.67" y2="128.00" class="hair"/>
+<line x1="394.67" y1="46.00" x2="410.67" y2="46.00" class="hair"/>
+<line x1="410.67" y1="128.00" x2="410.67" y2="46.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="412.07" y="88.00" font-size="2.7" class="dimtxt" text-anchor="start" >1230</text>
+<text x="16.00" y="140.00" font-size="3.4" class="stitle" text-anchor="start" >WHY THE TRAY SHELF IS 100 mm LOWER THAN THE WORKTOP</text>
+<text x="16.00" y="146.00" font-size="2.6" class="note" text-anchor="start" >A pouch can only be laid on top of a stack from ABOVE it. The apron lets go at z 818; the tray floor is at 752. That</text>
+<text x="16.00" y="149.40" font-size="2.6" class="note" text-anchor="start" >is 60 mm of stack — about 22 pouches — before the IR gate calls the tray full. With the trays sitting on the worktop</text>
+<text x="16.00" y="152.80" font-size="2.6" class="note" text-anchor="start" >the belt surface was only 10 mm above the tray floor, so the second pouch into any tray would have jammed against the</text>
+<text x="16.00" y="156.20" font-size="2.6" class="note" text-anchor="start" >first. Dropping the front half of the bench is the cheapest fix: nothing above the worktop moves, and the block keeps</text>
+<text x="16.00" y="159.60" font-size="2.6" class="note" text-anchor="start" >the 862 / 1190 / 1230 heights the rest of the line was checked against.</text>
+<text x="16.00" y="176.00" font-size="3.4" class="stitle" text-anchor="start" >WHAT IS AT EACH HEIGHT</text>
+<rect x="16.00" y="178.60" width="260.00" height="4.10" class="head" />
+<text x="17.20" y="182.00" font-size="2.5" class="th" text-anchor="start" >z</text>
+<text x="33.20" y="182.00" font-size="2.5" class="th" text-anchor="start" >WHAT</text>
+<text x="91.20" y="182.00" font-size="2.5" class="th" text-anchor="start" >WHY IT IS THERE</text>
+<rect x="16.00" y="182.80" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="186.10" font-size="2.55" class="td" text-anchor="start" >0</text>
+<text x="33.20" y="186.10" font-size="2.55" class="td" text-anchor="start" >Floor</text>
+<text x="91.20" y="186.10" font-size="2.55" class="td" text-anchor="start" >8 levelling feet take out up to 15 mm of fall</text>
+<text x="17.20" y="190.70" font-size="2.55" class="td" text-anchor="start" >750</text>
+<text x="33.20" y="190.70" font-size="2.55" class="td" text-anchor="start" >Tray shelf</text>
+<text x="91.20" y="190.70" font-size="2.55" class="td" text-anchor="start" >front section of the bank bench, y 0..340</text>
+<rect x="16.00" y="192.00" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="195.30" font-size="2.55" class="td" text-anchor="start" >752</text>
+<text x="33.20" y="195.30" font-size="2.55" class="td" text-anchor="start" >Tray floor</text>
+<text x="91.20" y="195.30" font-size="2.55" class="td" text-anchor="start" >1.5 mm alu, drops over two dia 6 locating pins</text>
+<text x="17.20" y="199.90" font-size="2.55" class="td" text-anchor="start" >850</text>
+<text x="33.20" y="199.90" font-size="2.55" class="td" text-anchor="start" >Both worktops</text>
+<text x="91.20" y="199.90" font-size="2.55" class="td" text-anchor="start" >the datum for everything else; step &lt;= 1 mm at J1</text>
+<rect x="16.00" y="201.20" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="204.50" font-size="2.55" class="td" text-anchor="start" >818</text>
+<text x="33.20" y="204.50" font-size="2.55" class="td" text-anchor="start" >Apron lip</text>
+<text x="91.20" y="204.50" font-size="2.55" class="td" text-anchor="start" >where the pouch lets go, 18 mm short of the tray</text>
+<text x="17.20" y="209.10" font-size="2.55" class="td" text-anchor="start" >860</text>
+<text x="33.20" y="209.10" font-size="2.55" class="td" text-anchor="start" >Apron pick-up</text>
+<text x="91.20" y="209.10" font-size="2.55" class="td" text-anchor="start" >2 mm BELOW the belt so a pouch slides off, not up</text>
+<rect x="16.00" y="210.40" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="213.70" font-size="2.55" class="td" text-anchor="start" >862</text>
+<text x="33.20" y="213.70" font-size="2.55" class="td" text-anchor="start" >Transport belt</text>
+<text x="91.20" y="213.70" font-size="2.55" class="td" text-anchor="start" >12 mm of frame + belt on the worktop</text>
+<text x="17.20" y="218.30" font-size="2.55" class="td" text-anchor="start" >864</text>
+<text x="33.20" y="218.30" font-size="2.55" class="td" text-anchor="start" >Blade bottom edge</text>
+<text x="91.20" y="218.30" font-size="2.55" class="td" text-anchor="start" >2 mm +-0.5 over the belt — the sign-off number</text>
+<rect x="16.00" y="219.60" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="222.90" font-size="2.55" class="td" text-anchor="start" >864</text>
+<text x="33.20" y="222.90" font-size="2.55" class="td" text-anchor="start" >Plate low end</text>
+<text x="91.20" y="222.90" font-size="2.55" class="td" text-anchor="start" >2 mm above the belt, so the step is always DOWN</text>
+<text x="17.20" y="227.50" font-size="2.55" class="td" text-anchor="start" >882</text>
+<text x="33.20" y="227.50" font-size="2.55" class="td" text-anchor="start" >Bench conveyor / plate high end</text>
+<text x="91.20" y="227.50" font-size="2.55" class="td" text-anchor="start" >BH + 18 riser + 14 belt</text>
+<rect x="16.00" y="228.80" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="232.10" font-size="2.55" class="td" text-anchor="start" >892</text>
+<text x="33.20" y="232.10" font-size="2.55" class="td" text-anchor="start" >Belt back guide top</text>
+<text x="91.20" y="232.10" font-size="2.55" class="td" text-anchor="start" >the pouch runs against this face</text>
+<text x="17.20" y="236.70" font-size="2.55" class="td" text-anchor="start" >1190</text>
+<text x="33.20" y="236.70" font-size="2.55" class="td" text-anchor="start" >Paddle rail axis</text>
+<text x="91.20" y="236.70" font-size="2.55" class="td" text-anchor="start" >340 over the worktop, clears the tallest pouch</text>
+<rect x="16.00" y="238.00" width="260.00" height="4.60" class="band" />
+<text x="17.20" y="241.30" font-size="2.55" class="td" text-anchor="start" >1230</text>
+<text x="33.20" y="241.30" font-size="2.55" class="td" text-anchor="start" >Tallest point</text>
+<text x="91.20" y="241.30" font-size="2.55" class="td" text-anchor="start" >applicator frame and the label roll, both</text>
+<line x1="16.00" y1="242.60" x2="276.00" y2="242.60" class="hair"/>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 2 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 3   SCHEDULE — COORDINATES, JOINTS, AND WHAT CHANGED</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >every item, every fixing · mm</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<text x="16.00" y="34.00" font-size="3.6" class="stitle" text-anchor="start" >THE FOUR CORRECTIONS THIS DETAIL PASS HAD TO MAKE</text>
+<text x="16.00" y="40.00" font-size="3.0" class="warn" text-anchor="start" >C1</text>
+<text x="25.00" y="40.00" font-size="3.0" class="th" text-anchor="start" >Bench conveyor extended to the transfer plate</text>
+<text x="25.00" y="44.20" font-size="2.6" class="note" text-anchor="start" >The model had the conveyor stop at x 3280 and the plate start at x 2920 — 360 mm where a pouch had nothing under it.</text>
+<text x="25.00" y="47.40" font-size="2.6" class="note" text-anchor="start" >The conveyor is now one 1540 mm run from the magazine to the plate.</text>
+<text x="16.00" y="53.00" font-size="3.0" class="warn" text-anchor="start" >C2</text>
+<text x="25.00" y="53.00" font-size="3.0" class="th" text-anchor="start" >Tray shelf dropped to 750, 100 mm below the worktop</text>
+<text x="25.00" y="57.20" font-size="2.6" class="note" text-anchor="start" >Trays used to sit ON the worktop, floor at 850, under a belt at 862. A pouch can only be laid on top of a stack from</text>
+<text x="25.00" y="60.40" font-size="2.6" class="note" text-anchor="start" >ABOVE it, so the second pouch into a tray would have jammed. The shelf gives 60 mm of stack under the apron lip —</text>
+<text x="25.00" y="63.60" font-size="2.6" class="note" text-anchor="start" >about 22 pouches.</text>
+<text x="16.00" y="69.20" font-size="3.0" class="warn" text-anchor="start" >C3</text>
+<text x="25.00" y="69.20" font-size="3.0" class="th" text-anchor="start" >Lay-down ramp taken off the carriage, made one fixed apron</text>
+<text x="25.00" y="73.40" font-size="2.6" class="note" text-anchor="start" >A ramp riding the carriage has to clear twelve tray edges over 2.5 m. A fixed apron clears nothing because it never</text>
+<text x="25.00" y="76.60" font-size="2.6" class="note" text-anchor="start" >moves, and it is one folded plate instead of a moving assembly. Only the blade moves now.</text>
+<text x="16.00" y="82.20" font-size="3.0" class="warn" text-anchor="start" >C4</text>
+<text x="25.00" y="82.20" font-size="3.0" class="th" text-anchor="start" >Paddle rail shifted 130 mm east — same 2520 mm stick</text>
+<text x="25.00" y="86.40" font-size="2.6" class="note" text-anchor="start" >The blade discharges at its downstream corner, 130 mm ahead of the carriage centre. With the old rail position slot 0</text>
+<text x="25.00" y="89.60" font-size="2.6" class="note" text-anchor="start" >landed 130 mm past the tray. The rail moved, the travel and the part number did not.</text>
+<line x1="16.00" y1="95.20" x2="404.00" y2="95.20" class="hair"/>
+<text x="16.00" y="103.20" font-size="3.6" class="stitle" text-anchor="start" >JOINTS — WHAT BOLTS TO WHAT</text>
+<rect x="16.00" y="105.80" width="388.00" height="4.20" class="head" />
+<text x="17.20" y="109.20" font-size="2.5" class="th" text-anchor="start" ></text>
+<text x="27.20" y="109.20" font-size="2.5" class="th" text-anchor="start" >INTERFACE</text>
+<text x="99.20" y="109.20" font-size="2.5" class="th" text-anchor="start" >HOW IT IS MADE</text>
+<text x="207.20" y="109.20" font-size="2.5" class="th" text-anchor="start" >FASTENERS</text>
+<text x="279.20" y="109.20" font-size="2.5" class="th" text-anchor="start" >SET TO</text>
+<rect x="16.00" y="110.10" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="113.40" font-size="2.55" class="td" text-anchor="start" >J1</text>
+<text x="27.20" y="113.40" font-size="2.55" class="td" text-anchor="start" >Labelling bench &lt;-&gt; tray-bank bench</text>
+<text x="99.20" y="113.40" font-size="2.55" class="td" text-anchor="start" >100 mm gap at x 2720..2820, tied by 2 x 40x40 cross-braces at z 800</text>
+<text x="207.20" y="113.40" font-size="2.55" class="td" text-anchor="start" >4 x M8 through-bolts</text>
+<text x="279.20" y="113.40" font-size="2.55" class="td" text-anchor="start" >Both worktops 850 +-1, step &lt;= 1 mm</text>
+<text x="17.20" y="118.00" font-size="2.55" class="td" text-anchor="start" >J2</text>
+<text x="27.20" y="118.00" font-size="2.55" class="td" text-anchor="start" >Bench conveyor &lt;-&gt; labelling worktop</text>
+<text x="99.20" y="118.00" font-size="2.55" class="td" text-anchor="start" >18 mm alu riser bars under the conveyor frame, full length</text>
+<text x="207.20" y="118.00" font-size="2.55" class="td" text-anchor="start" >M5 T-nuts at 300 mm</text>
+<text x="279.20" y="118.00" font-size="2.55" class="td" text-anchor="start" >Belt surface 882 +-1</text>
+<rect x="16.00" y="119.30" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="122.60" font-size="2.55" class="td" text-anchor="start" >J3</text>
+<text x="27.20" y="122.60" font-size="2.55" class="td" text-anchor="start" >Magazine &lt;-&gt; conveyor frame</text>
+<text x="99.20" y="122.60" font-size="2.55" class="td" text-anchor="start" >Two 40x40 posts either side of the belt, magazine hangs between them</text>
+<text x="207.20" y="122.60" font-size="2.55" class="td" text-anchor="start" >4 x M6x20</text>
+<text x="279.20" y="122.60" font-size="2.55" class="td" text-anchor="start" >Gate 2.0 mm +-0.2 over the roller crown</text>
+<text x="17.20" y="127.20" font-size="2.55" class="td" text-anchor="start" >J4</text>
+<text x="27.20" y="127.20" font-size="2.55" class="td" text-anchor="start" >Zebra &lt;-&gt; worktop</text>
+<text x="99.20" y="127.20" font-size="2.55" class="td" text-anchor="start" >Sits on its own feet on the worktop</text>
+<text x="207.20" y="127.20" font-size="2.55" class="td" text-anchor="start" >4 x M5x16 into the T-slots</text>
+<text x="279.20" y="127.20" font-size="2.55" class="td" text-anchor="start" >Peel bar 120 mm from the tamp pad</text>
+<rect x="16.00" y="128.50" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="131.80" font-size="2.55" class="td" text-anchor="start" >J5</text>
+<text x="27.20" y="131.80" font-size="2.55" class="td" text-anchor="start" >Zebra peel bar -&gt; PL400e tamp pad</text>
+<text x="99.20" y="131.80" font-size="2.55" class="td" text-anchor="start" >No mechanical joint. The label crosses a 120 mm air gap and is caught by vacuum</text>
+<text x="207.20" y="131.80" font-size="2.55" class="td" text-anchor="start" >None</text>
+<text x="279.20" y="131.80" font-size="2.55" class="td" text-anchor="start" >Label picked square, +-1 mm</text>
+<text x="17.20" y="136.40" font-size="2.55" class="td" text-anchor="start" >J6</text>
+<text x="27.20" y="136.40" font-size="2.55" class="td" text-anchor="start" >PL400e &lt;-&gt; worktop</text>
+<text x="99.20" y="136.40" font-size="2.55" class="td" text-anchor="start" >Applicator feet on the supplied pads, straddling the conveyor</text>
+<text x="207.20" y="136.40" font-size="2.55" class="td" text-anchor="start" >6 x M5x16</text>
+<text x="279.20" y="136.40" font-size="2.55" class="td" text-anchor="start" >Pad centreline over the conveyor centreline +-1</text>
+<rect x="16.00" y="137.70" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="141.00" font-size="2.55" class="td" text-anchor="start" >J7</text>
+<text x="27.20" y="141.00" font-size="2.55" class="td" text-anchor="start" >Conveyor discharge -&gt; transfer plate</text>
+<text x="99.20" y="141.00" font-size="2.55" class="td" text-anchor="start" >Plate high end sits ON the conveyor nose roller cover, 40 mm overlap</text>
+<text x="207.20" y="141.00" font-size="2.55" class="td" text-anchor="start" >2 x M5x12 + 1 mm shims</text>
+<text x="279.20" y="141.00" font-size="2.55" class="td" text-anchor="start" >Step &lt;= 1 mm, no lip</text>
+<text x="17.20" y="145.60" font-size="2.55" class="td" text-anchor="start" >J8</text>
+<text x="27.20" y="145.60" font-size="2.55" class="td" text-anchor="start" >Transfer plate -&gt; transport belt</text>
+<text x="99.20" y="145.60" font-size="2.55" class="td" text-anchor="start" >Plate low end overhangs the belt entry drum by 20 mm</text>
+<text x="207.20" y="145.60" font-size="2.55" class="td" text-anchor="start" >2 x M5x12 into the belt frame</text>
+<text x="279.20" y="145.60" font-size="2.55" class="td" text-anchor="start" >Step DOWN 2 mm, never up</text>
+<rect x="16.00" y="146.90" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="150.20" font-size="2.55" class="td" text-anchor="start" >J9</text>
+<text x="27.20" y="150.20" font-size="2.55" class="td" text-anchor="start" >Belt frame &lt;-&gt; tray-bank worktop (rear step)</text>
+<text x="99.20" y="150.20" font-size="2.55" class="td" text-anchor="start" >Belt frame bolts flat to the 850 worktop</text>
+<text x="207.20" y="150.20" font-size="2.55" class="td" text-anchor="start" >M5 T-nuts at 250 mm</text>
+<text x="279.20" y="150.20" font-size="2.55" class="td" text-anchor="start" >Belt surface 862 +-1 over the whole 2600</text>
+<text x="17.20" y="154.80" font-size="2.55" class="td" text-anchor="start" >J10</text>
+<text x="27.20" y="154.80" font-size="2.55" class="td" text-anchor="start" >Paddle rail &lt;-&gt; belt frame back plate</text>
+<text x="99.20" y="154.80" font-size="2.55" class="td" text-anchor="start" >Rail bolts to a 6 mm back plate rising off the belt frame</text>
+<text x="207.20" y="154.80" font-size="2.55" class="td" text-anchor="start" >M5 T-nuts at 250 mm</text>
+<text x="279.20" y="154.80" font-size="2.55" class="td" text-anchor="start" >Rail axis 1190 +-1, parallel to the belt +-0.5</text>
+<rect x="16.00" y="156.10" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="159.40" font-size="2.55" class="td" text-anchor="start" >J11</text>
+<text x="27.20" y="159.40" font-size="2.55" class="td" text-anchor="start" >Carriage &lt;-&gt; deflector blade</text>
+<text x="99.20" y="159.40" font-size="2.55" class="td" text-anchor="start" >Blade bolts to the carriage face plate through a folded 2 mm bracket</text>
+<text x="207.20" y="159.40" font-size="2.55" class="td" text-anchor="start" >4 x M4x10</text>
+<text x="279.20" y="159.40" font-size="2.55" class="td" text-anchor="start" >Blade bottom edge 2 mm +-0.5 over the belt</text>
+<text x="17.20" y="164.00" font-size="2.55" class="td" text-anchor="start" >J12</text>
+<text x="27.20" y="164.00" font-size="2.55" class="td" text-anchor="start" >Apron &lt;-&gt; bench step</text>
+<text x="99.20" y="164.00" font-size="2.55" class="td" text-anchor="start" >Apron's upper flange bolts to the belt frame, lower flange to the 750 shelf</text>
+<text x="99.20" y="167.10" font-size="2.55" class="td" text-anchor="start" >edge</text>
+<text x="207.20" y="164.00" font-size="2.55" class="td" text-anchor="start" >M4x10 at 300 mm</text>
+<text x="279.20" y="164.00" font-size="2.55" class="td" text-anchor="start" >Upper lip 2 mm BELOW the belt surface</text>
+<rect x="16.00" y="168.40" width="388.00" height="7.70" class="band" />
+<text x="17.20" y="171.70" font-size="2.55" class="td" text-anchor="start" >J13</text>
+<text x="27.20" y="171.70" font-size="2.55" class="td" text-anchor="start" >Trays &lt;-&gt; 750 shelf</text>
+<text x="99.20" y="171.70" font-size="2.55" class="td" text-anchor="start" >No fasteners. Each tray drops over two 6 mm locating pins so it lifts straight</text>
+<text x="99.20" y="174.80" font-size="2.55" class="td" text-anchor="start" >out</text>
+<text x="207.20" y="171.70" font-size="2.55" class="td" text-anchor="start" >2 x dia 6 pins per slot</text>
+<text x="279.20" y="171.70" font-size="2.55" class="td" text-anchor="start" >Tray back edge 18 mm clear of the apron lip</text>
+<text x="17.20" y="179.40" font-size="2.55" class="td" text-anchor="start" >J14</text>
+<text x="27.20" y="179.40" font-size="2.55" class="td" text-anchor="start" >SORT-CTRL &lt;-&gt; bench end plate</text>
+<text x="99.20" y="179.40" font-size="2.55" class="td" text-anchor="start" >Cabinet on its side, bolted through the bank bench end plate</text>
+<text x="207.20" y="179.40" font-size="2.55" class="td" text-anchor="start" >4 x M6 + M20 glands</text>
+<text x="279.20" y="179.40" font-size="2.55" class="td" text-anchor="start" >Door swings into the walkway, 300 mm clear</text>
+<line x1="16.00" y1="180.70" x2="404.00" y2="180.70" class="hair"/>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 3 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 4   DETAIL A — THE LABELLING BENCH TRAIN</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >scale 1:8 · plan and elevation · mm</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<text x="26.00" y="44.00" font-size="3.4" class="stitle" text-anchor="start" >PLAN</text>
+<rect x="51.00" y="48.00" width="300.00" height="100.00" class="made" />
+<rect x="31.00" y="75.50" width="32.50" height="25.00" class="made" />
+<rect x="63.50" y="79.25" width="192.50" height="32.50" class="belt" />
+<rect x="127.25" y="99.25" width="5.00" height="5.00" class="made" />
+<rect x="173.50" y="75.50" width="20.00" height="37.50" class="bought" />
+<rect x="197.88" y="110.50" width="1.88" height="1.88" class="bought" />
+<rect x="224.75" y="78.75" width="26.25" height="31.75" class="made" />
+<rect x="221.50" y="74.25" width="4.00" height="37.50" class="bought" />
+<rect x="267.25" y="70.50" width="31.25" height="30.00" class="bought" />
+<rect x="298.50" y="54.25" width="37.50" height="32.50" class="made" />
+<rect x="26.00" y="75.50" width="7.50" height="25.00" class="belt" />
+<text x="28.50" y="88.00" font-size="2.4" class="note" text-anchor="start" >to the transport belt</text>
+<line x1="63.50" y1="110.50" x2="256.00" y2="110.50" class="thin"/>
+<line x1="63.50" y1="80.50" x2="256.00" y2="80.50" class="thin"/>
+<text x="161.00" y="114.50" font-size="2.4" class="note" text-anchor="middle" >side guides set to the format: 85 / 110 / 130</text>
+<path d="M237.88,95.50 L223.50,95.50 L183.50,94.88 L133.50,94.88 L63.50,89.25 L23.50,88.00" class="flow" marker-end="url(#f)"/>
+<line x1="47.25" y1="88.00" x2="47.25" y2="38.00" class="leader"/>
+<circle cx="47.25" cy="88.00" r="0.70" class="leaderdot"/>
+<circle cx="47.25" cy="38.00" r="3.10" class="bal"/>
+<text x="47.25" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >10</text>
+<line x1="129.75" y1="101.75" x2="129.75" y2="38.00" class="leader"/>
+<circle cx="129.75" cy="101.75" r="0.70" class="leaderdot"/>
+<circle cx="129.75" cy="38.00" r="3.10" class="bal"/>
+<text x="129.75" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >12</text>
+<line x1="159.75" y1="95.50" x2="159.75" y2="38.00" class="leader"/>
+<circle cx="159.75" cy="95.50" r="0.70" class="leaderdot"/>
+<circle cx="159.75" cy="38.00" r="3.10" class="bal"/>
+<text x="159.75" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >11</text>
+<line x1="183.50" y1="94.25" x2="183.50" y2="38.00" class="leader"/>
+<circle cx="183.50" cy="94.25" r="0.70" class="leaderdot"/>
+<circle cx="183.50" cy="38.00" r="3.10" class="bal"/>
+<text x="183.50" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >13</text>
+<line x1="198.81" y1="111.44" x2="198.81" y2="38.00" class="leader"/>
+<circle cx="198.81" cy="111.44" r="0.70" class="leaderdot"/>
+<circle cx="198.81" cy="38.00" r="3.10" class="bal"/>
+<text x="198.81" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >14</text>
+<line x1="223.50" y1="93.00" x2="223.50" y2="38.00" class="leader"/>
+<circle cx="223.50" cy="93.00" r="0.70" class="leaderdot"/>
+<circle cx="223.50" cy="38.00" r="3.10" class="bal"/>
+<text x="223.50" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >16</text>
+<line x1="237.88" y1="94.62" x2="237.88" y2="38.00" class="leader"/>
+<circle cx="237.88" cy="94.62" r="0.70" class="leaderdot"/>
+<circle cx="237.88" cy="38.00" r="3.10" class="bal"/>
+<text x="237.88" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >15</text>
+<line x1="282.88" y1="85.50" x2="282.88" y2="38.00" class="leader"/>
+<circle cx="282.88" cy="85.50" r="0.70" class="leaderdot"/>
+<circle cx="282.88" cy="38.00" r="3.10" class="bal"/>
+<text x="282.88" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >17</text>
+<line x1="317.25" y1="70.50" x2="317.25" y2="38.00" class="leader"/>
+<circle cx="317.25" cy="70.50" r="0.70" class="leaderdot"/>
+<circle cx="317.25" cy="38.00" r="3.10" class="bal"/>
+<text x="317.25" y="39.15" font-size="3.1" class="baltxt" text-anchor="middle" >18</text>
+<line x1="31.00" y1="148.00" x2="31.00" y2="160.00" class="hair"/>
+<line x1="63.50" y1="148.00" x2="63.50" y2="160.00" class="hair"/>
+<line x1="31.00" y1="160.00" x2="63.50" y2="160.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="47.25" y="158.70" font-size="2.7" class="dimtxt" text-anchor="middle" >260</text>
+<line x1="63.50" y1="148.00" x2="63.50" y2="160.00" class="hair"/>
+<line x1="256.00" y1="148.00" x2="256.00" y2="160.00" class="hair"/>
+<line x1="63.50" y1="160.00" x2="256.00" y2="160.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="159.75" y="158.70" font-size="2.7" class="dimtxt" text-anchor="middle" >1540</text>
+<line x1="221.50" y1="148.00" x2="221.50" y2="160.00" class="hair"/>
+<line x1="225.50" y1="148.00" x2="225.50" y2="160.00" class="hair"/>
+<line x1="221.50" y1="160.00" x2="225.50" y2="160.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="223.50" y="158.70" font-size="2.7" class="dimtxt" text-anchor="middle" >32</text>
+<line x1="224.75" y1="148.00" x2="224.75" y2="160.00" class="hair"/>
+<line x1="251.00" y1="148.00" x2="251.00" y2="160.00" class="hair"/>
+<line x1="224.75" y1="160.00" x2="251.00" y2="160.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="237.88" y="158.70" font-size="2.7" class="dimtxt" text-anchor="middle" >210</text>
+<line x1="267.25" y1="148.00" x2="267.25" y2="160.00" class="hair"/>
+<line x1="298.50" y1="148.00" x2="298.50" y2="160.00" class="hair"/>
+<line x1="267.25" y1="160.00" x2="298.50" y2="160.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="282.88" y="158.70" font-size="2.7" class="dimtxt" text-anchor="middle" >250</text>
+<line x1="298.50" y1="148.00" x2="298.50" y2="160.00" class="hair"/>
+<line x1="336.00" y1="148.00" x2="336.00" y2="160.00" class="hair"/>
+<line x1="298.50" y1="160.00" x2="336.00" y2="160.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="317.25" y="158.70" font-size="2.7" class="dimtxt" text-anchor="middle" >300</text>
+<line x1="51.00" y1="148.00" x2="51.00" y2="168.00" class="hair"/>
+<line x1="129.75" y1="148.00" x2="129.75" y2="168.00" class="hair"/>
+<line x1="51.00" y1="168.00" x2="129.75" y2="168.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="90.38" y="166.70" font-size="2.7" class="dimtxt" text-anchor="middle" >630</text>
+<line x1="129.75" y1="148.00" x2="129.75" y2="168.00" class="hair"/>
+<line x1="183.50" y1="148.00" x2="183.50" y2="168.00" class="hair"/>
+<line x1="129.75" y1="168.00" x2="183.50" y2="168.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="156.62" y="166.70" font-size="2.7" class="dimtxt" text-anchor="middle" >430</text>
+<line x1="183.50" y1="148.00" x2="183.50" y2="168.00" class="hair"/>
+<line x1="198.50" y1="148.00" x2="198.50" y2="168.00" class="hair"/>
+<line x1="183.50" y1="168.00" x2="198.50" y2="168.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="191.00" y="166.70" font-size="2.7" class="dimtxt" text-anchor="middle" >120</text>
+<line x1="198.50" y1="148.00" x2="198.50" y2="168.00" class="hair"/>
+<line x1="223.50" y1="148.00" x2="223.50" y2="168.00" class="hair"/>
+<line x1="198.50" y1="168.00" x2="223.50" y2="168.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="211.00" y="166.70" font-size="2.7" class="dimtxt" text-anchor="middle" >200</text>
+<line x1="223.50" y1="148.00" x2="223.50" y2="168.00" class="hair"/>
+<line x1="282.88" y1="148.00" x2="282.88" y2="168.00" class="hair"/>
+<line x1="223.50" y1="168.00" x2="282.88" y2="168.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="253.19" y="166.70" font-size="2.7" class="dimtxt" text-anchor="middle" >475</text>
+<text x="26.00" y="174.00" font-size="2.6" class="note" text-anchor="start" >The second chain is centre to centre of the working points: opener pivot x 3450 · tamp x 3880 · photo-eye x 4000 · feed roller x 4200. Everything on this bench is set out from those four, not from the bench end.</text>
+<line x1="354.75" y1="148.00" x2="360.75" y2="148.00" class="hair"/>
+<line x1="354.75" y1="111.75" x2="360.75" y2="111.75" class="hair"/>
+<line x1="360.75" y1="148.00" x2="360.75" y2="111.75" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.15" y="130.88" font-size="2.7" class="dimtxt" text-anchor="start" >290</text>
+<line x1="354.75" y1="111.75" x2="360.75" y2="111.75" class="hair"/>
+<line x1="354.75" y1="79.25" x2="360.75" y2="79.25" class="hair"/>
+<line x1="360.75" y1="111.75" x2="360.75" y2="79.25" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.15" y="96.50" font-size="2.7" class="dimtxt" text-anchor="start" >260</text>
+<line x1="354.75" y1="79.25" x2="360.75" y2="79.25" class="hair"/>
+<line x1="354.75" y1="48.00" x2="360.75" y2="48.00" class="hair"/>
+<line x1="360.75" y1="79.25" x2="360.75" y2="48.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.15" y="64.62" font-size="2.7" class="dimtxt" text-anchor="start" >250</text>
+<text x="26.00" y="184.00" font-size="3.4" class="stitle" text-anchor="start" >ELEVATION</text>
+<line x1="26.00" y1="238.00" x2="356.00" y2="238.00" class="solid"/>
+<rect x="51.00" y="238.00" width="300.00" height="18.75" class="made" />
+<rect x="31.00" y="234.00" width="32.50" height="2.25" class="steel" />
+<rect x="63.50" y="234.00" width="192.50" height="4.00" class="belt" />
+<rect x="63.50" y="238.00" width="192.50" height="2.25" class="hid" />
+<text x="79.75" y="243.75" font-size="2.4" class="note" text-anchor="start" >18 mm riser bars</text>
+<rect x="127.25" y="204.00" width="5.00" height="30.00" class="made" />
+<circle cx="129.75" cy="207.75" r="2.40" class="steel"/>
+<line x1="129.75" y1="207.75" x2="137.50" y2="188.50" class="thin"/>
+<circle cx="137.50" cy="188.50" r="3.00" class="dark"/>
+<line x1="129.75" y1="207.75" x2="122.00" y2="188.50" class="thin"/>
+<circle cx="122.00" cy="188.50" r="3.00" class="dark"/>
+<rect x="173.50" y="190.50" width="2.50" height="43.50" class="bought" />
+<rect x="191.00" y="190.50" width="2.50" height="43.50" class="bought" />
+<rect x="173.50" y="190.50" width="20.00" height="3.25" class="bought" />
+<rect x="178.25" y="208.00" width="10.50" height="10.50" class="dark" />
+<rect x="179.25" y="218.50" width="8.50" height="2.50" class="steel" />
+<path d="M183.50,221.00 L183.50,228.50" class="mot" marker-end="url(#m)"/>
+<text x="186.00" y="226.00" font-size="2.5" class="warn" text-anchor="start" >M3  60 mm stroke</text>
+<rect x="224.75" y="192.75" width="26.25" height="41.25" class="made" />
+<rect x="225.75" y="231.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="229.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="227.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="225.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="223.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="221.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="219.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="217.75" width="24.25" height="1.25" class="pouch" />
+<rect x="225.75" y="215.75" width="24.25" height="1.25" class="pouch" />
+<circle cx="223.50" cy="236.00" r="2.00" class="steel"/>
+<rect x="218.50" y="233.00" width="4.00" height="0.75" class="dark" />
+<rect x="267.25" y="218.62" width="31.25" height="19.38" class="bought" />
+<circle cx="308.50" cy="206.75" r="16.25" class="steel"/>
+<circle cx="308.50" cy="206.75" r="4.75" class="hid"/>
+<circle cx="327.25" cy="206.75" r="16.25" class="steel"/>
+<circle cx="327.25" cy="206.75" r="4.75" class="hid"/>
+<line x1="353.50" y1="256.75" x2="361.50" y2="256.75" class="hair"/>
+<line x1="353.50" y1="238.00" x2="361.50" y2="238.00" class="hair"/>
+<line x1="361.50" y1="256.75" x2="361.50" y2="238.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.90" y="248.38" font-size="2.7" class="dimtxt" text-anchor="start" >150</text>
+<line x1="353.50" y1="238.00" x2="361.50" y2="238.00" class="hair"/>
+<line x1="353.50" y1="234.00" x2="361.50" y2="234.00" class="hair"/>
+<line x1="361.50" y1="238.00" x2="361.50" y2="234.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.90" y="237.00" font-size="2.7" class="dimtxt" text-anchor="start" >32</text>
+<line x1="353.50" y1="234.00" x2="361.50" y2="234.00" class="hair"/>
+<line x1="353.50" y1="207.75" x2="361.50" y2="207.75" class="hair"/>
+<line x1="361.50" y1="234.00" x2="361.50" y2="207.75" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.90" y="221.88" font-size="2.7" class="dimtxt" text-anchor="start" >210</text>
+<line x1="353.50" y1="207.75" x2="361.50" y2="207.75" class="hair"/>
+<line x1="353.50" y1="192.75" x2="361.50" y2="192.75" class="hair"/>
+<line x1="361.50" y1="207.75" x2="361.50" y2="192.75" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.90" y="201.25" font-size="2.7" class="dimtxt" text-anchor="start" >120</text>
+<line x1="353.50" y1="192.75" x2="361.50" y2="192.75" class="hair"/>
+<line x1="353.50" y1="190.50" x2="361.50" y2="190.50" class="hair"/>
+<line x1="361.50" y1="192.75" x2="361.50" y2="190.50" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="362.90" y="192.62" font-size="2.7" class="dimtxt" text-anchor="start" >18</text>
+<line x1="24.75" y1="238.00" x2="353.50" y2="238.00" class="ctr"/>
+<text x="24.25" y="238.00" font-size="2.6" class="dimtxt" text-anchor="end" >850</text>
+<line x1="24.75" y1="234.00" x2="353.50" y2="234.00" class="ctr"/>
+<text x="24.25" y="234.00" font-size="2.6" class="dimtxt" text-anchor="end" >882</text>
+<line x1="24.75" y1="190.50" x2="353.50" y2="190.50" class="ctr"/>
+<text x="24.25" y="190.50" font-size="2.6" class="dimtxt" text-anchor="end" >1230</text>
+<text x="16.00" y="264.00" font-size="3.4" class="stitle" text-anchor="start" >THE TWO THINGS PEOPLE GET WRONG HERE</text>
+<text x="16.00" y="269.00" font-size="2.6" class="note" text-anchor="start" >The Zebra never touches a pouch. It prints, peels the label</text>
+<text x="16.00" y="272.10" font-size="2.6" class="note" text-anchor="start" >off its liner at the peel bar and holds it standing in air;</text>
+<text x="16.00" y="275.20" font-size="2.6" class="note" text-anchor="start" >the PL400e's tamp pad crosses a 120 mm gap, picks it with</text>
+<text x="16.00" y="278.30" font-size="2.6" class="note" text-anchor="start" >vacuum, and only then comes down 60 mm onto the pouch. That is</text>
+<text x="16.00" y="281.40" font-size="2.6" class="note" text-anchor="start" >the whole print-and-apply hand-off — the one joint in this</text>
+<text x="16.00" y="284.50" font-size="2.6" class="note" text-anchor="start" >block with no fasteners in it (J5).</text>
+<text x="116.00" y="269.00" font-size="2.6" class="note" text-anchor="start" >And the magazine feeds off the BOTTOM of the stack, not the</text>
+<text x="116.00" y="272.10" font-size="2.6" class="note" text-anchor="start" >top. The stack's own weight holds the bottom pouch down on the</text>
+<text x="116.00" y="275.20" font-size="2.6" class="note" text-anchor="start" >feed roller and the 2.0 mm knife gate lets exactly one through</text>
+<text x="116.00" y="278.30" font-size="2.6" class="note" text-anchor="start" >— so refilling the magazine never stops the machine.</text>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 4 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 5   DETAIL B — THE HAND-OFF, AND THE PADDLE IN PLAN</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >sections 1:2.5 and 1:5 · mm</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<text x="24.00" y="36.00" font-size="3.4" class="stitle" text-anchor="start" >DETAIL B — BENCH CONVEYOR -&gt; TRANSFER PLATE -&gt; TRANSPORT BELT</text>
+<text x="24.00" y="41.00" font-size="2.6" class="note" text-anchor="start" >section on the flow centreline, looking north · 1:2.5</text>
+<rect x="30.00" y="100.00" width="48.00" height="15.20" class="cut" />
+<rect x="118.00" y="100.00" width="72.00" height="15.20" class="cut" />
+<text x="50.00" y="108.00" font-size="2.4" class="note" text-anchor="start" >BANK BENCH</text>
+<text x="134.00" y="108.00" font-size="2.4" class="note" text-anchor="start" >LABELLING BENCH</text>
+<line x1="78.00" y1="115.20" x2="78.00" y2="131.20" class="hair"/>
+<line x1="118.00" y1="115.20" x2="118.00" y2="131.20" class="hair"/>
+<line x1="78.00" y1="131.20" x2="118.00" y2="131.20" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="98.00" y="129.90" font-size="2.7" class="dimtxt" text-anchor="middle" >100  gap, cross-braced (J1)</text>
+<circle cx="62.00" cy="104.00" r="8.80" class="steel"/>
+<rect x="30.00" y="95.20" width="40.80" height="4.80" class="belt" />
+<text x="30.00" y="84.80" font-size="2.5" class="th" text-anchor="start" >TRANSPORT BELT  0.30 m/s  -X</text>
+<rect x="158.00" y="87.20" width="32.00" height="12.80" class="belt" />
+<rect x="158.00" y="100.00" width="32.00" height="7.20" class="made" />
+<circle cx="162.80" cy="92.00" r="4.80" class="steel"/>
+<text x="162.00" y="78.40" font-size="2.5" class="th" text-anchor="start" >BENCH CONVEYOR  0.25 m/s</text>
+<polygon points="54.00,94.40 158.00,87.20 158.00,88.80 54.00,96.00" class="steel"/>
+<text x="94.00" y="80.00" font-size="2.6" class="th" text-anchor="start" >TRANSFER PLATE  260 x 200 x 1.5 stainless</text>
+<text x="94.00" y="82.80" font-size="2.4" class="note" text-anchor="start" >polished, no lip at either end</text>
+<line x1="48.00" y1="94.40" x2="36.00" y2="94.40" class="hair"/>
+<line x1="48.00" y1="87.20" x2="36.00" y2="87.20" class="hair"/>
+<line x1="36.00" y1="94.40" x2="36.00" y2="87.20" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="34.60" y="91.80" font-size="2.7" class="dimtxt" text-anchor="end" >18  fall</text>
+<line x1="54.00" y1="100.00" x2="54.00" y2="70.00" class="hair"/>
+<line x1="158.00" y1="100.00" x2="158.00" y2="70.00" class="hair"/>
+<line x1="54.00" y1="70.00" x2="158.00" y2="70.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="106.00" y="68.70" font-size="2.7" class="dimtxt" text-anchor="middle" >260</text>
+<text x="106.00" y="91.20" font-size="2.8" class="dimtxt" text-anchor="middle" >4.0 deg</text>
+<line x1="74.80" y1="95.20" x2="88.80" y2="95.20" class="hair"/>
+<line x1="74.80" y1="94.40" x2="88.80" y2="94.40" class="hair"/>
+<line x1="88.80" y1="95.20" x2="88.80" y2="94.40" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="90.20" y="95.80" font-size="2.7" class="dimtxt" text-anchor="start" >2  STEP DOWN</text>
+<line x1="54.00" y1="64.00" x2="54.00" y2="64.00" class="hair"/>
+<line x1="62.00" y1="64.00" x2="62.00" y2="64.00" class="hair"/>
+<line x1="54.00" y1="64.00" x2="62.00" y2="64.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="58.00" y="62.70" font-size="2.7" class="dimtxt" text-anchor="middle" >20  overlap</text>
+<text x="30.00" y="56.00" font-size="2.5" class="note" text-anchor="start" >The plate overhangs the entry drum by 20 mm so there is no gap for a pouch nose to drop into.</text>
+<text x="30.00" y="120.00" font-size="2.5" class="warn" text-anchor="start" >Sign-off: &lt;= 3 mm at any joint along here. A 3 mm lip tips a floppy empty over before the paddle ever sees it — this is the single most common way this block fails.</text>
+<polygon points="70.00,93.60 114.00,90.40 114.00,88.80 70.00,92.00" class="pouch"/>
+<text x="24.00" y="150.00" font-size="3.4" class="stitle" text-anchor="start" >DETAIL D — THE DEFLECTOR BLADE IN PLAN</text>
+<text x="24.00" y="155.00" font-size="2.6" class="note" text-anchor="start" >1:5 · drawn parked at slot 0 · mm</text>
+<rect x="30.00" y="170.00" width="100.00" height="40.00" class="belt" />
+<rect x="30.00" y="168.80" width="100.00" height="1.20" class="made" />
+<rect x="30.00" y="210.00" width="100.00" height="22.40" class="made" />
+<rect x="49.00" y="236.00" width="30.00" height="42.00" class="made" />
+<text x="64.00" y="257.00" font-size="2.6" class="th" text-anchor="middle" >TRAY  SLOT 0</text>
+<rect x="80.00" y="162.00" width="20.00" height="8.00" class="dark" />
+<polygon points="116.00,168.80 64.00,209.40 65.20,209.40 117.20,168.80" class="rail"/>
+<text x="94.00" y="186.00" font-size="2.8" class="dimtxt" text-anchor="start" >38 deg</text>
+<line x1="64.00" y1="232.40" x2="64.00" y2="246.40" class="hair"/>
+<line x1="116.00" y1="232.40" x2="116.00" y2="246.40" class="hair"/>
+<line x1="64.00" y1="246.40" x2="116.00" y2="246.40" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="90.00" y="245.10" font-size="2.7" class="dimtxt" text-anchor="middle" >260  blade X footprint</text>
+<line x1="64.00" y1="232.40" x2="64.00" y2="254.40" class="hair"/>
+<line x1="90.00" y1="232.40" x2="90.00" y2="254.40" class="hair"/>
+<line x1="64.00" y1="254.40" x2="90.00" y2="254.40" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="77.00" y="253.10" font-size="2.7" class="dimtxt" text-anchor="middle" >130  offset</text>
+<line x1="90.00" y1="158.00" x2="90.00" y2="232.40" class="ctr"/>
+<line x1="64.00" y1="226.00" x2="64.00" y2="282.00" class="ctr"/>
+<line x1="128.00" y1="210.00" x2="136.00" y2="210.00" class="hair"/>
+<line x1="128.00" y1="170.00" x2="136.00" y2="170.00" class="hair"/>
+<line x1="136.00" y1="210.00" x2="136.00" y2="170.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="137.40" y="191.00" font-size="2.7" class="dimtxt" text-anchor="start" >200  belt width</text>
+<path d="M128.00,190.00 L102.00,190.00 L68.00,226.00 L64.00,254.00" class="flow" marker-end="url(#f)"/>
+<text x="160.00" y="158.00" font-size="3.4" class="stitle" text-anchor="start" >WHY THE RAIL IS NOT OVER THE TRAYS</text>
+<text x="160.00" y="165.00" font-size="2.6" class="note" text-anchor="start" >The blade discharges at its DOWNSTREAM corner, 130 mm ahead of</text>
+<text x="160.00" y="168.20" font-size="2.6" class="note" text-anchor="start" >the carriage centre. That is why the rail sits 130 mm further</text>
+<text x="160.00" y="171.40" font-size="2.6" class="note" text-anchor="start" >east than the tray line: the carriage centre for slot i is at</text>
+<text x="160.00" y="174.60" font-size="2.6" class="note" text-anchor="start" >x 2695 - 210 i, and the corner it discharges over lands on the</text>
+<text x="160.00" y="177.80" font-size="2.6" class="note" text-anchor="start" >tray centreline. Get this offset wrong and every pouch lands</text>
+<text x="160.00" y="181.00" font-size="2.6" class="note" text-anchor="start" >one slot early. The rail is still the same 2520 mm stick —</text>
+<text x="160.00" y="184.20" font-size="2.6" class="note" text-anchor="start" >only where it is bolted changed.</text>
+<text x="160.00" y="200.00" font-size="3.4" class="stitle" text-anchor="start" >ONE MOTOR, AND IT IS USUALLY IDLE</text>
+<text x="160.00" y="207.00" font-size="2.6" class="note" text-anchor="start" >Nothing else on this axis moves. The belt supplies the motion,</text>
+<text x="160.00" y="210.20" font-size="2.6" class="note" text-anchor="start" >the blade supplies the direction, gravity supplies the</text>
+<text x="160.00" y="213.40" font-size="2.6" class="note" text-anchor="start" >lay-down. The motor only runs when the queue changes variety</text>
+<text x="160.00" y="216.60" font-size="2.6" class="note" text-anchor="start" >or weight — which is why pre-sorting the queue is a mechanical</text>
+<text x="160.00" y="219.80" font-size="2.6" class="note" text-anchor="start" >decision, not a software one: it is what makes ONE axis</text>
+<text x="160.00" y="223.00" font-size="2.6" class="note" text-anchor="start" >enough.</text>
+<text x="160.00" y="238.00" font-size="3.4" class="stitle" text-anchor="start" >COMMISSIONING</text>
+<text x="160.00" y="245.00" font-size="2.6" class="note" text-anchor="start" >A pouch must not drift more than 20 mm across the belt over</text>
+<text x="160.00" y="248.20" font-size="2.6" class="note" text-anchor="start" >the full 2600 mm. The transfer plate's side guides set it</text>
+<text x="160.00" y="251.40" font-size="2.6" class="note" text-anchor="start" >against the back guide; nothing holds it there afterwards.</text>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 5 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 6   DETAIL C — HOW A POUCH GETS FROM THE BELT INTO THE TRAY</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >cross-section through a tray slot · 1:2.5 · looking west · mm</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<rect x="110.00" y="210.67" width="113.33" height="16.67" class="cut" />
+<rect x="223.33" y="177.33" width="100.00" height="50.00" class="cut" />
+<text x="130.00" y="218.67" font-size="2.5" class="note" text-anchor="start" >SHELF</text>
+<text x="253.33" y="218.67" font-size="2.5" class="note" text-anchor="start" >WORKTOP</text>
+<rect x="123.33" y="210.00" width="70.00" height="0.67" class="steel" />
+<rect x="123.33" y="185.33" width="2.00" height="24.67" class="steel" />
+<rect x="127.33" y="208.00" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="206.33" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="204.67" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="203.00" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="201.33" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="199.67" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="198.00" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="196.33" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="194.67" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="193.00" width="64.00" height="1.33" class="pouch" />
+<rect x="127.33" y="191.33" width="64.00" height="1.33" class="pouch" />
+<text x="158.33" y="188.00" font-size="2.5" class="note" text-anchor="middle" >up to 22 pouches</text>
+<text x="158.33" y="182.00" font-size="2.4" class="note" text-anchor="middle" >backstop 74 high, operator side</text>
+<circle cx="133.33" cy="210.67" r="1.40" class="dark"/>
+<circle cx="183.33" cy="210.67" r="1.40" class="dark"/>
+<polygon points="236.67,174.00 199.33,188.00 199.33,189.33 236.67,175.33" class="steel"/>
+<text x="220.00" y="164.00" font-size="2.8" class="th" text-anchor="middle" >LAY-DOWN APRON</text>
+<text x="220.00" y="166.33" font-size="2.4" class="note" text-anchor="middle" >1.5 stainless, 2520 long, fixed</text>
+<rect x="236.67" y="173.33" width="66.67" height="4.00" class="belt" />
+<rect x="303.33" y="163.33" width="2.00" height="10.00" class="steel" />
+<text x="343.33" y="168.00" font-size="2.5" class="th" text-anchor="start" >BACK GUIDE</text>
+<rect x="243.33" y="171.67" width="43.33" height="1.67" class="pouch" />
+<text x="265.00" y="168.00" font-size="2.4" class="note" text-anchor="middle" >pouch on the belt</text>
+<rect x="235.67" y="142.67" width="69.67" height="30.00" class="rail" />
+<text x="343.33" y="150.67" font-size="2.8" class="th" text-anchor="start" >DEFLECTOR BLADE  330 x 90 x 2</text>
+<text x="343.33" y="153.33" font-size="2.4" class="note" text-anchor="start" >section — in plan it lies at 38 deg</text>
+<line x1="316.67" y1="173.33" x2="342.67" y2="173.33" class="hair"/>
+<line x1="316.67" y1="172.67" x2="342.67" y2="172.67" class="hair"/>
+<line x1="342.67" y1="173.33" x2="342.67" y2="172.67" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="344.07" y="174.00" font-size="2.7" class="dimtxt" text-anchor="start" >2  clearance</text>
+<rect x="303.33" y="57.33" width="13.33" height="13.33" class="rail" />
+<rect x="300.00" y="55.33" width="23.33" height="16.67" class="dark" />
+<rect x="302.67" y="72.00" width="4.00" height="65.33" class="steel" />
+<text x="343.33" y="62.67" font-size="2.8" class="th" text-anchor="start" >V-SLOT 40x40 + CARRIAGE</text>
+<text x="343.33" y="66.00" font-size="2.4" class="note" text-anchor="start" >axis z 1190, travel 2310 in X</text>
+<rect x="310.00" y="72.00" width="4.00" height="91.33" class="made" />
+<text x="343.33" y="110.67" font-size="2.4" class="note" text-anchor="start" >6 mm back plate off the belt frame (J10)</text>
+<path d="M266.67,170.67 L236.67,173.33 L199.33,186.67 L176.67,190.00" class="flow" marker-end="url(#f)"/>
+<line x1="103.33" y1="210.67" x2="81.33" y2="210.67" class="hair"/>
+<line x1="103.33" y1="177.33" x2="81.33" y2="177.33" class="hair"/>
+<line x1="81.33" y1="210.67" x2="81.33" y2="177.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="79.93" y="195.00" font-size="2.7" class="dimtxt" text-anchor="end" >100  bench step</text>
+<line x1="120.00" y1="210.00" x2="109.00" y2="210.00" class="hair"/>
+<line x1="120.00" y1="188.00" x2="109.00" y2="188.00" class="hair"/>
+<line x1="109.00" y1="210.00" x2="109.00" y2="188.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="107.60" y="200.00" font-size="2.7" class="dimtxt" text-anchor="end" >60  stack room</text>
+<line x1="196.00" y1="188.00" x2="204.00" y2="188.00" class="hair"/>
+<line x1="196.00" y1="174.00" x2="204.00" y2="174.00" class="hair"/>
+<line x1="204.00" y1="188.00" x2="204.00" y2="174.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="205.40" y="182.00" font-size="2.7" class="dimtxt" text-anchor="start" >42</text>
+<line x1="199.33" y1="124.00" x2="199.33" y2="110.00" class="hair"/>
+<line x1="236.67" y1="124.00" x2="236.67" y2="110.00" class="hair"/>
+<line x1="199.33" y1="110.00" x2="236.67" y2="110.00" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="218.00" y="108.70" font-size="2.7" class="dimtxt" text-anchor="middle" >112</text>
+<text x="218.00" y="117.33" font-size="2.8" class="dimtxt" text-anchor="middle" >20.6 deg</text>
+<line x1="193.33" y1="197.33" x2="193.33" y2="215.33" class="hair"/>
+<line x1="199.33" y1="197.33" x2="199.33" y2="215.33" class="hair"/>
+<line x1="193.33" y1="215.33" x2="199.33" y2="215.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="196.33" y="214.03" font-size="2.7" class="dimtxt" text-anchor="middle" >18  clear</text>
+<line x1="123.33" y1="227.33" x2="123.33" y2="241.33" class="hair"/>
+<line x1="193.33" y1="227.33" x2="193.33" y2="241.33" class="hair"/>
+<line x1="123.33" y1="241.33" x2="193.33" y2="241.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="158.33" y="240.03" font-size="2.7" class="dimtxt" text-anchor="middle" >210  TRAY</text>
+<line x1="236.67" y1="227.33" x2="236.67" y2="241.33" class="hair"/>
+<line x1="303.33" y1="227.33" x2="303.33" y2="241.33" class="hair"/>
+<line x1="236.67" y1="241.33" x2="303.33" y2="241.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="270.00" y="240.03" font-size="2.7" class="dimtxt" text-anchor="middle" >200  BELT</text>
+<line x1="110.00" y1="227.33" x2="110.00" y2="251.33" class="hair"/>
+<line x1="323.33" y1="227.33" x2="323.33" y2="251.33" class="hair"/>
+<line x1="110.00" y1="251.33" x2="323.33" y2="251.33" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="216.67" y="250.03" font-size="2.7" class="dimtxt" text-anchor="middle" >640  BENCH DEPTH</text>
+<line x1="316.67" y1="173.33" x2="342.67" y2="173.33" class="hair"/>
+<line x1="316.67" y1="172.67" x2="342.67" y2="172.67" class="hair"/>
+<line x1="342.67" y1="173.33" x2="342.67" y2="172.67" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="344.07" y="174.00" font-size="2.7" class="dimtxt" text-anchor="start" >2  clearance</text>
+<text x="16.00" y="40.00" font-size="3.4" class="stitle" text-anchor="start" >THE FOUR-STEP LAY-DOWN</text>
+<text x="16.00" y="48.00" font-size="3.0" class="th" text-anchor="start" >1  BELT</text>
+<text x="16.00" y="53.00" font-size="2.6" class="note" text-anchor="start" >The pouch arrives at 0.30 m/s</text>
+<text x="16.00" y="56.20" font-size="2.6" class="note" text-anchor="start" >lying flat, its back edge running</text>
+<text x="16.00" y="59.40" font-size="2.6" class="note" text-anchor="start" >on the back guide.</text>
+<text x="16.00" y="70.00" font-size="3.0" class="th" text-anchor="start" >2  BLADE</text>
+<text x="16.00" y="75.00" font-size="2.6" class="note" text-anchor="start" >It meets the parked blade and is</text>
+<text x="16.00" y="78.20" font-size="2.6" class="note" text-anchor="start" >turned 38 deg toward the operator.</text>
+<text x="16.00" y="81.40" font-size="2.6" class="note" text-anchor="start" >No motor fires — the belt is still</text>
+<text x="16.00" y="84.60" font-size="2.6" class="note" text-anchor="start" >the only thing pushing.</text>
+<text x="16.00" y="92.00" font-size="3.0" class="th" text-anchor="start" >3  APRON</text>
+<text x="16.00" y="97.00" font-size="2.6" class="note" text-anchor="start" >It leaves the belt's front edge 2</text>
+<text x="16.00" y="100.20" font-size="2.6" class="note" text-anchor="start" >mm above the apron lip, slides 112</text>
+<text x="16.00" y="103.40" font-size="2.6" class="note" text-anchor="start" >mm at 20.6 deg and is let go 18 mm</text>
+<text x="16.00" y="106.60" font-size="2.6" class="note" text-anchor="start" >short of the tray.</text>
+<text x="16.00" y="114.00" font-size="3.0" class="th" text-anchor="start" >4  TRAY</text>
+<text x="16.00" y="119.00" font-size="2.6" class="note" text-anchor="start" >It falls the last 66 mm onto the</text>
+<text x="16.00" y="122.20" font-size="2.6" class="note" text-anchor="start" >top of the stack, flat. The IR</text>
+<text x="16.00" y="125.40" font-size="2.6" class="note" text-anchor="start" >gate reads the stack height and</text>
+<text x="16.00" y="128.60" font-size="2.6" class="note" text-anchor="start" >calls the tray full at 55 mm.</text>
+<text x="16.00" y="148.00" font-size="3.4" class="stitle" text-anchor="start" >WHY IT CANNOT BE THE OTHER WAY UP</text>
+<text x="16.00" y="155.00" font-size="2.6" class="note" text-anchor="start" >An empty doypack is film. It has</text>
+<text x="16.00" y="158.20" font-size="2.6" class="note" text-anchor="start" >no beam strength: pushed against</text>
+<text x="16.00" y="161.40" font-size="2.6" class="note" text-anchor="start" >anything above its own thickness</text>
+<text x="16.00" y="164.60" font-size="2.6" class="note" text-anchor="start" >it folds instead of sliding. So</text>
+<text x="16.00" y="167.80" font-size="2.6" class="note" text-anchor="start" >the pouch is never pushed UP over</text>
+<text x="16.00" y="171.00" font-size="2.6" class="note" text-anchor="start" >a lip, never gripped, and never</text>
+<text x="16.00" y="174.20" font-size="2.6" class="note" text-anchor="start" >dropped down a channel where it</text>
+<text x="16.00" y="177.40" font-size="2.6" class="note" text-anchor="start" >can flutter. Everything it does</text>
+<text x="16.00" y="180.60" font-size="2.6" class="note" text-anchor="start" >here is downhill and flat.</text>
+<text x="16.00" y="196.00" font-size="2.6" class="note" text-anchor="start" >That is also why the tray's belt</text>
+<text x="16.00" y="199.20" font-size="2.6" class="note" text-anchor="start" >side has no lip at all: the apron</text>
+<text x="16.00" y="202.40" font-size="2.6" class="note" text-anchor="start" >IS the lip. And why the backstop</text>
+<text x="16.00" y="205.60" font-size="2.6" class="note" text-anchor="start" >is on the operator's side, where</text>
+<text x="16.00" y="208.80" font-size="2.6" class="note" text-anchor="start" >the pouch ends up, not where it</text>
+<text x="16.00" y="212.00" font-size="2.6" class="note" text-anchor="start" >arrives.</text>
+<text x="16.00" y="232.00" font-size="2.6" class="note" text-anchor="start" >IR fill gate sits on the side wall</text>
+<text x="16.00" y="235.20" font-size="2.6" class="note" text-anchor="start" >at 55 mm. Green = space, amber =</text>
+<text x="16.00" y="238.40" font-size="2.6" class="note" text-anchor="start" >break the run out. The operator</text>
+<text x="16.00" y="241.60" font-size="2.6" class="note" text-anchor="start" >lifts the tray straight up off its</text>
+<text x="16.00" y="244.80" font-size="2.6" class="note" text-anchor="start" >pins and carries it to B2's</text>
+<text x="16.00" y="248.00" font-size="2.6" class="note" text-anchor="start" >staging shelf.</text>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 6 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 7   MOTION — THE SIX THINGS THAT MOVE</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >strokes, speeds and what fires them</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<text x="16.00" y="34.00" font-size="3.6" class="stitle" text-anchor="start" >MOVING ELEMENTS</text>
+<rect x="16.00" y="36.60" width="388.00" height="4.40" class="head" />
+<text x="17.20" y="40.00" font-size="2.5" class="th" text-anchor="start" ></text>
+<text x="27.20" y="40.00" font-size="2.5" class="th" text-anchor="start" >ELEMENT</text>
+<text x="79.20" y="40.00" font-size="2.5" class="th" text-anchor="start" >AXIS</text>
+<text x="113.20" y="40.00" font-size="2.5" class="th" text-anchor="start" >STROKE / SPEED</text>
+<text x="161.20" y="40.00" font-size="2.5" class="th" text-anchor="start" >DRIVE</text>
+<text x="223.20" y="40.00" font-size="2.5" class="th" text-anchor="start" >WHAT FIRES IT</text>
+<rect x="16.00" y="41.10" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="44.40" font-size="2.55" class="td" text-anchor="start" >M1</text>
+<text x="27.20" y="44.40" font-size="2.55" class="td" text-anchor="start" >Magazine feed roller</text>
+<text x="79.20" y="44.40" font-size="2.55" class="td" text-anchor="start" >rotary, continuous</text>
+<text x="113.20" y="44.40" font-size="2.55" class="td" text-anchor="start" >dia 32 x 300, 0.25 m/s surface</text>
+<text x="161.20" y="44.40" font-size="2.55" class="td" text-anchor="start" >24 V geared DC, 25 W</text>
+<text x="223.20" y="44.40" font-size="2.55" class="td" text-anchor="start" >Half a turn per pouch call. Strips the bottom pouch through the 2 mm gate.</text>
+<text x="17.20" y="49.00" font-size="2.55" class="td" text-anchor="start" >M2</text>
+<text x="27.20" y="49.00" font-size="2.55" class="td" text-anchor="start" >Bench conveyor</text>
+<text x="79.20" y="49.00" font-size="2.55" class="td" text-anchor="start" >linear -X</text>
+<text x="113.20" y="49.00" font-size="2.55" class="td" text-anchor="start" >1540 mm run, 0.25 m/s</text>
+<text x="161.20" y="49.00" font-size="2.55" class="td" text-anchor="start" >24 V geared DC, 40 W</text>
+<text x="223.20" y="49.00" font-size="2.55" class="td" text-anchor="start" >Runs continuously while the block runs.</text>
+<rect x="16.00" y="50.30" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="53.60" font-size="2.55" class="td" text-anchor="start" >M3</text>
+<text x="27.20" y="53.60" font-size="2.55" class="td" text-anchor="start" >Applicator tamp pad</text>
+<text x="79.20" y="53.60" font-size="2.55" class="td" text-anchor="start" >linear Z, down-up</text>
+<text x="113.20" y="53.60" font-size="2.55" class="td" text-anchor="start" >60 mm stroke, 0.4 s cycle</text>
+<text x="161.20" y="53.60" font-size="2.55" class="td" text-anchor="start" >dia 20 pneumatic cylinder, 4 bar</text>
+<text x="223.20" y="53.60" font-size="2.55" class="td" text-anchor="start" >Fired by the photo-eye at x 4000. Vacuum holds the label, blows it off on contact.</text>
+<text x="17.20" y="58.20" font-size="2.55" class="td" text-anchor="start" >M4</text>
+<text x="27.20" y="58.20" font-size="2.55" class="td" text-anchor="start" >Bag-opener arms</text>
+<text x="79.20" y="58.20" font-size="2.55" class="td" text-anchor="start" >rotary about Y, +-22</text>
+<text x="79.20" y="61.30" font-size="2.55" class="td" text-anchor="start" >deg</text>
+<text x="113.20" y="58.20" font-size="2.55" class="td" text-anchor="start" >166 mm radius, 64 mm of cup travel</text>
+<text x="161.20" y="58.20" font-size="2.55" class="td" text-anchor="start" >dia 16 cylinder + venturi vacuum, 6 bar</text>
+<text x="223.20" y="58.20" font-size="2.55" class="td" text-anchor="start" >Cups grip both films and part them, then release. The pouch falls flat again.</text>
+<rect x="16.00" y="62.60" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="65.90" font-size="2.55" class="td" text-anchor="start" >M5</text>
+<text x="27.20" y="65.90" font-size="2.55" class="td" text-anchor="start" >Transport belt</text>
+<text x="79.20" y="65.90" font-size="2.55" class="td" text-anchor="start" >linear -X</text>
+<text x="113.20" y="65.90" font-size="2.55" class="td" text-anchor="start" >2600 mm run, 0.30 m/s</text>
+<text x="161.20" y="65.90" font-size="2.55" class="td" text-anchor="start" >24 V geared DC, 60 W, dia 44 drums</text>
+<text x="223.20" y="65.90" font-size="2.55" class="td" text-anchor="start" >Continuous. 8.7 s end to end at full length.</text>
+<text x="17.20" y="70.50" font-size="2.55" class="td" text-anchor="start" >M6</text>
+<text x="27.20" y="70.50" font-size="2.55" class="td" text-anchor="start" >Paddle carriage</text>
+<text x="79.20" y="70.50" font-size="2.55" class="td" text-anchor="start" >linear X</text>
+<text x="113.20" y="70.50" font-size="2.55" class="td" text-anchor="start" >2310 mm of travel, 0.4 m/s</text>
+<text x="161.20" y="70.50" font-size="2.55" class="td" text-anchor="start" >NEMA23 + DM542, GT2 belt, 20 T = 40 mm/rev</text>
+<text x="223.20" y="70.50" font-size="2.55" class="td" text-anchor="start" >ONLY moves when n8n reports the run changed variety or weight. 0.5 s per slot step.</text>
+<line x1="16.00" y1="71.80" x2="404.00" y2="71.80" class="hair"/>
+<text x="16.00" y="81.10" font-size="3.6" class="stitle" text-anchor="start" >AND WHAT DOES NOT MOVE</text>
+<text x="16.00" y="87.10" font-size="2.6" class="note" text-anchor="start" >The printer (it only moves media inside itself), the transfer plate, the lay-down apron, the belt back guide, all twelve trays, the SORT-CTRL cabinet,</text>
+<text x="16.00" y="90.30" font-size="2.6" class="note" text-anchor="start" >and the pouch magazine. Six movers in the whole block, and only one of them — the paddle — is on a controlled axis. That is the number to quote when</text>
+<text x="16.00" y="93.50" font-size="2.6" class="note" text-anchor="start" >someone asks how much there is to go wrong.</text>
+<text x="16.00" y="103.10" font-size="3.6" class="stitle" text-anchor="start" >ONE POUCH, 2.8 SECONDS</text>
+<rect x="16.00" y="105.70" width="388.00" height="4.40" class="head" />
+<text x="17.20" y="109.10" font-size="2.5" class="th" text-anchor="start" >t / s</text>
+<text x="31.20" y="109.10" font-size="2.5" class="th" text-anchor="start" >WHAT HAPPENS</text>
+<text x="125.20" y="109.10" font-size="2.5" class="th" text-anchor="start" >WHAT MOVES</text>
+<text x="211.20" y="109.10" font-size="2.5" class="th" text-anchor="start" >NOTE</text>
+<rect x="16.00" y="110.20" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="113.50" font-size="2.55" class="td" text-anchor="start" >0.0</text>
+<text x="31.20" y="113.50" font-size="2.55" class="td" text-anchor="start" >SORT-CTRL calls a pouch</text>
+<text x="125.20" y="113.50" font-size="2.55" class="td" text-anchor="start" >M1 turns half a revolution</text>
+<text x="211.20" y="113.50" font-size="2.55" class="td" text-anchor="start" >The bottom pouch is stripped out under the 2 mm gate</text>
+<text x="17.20" y="118.10" font-size="2.55" class="td" text-anchor="start" >0.3</text>
+<text x="31.20" y="118.10" font-size="2.55" class="td" text-anchor="start" >Pouch lands on the bench conveyor</text>
+<text x="125.20" y="118.10" font-size="2.55" class="td" text-anchor="start" >M2 carries it -X at 0.25 m/s</text>
+<text x="211.20" y="118.10" font-size="2.55" class="td" text-anchor="start" >It lies flat and is never gripped</text>
+<rect x="16.00" y="119.40" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="122.70" font-size="2.55" class="td" text-anchor="start" >1.0</text>
+<text x="31.20" y="122.70" font-size="2.55" class="td" text-anchor="start" >Photo-eye at x 4000 sees the leading edge</text>
+<text x="125.20" y="122.70" font-size="2.55" class="td" text-anchor="start" >PL400e is triggered</text>
+<text x="211.20" y="122.70" font-size="2.55" class="td" text-anchor="start" >The Zebra has already printed and peeled this label</text>
+<text x="17.20" y="127.30" font-size="2.55" class="td" text-anchor="start" >1.4</text>
+<text x="31.20" y="127.30" font-size="2.55" class="td" text-anchor="start" >Label applied</text>
+<text x="125.20" y="127.30" font-size="2.55" class="td" text-anchor="start" >M3 tamps down 60 mm, dwells, lifts</text>
+<text x="211.20" y="127.30" font-size="2.55" class="td" text-anchor="start" >Front label + QR. The pouch is now a database row: PRINTED</text>
+<rect x="16.00" y="128.60" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="131.90" font-size="2.55" class="td" text-anchor="start" >2.0</text>
+<text x="31.20" y="131.90" font-size="2.55" class="td" text-anchor="start" >Bag opener</text>
+<text x="125.20" y="131.90" font-size="2.55" class="td" text-anchor="start" >M4 swings the cups +-22 deg and releases</text>
+<text x="211.20" y="131.90" font-size="2.55" class="td" text-anchor="start" >Breaks the two films apart so B2 can open the pouch later</text>
+<text x="17.20" y="136.50" font-size="2.55" class="td" text-anchor="start" >2.5</text>
+<text x="31.20" y="136.50" font-size="2.55" class="td" text-anchor="start" >Pouch leaves the conveyor at x 2920</text>
+<text x="125.20" y="136.50" font-size="2.55" class="td" text-anchor="start" >gravity, 260 mm at 4 deg</text>
+<text x="211.20" y="136.50" font-size="2.55" class="td" text-anchor="start" >18 mm of fall across the transfer plate</text>
+<rect x="16.00" y="137.80" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="141.10" font-size="2.55" class="td" text-anchor="start" >2.7</text>
+<text x="31.20" y="141.10" font-size="2.55" class="td" text-anchor="start" >Pouch reaches the transport belt at x 2680</text>
+<text x="125.20" y="141.10" font-size="2.55" class="td" text-anchor="start" >M5 carries it -X at 0.30 m/s</text>
+<text x="211.20" y="141.10" font-size="2.55" class="td" text-anchor="start" >Belt-entry photo-eye starts the travel timer</text>
+<text x="17.20" y="145.70" font-size="2.55" class="td" text-anchor="start" >2.8</text>
+<text x="31.20" y="145.70" font-size="2.55" class="td" text-anchor="start" >Next pouch is called</text>
+<text x="125.20" y="145.70" font-size="2.55" class="td" text-anchor="start" >the cycle repeats</text>
+<text x="211.20" y="145.70" font-size="2.55" class="td" text-anchor="start" >1300 / hour. Pouches sit 840 mm apart on the belt</text>
+<rect x="16.00" y="147.00" width="388.00" height="4.60" class="band" />
+<text x="17.20" y="150.30" font-size="2.55" class="td" text-anchor="start" >+</text>
+<text x="31.20" y="150.30" font-size="2.55" class="td" text-anchor="start" >Pouch meets the parked blade</text>
+<text x="125.20" y="150.30" font-size="2.55" class="td" text-anchor="start" >no motor moves — the belt does the work</text>
+<text x="211.20" y="150.30" font-size="2.55" class="td" text-anchor="start" >It is swept off the front edge of the belt at 38 deg</text>
+<text x="17.20" y="154.90" font-size="2.55" class="td" text-anchor="start" >+</text>
+<text x="31.20" y="154.90" font-size="2.55" class="td" text-anchor="start" >Pouch slides down the apron</text>
+<text x="125.20" y="154.90" font-size="2.55" class="td" text-anchor="start" >gravity, 120 mm at 20.6 deg</text>
+<text x="211.20" y="154.90" font-size="2.55" class="td" text-anchor="start" >It drops 66 mm and lands FLAT on the stack: PILED(slot)</text>
+<line x1="16.00" y1="156.20" x2="404.00" y2="156.20" class="hair"/>
+<text x="16.00" y="167.50" font-size="3.6" class="stitle" text-anchor="start" >THE SAME THING AS A BAR — 1300 POUCHES / HOUR</text>
+<text x="16.00" y="178.50" font-size="2.6" class="td" text-anchor="start" >M1 feed</text>
+<rect x="50.00" y="175.50" width="250.00" height="4.40" class="band" />
+<rect x="50.00" y="175.50" width="25.00" height="4.40" class="bought" />
+<text x="16.00" y="184.50" font-size="2.6" class="td" text-anchor="start" >M2 conveyor</text>
+<rect x="50.00" y="181.50" width="250.00" height="4.40" class="band" />
+<rect x="75.00" y="181.50" width="183.33" height="4.40" class="bought" />
+<text x="16.00" y="190.50" font-size="2.6" class="td" text-anchor="start" >M3 tamp</text>
+<rect x="50.00" y="187.50" width="250.00" height="4.40" class="band" />
+<rect x="133.33" y="187.50" width="66.67" height="4.40" class="bought" />
+<text x="16.00" y="196.50" font-size="2.6" class="td" text-anchor="start" >M4 opener</text>
+<rect x="50.00" y="193.50" width="250.00" height="4.40" class="band" />
+<rect x="208.33" y="193.50" width="33.33" height="4.40" class="bought" />
+<text x="16.00" y="202.50" font-size="2.6" class="td" text-anchor="start" >plate</text>
+<rect x="50.00" y="199.50" width="250.00" height="4.40" class="band" />
+<rect x="258.33" y="199.50" width="16.67" height="4.40" class="bought" />
+<text x="16.00" y="208.50" font-size="2.6" class="td" text-anchor="start" >M5 belt</text>
+<rect x="50.00" y="205.50" width="250.00" height="4.40" class="band" />
+<rect x="275.00" y="205.50" width="25.00" height="4.40" class="bought" />
+<line x1="50.00" y1="173.50" x2="50.00" y2="211.50" class="hair"/>
+<text x="50.00" y="172.10" font-size="2.4" class="note" text-anchor="middle" >0.0 s</text>
+<line x1="133.33" y1="173.50" x2="133.33" y2="211.50" class="hair"/>
+<text x="133.33" y="172.10" font-size="2.4" class="note" text-anchor="middle" >1.0 s</text>
+<line x1="216.67" y1="173.50" x2="216.67" y2="211.50" class="hair"/>
+<text x="216.67" y="172.10" font-size="2.4" class="note" text-anchor="middle" >2.0 s</text>
+<line x1="300.00" y1="173.50" x2="300.00" y2="211.50" class="hair"/>
+<text x="300.00" y="172.10" font-size="2.4" class="note" text-anchor="middle" >3.0 s</text>
+<text x="316.00" y="175.50" font-size="2.6" class="note" text-anchor="start" >M5 and M6 are off this chart on purpose. The</text>
+<text x="316.00" y="178.70" font-size="2.6" class="note" text-anchor="start" >belt runs continuously, and the paddle only</text>
+<text x="316.00" y="181.90" font-size="2.6" class="note" text-anchor="start" >indexes on a run change — typically once every</text>
+<text x="316.00" y="185.10" font-size="2.6" class="note" text-anchor="start" >few hundred pouches. Neither is on the critical</text>
+<text x="316.00" y="188.30" font-size="2.6" class="note" text-anchor="start" >path, which is why 1300/h is set by the</text>
+<text x="316.00" y="191.50" font-size="2.6" class="note" text-anchor="start" >applicator alone.</text>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 7 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" class="sheet"><defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="6.4" refY="2.2" orient="auto">
+<path d="M0,0 L7,2.2 L0,4.4 z" fill="#0b4f9e"/></marker>
+<marker id="f" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#12873f"/></marker>
+<marker id="m" markerWidth="7" markerHeight="7" refX="4.2" refY="2.6" orient="auto">
+<path d="M0,0 L6,2.6 L0,5.2 z" fill="#b3540f"/></marker>
+<pattern id="hatch" width="2.2" height="2.2" patternTransform="rotate(45)"
+ patternUnits="userSpaceOnUse">
+<line x1="0" y1="0" x2="0" y2="2.2" stroke="#7c8794" stroke-width="0.55"/></pattern>
+</defs><rect x="0.00" y="0.00" width="420.00" height="297.00" class="" fill="#fff"/>
+<rect x="8.00" y="8.00" width="404.00" height="281.00" class="solid" />
+<text x="16.00" y="20.00" font-size="5.0" class="vtitle" text-anchor="start" >B1-200 / 8   CONNECTIONS — POWER, AIR, NETWORK, SIGNAL</text>
+<text x="404.00" y="20.00" font-size="3.0" class="note" text-anchor="end" >one line per service · not to scale</text>
+<line x1="16.00" y1="24.00" x2="404.00" y2="24.00" class="hair"/>
+<text x="16.00" y="34.00" font-size="3.4" class="stitle" text-anchor="start" >230 V — ONE 16 A CIRCUIT, FOUR OUTLETS</text>
+<rect x="16.00" y="38.00" width="46.00" height="13.00" class="box" />
+<text x="39.00" y="43.20" font-size="2.9" class="th" text-anchor="middle" >230 V / 16 A</text>
+<text x="39.00" y="47.40" font-size="2.4" class="note" text-anchor="middle" >one circuit</text>
+<rect x="70.00" y="38.00" width="46.00" height="13.00" class="box" />
+<text x="93.00" y="43.20" font-size="2.9" class="th" text-anchor="middle" >4-way IP44</text>
+<text x="93.00" y="47.40" font-size="2.4" class="note" text-anchor="middle" >under the top, x 4900</text>
+<path d="M62.0,44.5 L70.0,44.5" class="pwr"/>
+<rect x="130.00" y="30.00" width="70.00" height="11.00" class="box" />
+<text x="132.50" y="36.60" font-size="2.7" class="th" text-anchor="start" >Zebra ZD421t</text>
+<text x="197.50" y="36.60" font-size="2.5" class="note" text-anchor="end" >200 W</text>
+<rect x="130.00" y="43.00" width="70.00" height="11.00" class="box" />
+<text x="132.50" y="49.60" font-size="2.7" class="th" text-anchor="start" >PL400e applicator</text>
+<text x="197.50" y="49.60" font-size="2.5" class="note" text-anchor="end" >150 W</text>
+<rect x="130.00" y="56.00" width="70.00" height="11.00" class="box" />
+<text x="132.50" y="62.60" font-size="2.7" class="th" text-anchor="start" >24 V / 10 A PSU</text>
+<text x="197.50" y="62.60" font-size="2.5" class="note" text-anchor="end" >240 W</text>
+<rect x="130.00" y="69.00" width="70.00" height="11.00" class="box" />
+<text x="132.50" y="75.60" font-size="2.7" class="th" text-anchor="start" >SORT-CTRL</text>
+<text x="197.50" y="75.60" font-size="2.5" class="note" text-anchor="end" >40 W</text>
+<path d="M116.0,44.5 L123.0,44.5" class="pwr"/>
+<path d="M123.0,35.5 L123.0,74.5" class="pwr"/>
+<path d="M123.0,35.5 L130.0,35.5" class="pwr"/>
+<path d="M123.0,48.5 L130.0,48.5" class="pwr"/>
+<path d="M123.0,61.5 L130.0,61.5" class="pwr"/>
+<path d="M123.0,74.5 L130.0,74.5" class="pwr"/>
+<text x="16.00" y="90.00" font-size="2.6" class="warn" text-anchor="start" >570 W peak across the whole block</text>
+<text x="16.00" y="102.00" font-size="3.4" class="stitle" text-anchor="start" >24 V DC — EVERYTHING THAT MOVES OR SENSES</text>
+<rect x="16.00" y="106.00" width="46.00" height="13.00" class="box" />
+<text x="39.00" y="111.20" font-size="2.9" class="th" text-anchor="middle" >24 V / 10 A PSU</text>
+<text x="39.00" y="115.40" font-size="2.4" class="note" text-anchor="middle" >240 W</text>
+<rect x="90.00" y="106.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="111.30" font-size="2.7" class="th" text-anchor="start" >M1 feed roller</text>
+<text x="197.50" y="111.30" font-size="2.5" class="note" text-anchor="end" >25 W</text>
+<rect x="90.00" y="116.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="121.30" font-size="2.7" class="th" text-anchor="start" >M2 bench conveyor</text>
+<text x="197.50" y="121.30" font-size="2.5" class="note" text-anchor="end" >40 W</text>
+<rect x="90.00" y="126.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="131.30" font-size="2.7" class="th" text-anchor="start" >M5 transport belt</text>
+<text x="197.50" y="131.30" font-size="2.5" class="note" text-anchor="end" >60 W</text>
+<rect x="90.00" y="136.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="141.30" font-size="2.7" class="th" text-anchor="start" >M6 NEMA23 via DM542</text>
+<text x="197.50" y="141.30" font-size="2.5" class="note" text-anchor="end" >60 W</text>
+<rect x="90.00" y="146.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="151.30" font-size="2.7" class="th" text-anchor="start" >12 x IR fill gate + LED</text>
+<text x="197.50" y="151.30" font-size="2.5" class="note" text-anchor="end" >9 W</text>
+<rect x="90.00" y="156.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="161.30" font-size="2.7" class="th" text-anchor="start" >2 x photo-eye</text>
+<text x="197.50" y="161.30" font-size="2.5" class="note" text-anchor="end" >3 W</text>
+<rect x="90.00" y="166.00" width="110.00" height="8.40" class="box" />
+<text x="92.50" y="171.30" font-size="2.7" class="th" text-anchor="start" >2 x solenoid valve</text>
+<text x="197.50" y="171.30" font-size="2.5" class="note" text-anchor="end" >8 W</text>
+<path d="M62.0,112.5 L78.0,112.5" class="pwr"/>
+<path d="M78.0,110.2 L78.0,170.2" class="pwr"/>
+<path d="M78.0,110.2 L90.0,110.2" class="pwr"/>
+<path d="M78.0,120.2 L90.0,120.2" class="pwr"/>
+<path d="M78.0,130.2 L90.0,130.2" class="pwr"/>
+<path d="M78.0,140.2 L90.0,140.2" class="pwr"/>
+<path d="M78.0,150.2 L90.0,150.2" class="pwr"/>
+<path d="M78.0,160.2 L90.0,160.2" class="pwr"/>
+<path d="M78.0,170.2 L90.0,170.2" class="pwr"/>
+<text x="16.00" y="190.00" font-size="3.4" class="stitle" text-anchor="start" >NETWORK</text>
+<rect x="16.00" y="194.00" width="46.00" height="13.00" class="box" />
+<text x="39.00" y="199.20" font-size="2.9" class="th" text-anchor="middle" >Switch / n8n</text>
+<text x="39.00" y="203.40" font-size="2.4" class="note" text-anchor="middle" >wired + WiFi</text>
+<rect x="90.00" y="190.00" width="110.00" height="11.00" class="box" />
+<text x="92.50" y="196.60" font-size="2.7" class="th" text-anchor="start" >Zebra, static IP, TCP 9100</text>
+<text x="197.50" y="196.60" font-size="2.5" class="note" text-anchor="end" >raw ZPL from n8n — no driver, no PC</text>
+<rect x="90.00" y="203.00" width="110.00" height="11.00" class="box" />
+<text x="92.50" y="209.60" font-size="2.7" class="th" text-anchor="start" >SORT-CTRL, MQTT</text>
+<text x="197.50" y="209.60" font-size="2.5" class="note" text-anchor="end" >subscribes to the run's variety + weight</text>
+<rect x="90.00" y="216.00" width="110.00" height="11.00" class="box" />
+<text x="92.50" y="222.60" font-size="2.7" class="th" text-anchor="start" >Pouch registry</text>
+<text x="197.50" y="222.60" font-size="2.5" class="note" text-anchor="end" >PRINTED on print, PILED(slot) on index</text>
+<path d="M62.0,200.5 L78.0,200.5" class="net"/>
+<path d="M78.0,195.5 L78.0,221.5" class="net"/>
+<path d="M78.0,195.5 L90.0,195.5" class="net"/>
+<path d="M78.0,208.5 L90.0,208.5" class="net"/>
+<path d="M78.0,221.5 L90.0,221.5" class="net"/>
+<text x="216.00" y="34.00" font-size="3.4" class="stitle" text-anchor="start" >COMPRESSED AIR — 6 BAR</text>
+<rect x="216.00" y="38.00" width="50.00" height="13.00" class="box" />
+<text x="241.00" y="43.20" font-size="2.9" class="th" text-anchor="middle" >6 bar, 8 mm main</text>
+<text x="241.00" y="47.40" font-size="2.4" class="note" text-anchor="middle" >tee'd off B2's line</text>
+<rect x="274.00" y="38.00" width="46.00" height="13.00" class="box" />
+<text x="297.00" y="43.20" font-size="2.9" class="th" text-anchor="middle" >FRL unit</text>
+<text x="297.00" y="47.40" font-size="2.4" class="note" text-anchor="middle" >x 4500</text>
+<path d="M266.0,44.5 L274.0,44.5" class="air"/>
+<rect x="334.00" y="30.00" width="70.00" height="11.00" class="box" />
+<text x="336.50" y="36.60" font-size="2.7" class="th" text-anchor="start" >PL400e tamp cylinder</text>
+<text x="401.50" y="36.60" font-size="2.5" class="note" text-anchor="end" >0.9 l / cycle</text>
+<rect x="334.00" y="43.00" width="70.00" height="11.00" class="box" />
+<text x="336.50" y="49.60" font-size="2.7" class="th" text-anchor="start" >Bag-opener venturi</text>
+<text x="401.50" y="49.60" font-size="2.5" class="note" text-anchor="end" >50 l/min free air</text>
+<rect x="334.00" y="56.00" width="70.00" height="11.00" class="box" />
+<text x="336.50" y="62.60" font-size="2.7" class="th" text-anchor="start" >Bag-opener arm cylinder</text>
+<text x="401.50" y="62.60" font-size="2.5" class="note" text-anchor="end" >0.3 l / cycle</text>
+<path d="M320.0,44.5 L327.0,44.5" class="air"/>
+<path d="M327.0,35.5 L327.0,61.5" class="air"/>
+<path d="M327.0,35.5 L334.0,35.5" class="air"/>
+<text x="325.40" y="34.30" font-size="2.3" class="note" text-anchor="end" >6 mm</text>
+<path d="M327.0,48.5 L334.0,48.5" class="air"/>
+<text x="325.40" y="47.30" font-size="2.3" class="note" text-anchor="end" >6 mm</text>
+<path d="M327.0,61.5 L334.0,61.5" class="air"/>
+<text x="325.40" y="60.30" font-size="2.3" class="note" text-anchor="end" >6 mm</text>
+<text x="216.00" y="96.00" font-size="3.4" class="stitle" text-anchor="start" >SIGNAL — 24 V I/O INTO SORT-CTRL</text>
+<text x="216.00" y="104.00" font-size="2.6" class="td" text-anchor="start" >Photo-eye x 4000</text>
+<path d="M294.0,103.0 L308.0,103.0" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="104.00" font-size="2.6" class="td" text-anchor="start" >PL400e trigger</text>
+<text x="216.00" y="110.60" font-size="2.6" class="td" text-anchor="start" >PL400e label-applied contact</text>
+<path d="M294.0,109.6 L308.0,109.6" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="110.60" font-size="2.6" class="td" text-anchor="start" >SORT-CTRL input</text>
+<text x="216.00" y="117.20" font-size="2.6" class="td" text-anchor="start" >Photo-eye x 2600</text>
+<path d="M294.0,116.2 L308.0,116.2" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="117.20" font-size="2.6" class="td" text-anchor="start" >SORT-CTRL, belt travel timer</text>
+<text x="216.00" y="123.80" font-size="2.6" class="td" text-anchor="start" >12 x IR fill gate</text>
+<path d="M294.0,122.8 L308.0,122.8" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="123.80" font-size="2.6" class="td" text-anchor="start" >SORT-CTRL inputs</text>
+<text x="216.00" y="130.40" font-size="2.6" class="td" text-anchor="start" >SORT-CTRL</text>
+<path d="M294.0,129.4 L308.0,129.4" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="130.40" font-size="2.6" class="td" text-anchor="start" >DM542 STEP / DIR / EN</text>
+<text x="216.00" y="137.00" font-size="2.6" class="td" text-anchor="start" >SORT-CTRL</text>
+<path d="M294.0,136.0 L308.0,136.0" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="137.00" font-size="2.6" class="td" text-anchor="start" >M1, M2, M5 enable + PWM</text>
+<text x="216.00" y="143.60" font-size="2.6" class="td" text-anchor="start" >E-stop loop</text>
+<path d="M294.0,142.6 L308.0,142.6" class="sig" marker-end="url(#m)"/>
+<text x="312.00" y="143.60" font-size="2.6" class="td" text-anchor="start" >cuts 24 V motion only; the printer stays live</text>
+<text x="216.00" y="150.00" font-size="2.5" class="note" text-anchor="start" >The E-stop loop is the only one with a safety role: it drops 24 V motion and leaves the printer alive, so a stop never costs a half-printed label.</text>
+<text x="216.00" y="168.00" font-size="3.4" class="stitle" text-anchor="start" >WHAT EACH SERVICE IS FOR</text>
+<text x="216.00" y="175.00" font-size="2.6" class="note" text-anchor="start" >Power moves things. Air only ever does two jobs in this block:</text>
+<text x="216.00" y="178.20" font-size="2.6" class="note" text-anchor="start" >press the label on, and part the two films of the pouch.</text>
+<text x="216.00" y="181.40" font-size="2.6" class="note" text-anchor="start" >Network carries identity and nothing else — the QR printed</text>
+<text x="216.00" y="184.60" font-size="2.6" class="note" text-anchor="start" >here is what makes a pouch a database row, and every block</text>
+<text x="216.00" y="187.80" font-size="2.6" class="note" text-anchor="start" >downstream only ever reads it back. Signal is what ties the</text>
+<text x="216.00" y="191.00" font-size="2.6" class="note" text-anchor="start" >six movers to the two photo-eyes and the twelve fill gates;</text>
+<text x="216.00" y="194.20" font-size="2.6" class="note" text-anchor="start" >there is no PLC anywhere in it.</text>
+<rect x="254.00" y="259.00" width="150.00" height="22.00" class="tbl" />
+<line x1="254.00" y1="267.00" x2="404.00" y2="267.00" class="solid"/>
+<line x1="354.00" y1="259.00" x2="354.00" y2="281.00" class="solid"/>
+<text x="256.00" y="264.60" font-size="2.7" class="th" text-anchor="start" >CBDOO Automated Doypack Line</text>
+<text x="356.00" y="264.60" font-size="2.7" class="td" text-anchor="start" >REV F  ·  2026-07-27</text>
+<text x="256.00" y="274.00" font-size="3.2" class="tbig" text-anchor="start" >B1-200  MECHANICAL DETAIL  ·  sheet 8 of 8</text>
+<text x="356.00" y="274.00" font-size="3.0" class="tval" text-anchor="start" >FOR REVIEW</text>
+<text x="16.00" y="285.00" font-size="2.5" class="note" text-anchor="start" >All dimensions in mm. Frame: x 0 = west face of B1 (B2 side), y 0 = walkway, z 0 = floor. Flow runs -X.</text></svg>

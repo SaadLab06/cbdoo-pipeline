@@ -1,0 +1,20 @@
+# Runtime for the line service. Deliberately short.
+#
+# Not here, and why:
+#   paho-mqtt   — no broker in v1; FastAPI's WebSocket carries the same messages
+#   sqlalchemy  — five tables and hand-written SQL; an ORM would be more code, not less
+#   zebra/label libs — ZPL is text over a socket, stdlib does it
+#   opencv      — the QR readers decode in hardware and present as USB-HID keyboards
+
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+pyserial>=3.5          # scales only; the whole decision layer imports and tests without it
+
+# Only for a USB label printer (a `windows:<queue>` printer target). A network printer
+# is a plain socket and needs nothing. Windows only, so it is not a hard requirement:
+#   pip install pywin32
+
+# dev
+pytest>=8.0
+httpx>=0.27            # required by fastapi.testclient

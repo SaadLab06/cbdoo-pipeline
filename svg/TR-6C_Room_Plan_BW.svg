@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="644" viewBox="0 0 680 644">
+<title>TR-6C Top room plan, 4.0 x 5.0 m, door top-left, positions of every element</title>
+<rect width="680" height="644" fill="#ffffff"/>
+<rect x="40" y="60" width="600" height="480" rx="2" fill="none" stroke="#777777" stroke-width="1"/>
+<rect x="50" y="48" width="90" height="22" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="95.0" y="63" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">Door</text>
+<line x1="95" y1="70" x2="95" y2="294" stroke="#777777" stroke-width="0.5" stroke-dasharray="4 3"/>
+<rect x="556" y="156" width="84" height="288" rx="4" fill="#D9D9D9" stroke="#333333" stroke-width="0.5"/>
+<text x="598.0" y="290" font-family="Arial" font-size="14" fill="#000000" text-anchor="middle">Bin rack</text>
+<text x="598.0" y="306" font-family="Arial" font-size="12" fill="#333333" text-anchor="middle">117 bins</text>
+<text x="598.0" y="322" font-family="Arial" font-size="12" fill="#333333" text-anchor="middle">1.9 m tall</text>
+<rect x="520" y="156" width="36" height="288" rx="2" fill="none" stroke="#777777" stroke-width="0.7" stroke-dasharray="4 3"/>
+<circle cx="538" cy="300" r="8" fill="none" stroke="#222222" stroke-width="1" stroke-dasharray="3 2"/>
+<polyline points="478,306 478,318 538,318 538,310" fill="none" stroke="#222222" stroke-width="1.5"/><polyline points="535.2,315.3 538,310 540.8,315.3" fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="451" y="66" width="54" height="24" rx="4" fill="#BDBDBD" stroke="#000000" stroke-width="0.5"/>
+<text x="478.0" y="82" font-family="Arial" font-size="12" fill="#222222" text-anchor="middle">Reject</text>
+<rect x="451" y="96" width="54" height="48" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="478.0" y="116" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">Check</text>
+<text x="478.0" y="132" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">0.01 g</text>
+<rect x="451" y="150" width="54" height="156" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="478.0" y="172" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">V-mouth</text>
+<text x="478.0" y="187" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">rails</text>
+<text x="478.0" y="242" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">FR-900</text>
+<text x="478.0" y="257" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">sealer</text>
+<text x="478.0" y="272" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">runs ↓</text>
+<line x1="496" y1="196" x2="484" y2="226" stroke="#777777" stroke-width="0.7"/>
+<line x1="460" y1="196" x2="472" y2="226" stroke="#777777" stroke-width="0.7"/>
+<rect x="414" y="108" width="30" height="426" rx="4" fill="#ECECEC" stroke="#000000" stroke-width="0.5"/>
+<line x1="429" y1="520" x2="429" y2="300" stroke="#222222" stroke-width="1.5"/><polyline points="426.2,305.3 429,300 431.8,305.3" fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320" y="108" width="90" height="36" rx="4" fill="#FFFFFF" stroke="#000000" stroke-width="0.5"/>
+<text x="365.0" y="130" font-family="Arial" font-size="12" fill="#333333" text-anchor="middle">P1 pusher</text>
+<line x1="410" y1="122" x2="449" y2="122" stroke="#222222" stroke-width="1.5"/><polyline points="443.7,119.2 449,122 443.7,124.8" fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320" y="172" width="90" height="34" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="365.0" y="193" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">QR scanner</text>
+<rect x="280" y="250" width="100" height="44" rx="4" fill="#ECECEC" stroke="#000000" stroke-width="0.5"/>
+<text x="330.0" y="270" font-family="Arial" font-size="14" fill="#000000" text-anchor="middle">Cross-belt</text>
+<text x="330.0" y="286" font-family="Arial" font-size="12" fill="#333333" text-anchor="middle">runs up ↑</text>
+<line x1="380" y1="272" x2="412" y2="272" stroke="#777777" stroke-width="0.5" stroke-dasharray="4 3"/>
+<rect x="52" y="360" width="360" height="54" rx="4" fill="none" stroke="#777777" stroke-width="0.7" stroke-dasharray="4 3"/>
+<text x="232" y="391" font-family="Arial" font-size="12" fill="#444444" text-anchor="middle">3rd belt only if the room is 4.0 m long</text>
+<rect x="52" y="420" width="360" height="54" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="64" y="440" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">Buffer belt 1 · 2 lanes · travel →</text>
+<line x1="412" y1="447" x2="52" y2="447" stroke="#777777" stroke-width="0.5"/>
+<line x1="80" y1="462" x2="390" y2="462" stroke="#222222" stroke-width="1.5"/><polyline points="384.7,459.2 390,462 384.7,464.8" fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="52" y="480" width="360" height="54" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="64" y="500" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">Buffer belt 2 · 2 lanes · travel →</text>
+<line x1="412" y1="507" x2="52" y2="507" stroke="#777777" stroke-width="0.5"/>
+<line x1="80" y1="522" x2="390" y2="522" stroke="#222222" stroke-width="1.5"/><polyline points="384.7,519.2 390,522 384.7,524.8" fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="43" y="296" width="92" height="54" rx="4" fill="#FFFFFF" stroke="#000000" stroke-width="0.5"/>
+<text x="89.0" y="316" font-family="Arial" font-size="14" fill="#000000" text-anchor="middle">Load spot</text>
+<text x="89.0" y="334" font-family="Arial" font-size="12" fill="#333333" text-anchor="middle">worker here</text>
+<line x1="89" y1="350" x2="89" y2="358" stroke="#222222" stroke-width="1.5"/><polyline points="91.8,352.7 89,358 86.2,352.7" fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="450" y="560" width="190" height="64" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="462" y="580" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">Dashed strip by the rack</text>
+<text x="462" y="595" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">= X-Z gantry travel.</text>
+<text x="462" y="610" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">Dashed circle = drop point.</text>
+<rect x="245" y="560" width="190" height="64" rx="4" fill="#F4F4F4" stroke="#666666" stroke-width="0.5"/>
+<text x="257" y="580" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">Room drawn 4.0 × 5.0 m:</text>
+<text x="257" y="595" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">belts 3.0 m, 2 belts, 120</text>
+<text x="257" y="610" font-family="Arial" font-size="12" fill="#444444" text-anchor="start">bags. 4 to 6 m all fit.</text>
+<rect x="40" y="560" width="190" height="64" rx="4" fill="#FFFFFF" stroke="#000000" stroke-width="0.5"/>
+<text x="52" y="580" font-family="Arial" font-size="12" fill="#333333" text-anchor="start">Worker: door → load spot,</text>
+<text x="52" y="595" font-family="Arial" font-size="12" fill="#333333" text-anchor="start">3 steps. Loads, presses</text>
+<text x="52" y="610" font-family="Arial" font-size="12" fill="#333333" text-anchor="start">START, leaves. Aisle empty.</text>
+</svg>

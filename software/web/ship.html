@@ -1,0 +1,294 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO : poste d'expédition</title>
+<!--
+  THE BENCH APP. Runs on the laptop at the expedition table, and only there.
+
+  All three devices are plugged into that laptop:
+    - the presentation scanner is an HID keyboard -> it types into #scan and hits Enter
+    - the foot pedal is an HID keyboard mapped to F13 -> keydown, not USB
+    - the webcam is UVC -> getUserMedia
+
+  It is not portable to the tablet, and that is not a limitation we chose. getUserMedia
+  only runs in a secure context: http://localhost qualifies, http://192.168.x.x does
+  not. A tablet loading this page over the LAN would silently get no camera. The tablet
+  gets /view instead, which needs no devices.
+
+  Sequence (docs/EXPEDITION_TABLE.md section 2): scan bin -> fill mailer, scan extras ->
+  PEDAL -> label + seal -> toss in the sack. The pedal is the gate: the server refuses
+  SHIPPED without a stored photo, so a parcel cannot be closed unphotographed even if
+  this page is bypassed entirely.
+
+  Variety names and SKUs come from WooCommerce product titles, which shop staff can
+  edit, so nothing is interpolated into HTML - only into text nodes.
+-->
+<style>
+  :root { --bg:#12141a; --fg:#e8eaf0; --dim:#8b91a3; --card:#1c1f27; --line:#262a34;
+          --go:#26c281; --wait:#ffd68a; --bad:#ff6b7d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; gap:1rem; align-items:center; padding:.75rem 1rem; background:var(--card); }
+  #state { margin-left:auto; font-size:.85rem; color:var(--dim); }
+  #scan { position:absolute; opacity:0; pointer-events:none; }
+  .wrap { padding:1rem; display:grid; gap:1rem; grid-template-columns:1fr 340px; }
+  .card { background:var(--card); border-radius:12px; padding:1rem; }
+  h2 { margin:.2rem 0 .8rem; font-size:1rem; color:var(--dim);
+       text-transform:uppercase; letter-spacing:.06em; }
+  .order { font-size:2rem; font-weight:700; }
+  #step { grid-column:1/-1; border-radius:12px; padding:.9rem 1.1rem; font-size:1.35rem;
+          font-weight:700; background:#22262f; color:var(--fg); }
+  #step.go   { background:#0d3226; color:var(--go); }
+  #step.wait { background:#3a2a08; color:var(--wait); }
+  #step.bad  { background:#3a1116; color:var(--bad); }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; gap:.75rem; align-items:center; padding:.6rem 0;
+       border-bottom:1px solid var(--line); font-size:1.15rem; }
+  li:last-child { border:0; }
+  li .tick { width:1.6rem; height:1.6rem; border-radius:6px; background:#2f3542;
+             display:grid; place-items:center; flex:0 0 auto; }
+  li.done .tick { background:var(--go); color:#062015; }
+  li.done { color:var(--dim); text-decoration:line-through; }
+  li .amt { margin-left:auto; color:var(--dim); }
+  .xl { background:#3a2a08; color:var(--wait); border-radius:10px; padding:.75rem 1rem;
+        margin-bottom:.75rem; font-size:1.1rem; }
+  button { font:inherit; font-size:1.05rem; padding:.9rem; border:0; border-radius:10px;
+           width:100%; background:#2f3542; color:var(--fg); cursor:pointer; margin-top:.6rem; }
+  button.primary { background:#3b6df0; }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  #missing { color:var(--bad); font-size:.95rem; margin-top:.6rem; }
+  video, img#shot { width:100%; border-radius:10px; background:#000; display:block; }
+  #camwarn { display:none; background:#3a1116; color:var(--bad); border-radius:10px;
+             padding:.75rem; font-size:.95rem; }
+  #err { grid-column:1/-1; background:#3a1116; color:var(--bad); border-radius:10px;
+         padding:1rem; display:none; font-size:1.1rem; }
+</style>
+
+<header><b>Poste d'expédition</b><span id="state">connexion…</span></header>
+<input id="scan" autofocus autocomplete="off">
+
+<div class="wrap">
+  <div id="err"></div>
+  <div id="step">Scannez un bac</div>
+
+  <div class="card">
+    <h2>Bac</h2>
+    <div class="order" id="order">Scannez un bac</div>
+    <div id="carrier" style="color:var(--dim)"></div>
+
+    <div id="xlbox"></div>
+
+    <h2 style="margin-top:1.2rem">Sachets</h2>
+    <ul id="pouches"></ul>
+
+    <h2 style="margin-top:1.2rem">Produits annexes</h2>
+    <ul id="extras"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Photo colis</h2>
+    <video id="cam" autoplay muted playsinline></video>
+    <img id="shot" hidden alt="photo du colis">
+    <div id="camwarn">Caméra indisponible. Ouvrez cette page sur le portable via
+      http://localhost:8000/ship (une adresse réseau bloque la caméra).</div>
+    <button id="snap">PHOTO (pédale)</button>
+    <button id="finish" class="primary" disabled>COLIS TERMINÉ</button>
+    <div id="missing"></div>
+    <h2 style="margin-top:1.4rem">Comptage transporteurs</h2>
+    <ul id="carriers"></ul>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const scan = $("#scan");
+let bin = null, busy = false;
+
+// The scanner types wherever the focus is, so the focus is never allowed to leave.
+const refocus = () => scan.focus();
+addEventListener("click", refocus);
+addEventListener("blur", () => setTimeout(refocus, 0), true);
+setInterval(refocus, 1000);
+
+function err(m){ const b=$("#err"); b.textContent=m; b.style.display=m?"block":"none"; }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+const post = (p, b) => api(p, {method:"POST", headers:{"content-type":"application/json"},
+                               body: b ? JSON.stringify(b) : undefined});
+
+// -- DOM building. Text goes in as text; only structure is authored here. -------------
+function li(opts) {
+  const el = document.createElement("li");
+  if (opts.done) el.className = "done";
+  const tick = document.createElement("span");
+  tick.className = "tick";
+  tick.textContent = opts.done ? "✓" : "";
+  el.append(tick, document.createTextNode(opts.label));
+  if (opts.amount) {
+    const a = document.createElement("span");
+    a.className = "amt";
+    a.textContent = opts.amount;
+    el.append(a);
+  }
+  if (opts.id != null) el.dataset.id = opts.id;
+  if (opts.sku != null) el.dataset.sku = opts.sku;
+  return el;
+}
+
+function fill(ul, items, emptyText) {
+  ul.replaceChildren();
+  if (!items.length) {
+    const e = document.createElement("li");
+    e.style.color = "var(--dim)";
+    e.textContent = emptyText;
+    ul.append(e);
+    return;
+  }
+  ul.append(...items);
+}
+
+// The one line the operator actually reads. Same rules as the tablet's banner, because
+// they are two views of one parcel and disagreeing about the next move is worse than
+// either of them being wrong.
+function step() {
+  const el = $("#step");
+  const set = (cls, text) => { el.className = cls; el.textContent = text; };
+  if (!bin) return set("", "Scannez un bac");
+  const missingPouch = bin.pouches.filter(
+    p => p.status !== "SORTED" && p.status !== "SHIPPED").length;
+  if (missingPouch)
+    return set("bad", missingPouch + " sachet(s) manquant(s). Mettez le bac de côté.");
+  const pending = bin.extras.filter(e => !e.picked).length;
+  if (pending) return set("wait", "Scannez " + pending + " produit(s) annexe(s)");
+  if (!bin.photo) return set("wait", "Colis ouvert sur le tapis → PÉDALE");
+  set("go", "Étiquette, fermez, dans le sac");
+}
+
+function render() {
+  $("#order").textContent = "Commande " + bin.order_no;
+  $("#carrier").textContent = bin.carrier || "";
+
+  const xl = $("#xlbox");
+  xl.replaceChildren(...bin.xl_reminders.map(t => {
+    const d = document.createElement("div");
+    d.className = "xl";
+    d.textContent = t;
+    return d;
+  }));
+
+  fill($("#pouches"), bin.pouches.map(p => li({
+    done: p.status === "SORTED" || p.status === "SHIPPED",
+    label: `${p.variety}, ${p.format_g} g`,
+    amount: p.net_g ? p.net_g.toFixed(2) + " g" : "",
+  })), "aucun");
+
+  fill($("#extras"), bin.extras.map(e => li({
+    done: !!e.picked, label: `${e.sku} ×${e.qty}`, id: e.id, sku: e.sku,
+  })), "aucun");
+
+  $("#finish").disabled = !bin.can_ship;
+  $("#missing").textContent = bin.missing.join(" · ");
+  step();
+}
+
+async function reload() {
+  bin = await api("/bin/" + encodeURIComponent(bin.bin_id));
+  render();
+}
+
+function clear() {
+  bin = null;
+  $("#order").textContent = "Scannez un bac";
+  $("#carrier").textContent = "";
+  $("#xlbox").replaceChildren();
+  $("#pouches").replaceChildren();
+  $("#extras").replaceChildren();
+  $("#shot").hidden = true; $("#cam").hidden = false;
+  $("#finish").disabled = true; $("#missing").textContent = "";
+  err(""); step();
+}
+
+scan.addEventListener("keydown", async e => {
+  if (e.key !== "Enter") return;
+  const code = scan.value.trim(); scan.value = "";
+  if (!code) return;
+  err("");
+  // With a parcel open, a code matching one of its extras ticks that extra off.
+  // Anything else is read as a bin QR, which is how you switch parcels without a
+  // "cancel" button nobody would find.
+  if (bin) {
+    const row = [...$("#extras").children].find(x => x.dataset.sku === code);
+    if (row) {
+      try { await post("/ship/pick/" + row.dataset.id); await reload(); }
+      catch (ex) { err(ex.message); }
+      return;
+    }
+  }
+  try { bin = await api("/bin/" + encodeURIComponent(code)); render(); }
+  catch (ex) { err(ex.message); }
+});
+
+// -- camera ---------------------------------------------------------------------------
+navigator.mediaDevices?.getUserMedia({video:{width:1280, height:720}})
+  .then(s => $("#cam").srcObject = s)
+  .catch(() => { $("#cam").hidden = true; $("#camwarn").style.display = "block"; });
+
+// Foot pedal (PCsensor HID, mapped to F13) and the on-screen button do the same thing.
+addEventListener("keydown", e => {
+  if (e.key === "F13") { e.preventDefault(); $("#snap").click(); }
+});
+
+$("#snap").onclick = async () => {
+  if (!bin) return err("Scannez un bac d'abord");
+  if (busy) return;                       // a pedal bounce must not upload twice
+  const v = $("#cam");
+  if (!v.videoWidth) return err("Caméra non disponible");
+  busy = true;
+  try {
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+    // Raw body, not multipart: the server writes exactly these bytes to
+    // photos/<order>.jpg, and that file existing IS the gate.
+    await api("/ship/photo/" + encodeURIComponent(bin.order_no),
+              {method:"POST", headers:{"content-type":"image/jpeg"}, body: blob});
+    const img = $("#shot");
+    img.src = URL.createObjectURL(blob); img.hidden = false; v.hidden = true;
+    await reload();
+  } catch (ex) { err(ex.message); }
+  finally { busy = false; }
+};
+
+$("#finish").onclick = async () => {
+  try {
+    await post("/ship/complete", {order_no: bin.order_no});
+    clear();
+    counts();
+  } catch (ex) { err(ex.message); }
+};
+
+async function counts() {
+  const c = await api("/carriers");
+  fill($("#carriers"), Object.entries(c).map(([k, v]) => {
+    const el = li({label: k, amount: String(v)});
+    el.querySelector(".tick").remove();
+    return el;
+  }), "aucun");
+}
+counts();
+
+const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+ws.onopen  = () => $("#state").textContent = "en ligne";
+ws.onclose = () => { $("#state").textContent = "hors ligne, reconnexion…";
+                     setTimeout(() => location.reload(), 3000); };
+ws.onmessage = ev => {
+  const m = JSON.parse(ev.data);
+  if (m.topic === "pouch.sorted" && bin && m.bin_id === bin.bin_id) reload();
+};
+</script>

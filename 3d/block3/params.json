@@ -1,0 +1,309 @@
+{
+  "_comment": "BLOCK 3 (DOUBLE-CHECK + SEALING, steps 16-19) — build-level detail for the blueprint and assembly guide.",
+  "_rule": "Shared dimensions are NOT repeated here. Belt heights, the safety zone and the block envelope come from ../engine/params.json via lineparams. This file holds only what is specific to building B3.",
+  "_units": "mm, EUR",
+  "meta": {
+    "project": "CBDOO Automated Doypack Line",
+    "assembly": "B3-300",
+    "block": "B3",
+    "title": "Double-check weighing + FR-900 sealing",
+    "steps": "Process steps 16-19",
+    "rev": "F",
+    "date": "2026-07-27",
+    "scale": "1:20",
+    "sheet": "1 of 1",
+    "drawn_by": "CBDOO Engineering",
+    "model": "blocks/block3_doublecheck_sealing_v4.scad",
+    "spec_source": "English/ADDENDUM_2026-07-22_FOLLOWUP_LUKAS_EN.md section A",
+    "bom_source": "English/HARDWARE_BOM_EN.md section 3",
+    "pdf": "CBDOO_B3_DoubleCheck_Sealing.pdf",
+    "summary": "Re-weighs every filled pouch against its own recorded tare, ejects the ones that fail, and feeds the survivors into a continuous band sealer that seals them on the fly. No operator stands here: the block is a pass-through, and the only manual job is emptying the reject bin."
+  },
+  "dims": {
+    "_note": "These are the numbers block3_doublecheck_sealing_v4.scad builds from. Anything derivable is computed in b3params.py, not typed.",
+    "buffer_x": 1500,
+    "buffer_len": 1500,
+    "buffer_w": 198,
+    "buffer_y": 120,
+    "gate_x": 1420,
+    "island_x": 950,
+    "island_stand_h": 752,
+    "granite_h": 100,
+    "sealer_x1": 1080,
+    "sealer_len": 780,
+    "sealer_belt_h": 118,
+    "guide_x": 1230,
+    "guide_len": 150,
+    "slide_x": 120,
+    "slide_span": 710,
+    "slide_drop": 60,
+    "pusher_z": 1350,
+    "cabinet_x1": 1700,
+    "cabinet_w": 360,
+    "cabinet_d": 200,
+    "cycle_s": 4
+  },
+  "schematic": {
+    "in": ["Filled, closed, unsealed pouches on the cross-transfer belt at 912 mm", "That pouch's own tare, stored against its QR at B2"],
+    "ops": [
+      ["16", "Buffer + meter", "1500 mm belt queues them; a gate releases one per cycle."],
+      ["17a", "Read", "Overhead QR reader identifies the pouch and pulls its tare."],
+      ["17b", "Weigh", "Static 0.01 g weighing on granite. No dynamic checkweigher."],
+      ["17c", "Judge", "Net = gross minus THIS bag's tare. Pass or eject, no human."],
+      ["18", "Seal", "FR-900 grips the pouch on its own belt and seals on the fly."],
+      ["19", "Hand off", "Gravity slide across the aisle into B4's gantry bucket."]
+    ],
+    "out": ["Sealed pouches at 909 mm into the B4 gantry bucket", "Rejects in the NOK bin, to be re-filled at B2", "Status per pouch: WEIGHED_OK / WEIGHED_REJECT -> SEALED"]
+  },
+  "_plan_note": "r = [x0,y0,x1,y1] in block-local mm. Flow runs -X here: the pouch enters at x 3000 and leaves at x 0. b3params.py fails if any rectangle falls outside the safety zone.",
+  "plan": [
+    {"r": [1500, 75, 3000, 323], "cls": "belt", "label": "1  BUFFER BELT VEVOR {buffer_len} x {buffer_w}"},
+    {"r": [1420, 30, 1460, 410], "cls": "made", "label": "2  METERING GATE — one pouch per cycle"},
+    {"r": [910, 60, 1380, 440], "cls": "made", "label": "3  GRANITE SLAB on its own stand"},
+    {"r": [980, 120, 1190, 280], "cls": "bought", "label": "4  RADWAG WTC 600 @ 0.01 g"},
+    {"r": [1030, 290, 1070, 330], "cls": "bought", "label": "5  OVERHEAD QR READER"},
+    {"r": [890, 390, 1310, 430], "cls": "rail", "label": "6  2-AXIS PUSHER"},
+    {"r": [990, 440, 1210, 600], "cls": "made", "label": null},
+    {"r": [980, 600, 1280, 860], "cls": "made", "label": "7  NOK REJECT BIN (walkway face)"},
+    {"r": [118, 120, 1080, 340], "cls": "bought", "label": "8  FR-900 BAND SEALER — already owned"},
+    {"r": [1080, 140, 1230, 220], "cls": "made", "label": "9  STAINLESS FEED GUIDE RAIL"},
+    {"r": [-590, 110, 124, 330], "cls": "made", "label": "10  EXIT GRAVITY SLIDE -> B4 BUCKET"},
+    {"r": [1340, 450, 1700, 660], "cls": "bought", "label": "11  ESP32 I/O CABINET"}
+  ],
+  "flow": [[2900, 200], [1700, 200], [1300, 190], [1120, 200], [900, 210], [400, 220], [-450, 200]],
+  "ga_dim_h": [[1500, 3000, "{buffer_len}"], [0, 3000, "{env_x1}"], [-710, 0, "{slide_span}"]],
+  "ga_dim_v": [[0, 900, "{env_depth}"]],
+  "heights": [
+    ["Buffer belt surface (in from B2)", "{belt_in}"],
+    ["Weighing pan", "{belt_in}"],
+    ["Sealer exit (out to B4)", "{belt_out}"],
+    ["Tallest point of the block", "{env_h}"]
+  ],
+  "install": [
+    ["Power", "One 230 V 16 A circuit. The FR-900 heat band is the load at about 700 W warming up, plus the buffer belt motor ~60 W and the ESP32 cabinet ~40 W. Give the sealer its own outlet — it cycles hard."],
+    ["Compressed air", "6 bar, ~20 l/min for the metering gate and the 2-axis pusher. Tee off the B2 supply."],
+    ["Network", "One wired drop to the ESP32 cabinet. The QR reader is TTL to the ESP32, not networked."],
+    ["Floor", "This is the block that cares. Level to 2 mm under the weighing island and keep it away from anything that vibrates — the granite slab is doing the same job as a EUR 882 anti-vibration plate for EUR {granite_eur}."],
+    ["Light", "300 lux is enough. Nobody works here; the light is for maintenance and for reading the reject bin."],
+    ["Space", "{env_x1} x {env_depth} mm hard against the SOUTH wall, from x {abs_x0} to x {abs_x1} in the room. The exit slide reaches a further {slide_span} mm west, across the B3/B4 aisle at {belt_out} mm — inside the south band, so the aisle stays walkable."]
+  ],
+  "open_items": [
+    ["The FR-900 height crank is set per batch", "All the bags in one run share a size, so a manual crank is enough and a motorised height axis is not. That stops being true the day runs start alternating 4 g and 100 g bags every few minutes. It is a cheap thing to motorise later; it is an expensive thing to discover on a Monday."],
+    ["The exit slide crosses the aisle", "The {slide_span} mm gravity slide sits at {belt_out} mm in the south band, so an operator can still step between B3 and B4 at floor level. Do not let anything else get stacked under it, or that stops being true."],
+    ["Reject bin emptying is unowned", "The block runs with nobody standing at it, which means nobody notices the NOK bin filling. Give it to whoever runs B2 — the rejects go back there anyway."]
+  ],
+  "interfaces": {
+    "in": {
+      "from": "B2 Filling, across the central walkway",
+      "what": "Filled, closed, unsealed pouches standing upright",
+      "height": "{belt_in} mm, matched to the cross-transfer conveyor within {tol} mm",
+      "container": "None — single file on the belt",
+      "rate": "15-20 pouches / min",
+      "mode": "BELT. The cross-transfer conveyor lands on the east end of the buffer belt."
+    },
+    "out": {
+      "to": "B4 Sorting + Shipping",
+      "what": "Sealed pouches, one per order line",
+      "height": "{belt_out} mm — 3 mm below the infeed by design, so the pouch always leaves downhill",
+      "container": "Dropped into the B4 gantry bucket",
+      "rate": "15-20 pouches / min",
+      "mode": "BELT into a {slide_span} mm gravity slide. No motor, no controls, nothing to commission."
+    }
+  },
+  "operation": {
+    "cycle": "{cycle_s} s per pouch, so 15-20 pouches / min — matched to B2 on purpose. The buffer belt absorbs the difference between an operator's rhythm and a machine's.",
+    "staffing": "0.05 operator. Nobody stands here. Someone empties the NOK bin and changes the sealer tape.",
+    "procedure": [
+      "Set the FR-900 band height for the batch on the manual crank, and let it reach temperature before the first pouch — a cold band makes a seal that looks right and is not.",
+      "Start the belt. From here the block runs itself: gate, read, weigh, judge, seal.",
+      "Watch the first five through the sealer and check the seal by hand. A weak seal at the start of a batch is a height-crank problem, not a machine problem.",
+      "Come back to empty the NOK bin. Every pouch in it goes back to B2 to be re-filled, not thrown away.",
+      "At the end of a batch, let the belt run empty before changing the crank height."
+    ],
+    "failure_modes": [
+      ["Everything rejects", "The stored tare is missing or wrong, usually because the pouch skipped B2's scan.", "Reject rate goes to 100 % rather than drifting — a giveaway that it is data, not weight"],
+      ["Weight reading unstable", "Something touching the granite slab: a cable, a bin, the pusher frame. The slab only works if nothing bridges it.", "Reading never settles; cycle time climbs"],
+      ["Weak or open seal", "Band height wrong for the batch, or the band has not reached temperature.", "Visible on the pouch; the sealer's own temperature readout"],
+      ["Pouch tips entering the sealer", "Guide rail out of line with the nip, or the pouch arrived leaning off the buffer belt.", "Jam at the FR-900 infeed, belt keeps running behind it"],
+      ["Pouch misses the gantry bucket", "The gravity slide's fall is too shallow, or the bucket was not parked at home.", "Sealed pouches on the floor in the B3/B4 aisle"]
+    ]
+  },
+  "software": {
+    "role": "B3 is the block that makes the whole per-bag tare idea pay. It does not compare a pouch against a nominal weight — it looks up the tare recorded for THAT bag at B2 and subtracts it, which is why a 0.01 g scale is sufficient where a nominal-tare line would need 0.001 g and a much more expensive scale.",
+    "components": [
+      ["Double-check rule", "ESP32 + n8n", "Not built", "Reads the QR, fetches that pouch's stored tare and target, subtracts, and decides pass or eject. One rule, one row, no sequence counting — a pouch pulled out of the flow shifts nothing."],
+      ["Pouch registry", "Database", "Built", "Advances the status to WEIGHED_OK or WEIGHED_REJECT, then to SEALED. A pouch physically cannot be recorded as SEALED without a WEIGHED_OK row before it."],
+      ["Reject loop", "n8n", "Not built", "A WEIGHED_REJECT pouch is put back on B2's work list rather than being written off, so the order stays complete and nobody re-prints a label."],
+      ["Sealer", "None", "N/A", "The FR-900 is deliberately outside the software. It is a continuous machine with its own belt and its own thermostat: there is nothing to command, only something to feed."]
+    ],
+    "notes": "Described only — see software/SOFTWARE_PLAN.md. Note what is NOT here: no dynamic checkweigher, no PLC, no machine vision. The block is three sensors and a rule."
+  },
+  "tools": "3 mm and 4 mm hex keys, 13 mm spanner, torque driver set to 5 Nm, 1 m spirit level, precision level for the island, multimeter, calibration mass, PTFE tape.",
+  "parts": [
+    {
+      "id": "P1", "item": 1, "name": "Radwag WTC 600 double-check scale",
+      "spec": "600 g x 0.01 g. It only has to resolve the difference between a good pouch and a short one, because the tare it subtracts is that individual bag's own.",
+      "material": "OEM unit", "sku": "WTC-600", "supplier": "Radwag EU",
+      "qty": 1, "unit_eur": 424, "in_line_bom": true
+    },
+    {
+      "id": "P2", "item": 2, "name": "Granite slab vibration decoupling",
+      "spec": "Surface-plate offcut, {granite_h} mm thick, on its own stand at {island_stand_h} mm. Replaces a EUR 882 KERN anti-vibration plate and does the same job: mass between the scale and the world.",
+      "material": "Granite", "sku": "B3-GRANITE-01", "supplier": "Stone merchant",
+      "qty": 1, "unit_eur": 95, "in_line_bom": true
+    },
+    {
+      "id": "P3", "item": 3, "name": "FR-900 continuous band sealer",
+      "spec": "TEAM ALREADY OWNS THIS. Continuous inline machine: it grips the bag on its own green belt, drags it through the heat band, cools and embosses, and drops it out sealed. There is nothing to automate inside it — only to feed it.",
+      "material": "OEM unit", "sku": "FR-900", "supplier": "Already owned",
+      "qty": 1, "unit_eur": 0, "in_line_bom": true
+    },
+    {
+      "id": "P4", "item": 4, "name": "VEVOR conveyor {buffer_len} x {buffer_w} mm",
+      "spec": "Buffer belt at {belt_in} mm. Its whole job is to absorb the difference between an operator's rhythm at B2 and a machine's cycle here.",
+      "material": "OEM unit", "sku": "VEVOR-{buffer_len}x{buffer_w}", "supplier": "VEVOR",
+      "qty": 1, "unit_eur": 251, "in_line_bom": true
+    },
+    {
+      "id": "P5", "item": 5, "name": "Stainless feed guide rail, {guide_len} mm",
+      "spec": "Two bent strips funnelling the upright pouch into the FR-900 nip, with a manual height crank set once per batch. All the bags in a run share a size, so a crank is enough.",
+      "material": "1.5 mm stainless", "sku": "B3-GUIDE-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 120, "in_line_bom": true
+    },
+    {
+      "id": "P6", "item": 6, "name": "Exit gravity slide, {slide_span} mm span",
+      "spec": "Folded sheet from the sealer exit at {belt_out} mm across the B3/B4 aisle into the gantry bucket, {slide_drop} mm of fall. No motor, no controls, nothing to commission.",
+      "material": "1.5 mm stainless", "sku": "B3-SLIDE-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 60, "in_line_bom": true
+    },
+    {
+      "id": "P7", "item": 7, "name": "Metering gate, pneumatic",
+      "spec": "Two posts, a cross rail and a 100 mm cylinder driving a blade across the belt. Releases exactly one pouch per cycle so the weighing island never sees two.",
+      "material": "40x40 extrusion + Airtac cylinder", "sku": "B3-GATE-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 140, "in_line_bom": false
+    },
+    {
+      "id": "P8", "item": 8, "name": "2-axis pusher over the island",
+      "spec": "Gantry at z {pusher_z} carrying a pneumatic pusher: on to the pan, then either on to the sealer feed or across to the NOK ramp.",
+      "material": "40x40 extrusion + 130 mm cylinder", "sku": "B3-PUSH-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 165, "in_line_bom": false
+    },
+    {
+      "id": "P9", "item": 9, "name": "NOK ejection ramp + reject bin",
+      "spec": "Ramp off the weighing pan into a bin on the WALKWAY face of the block. In v3 both sat 560 mm behind the line, against a wall, where nobody could empty them.",
+      "material": "1.5 mm stainless + PP bin", "sku": "B3-NOK-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 70, "in_line_bom": false
+    },
+    {
+      "id": "P10", "item": 10, "name": "ESP32 I/O cabinet",
+      "spec": "Drives the gate and the pusher, reads the QR module and the scale, publishes the verdict. Same firmware family as B1's SORT-CTRL and B4's gantry.",
+      "material": "IP54 enclosure", "sku": "B3-IO-01", "supplier": "Shop-assembled",
+      "qty": 1, "unit_eur": 88, "in_line_bom": false
+    },
+    {
+      "id": "P11", "item": 11, "name": "Weighing island stand and sealer stand",
+      "spec": "Two levelled frames: the island stand at {island_stand_h} mm carrying the granite, and the FR-900 stand set so the sealer belt lands at the right height for the batch.",
+      "material": "40x40 extrusion", "sku": "B3-STAND-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 160, "in_line_bom": false
+    },
+    {
+      "id": "P12", "item": 12, "name": "Fasteners, levelling feet and wiring loom",
+      "spec": "M5 T-nuts and cap screws, levelling feet, 24 V loom, 6 mm air line and fittings.",
+      "material": "Zinc / nylon", "sku": "B3-CONSUM", "supplier": "Generic",
+      "qty": 1, "unit_eur": 85, "in_line_bom": false
+    }
+  ],
+  "build_steps": [
+    {
+      "n": 1,
+      "text": "Set out and level the two machine stands along the south wall: the weighing island stand with its top at {island_stand_h} mm, and the FR-900 stand. Level the island stand to 2 mm — it is the only part of this line where levelling is a measurement rather than a habit.",
+      "parts": ["P11", "P12"],
+      "tools": "Precision level, 4 mm hex, torque driver",
+      "fasteners": "M5x12 cap screws + M5 T-nuts; levelling feet on all eight legs",
+      "cam": [1200, 400, 400, 4200]
+    },
+    {
+      "n": 2,
+      "text": "Fit the VEVOR buffer belt from x {buffer_x} to x {env_x1}, belt top {belt_in} mm, with its side guides. Its east end is where the cross-transfer conveyor from B2 lands, so set that end first and work west.",
+      "parts": ["P4"],
+      "tools": "4 mm hex, spirit level, feeler gauge",
+      "fasteners": "M5 T-nuts; floor feet under both ends",
+      "cam": [2250, 220, 950, 2400]
+    },
+    {
+      "n": 3,
+      "text": "Build the metering gate at x {gate_x}: two posts, the cross rail, and the pneumatic cylinder driving the blade across the belt. Set the blade so it holds a pouch without creasing it — it releases one per cycle, it does not clamp a queue.",
+      "parts": ["P7"],
+      "tools": "4 mm hex, 13 mm spanner, PTFE tape",
+      "fasteners": "M5 T-nuts; 6 mm push-fit air line",
+      "cam": [1440, 230, 1050, 1700]
+    },
+    {
+      "n": 4,
+      "text": "Build the weighing island: granite slab on the stand, then the Radwag WTC 600 on the granite with its pan at {belt_in} mm, then the draught shields. Nothing may bridge the slab — not a cable, not a bin, not the pusher frame. The slab is EUR {granite_eur} doing the job of a EUR 882 anti-vibration plate, and it only works if it is an island.",
+      "parts": ["P1", "P2"],
+      "tools": "Precision level, calibration mass",
+      "fasteners": "None — the scale must NOT be bolted down",
+      "cam": [1150, 250, 980, 1700]
+    },
+    {
+      "n": 5,
+      "text": "Fit the overhead QR reader and the stack light on their post beside the island. The reader identifies the pouch so the software can fetch THAT bag's tare; without it the whole per-bag tare scheme collapses back to a nominal weight.",
+      "parts": ["P12"],
+      "tools": "4 mm hex, multimeter",
+      "fasteners": "M5 T-nut post mount; TTL loom to the cabinet",
+      "cam": [1090, 300, 1080, 1400]
+    },
+    {
+      "n": 6,
+      "text": "Build the 2-axis pusher over the island at z {pusher_z}. It puts the pouch on the pan, then sends it either forward to the sealer feed or sideways to the NOK ramp. Set the stroke so it never touches the granite.",
+      "parts": ["P8"],
+      "tools": "4 mm hex, 13 mm spanner, steel rule",
+      "fasteners": "M5 T-nuts; 6 mm air line, twin cylinders",
+      "cam": [1100, 400, 1250, 1900]
+    },
+    {
+      "n": 7,
+      "text": "Fit the NOK ejection ramp off the pan and the reject bin below it, both on the WALKWAY face of the block. Placard the bin. It is on this face because in v3 it sat 560 mm behind the line against the wall, where an operator could not reach it — a reject bin nobody can empty is a reject bin that overflows.",
+      "parts": ["P9"],
+      "tools": "3 mm hex, rivet gun",
+      "fasteners": "M5x12 into the stand rails",
+      "cam": [1120, 640, 800, 1900]
+    },
+    {
+      "n": 8,
+      "text": "Set the FR-900 on its stand with the belt running -X, exit toward the west end. It is a continuous machine: it grips the bag on its own belt and seals on the fly, so there is nothing to wire and nothing to cycle. Set the band height on the manual crank for the first batch.",
+      "parts": ["P3"],
+      "tools": "13 mm spanner, steel rule",
+      "fasteners": "Machine feet on the stand, M8",
+      "cam": [600, 240, 1000, 2400]
+    },
+    {
+      "n": 9,
+      "text": "Fit the stainless feed guide rail between the island and the sealer nip. Match it to the nip within 3 mm — an upright filled pouch that leans on the way in is the single most likely jam in this block.",
+      "parts": ["P5"],
+      "tools": "Steel rule, feeler gauge, 3 mm hex",
+      "fasteners": "M5x12 with slotted holes for the crank adjustment",
+      "cam": [1150, 190, 1000, 1300]
+    },
+    {
+      "n": 10,
+      "text": "Fit the exit gravity slide from the sealer exit at {belt_out} mm across the {slide_span} mm B3/B4 aisle into the gantry bucket, then wire the ESP32 cabinet on the walkway face and commission. Run 20 pouches: confirm every pass seals, every fail ejects, and all 20 land in the bucket rather than in the aisle.",
+      "parts": ["P6", "P10"],
+      "tools": "4 mm hex, laptop, multimeter, 20 sample pouches",
+      "fasteners": "M5 T-nuts; M20 glands on the cabinet",
+      "cam": [300, 350, 750, 3400]
+    }
+  ],
+  "sign_off": [
+    ["Island stand level", "<= 2 mm"],
+    ["Nothing bridging the granite slab", "confirmed by hand"],
+    ["Scale calibrated against a known mass", "within 0.02 g"],
+    ["Buffer belt to cross-transfer step", "<= {tol} mm"],
+    ["Sealer exit to gantry bucket", "pouch lands in the bucket, 20/20"],
+    ["Seal strength, first five of a batch", "no peel by hand"],
+    ["Block envelope measured on the floor", "{env_x1} x {env_depth} mm"],
+    ["All M5 torqued", "5 Nm"]
+  ],
+  "_cam_note": "build_steps[].cam is [target_x, target_y, target_z, distance] for render_steps.py."
+}

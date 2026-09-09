@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO — Remplissage</title>
+<!--
+  Filling tablet (step 7-15). Served by the line service, opened in Fully Kiosk.
+
+  Two things drive the whole design:
+  1. A USB-HID barcode scanner types the payload then presses Enter. So the correct UI
+     is a single always-focused input that can never lose focus — no "click here to
+     scan" button, no modal that steals it. That is what #scan does.
+  2. The operator wears gloves and looks up from the scale for half a second at a time.
+     Hence the giant verdict block and colour doing the talking, not text.
+
+  NOT FINAL: the four-scale layout assumes the operator faces the scales left to right.
+  Sit with Lucho at the real bench before fixing the arrangement.
+-->
+<style>
+  :root { --bg:#12141a; --fg:#e8eaf0; --dim:#8b91a3; --card:#1c1f27; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; gap:1rem; align-items:center; padding:.75rem 1rem; background:var(--card); }
+  header b { font-size:1.1rem; }
+  #state { margin-left:auto; font-size:.85rem; color:var(--dim); }
+  #scan { position:absolute; opacity:0; pointer-events:none; }
+  .wrap { padding:1rem; display:grid; gap:1rem; grid-template-columns:1fr 1fr; }
+  .card { background:var(--card); border-radius:12px; padding:1rem; }
+  .pouch { grid-column:1/-1; display:flex; gap:1.5rem; align-items:baseline; flex-wrap:wrap; }
+  .pouch .variety { font-size:1.8rem; font-weight:600; }
+  .pouch .target { font-size:2.4rem; font-weight:700; }
+  .pouch .qr { color:var(--dim); font-family:ui-monospace,monospace; }
+  .verdict { grid-column:1/-1; border-radius:12px; padding:2rem 1rem; text-align:center;
+             font-size:3rem; font-weight:700; color:#0b0d11; background:#2a2e38; color:var(--dim); }
+  .verdict.green  { background:#26c281; color:#062015; }
+  .verdict.orange { background:#f0a132; color:#2a1a03; }
+  .verdict.red    { background:#e05260; color:#2a0409; }
+  .verdict.yellow { background:#e8d84a; color:#2a2603; }
+  .verdict small { display:block; font-size:1rem; font-weight:500; opacity:.8; margin-top:.35rem; }
+  .scale { text-align:center; }
+  .scale .name { color:var(--dim); font-size:.85rem; text-transform:uppercase; letter-spacing:.05em; }
+  .scale .val { font-size:2.2rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .scale .led { height:8px; border-radius:4px; background:#333; margin-top:.5rem; }
+  button { font:inherit; font-size:1.1rem; padding:1rem; border:0; border-radius:10px;
+           background:#2f3542; color:var(--fg); cursor:pointer; }
+  button.primary { background:#3b6df0; }
+  .row { grid-column:1/-1; display:grid; gap:.75rem; grid-template-columns:1fr 1fr; }
+  #err { grid-column:1/-1; background:#3a1116; color:#ffb3bd; border-radius:10px;
+         padding:1rem; display:none; font-size:1.1rem; }
+</style>
+
+<header>
+  <b>Remplissage</b>
+  <span id="state">connexion…</span>
+</header>
+<input id="scan" autofocus autocomplete="off">
+
+<div class="wrap">
+  <div id="err"></div>
+
+  <div class="card pouch">
+    <span class="variety" id="variety">— scannez un sachet —</span>
+    <span class="target" id="target"></span>
+    <span class="qr" id="qr"></span>
+  </div>
+
+  <div class="verdict" id="verdict">EN ATTENTE<small id="net"></small></div>
+
+  <div class="row">
+    <button id="tare">TARE (sachet vide)</button>
+    <button id="confirm" class="primary">VALIDER</button>
+  </div>
+
+  <div class="card scale" data-scale="1"><div class="name">Balance 1</div>
+    <div class="val">—</div><div class="led"></div></div>
+  <div class="card scale" data-scale="2"><div class="name">Balance 2</div>
+    <div class="val">—</div><div class="led"></div></div>
+  <div class="card scale" data-scale="3"><div class="name">Balance 3</div>
+    <div class="val">—</div><div class="led"></div></div>
+  <div class="card scale" data-scale="4"><div class="name">Balance 4</div>
+    <div class="val">—</div><div class="led"></div></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const scan = $("#scan");
+let pouch = null, lastNet = null;
+
+// The scanner is a keyboard. Never let anything else hold focus.
+const refocus = () => scan.focus();
+addEventListener("click", refocus);
+addEventListener("blur", () => setTimeout(refocus, 0), true);
+setInterval(refocus, 1000);
+
+function err(msg) {
+  const box = $("#err");
+  box.textContent = msg;
+  box.style.display = msg ? "block" : "none";
+}
+
+async function post(path, body) {
+  const r = await fetch(path, {method:"POST", headers:{"content-type":"application/json"},
+                              body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+function showVerdict(v, net) {
+  const map = {OK:["green","OK"], TOPUP:["orange","COMPLÉTER"],
+               UNDER:["red","INSUFFISANT"], OVER:["yellow","TROP"]};
+  const [cls, label] = map[v] || ["", v];
+  const el = $("#verdict");
+  el.className = "verdict " + cls;
+  el.firstChild.nodeValue = label;
+  $("#net").textContent = net == null ? "" : net.toFixed(2) + " g";
+}
+
+scan.addEventListener("keydown", async e => {
+  if (e.key !== "Enter") return;
+  const code = scan.value.trim();
+  scan.value = "";
+  if (!code) return;
+  err("");
+  try {
+    pouch = await post("/station/verify", {qr: code});
+    $("#variety").textContent = pouch.variety;
+    $("#target").textContent = pouch.target_g + " g";
+    $("#qr").textContent = pouch.qr;
+    showVerdict(null, null);
+  } catch (ex) { pouch = null; err(ex.message); }
+});
+
+$("#tare").onclick = async () => {
+  if (!pouch) return err("Scannez un sachet d'abord");
+  // The scale's own settled reading is pushed by the bridge; this button records it.
+  const grams = Number(document.querySelector('.scale .val').textContent) || 0;
+  try { await post("/station/tare", {qr: pouch.qr, tare_g: grams}); err(""); }
+  catch (ex) { err(ex.message); }
+};
+
+$("#confirm").onclick = async () => {
+  if (!pouch || lastNet == null) return err("Rien à valider");
+  try {
+    await post("/station/fill/confirm", {qr: pouch.qr, grams: lastNet});
+    pouch = null; lastNet = null;
+    $("#variety").textContent = "— scannez un sachet —";
+    $("#target").textContent = ""; $("#qr").textContent = "";
+    showVerdict(null, null); err("");
+  } catch (ex) { err(ex.message); }
+};
+
+// Live stream from the line service.
+const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+ws.onopen  = () => $("#state").textContent = "en ligne";
+ws.onclose = () => { $("#state").textContent = "hors ligne — reconnexion…";
+                     setTimeout(() => location.reload(), 3000); };
+ws.onmessage = ev => {
+  const m = JSON.parse(ev.data);
+  if (m.topic === "scale.reading") {
+    const card = document.querySelector(`.scale[data-scale="${m.scale}"]`);
+    if (card) {
+      card.querySelector(".val").textContent = m.grams.toFixed(2);
+      card.querySelector(".led").style.background = m.stable ? "#26c281" : "#555";
+    }
+  }
+  if (m.topic === "fill.verdict" && pouch && m.qr === pouch.qr) {
+    lastNet = m.net_g;
+    showVerdict(m.verdict, m.net_g);
+  }
+};
+</script>

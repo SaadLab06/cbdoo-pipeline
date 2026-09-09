@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1330" viewBox="0 0 1660 1330">
+<rect width="1660" height="1330" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-200</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">WEIGH STATION — DETAILS</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The three things that decide whether this station works: the height chain, the scan hoop, and keeping the balance isolated.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">C · ELEVATION — THE HEIGHT CHAIN</text>
+<text x="40.0" y="147.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Scale 1:2.6. Looking north at the island. Every working surface is on one plane; only the balance stands apart.</text>
+<line x1="40.0" y1="158.0" x2="1620.0" y2="158.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="90.0" y1="606.0" x2="910.0" y2="606.0" stroke="#1a1a1a" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="94.0" y1="606.0" x2="84.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="109.0" y1="606.0" x2="99.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="124.0" y1="606.0" x2="114.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="139.0" y1="606.0" x2="129.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="154.0" y1="606.0" x2="144.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="169.0" y1="606.0" x2="159.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="184.0" y1="606.0" x2="174.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="199.0" y1="606.0" x2="189.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="214.0" y1="606.0" x2="204.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="229.0" y1="606.0" x2="219.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="244.0" y1="606.0" x2="234.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="259.0" y1="606.0" x2="249.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="274.0" y1="606.0" x2="264.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="289.0" y1="606.0" x2="279.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="304.0" y1="606.0" x2="294.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="319.0" y1="606.0" x2="309.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="334.0" y1="606.0" x2="324.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="349.0" y1="606.0" x2="339.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="364.0" y1="606.0" x2="354.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="379.0" y1="606.0" x2="369.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="394.0" y1="606.0" x2="384.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="409.0" y1="606.0" x2="399.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="424.0" y1="606.0" x2="414.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="439.0" y1="606.0" x2="429.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="454.0" y1="606.0" x2="444.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="469.0" y1="606.0" x2="459.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="484.0" y1="606.0" x2="474.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="499.0" y1="606.0" x2="489.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="514.0" y1="606.0" x2="504.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="529.0" y1="606.0" x2="519.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="544.0" y1="606.0" x2="534.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="559.0" y1="606.0" x2="549.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="574.0" y1="606.0" x2="564.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="589.0" y1="606.0" x2="579.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="604.0" y1="606.0" x2="594.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="619.0" y1="606.0" x2="609.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="634.0" y1="606.0" x2="624.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="649.0" y1="606.0" x2="639.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="664.0" y1="606.0" x2="654.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="679.0" y1="606.0" x2="669.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="694.0" y1="606.0" x2="684.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="709.0" y1="606.0" x2="699.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="724.0" y1="606.0" x2="714.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="739.0" y1="606.0" x2="729.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="754.0" y1="606.0" x2="744.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="769.0" y1="606.0" x2="759.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="784.0" y1="606.0" x2="774.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="799.0" y1="606.0" x2="789.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="814.0" y1="606.0" x2="804.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="829.0" y1="606.0" x2="819.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="844.0" y1="606.0" x2="834.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="859.0" y1="606.0" x2="849.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="874.0" y1="606.0" x2="864.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="889.0" y1="606.0" x2="879.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<line x1="904.0" y1="606.0" x2="894.0" y2="621.0" stroke="#b4b4b4" stroke-width="0.8" stroke-linecap="round"/>
+<rect x="210.0" y="259.5" width="620.0" height="9.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="240.0" y1="268.5" x2="240.0" y2="606.0" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="800.0" y1="268.5" x2="800.0" y2="606.0" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round"/>
+<text x="842.0" y="264.5" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start">TABLE</text>
+<rect x="460.0" y="259.5" width="110.0" height="9.0" rx="0" fill="#ffffff" stroke="#ffffff" stroke-width="0"/>
+<line x1="460.0" y1="259.5" x2="460.0" y2="268.5" stroke="#1a1a1a" stroke-width="1.7" stroke-linecap="round"/>
+<line x1="570.0" y1="259.5" x2="570.0" y2="268.5" stroke="#1a1a1a" stroke-width="1.7" stroke-linecap="round"/>
+<rect x="482.0" y="294.1" width="66.0" height="311.9" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.9"/>
+<text x="515.0" y="366.1" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle">PLINTH</text>
+<text x="515.0" y="382.1" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#6e6e6e" font-weight="normal" text-anchor="middle">stands on the floor</text>
+<rect x="474.0" y="259.5" width="82.0" height="34.6" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.7"/>
+<rect x="464.0" y="252.5" width="102.0" height="7.0" rx="0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.9"/>
+<line x1="460.0" y1="273.5" x2="482.0" y2="273.5" stroke="#a8241b" stroke-width="2" stroke-linecap="round"/>
+<line x1="570.0" y1="273.5" x2="548.0" y2="273.5" stroke="#a8241b" stroke-width="2" stroke-linecap="round"/>
+<rect x="270.0" y="255.5" width="120.0" height="4.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="276.0" y="249.5" width="108.0" height="5.0" rx="0" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
+<rect x="276.0" y="243.5" width="108.0" height="5.0" rx="0" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
+<rect x="276.0" y="237.5" width="108.0" height="5.0" rx="0" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
+<rect x="276.0" y="231.5" width="108.0" height="5.0" rx="0" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
+<rect x="276.0" y="225.5" width="108.0" height="5.0" rx="0" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
+<rect x="276.0" y="219.5" width="108.0" height="5.0" rx="0" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
+<rect x="262.0" y="207.5" width="8.0" height="52.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.4"/>
+<rect x="390.0" y="207.5" width="8.0" height="52.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.4"/>
+<text x="330.0" y="197.5" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle">MAGAZINE</text>
+<rect x="625.0" y="151.7" width="30.0" height="9.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.6"/>
+<rect x="613.0" y="156.3" width="54.0" height="109.7" rx="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.5"/>
+<text x="640.0" y="280.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#6e6e6e" font-weight="normal" text-anchor="middle">bag hangs</text>
+<rect x="578.8" y="205.6" width="30.0" height="20.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="593.8" y1="209.4" x2="610.0" y2="209.4" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<rect x="671.2" y="205.6" width="30.0" height="20.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="686.2" y1="209.4" x2="670.0" y2="209.4" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<line x1="593.8" y1="138.2" x2="686.2" y2="138.2" stroke="#a8241b" stroke-width="1" stroke-linecap="round"/>
+<line x1="593.8" y1="133.2" x2="593.8" y2="143.2" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="686.2" y1="133.2" x2="686.2" y2="143.2" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<text x="640.0" y="131.2" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="bold" text-anchor="middle">240</text>
+<text x="571.8" y="213.4" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="end">SCAN HOOP</text>
+<rect x="772.0" y="182.5" width="60.0" height="77.0" rx="0" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.9"/>
+<line x1="802.0" y1="182.5" x2="706.0" y2="156.5" stroke="#1a1a1a" stroke-width="4.6" stroke-linecap="round"/>
+<line x1="706.0" y1="156.5" x2="612.0" y2="190.5" stroke="#1a1a1a" stroke-width="4.6" stroke-linecap="round"/>
+<circle cx="706.0" cy="156.5" r="5.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/>
+<line x1="612.0" y1="190.5" x2="612.0" y2="241.8" stroke="#1a1a1a" stroke-width="3.4" stroke-linecap="round"/>
+<polygon points="603.0,241.8 621.0,241.8 612.0,254.9" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.6"/>
+<line x1="148.0" y1="259.5" x2="148.0" y2="606.0" stroke="#1a1a1a" stroke-width="1" stroke-linecap="round"/>
+<line x1="143.0" y1="259.5" x2="153.0" y2="259.5" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="143.0" y1="606.0" x2="153.0" y2="606.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<text x="141.0" y="432.8" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle" transform="rotate(-90 141.0 432.8)">900  TABLE + PAN</text>
+<line x1="106.0" y1="294.1" x2="106.0" y2="606.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<line x1="101.0" y1="294.1" x2="111.0" y2="294.1" stroke="#6e6e6e" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="101.0" y1="606.0" x2="111.0" y2="606.0" stroke="#6e6e6e" stroke-width="1.3" stroke-linecap="round"/>
+<text x="99.0" y="450.1" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="middle" transform="rotate(-90 99.0 450.1)">810  PLINTH</text>
+<line x1="64.0" y1="182.5" x2="64.0" y2="606.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<line x1="59.0" y1="182.5" x2="69.0" y2="182.5" stroke="#6e6e6e" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="59.0" y1="606.0" x2="69.0" y2="606.0" stroke="#6e6e6e" stroke-width="1.3" stroke-linecap="round"/>
+<text x="57.0" y="394.2" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="bold" text-anchor="middle" transform="rotate(-90 57.0 394.2)">1100  ARM BASE</text>
+<text x="930.0" y="182.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Arm base 200 above the work plane</text>
+<text x="930.0" y="198.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">A SCARA works below its own shoulder. Standing it on a 200 pedestal keeps the</text>
+<text x="930.0" y="213.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">whole 900 plane inside the Z stroke and stops the arm body fouling a 285 mm bag</text>
+<text x="930.0" y="228.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">standing in the magazine.</text>
+<line x1="916.0" y1="178.5" x2="898.0" y2="178.5" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="898.0" y1="178.5" x2="817.0" y2="181.9" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="930.0" y="257.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Readers 120 each side of the hanging bag</text>
+<text x="930.0" y="272.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The NT-90 needs 80–150 mm to a 25 mm code, so 120 sits mid-band. CONFIRM the</text>
+<text x="930.0" y="287.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">real range with the supplier before the frame is cut — it is still an open item on the B3</text>
+<text x="930.0" y="302.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">buy list.</text>
+<line x1="916.0" y1="253.0" x2="898.0" y2="253.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="898.0" y1="253.0" x2="654.8" y2="208.3" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="930.0" y="331.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#a8241b" font-weight="bold" text-anchor="start">20 mm of air, all the way round the plinth</text>
+<text x="930.0" y="347.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The balance touches nothing but the floor. Its plinth rises through a clear hole in the</text>
+<text x="930.0" y="362.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">table. If the table and the plinth touch anywhere, the arm's own motion lands in the</text>
+<text x="930.0" y="377.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">load cell and the 0.001 g reading is fiction.</text>
+<line x1="916.0" y1="327.5" x2="898.0" y2="327.5" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="898.0" y1="327.5" x2="584.8" y2="275.9" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="40.0" y="700.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">D · SCAN HOOP</text>
+<text x="40.0" y="719.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Scale 1:2.2. Seen along the arm's path. The bag never lands.</text>
+<line x1="40.0" y1="730.0" x2="800.0" y2="730.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="284.0" y="778.0" width="32.0" height="8.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="300.0" y="770.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#6e6e6e" font-weight="normal" text-anchor="middle">cup</text>
+<rect x="264.0" y="786.0" width="72.0" height="128.2" rx="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<rect x="288.0" y="818.0" width="24.0" height="24.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.3"/>
+<rect x="200.3" y="822.0" width="32.0" height="22.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="232.3" y1="833.0" x2="262.0" y2="833.0" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<rect x="367.7" y="822.0" width="32.0" height="22.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.7"/>
+<line x1="367.7" y1="833.0" x2="338.0" y2="833.0" stroke="#a8241b" stroke-width="1.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+<text x="300.0" y="934.0" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#6e6e6e" font-weight="normal" text-anchor="middle">label may be on either face</text>
+<line x1="216.3" y1="964.0" x2="383.7" y2="964.0" stroke="#a8241b" stroke-width="1" stroke-linecap="round"/>
+<line x1="216.3" y1="959.0" x2="216.3" y2="969.0" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="383.7" y1="959.0" x2="383.7" y2="969.0" stroke="#a8241b" stroke-width="1.3" stroke-linecap="round"/>
+<text x="300.0" y="957.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="bold" text-anchor="middle">240 between readers</text>
+<text x="520.0" y="808.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">A hanging bag shows both faces</text>
+<text x="520.0" y="823.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The cup grips the face, so a 2 %-full bag hangs like a</text>
+<text x="520.0" y="838.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">rag. Both its faces end up vertical, which is exactly</text>
+<text x="520.0" y="853.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">what a pair of facing readers wants.</text>
+<line x1="506.0" y1="804.0" x2="488.0" y2="804.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="488.0" y1="804.0" x2="315.0" y2="807.7" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="520.0" y="880.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Costs nothing in floor or time</text>
+<text x="520.0" y="896.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">No plate, no ring slot, no extra move — the hoop sits</text>
+<text x="520.0" y="911.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">on the path the arm was taking anyway. Two readers,</text>
+<text x="520.0" y="926.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">€50.</text>
+<line x1="506.0" y1="876.5" x2="488.0" y2="876.5" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="488.0" y1="876.5" x2="375.0" y2="877.8" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="870.0" y="700.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">E · THE VACUUM CUP</text>
+<text x="870.0" y="719.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">30 mm bellows, on the flat face of the top bag.</text>
+<line x1="870.0" y1="730.0" x2="1620.0" y2="730.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<line x1="1000.0" y1="770.0" x2="1000.0" y2="802.0" stroke="#1a1a1a" stroke-width="3.4" stroke-linecap="round"/>
+<rect x="983.0" y="802.0" width="34.0" height="9.0" rx="3" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="977.0" y="811.0" width="46.0" height="9.0" rx="3" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="971.0" y="820.0" width="58.0" height="9.0" rx="3" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.5"/>
+<rect x="924.0" y="829.0" width="152.0" height="13.0" rx="5" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.6"/>
+<rect x="924.0" y="842.0" width="152.0" height="8.0" rx="3" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<rect x="924.0" y="850.0" width="152.0" height="8.0" rx="3" fill="#e6e6e6" stroke="#b4b4b4" stroke-width="1.2"/>
+<text x="1090.0" y="839.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">top bag of the stack</text>
+<line x1="970.0" y1="760.0" x2="1030.0" y2="760.0" stroke="#1a1a1a" stroke-width="1" stroke-linecap="round"/>
+<line x1="970.0" y1="755.0" x2="970.0" y2="765.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="1030.0" y1="755.0" x2="1030.0" y2="765.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<text x="1000.0" y="753.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">30</text>
+<text x="900.0" y="888.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">BAG</text>
+<text x="1040.0" y="888.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">FLAT SIZE</text>
+<text x="1200.0" y="888.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">MASS</text>
+<text x="1310.0" y="888.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="bold" text-anchor="start">HOW FULL</text>
+<line x1="900.0" y1="895.0" x2="1450.0" y2="895.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="900.0" y="914.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start">1 g / 4 g</text>
+<text x="1040.0" y="914.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">85 × 145</text>
+<text x="1200.0" y="914.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">6–9 g</text>
+<text x="1310.0" y="914.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">2 – 10 %</text>
+<text x="900.0" y="936.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start">10 g</text>
+<text x="1040.0" y="936.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">110 × 185</text>
+<text x="1200.0" y="936.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">~17 g</text>
+<text x="1310.0" y="936.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">11 %</text>
+<text x="900.0" y="958.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start">20 g</text>
+<text x="1040.0" y="958.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">130 × 225</text>
+<text x="1200.0" y="958.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">~28 g</text>
+<text x="1310.0" y="958.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">15 %</text>
+<text x="900.0" y="980.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start">50 g</text>
+<text x="1040.0" y="980.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">145 × 264</text>
+<text x="1200.0" y="980.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">~65 g</text>
+<text x="1310.0" y="980.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">36 %</text>
+<text x="900.0" y="1002.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="start">100 g</text>
+<text x="1040.0" y="1002.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">160 × 285</text>
+<text x="1200.0" y="1002.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">~115 g</text>
+<text x="1310.0" y="1002.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#6e6e6e" font-weight="normal" text-anchor="start">37 %</text>
+<line x1="900.0" y1="1009.0" x2="1450.0" y2="1009.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="900.0" y="1032.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">Force is not the issue. A 30 mm cup at -60 kPa lifts about 4 kg against a heaviest bag of 115 g. The cup is sized to bridge wrinkles in</text>
+<text x="900.0" y="1049.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="normal" text-anchor="start">slack film, not to carry weight — too big and a crease crosses the sealing lip and it leaks.</text>
+<text x="900.0" y="1074.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="bold" text-anchor="start">Vacuum comes from a small 12 V diaphragm pump and a solenoid, NOT a venturi. That keeps Block 3 clear of compressed air, which</text>
+<text x="900.0" y="1091.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="bold" text-anchor="start">has been an open decision on this block for weeks.</text>
+</svg>

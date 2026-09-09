@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B3 — Where the through-beam sensor goes</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 48px;
+    font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #111; background: #fff; max-width: 1080px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: 0.09em;
+    color: #666; font-weight: 600; margin: 34px 0 10px;
+    border-bottom: 1px solid #ddd; padding-bottom: 6px;
+  }
+  p.sub { margin: 0 0 6px; color: #555; font-size: 14px; }
+  figure { margin: 0; }
+  svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 13px; color: #555; margin-top: 8px; }
+
+  /* drawing */
+  .fill  { fill: #fff;    stroke: #000; stroke-width: 1.6; }
+  .shade { fill: #e9e9e9; stroke: #000; stroke-width: 1.6; }
+  .bag   { fill: #f6f6f6; stroke: #000; stroke-width: 1.6; }
+  .ghost { fill: none;    stroke: #999; stroke-width: 1.4; stroke-dasharray: 7 5; }
+  .beam  { fill: none;    stroke: #000; stroke-width: 2;   stroke-dasharray: 9 5; }
+  .lead  { fill: none;    stroke: #888; stroke-width: 1; }
+  .dim   { fill: none;    stroke: #000; stroke-width: 1.1; }
+  .ext   { fill: none;    stroke: #888; stroke-width: 0.9; }
+  .flow  { fill: none;    stroke: #000; stroke-width: 2.2; }
+
+  text { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; fill: #000; }
+  .t   { font-size: 13px; font-weight: 600; }
+  .tn  { font-size: 11.5px; fill: #555; }
+  .td  { font-size: 12px; font-weight: 600; }
+  .sn  { font-size: 13px; font-weight: 700; fill: #fff; }
+
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 14px; }
+  td { border-top: 1px solid #e2e2e2; padding: 7px 10px 7px 0; vertical-align: top; }
+  td.k { width: 190px; font-weight: 600; }
+  .note { background: #f7f7f7; border-left: 3px solid #000; padding: 11px 14px; margin-top: 22px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<h1>Block 3 — where the through-beam sensor goes</h1>
+<p class="sub">Q31 through-beam pair at the pick position &nbsp;·&nbsp; sides numbered 1–4 as you named them</p>
+
+<h2>Plan view — looking down at the end of the belt</h2>
+<figure>
+<svg viewBox="0 0 700 430" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+    <marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+    <marker id="d2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 0 L 0 5 L 10 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <!-- ============ belt ============ -->
+  <rect class="fill" x="120" y="120" width="400" height="200"/>
+
+  <!-- travel arrow -->
+  <path class="flow" d="M 140 220 H 205" marker-end="url(#a1)"/>
+  <text class="tn" x="122" y="205">bags in</text>
+
+  <!-- bag 2 (queued, touching) -->
+  <rect class="bag" x="300" y="140" width="110" height="160"/>
+  <text class="tn" x="325" y="226">BAG 2</text>
+
+  <!-- bag 1 at the pick position -->
+  <rect class="bag" x="410" y="140" width="110" height="160"/>
+  <text class="t"  x="432" y="216">BAG 1</text>
+  <text class="tn" x="424" y="234">at the stop</text>
+
+  <!-- end stop bracket, side 2 -->
+  <rect class="shade" x="520" y="110" width="22" height="220"/>
+  <text class="t" x="556" y="212">END</text>
+  <text class="t" x="556" y="229">STOP</text>
+
+  <!-- ============ pusher A, side 1 ============ -->
+  <rect class="shade" x="398" y="34" width="134" height="46"/>
+  <text class="t"  x="412" y="55">PUSHER A</text>
+  <text class="tn" x="412" y="72">70 mm paddle</text>
+  <!-- paddle: 70 mm wide, centred on bag 1 -> x 430..500 -->
+  <rect class="shade" x="430" y="92" width="70" height="16"/>
+  <!-- paddle sweep corridor -->
+  <rect class="ghost" x="430" y="108" width="70" height="224"/>
+  <text class="tn" x="330" y="352">paddle sweeps only inside</text>
+  <text class="tn" x="330" y="367">this dashed corridor</text>
+  <path class="lead" d="M 428 356 H 400 L 400 250"/>
+
+  <!-- push direction -->
+  <path class="flow" d="M 465 112 V 150" marker-end="url(#a1)"/>
+
+  <!-- ============ the sensor pair ============ -->
+  <!-- beam sits 8 mm upstream of the stop face => x = 512 -->
+  <rect class="fill" x="498" y="60" width="28" height="34"/>
+  <text class="td" x="536" y="76">EMITTER</text>
+  <text class="tn" x="536" y="91">on side 1</text>
+
+  <rect class="fill" x="498" y="346" width="28" height="34"/>
+  <text class="td" x="536" y="366">RECEIVER</text>
+  <text class="tn" x="536" y="381">on side 3</text>
+
+  <path class="beam" d="M 512 94 V 346"/>
+
+  <!-- clearance dimension: paddle downstream edge x=500 -> beam x=512 -->
+  <path class="ext" d="M 500 108 V 402"/>
+  <path class="ext" d="M 512 346 V 402"/>
+  <path class="dim" d="M 470 396 H 500" marker-end="url(#d1)"/>
+  <path class="dim" d="M 542 396 H 512" marker-end="url(#d1)"/>
+  <text class="td" x="392" y="400">12 mm clear</text>
+
+  <!-- pan / balance, side 3 -->
+  <rect class="ghost" x="300" y="336" width="120" height="70"/>
+  <text class="tn" x="312" y="376">TO THE PAN</text>
+
+  <!-- ============ side numbers ============ -->
+  <circle cx="300" cy="60"  r="15" fill="#000"/><text class="sn" x="295" y="65">1</text>
+  <text class="tn" x="222" y="65">actuator side</text>
+
+  <circle cx="622" cy="220" r="15" fill="#000"/><text class="sn" x="617" y="225">2</text>
+  <text class="tn" x="600" y="252">stop side</text>
+
+  <circle cx="220" cy="380" r="15" fill="#000"/><text class="sn" x="215" y="385">3</text>
+  <text class="tn" x="130" y="385">balance side</text>
+
+  <circle cx="86"  cy="220" r="15" fill="#000"/><text class="sn" x="81" y="225">4</text>
+  <text class="tn" x="34"  y="252">bags come in</text>
+</svg>
+<figcaption>
+  The paddle is 70 mm wide sitting inside a 110 mm bag, so its downstream edge stops 20 mm short of the
+  end stop. The beam runs 8 mm in front of the stop face — 12 mm clear of the paddle at its furthest reach.
+  The two sensor bodies bolt to the end-stop assembly, downstream of the corridor. The paddle never gets near them.
+</figcaption>
+</figure>
+
+<h2>Section — looking along the belt from side 4</h2>
+<figure>
+<svg viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="d3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+    <marker id="d4" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 10 0 L 0 5 L 10 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <!-- belt slab -->
+  <rect class="shade" x="180" y="170" width="340" height="20"/>
+  <text class="tn" x="300" y="207">BELT SURFACE, 200 wide</text>
+
+  <!-- bag cross-section, 160 wide x 30 tall -->
+  <rect class="bag" x="200" y="140" width="300" height="30"/>
+  <text class="tn" x="312" y="160">BAG, lying flat</text>
+
+  <!-- beam at 15 mm above belt -->
+  <path class="beam" d="M 140 156 H 560"/>
+  <rect class="fill" x="112" y="140" width="28" height="32"/>
+  <rect class="fill" x="560" y="140" width="28" height="32"/>
+  <text class="td" x="72"  y="128">EMITTER</text>
+  <text class="td" x="556" y="128">RECEIVER</text>
+
+  <!-- beam height dim -->
+  <path class="ext" d="M 180 170 H 108"/>
+  <path class="ext" d="M 140 156 H 108"/>
+  <path class="dim" d="M 118 120 V 156" marker-end="url(#d3)"/>
+  <path class="dim" d="M 118 190 V 170" marker-end="url(#d3)"/>
+  <text class="td" x="52" y="180">15</text>
+
+  <!-- ghosted paddle, 20 mm behind this plane -->
+  <rect class="ghost" x="150" y="128" width="18" height="42"/>
+  <text class="tn" x="66" y="232">paddle sits 20 mm behind</text>
+  <text class="tn" x="66" y="247">this plane, drawn ghosted</text>
+</svg>
+<figcaption>
+  Beam height is 15 mm above the belt — well inside a flat doypack's 25–40 mm thickness, and high enough
+  to ignore belt tracking wobble. Both bodies sit outboard of the 200 mm belt edges, nothing overhangs.
+</figcaption>
+</figure>
+
+<h2>Build numbers</h2>
+<table>
+  <tr><td class="k">Beam position</td><td>8 mm upstream of the end-stop face, crossing the belt from side 1 to side 3</td></tr>
+  <tr><td class="k">Beam height</td><td>15 mm above the belt surface</td></tr>
+  <tr><td class="k">Paddle width</td><td>70 mm (down from 90) — this is what buys the clearance</td></tr>
+  <tr><td class="k">Clearance to paddle</td><td>12 mm at the paddle's furthest downstream point</td></tr>
+  <tr><td class="k">Mounting</td><td>Both L-brackets bolt to the end-stop assembly, outboard of the belt edges</td></tr>
+  <tr><td class="k">Wiring</td><td>24 V DC, NPN, normally open. Beam broken = bag present.</td></tr>
+</table>
+
+<div class="note">
+  <strong>Zero-collision alternative.</strong> If 12 mm still feels tight to whoever builds it, mount a single
+  diffuse sensor on a post 150 mm above the belt looking straight down at the pick position. Nothing is
+  anywhere near the paddle, so collision is impossible. The paddle does pass through its view during the
+  push, which is harmless — the software ignores the sensor from the moment the push starts until the
+  paddle is home. That's the cheaper Q50 you found first.
+</div>
+
+</body>
+</html>

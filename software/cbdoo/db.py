@@ -1,0 +1,244 @@
+"""SQLite persistence for the line.
+
+ponytail: SQLite, not Postgres. One workshop mini-PC, one writer process, ~300 pouches
+and ~130 orders a day. WAL mode handles the tablet reads. Move to Postgres the day a
+second machine needs to write, not before.
+
+Every state change also lands in `events`, append-only. That table is the traceability
+record (schema Station B "every weighing logged") and the thing you read when a customer
+disputes a weight three weeks later.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any, Iterable
+
+from .domain import Status, check_transition
+
+SCHEMA = """
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS orders (
+    order_no    TEXT PRIMARY KEY,
+    source_id   TEXT,                       -- WooCommerce order id
+    carrier     TEXT,
+    status      TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN | PACKED | SHIPPED | CANCELLED
+    created_at  REAL NOT NULL,
+    shipped_at  REAL
+);
+
+CREATE TABLE IF NOT EXISTS order_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no    TEXT NOT NULL REFERENCES orders(order_no),
+    kind        TEXT NOT NULL,              -- POUCH | EXTRA (oils, gummies, accessories)
+    sku         TEXT,
+    variety     TEXT,
+    format_g    INTEGER,
+    qty         INTEGER NOT NULL DEFAULT 1,
+    picked      INTEGER NOT NULL DEFAULT 0  -- EXTRA lines: scanned at the shipping table
+);
+
+CREATE TABLE IF NOT EXISTS pouches (
+    qr          TEXT PRIMARY KEY,
+    order_no    TEXT NOT NULL REFERENCES orders(order_no),
+    seq         INTEGER NOT NULL,
+    variety     TEXT NOT NULL,
+    format_g    INTEGER NOT NULL,
+    status      TEXT NOT NULL,
+    tare_g      REAL,                       -- measured on THIS pouch at filling
+    net_g       REAL,
+    gross_g     REAL,
+    bin_id      TEXT,
+    reject_reason TEXT,
+    printed_at  REAL, filled_at REAL, weighed_at REAL, sealed_at REAL,
+    sorted_at   REAL, shipped_at REAL
+);
+
+CREATE TABLE IF NOT EXISTS bins (
+    bin_id      TEXT PRIMARY KEY,
+    row         INTEGER NOT NULL,
+    col         INTEGER NOT NULL,
+    kind        TEXT NOT NULL DEFAULT 'MATRIX',  -- MATRIX | XL | REWORK
+    order_no    TEXT,
+    state       TEXT NOT NULL DEFAULT 'EMPTY'
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          REAL NOT NULL,
+    station     TEXT NOT NULL,
+    qr          TEXT,
+    order_no    TEXT,
+    event       TEXT NOT NULL,
+    payload     TEXT
+);
+
+CREATE INDEX IF NOT EXISTS ix_pouches_order  ON pouches(order_no);
+CREATE INDEX IF NOT EXISTS ix_pouches_status ON pouches(status);
+CREATE INDEX IF NOT EXISTS ix_events_qr      ON events(qr);
+CREATE INDEX IF NOT EXISTS ix_events_ts      ON events(ts);
+"""
+
+
+def connect(path: str | Path = "cbdoo.db") -> sqlite3.Connection:
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    return conn
+
+
+# --------------------------------------------------------------------------------------
+# Writes
+# --------------------------------------------------------------------------------------
+
+
+def log_event(
+    conn: sqlite3.Connection,
+    station: str,
+    event: str,
+    qr: str | None = None,
+    order_no: str | None = None,
+    **payload: Any,
+) -> None:
+    conn.execute(
+        "INSERT INTO events (ts, station, qr, order_no, event, payload) VALUES (?,?,?,?,?,?)",
+        (time.time(), station, qr, order_no, event, json.dumps(payload) if payload else None),
+    )
+    conn.commit()
+
+
+def add_order(
+    conn: sqlite3.Connection,
+    order_no: str,
+    lines: Iterable[dict],
+    source_id: str | None = None,
+    carrier: str | None = None,
+) -> None:
+    """Insert an order and its lines. Idempotent on order_no — the WooCommerce webhook
+    fires more than once for the same order and must not duplicate pouches."""
+    if conn.execute("SELECT 1 FROM orders WHERE order_no=?", (order_no,)).fetchone():
+        return
+    conn.execute(
+        "INSERT INTO orders (order_no, source_id, carrier, created_at) VALUES (?,?,?,?)",
+        (order_no, source_id, carrier, time.time()),
+    )
+    for ln in lines:
+        conn.execute(
+            "INSERT INTO order_lines (order_no, kind, sku, variety, format_g, qty)"
+            " VALUES (?,?,?,?,?,?)",
+            (order_no, ln.get("kind", "POUCH"), ln.get("sku"), ln.get("variety"),
+             ln.get("format_g"), ln.get("qty", 1)),
+        )
+    conn.commit()
+    log_event(conn, "n8n", "ORDER_IMPORTED", order_no=order_no)
+
+
+def create_pouch(conn: sqlite3.Connection, qr: str, order_no: str, seq: int,
+                 variety: str, format_g: int) -> None:
+    conn.execute(
+        "INSERT OR IGNORE INTO pouches (qr, order_no, seq, variety, format_g, status, printed_at)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (qr, order_no, seq, variety, format_g, Status.PRINTED.value, time.time()),
+    )
+    conn.commit()
+    log_event(conn, "labeller", "PRINTED", qr=qr, order_no=order_no,
+              variety=variety, format_g=format_g)
+
+
+def get_pouch(conn: sqlite3.Connection, qr: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM pouches WHERE qr=?", (qr,)).fetchone()
+
+
+_TIMESTAMP_COLUMN = {
+    Status.FILLED: "filled_at",
+    Status.WEIGHED_OK: "weighed_at",
+    Status.WEIGHED_REJECT: "weighed_at",
+    Status.SEALED: "sealed_at",
+    Status.SORTED: "sorted_at",
+    Status.SHIPPED: "shipped_at",
+}
+
+
+def advance(conn: sqlite3.Connection, qr: str, nxt: Status, station: str,
+            **fields: Any) -> sqlite3.Row:
+    """Move a pouch to its next status, refusing illegal jumps.
+
+    Refusing is the point: it means a pouch cannot be sealed without having been weighed,
+    or shipped without having been sorted, no matter what order the stations fire in.
+    """
+    row = get_pouch(conn, qr)
+    if row is None:
+        raise KeyError(f"unknown pouch {qr!r}")
+    check_transition(Status(row["status"]), nxt)
+
+    sets, vals = ["status=?"], [nxt.value]
+    col = _TIMESTAMP_COLUMN.get(nxt)
+    if col:
+        sets.append(f"{col}=?")
+        vals.append(time.time())
+    for k, v in fields.items():
+        sets.append(f"{k}=?")
+        vals.append(v)
+    vals.append(qr)
+    conn.execute(f"UPDATE pouches SET {', '.join(sets)} WHERE qr=?", vals)
+    conn.commit()
+    log_event(conn, station, nxt.value, qr=qr, order_no=row["order_no"], **fields)
+    return get_pouch(conn, qr)
+
+
+def occupied_slots(conn: sqlite3.Connection) -> frozenset[tuple[int, int]]:
+    """Bins currently holding a live order — never reassign these under an operator."""
+    return frozenset(
+        (r["row"], r["col"])
+        for r in conn.execute("SELECT row, col FROM bins WHERE order_no IS NOT NULL")
+    )
+
+
+def set_bins(conn: sqlite3.Connection, allocations, clear_first: bool = False) -> None:
+    """Write a bin allocation.
+
+    `clear_first` is False by default: composing a new wave must not steal the bin an
+    operator is halfway through filling. Only a deliberate end-of-day reset clears.
+    """
+    if clear_first:
+        conn.execute("UPDATE bins SET order_no=NULL, state='EMPTY'")
+    for alloc in allocations:
+        for (r, c), bid in zip(alloc.bins, alloc.bin_ids):
+            conn.execute(
+                "INSERT INTO bins (bin_id, row, col, kind, order_no, state)"
+                " VALUES (?,?,?,'MATRIX',?,'FILLING')"
+                " ON CONFLICT(bin_id) DO UPDATE SET order_no=excluded.order_no,"
+                " state=excluded.state, row=excluded.row, col=excluded.col",
+                (bid, r, c, alloc.order_no),
+            )
+    conn.commit()
+
+
+def bin_for_order(conn: sqlite3.Connection, order_no: str) -> sqlite3.Row | None:
+    """First (lowest) bin of an order — where the gantry drops the next pouch.
+
+    Multi-bin orders fill their first bin before spilling into the neighbour; `capacity`
+    logic lives in api.py where the drop count is known.
+    """
+    return conn.execute(
+        "SELECT * FROM bins WHERE order_no=? ORDER BY row, col LIMIT 1", (order_no,)
+    ).fetchone()
+
+
+def order_progress(conn: sqlite3.Connection, order_no: str) -> dict:
+    """How complete is this order — drives the bin LED and the shipping checklist."""
+    rows = conn.execute(
+        "SELECT status, format_g FROM pouches WHERE order_no=?", (order_no,)
+    ).fetchall()
+    done = sum(1 for r in rows if r["status"] in
+               (Status.SORTED.value, Status.SHIPPED.value))
+    extras = conn.execute(
+        "SELECT COUNT(*) c FROM order_lines WHERE order_no=? AND kind='EXTRA' AND picked=0",
+        (order_no,),
+    ).fetchone()["c"]
+    return {"total": len(rows), "sorted": done, "extras_pending": extras}

@@ -1,0 +1,376 @@
+{
+  "_comment": "BLOCK 1 (LABELLING, steps 1-6) — build-level detail for the blueprint and assembly guide.",
+  "_rule": "Shared dimensions are NOT repeated here. bench_h, the safety zone and the block envelope come from ../engine/params.json via lineparams. This file holds only what is specific to building B1: its own internal geometry, the parts table, the assembly sequence, and the prose the blueprint prints.",
+  "_units": "mm, EUR",
+  "meta": {
+    "project": "CBDOO Automated Doypack Line",
+    "assembly": "B1-100",
+    "block": "B1",
+    "title": "Labelling + in-line hand-off station",
+    "steps": "Process steps 1-6",
+    "rev": "F",
+    "date": "2026-07-27",
+    "scale": "1:20",
+    "sheet": "1 of 1",
+    "drawn_by": "CBDOO Engineering",
+    "model": "blocks/block1_labelling_v6.scad",
+    "spec_source": "English/ADDENDUM_2026-07-22_FOLLOWUP_LUKAS_EN.md section B",
+    "bom_source": "English/HARDWARE_BOM_EN.md section 1",
+    "pdf": "CBDOO_B1_Labelling.pdf",
+    "summary": "Prints the front label and its QR from the n8n queue, applies it to an empty doypack on the fly, then belts the labelled pouch past twelve flat trays and lays it into the tray for the run in progress. One motor does the sorting because the queue is already sorted."
+  },
+  "dims": {
+    "_note": "These are the numbers block1_labelling_v4.scad builds from. Anything derivable (bank length, belt length, envelope) is computed in b1params.py, not typed.",
+    "bench_l": 2400,
+    "bench_w": 800,
+    "flow_y": 320,
+    "bank_x": 2500,
+    "bank_y": 0,
+    "bank_w": 640,
+    "bank_margin": 80,
+    "bank_end_margin": 200,
+    "tray_count": 12,
+    "tray_pitch": 210,
+    "tray_w": 150,
+    "tray_d": 210,
+    "tray_y": 40,
+    "tray_shelf_h": 750,
+    "tray_shelf_y1": 340,
+    "conv_riser": 18,
+    "apron_y0": 268,
+    "apron_y1": 380,
+    "blade_angle": 38,
+    "blade_offset": 130,
+    "belt_y": 380,
+    "belt_w": 200,
+    "belt_overhang": 40,
+    "plate_len": 260,
+    "rail_z_over_bench": 340,
+    "cabinet_w": 360,
+    "cabinet_d": 200,
+    "cabinet_h": 480,
+    "cabinet_gap": 200,
+    "cabinet_y1": 700,
+    "varieties": 4,
+    "weights": 3
+  },
+  "schematic": {
+    "in": ["Empty doypacks, flat, from stock", "Label + ribbon rolls", "n8n print queue (variety, then gram size)"],
+    "ops": [
+      ["1-3", "Load magazine", "Operator drops a stack of flat empties. Nothing here ever grips a pouch."],
+      ["4", "Print", "Zebra ZD421t, 300 dpi, ZPL over TCP 9100. No driver, no PC."],
+      ["5", "Apply", "PL400e applies the label as the pouch slides past. 1300 / hour."],
+      ["6a", "Belt", "Transfer plate, then the transport belt runs past all 12 trays."],
+      ["6b", "Divert", "One motor parks a paddle at the active tray; the pouch slides off flat."]
+    ],
+    "out": ["12 flat trays of labelled empties, one per variety x weight", "Status per pouch: PRINTED -> PILED(slot)"]
+  },
+  "_plan_note": "r = [x0,y0,x1,y1] in block-local mm. cls picks the fill. at = [dx,dy] in mm of PAPER from the rectangle's centre to its label. n/dx repeat the rectangle along X. b1params.py fails if any of these falls outside the derived envelope.",
+  "plan": [
+    {"r": [0, 0, 2400, 800], "cls": "made", "label": "LABELLING BENCH {bench_l} x {bench_w}", "at": [-4, -22], "anchor": "middle"},
+    {"r": [2500, 0, 5220, 640], "cls": "made", "label": "TRAY BANK BENCH {bank_l} x {bank_w}", "at": [10, -30], "anchor": "middle"},
+    {"r": [120, 490, 420, 750], "cls": "bought", "label": "1  LABEL + RIBBON ROLLS", "at": [-16, -12], "anchor": "end"},
+    {"r": [420, 380, 670, 620], "cls": "bought", "label": "2  ZEBRA ZD421t PRINTER", "at": [-6, -6], "anchor": "end"},
+    {"r": [800, 300, 1010, 554], "cls": "bought", "label": "3  POUCH MAGAZINE", "at": [-2, 14], "anchor": "middle"},
+    {"r": [760, 290, 2300, 550], "cls": "belt", "label": null},
+    {"r": [1290, 280, 1390, 580], "cls": "bought", "label": "4  PL400e APPLICATOR", "at": [8, -12], "anchor": "start"},
+    {"r": [1690, 350, 1790, 410], "cls": "made", "label": "5  BAG OPENER (venturi)", "at": [10, 12], "anchor": "start"},
+    {"r": [2300, 380, 2560, 580], "cls": "made", "label": "6  TRANSFER PLATE", "at": [-2, -16], "anchor": "middle"},
+    {"r": [2540, 380, 5140, 580], "cls": "belt", "label": "7  TRANSPORT BELT {belt_len} x {belt_w}", "at": [0, -9], "anchor": "middle"},
+    {"r": [2450, 580, 4970, 620], "cls": "rail", "label": "8  PADDLE RAIL — ONE motor, {rail_len} mm long", "at": [0, -3], "anchor": "middle"},
+    {"r": [2580, 40, 2730, 250], "cls": "made", "n": 12, "dx": 210, "label": "9  {tray_count} FLAT TRAYS @ {tray_pitch}", "at": [0, 12], "anchor": "middle"},
+    {"r": [5020, 340, 5220, 700], "cls": "bought", "label": "10  SORT-CTRL", "at": [8, 6], "anchor": "start"}
+  ],
+  "flow": [[900, 430], [2100, 460], [2430, 480], [3300, 480], [3480, 480], [3480, 200]],
+  "ga_dim_h": [[0, 2400, "{bench_l}"], [2500, 5220, "{bank_l}"], [0, 5220, "{env_x1}"]],
+  "ga_dim_v": [[0, 800, "{env_depth}"]],
+  "heights": [
+    ["Tray shelf, front of the bank bench", "{tray_shelf_h}"],
+    ["Worktop, both benches", "{bench_h}"],
+    ["Transport belt surface", "{belt_top}"],
+    ["Paddle rail", "{rail_z}"],
+    ["Tallest point of the block", "{env_h}"]
+  ],
+  "install": [
+    ["Power", "One 230 V 16 A socket circuit, 4 outlets at the bench. Peak draw is about 570 W across the whole block: Zebra ~200 W, PL400e ~150 W, belt motor ~60 W, paddle stepper ~60 W, SORT-CTRL ~40 W."],
+    ["Compressed air", "6 bar, ~50 l/min free air for the bag-opener venturi. Same supply as the fill station — plumb one line, tee it here."],
+    ["Network", "Wired Ethernet to the Zebra (static IP, n8n prints to TCP 9100 — no driver, no PC). SORT-CTRL needs WiFi or a second Ethernet drop for MQTT run changes."],
+    ["Floor", "Nothing special. Roughly 180 kg spread over eight levelling feet; the feet take out up to 15 mm of floor fall."],
+    ["Light", "500 lux at the worktop. The operator eyeballs label placement, and a dim bench is how misprints get through."],
+    ["Space", "{env_x1} x {env_depth} mm hard against the NORTH wall, from x {abs_x0} to x {abs_x1} in the room. It leaves the {walkway} mm central walkway clear."]
+  ],
+  "open_items": [
+    ["Bench length vs the aisle", "B1 is now {env_x1} mm long and the north row has {aisle} mm of aisle left between it and B2. If the tray bank ever grows past {tray_count} trays that aisle is what pays for it, at {tray_pitch} mm per tray. Seven more trays and the aisle is gone."],
+    ["Pouch placement test", "HARDWARE_BOM_EN.md is explicit: send sample pouches in all three formats (85/110/130) to DTM for a placement test BEFORE ordering the PL400e. Until that comes back, the whole applicator choice is an assumption."],
+    ["Tray allocation", "The {tray_count} trays assume {varieties} varieties x {weights} weights. Confirm that is the real live SKU list — if it grows past {tray_count}, the bank gets longer and so does the block."],
+    ["PL400e's own vacuum supply", "The applicator's pad holds each label by vacuum. The compressed-air budget on this line only covers the bag-opener's venturi (6 bar, ~50 l/min) — confirm with DTM whether the PL400e has a self-contained electric vacuum pump or also draws off shop air, and size the supply line for both if so."]
+  ],
+  "interfaces": {
+    "in": {
+      "from": "Stock (manual)",
+      "what": "Flat empty doypacks in stacks, plus label and ribbon rolls",
+      "height": "Loaded by hand into the magazine at {bench_h} mm",
+      "container": "Cardboard box of empties; the operator lays a stack in the magazine",
+      "rate": "One stack of ~200 covers a morning run"
+    },
+    "out": {
+      "to": "B2 Filling",
+      "what": "Labelled empty doypacks, lying flat, sorted into {tray_count} trays by variety and weight",
+      "height": "{tray_shelf_h} mm — the trays sit on B1's lower shelf so the apron can lay a pouch on top of a growing stack. B2's staging shelf is at {bench_h}, so the operator lifts a tray 100 mm on the way across; it is carried, not slid",
+      "container": "Flat aluminium tray {tray_w} x {tray_d} mm, carried by hand",
+      "rate": "1300 pouches / hour printed; the trays buffer the whole day's run",
+      "mode": "MANUAL. This is the one manual hand-off left in the line — see the operation guide."
+    }
+  },
+  "operation": {
+    "cycle": "1300 pouches / hour at the applicator (2.8 s each). The paddle only indexes when the run changes variety or weight, so its motion is off the critical path entirely.",
+    "staffing": "0.2 operator. Load the magazine, watch the first few labels, come back when a tray LED goes amber.",
+    "procedure": [
+      "Check the label and ribbon rolls have enough for the run. A mid-run ribbon change costs more than a spare roll.",
+      "Drop a stack of flat empties into the magazine. They lie flat — do not try to stand them up.",
+      "Start the run from the n8n queue. The Zebra prints and the PL400e applies with no further input.",
+      "Watch the first three pouches land. If the label is off-centre, stop and reset the applicator width guides before the run gets away from you.",
+      "Leave it. Come back when a tray's IR LED shows amber: that tray is full and the run must be broken out.",
+      "Lift each full tray straight up off its locating pins and carry it along the north row to B2's staging shelf. It comes off B1's {tray_shelf_h} mm shelf and goes onto B2's {bench_h} mm worktop — a 100 mm lift, a two-hand carry, roughly 2 kg."
+    ],
+    "failure_modes": [
+      ["Pouch tips over on the transfer plate", "Any lip over 3 mm at a joint. Re-shim the plate; the sign-off tolerance is there for this reason.", "Pouch jams at the belt entry, belt keeps running"],
+      ["Paddle misses a pouch", "Blade clearance to the belt drifted past 2 mm, or the belt is running faster than commissioned.", "Pouch rides past its tray to the end of the belt"],
+      ["Wrong tray fills", "The n8n queue changed variety without telling SORT-CTRL — an MQTT drop.", "Tray LED count disagrees with the queue count; SORT-CTRL logs the missed index"],
+      ["Tray fills silently", "IR gate dirty or unplugged. The LED stays green on a full tray.", "Pouches pile above the backstop and slide out"],
+      ["Blank or faint label", "Ribbon out, or the Zebra dropped its static IP.", "Zebra status LED, and n8n's print job never acknowledges"]
+    ]
+  },
+  "software": {
+    "role": "B1 is where a pouch becomes a database row. Everything downstream is a lookup against the QR printed here, so this block is the only one that CREATES identity rather than reading it.",
+    "components": [
+      ["Print queue composer", "PC", "Built", "Sorts the day's open orders into runs by variety, then by gram size, so pouches arrive at the tray bank already grouped. This is what makes a ONE-axis paddle sufficient — without it the block needs a per-pouch sorter."],
+      ["Label + QR generator", "n8n", "Built", "Emits native ZPL straight to the Zebra on TCP 9100. No print driver and no PC in the loop: the printer is a network device that speaks a text protocol."],
+      ["Pouch registry", "Database", "Built", "One row per pouch: QR id, variety, gram size, order, status. B1 writes PRINTED on print and PILED(slot) when the paddle indexes."],
+      ["SORT-CTRL firmware", "ESP32 + FluidNC", "Not built", "Subscribes to the run's current (variety, weight) over MQTT and moves the paddle to the matching slot. Reads the 12 IR gates and publishes a tray-full event. Same firmware family as the B4 gantry, which is the whole reason it is an ESP32 and not a PLC."]
+    ],
+    "notes": "Described only — see software/SOFTWARE_PLAN.md for the state machine, the fourteen-component inventory and the known defects. The state machine is enforced, not documented: a pouch cannot reach FILLED without a PRINTED row, so a hand-written label has no path through the line."
+  },
+  "tools": "3 mm and 4 mm hex keys, 13 mm spanner, torque driver set to 5 Nm, engineer's square, 1 m spirit level, multimeter, feeler gauge set.",
+  "parts": [
+    {
+      "id": "P1", "item": 1, "name": "Zebra ZD421t thermal transfer printer",
+      "spec": "300 dpi, Ethernet, ZPL over TCP 9100. 300 dpi is required for CBD legal text on the front label.",
+      "material": "OEM unit", "sku": "ZD4A043-301E00EZ", "supplier": "Zebra EU reseller",
+      "url": "https://www.zebra.com/us/en/products/printers/desktop/zd400-series/zd421.html",
+      "qty": 1, "unit_eur": 650, "in_line_bom": true
+    },
+    {
+      "id": "P2", "item": 2, "name": "DTM/Primera PL400e pouch labeler",
+      "spec": "Flat pouch widths 81-229 mm, covers 85/110/130. 1300 labels/h, tool-free changeover, 3 yr EU warranty.",
+      "material": "OEM unit", "sku": "PL400e", "supplier": "dtm-print.eu",
+      "url": "https://dtm-print.eu/en/pages/pl400e.html",
+      "qty": 1, "unit_eur": 1795, "in_line_bom": true
+    },
+    {
+      "id": "P3", "item": 3, "name": "Benchtop transport belt, {belt_len} x {belt_w} mm",
+      "spec": "Flat PU belt, {belt_len} mm between roller centres, food-contact EU 1935/2004. Runs +X behind the tray line.",
+      "material": "PU belt, alu frame", "sku": "BELT-{belt_len}x{belt_w}", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 150, "in_line_bom": true
+    },
+    {
+      "id": "P5", "item": 4, "name": "V-slot linear rail {rail_len} mm + carriage",
+      "spec": "Single axis along the back of the belt at z {rail_z}. Carries the deflector paddle only — no second axis, by design.",
+      "material": "40x40 V-slot, POM wheels", "sku": "VSLOT-40-{rail_len}", "supplier": "Motedis / OpenBuilds",
+      "url": "https://us.openbuilds.com/v-slot-20x40-linear-rail/",
+      "qty": 1, "unit_eur": 85, "in_line_bom": true
+    },
+    {
+      "id": "P6", "item": 5, "name": "NEMA23 stepper + driver, paddle axis",
+      "spec": "One motor for the whole sort. Indexes only when n8n reports the run changed variety or weight.",
+      "material": "Stepper + DM542 driver", "sku": "NEMA23-2.8A", "supplier": "Motedis / OpenBuilds",
+      "url": "https://www.motedis.com/en/Nema-23",
+      "qty": 1, "unit_eur": 45, "in_line_bom": true
+    },
+    {
+      "id": "P7", "item": 6, "name": "Deflector blade + fixed lay-down apron",
+      "spec": "Blade 330 x 90 x 2 stands in the belt path at {blade_angle} deg and is the ONLY moving part on this axis. The apron is one fixed {rail_len} mm plate spanning the whole tray line at 20.6 deg — it never moves, so it has nothing to clear. Gravity does the placing. See B1-200 detail C.",
+      "material": "2 mm folded aluminium blade, 1.5 mm stainless apron", "sku": "B1-PADDLE-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 40, "in_line_bom": true
+    },
+    {
+      "id": "P8", "item": 7, "name": "Flat sorting tray {tray_w} x {tray_d} mm",
+      "spec": "Shallow tray on the {tray_shelf_h} mm shelf, backstop 74 mm high on the operator face and NO lip on the belt side — the apron is the lip. Drops over two dia 6 locating pins so a full tray lifts straight out. Empty doypacks are thin and floppy: they lie FLAT and stack, never gripped, never dropped down a channel.",
+      "material": "1.5 mm aluminium", "sku": "B1-TRAY-01", "supplier": "Shop-fabricated",
+      "qty": 12, "unit_eur": 2.5, "in_line_bom": true
+    },
+    {
+      "id": "P9", "item": 8, "name": "IR fill sensor + status LED, per tray",
+      "spec": "Side-mounted IR gate reads stack height; LED green = space, amber = full. One per tray.",
+      "material": "IR reflective + 10 mm LED", "sku": "IR-E18-D80NK", "supplier": "Generic",
+      "url": "https://www.aliexpress.com/w/wholesale-E18-D80NK-infrared-photoelectric-sensor.html",
+      "qty": 12, "unit_eur": 1.5, "in_line_bom": true
+    },
+    {
+      "id": "P10", "item": 9, "name": "SORT-CTRL cabinet, ESP32 + FluidNC",
+      "spec": "Drives the single paddle axis, reads the {tray_count} IR gates, takes run changes from n8n over MQTT. Mounted on its side so its {cabinet_d} mm depth sets the block end, not its {cabinet_w} mm width.",
+      "material": "IP54 enclosure", "sku": "B1-SORTCTRL", "supplier": "Shop-assembled",
+      "url": "https://www.elecrow.com/6x-cnc-controller-for-fluidnc.html",
+      "qty": 1, "unit_eur": 88, "in_line_bom": true
+    },
+    {
+      "id": "P11", "item": 10, "name": "Cable chain, paddle axis",
+      "spec": "Follows the carriage over the full {rail_len} mm travel.",
+      "material": "Nylon, 15x30 inner", "sku": "CC-1530", "supplier": "Generic",
+      "url": "https://www.aliexpress.com/w/wholesale-cable-drag-chain-15x30.html",
+      "qty": 1, "unit_eur": 12, "in_line_bom": true
+    },
+    {
+      "id": "P12", "item": 11, "name": "Labelling bench {bench_l} x {bench_w} mm",
+      "spec": "Worktop at {bench_h} mm. Carries the printer, the applicator and the bag opener.",
+      "material": "40x40 extrusion + 25 mm top", "sku": "B1-BENCH-A", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 210, "in_line_bom": false
+    },
+    {
+      "id": "P13", "item": 12, "name": "Tray bank bench {bank_l} x {bank_w} mm, STEPPED top",
+      "spec": "Two levels: front y 0..{tray_shelf_y1} at {tray_shelf_h} mm carries the {tray_count} trays, rear y {tray_shelf_y1}..{bank_w} at {bench_h} mm carries the transport belt and the paddle rail. The step is what lets the apron deliver ABOVE a growing stack instead of into the side of it.",
+      "material": "40x40 extrusion + 25 mm top", "sku": "B1-BENCH-B", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 240, "in_line_bom": false
+    },
+    {
+      "id": "P15", "item": 13, "name": "Discharge transfer plate {plate_len} mm",
+      "spec": "Bridges the labelling bench outfeed to the transport belt in the same y band. Polished stainless, 4 deg fall, no lip at either end. In v4 this replaces a EUR 95 driven feed conveyor and a 90-degree turn.",
+      "material": "1.5 mm stainless", "sku": "B1-XFER-01", "supplier": "Shop-fabricated",
+      "qty": 1, "unit_eur": 35, "in_line_bom": false
+    },
+    {
+      "id": "P14", "item": 14, "name": "Fasteners, levelling feet and wiring loom",
+      "spec": "M5 T-nuts and cap screws, 8 levelling feet, 24 V loom, drag-chain wiring.",
+      "material": "Zinc / nylon", "sku": "B1-CONSUM", "supplier": "Generic",
+      "url": "https://www.motedis.com/en/Slot-profile-accessories",
+      "qty": 1, "unit_eur": 95, "in_line_bom": false
+    },
+    {
+      "id": "P16", "item": 15, "name": "Bag-opener pneumatics kit (venturi, cups, cylinder, valves)",
+      "spec": "CV-10HS venturi generator, 2x MAL16 cylinder, 2x 4V210-08 24 V solenoid valve, 2x bellows suction cup dia 48, 6 mm PU line and push-fits. HARDWARE_BOM_EN.md prices the Airtac clone set at under EUR 80 and notes the Festo/SMC equivalent is EUR 400+ — the clone is sufficient at this throughput. This is the ONLY bought-in content of station 5; the arms and the pivot post are shop-built.",
+      "material": "Airtac-clone pneumatics", "sku": "CV-10HS + MAL16 + 4V210-08", "supplier": "AliExpress / Landefeld",
+      "url": "https://www.aliexpress.com/w/wholesale-CV--10HS-vacuum-generator.html",
+      "qty": 1, "unit_eur": 80, "in_line_bom": true
+    },
+    {
+      "id": "P17", "item": 16, "name": "Silent oil-free compressor, line air supply",
+      "spec": "Serves the WHOLE line, not just B1 — B1 draws ~33 l/min (venturi 50 l/min at 14 pct duty, PL400e tamp 19.5 l/min, arm cylinder 6.5 l/min) and B2's own venturi adds ~5. Size for 100-150 l/min FAD with a 24-50 L receiver: the venturi takes its air in 0.4 s bursts and a small tank makes the motor restart on every pouch. Oil-free is not optional — oil mist has no place near an open food pouch. Note sellers quote aspirated displacement, which runs ~40 pct above true FAD.",
+      "material": "Oil-free piston, 24-50 L tank", "sku": "IMPLOTEX 1500W class", "supplier": "implotex.de",
+      "url": "https://www.implotex.de/silent-compressor",
+      "qty": 1, "unit_eur": 350, "in_line_bom": true
+    }
+  ],
+  "build_steps": [
+    {
+      "n": 1,
+      "text": "Assemble both bench frames from 40x40 extrusion and level them to a worktop height of {bench_h} mm. Butt them END TO END along the north wall: labelling bench worktop from x 0 to x {bench_l}, tray bank bench from x {bank_x} to x {env_x1}. Square both frames before final torque — every downstream alignment references these two tops, and in v4 the pouch travels in a straight line across both of them.",
+      "parts": ["P12", "P13", "P14"],
+      "tools": "Spirit level, engineer's square, 4 mm hex, torque driver",
+      "fasteners": "M5x12 cap screws + M5 T-nuts throughout; 8 levelling feet",
+      "cam": [2600, 400, 400, 7600]
+    },
+    {
+      "n": 2,
+      "text": "Mount the Zebra ZD421t on the labelling bench with the ribbon and label spindles behind it. Set it to 300 dpi and give it a static IP; n8n prints QR codes straight to TCP port 9100 in native ZPL, so no driver is installed anywhere.",
+      "parts": ["P1"],
+      "tools": "4 mm hex, laptop for the printer's web config",
+      "fasteners": "4x M5x16 into the worktop T-slots",
+      "cam": [520, 500, 1000, 2500]
+    },
+    {
+      "n": 3,
+      "text": "Mount the PL400e applicator downstream of the printer with its infeed and outfeed plates, and the pouch magazine upstream of it. The bench runs LEFT TO RIGHT in v4 — magazine, printer, applicator, outfeed at x {bench_l}. That is the natural direction again: v3 had to mirror this bench because the tray bank sat behind it. Set the width guides for the format in production; 81 to 229 mm covers all three of 85/110/130 and changeover is tool-free.",
+      "parts": ["P2"],
+      "tools": "4 mm hex, steel rule",
+      "fasteners": "6x M5x16, applicator feet on the supplied pads",
+      "cam": [1300, 400, 1050, 3500]
+    },
+    {
+      "n": 4,
+      "text": "Fit the twin suction-cup bag opener on its pivot post at the applicator exit. Station 5 is two devices, not one: a CV-10HS venturi makes the vacuum that grips both films, and a MAL16 cylinder swings the arms apart through the angle in B1-200's motion table — vacuum can only pull toward a surface, so it can never do the parting. Both are switched by their own 4V210-08 solenoid. B1 has its OWN venturi and cups; what it shares with the fill station is the COMPRESSOR, so run one 6 mm drop from the receiver and tee it here rather than adding a second machine.",
+      "parts": ["P14", "P16", "P17"],
+      "tools": "3 mm hex, 13 mm spanner, PTFE tape",
+      "fasteners": "M5 T-nut post mount; 6 mm push-fit air line",
+      "cam": [1800, 380, 1050, 2100]
+    },
+    {
+      "n": 5,
+      "text": "Build up the tray bank bench with its STEPPED top: front section y 0 to y {tray_shelf_y1} at {tray_shelf_h} mm for the trays, rear section at {bench_h} mm for the belt. Fit the transport belt with its end rollers so the belt top sits {belt_top} mm above the floor, and set the stainless back guide along the rear belt edge. The belt runs the full {belt_len} mm BEHIND the tray line, at y {belt_y} to y {belt_y1} — the trays go in front of it and 100 mm lower, where the operator can reach them and where a pouch can be laid on top of a stack instead of into the side of it.",
+      "parts": ["P3"],
+      "tools": "4 mm hex, spirit level, belt tension gauge",
+      "fasteners": "M5 T-nuts into the bench rails; roller shafts on M8 grub screws",
+      "cam": [3800, 480, 950, 4600]
+    },
+    {
+      "n": 6,
+      "text": "Fit the transfer plate between the bench conveyor discharge and the belt start at x {belt_x0}. The bench conveyor runs on {conv_riser} mm risers so its surface is {conv_top} mm; the plate falls 18 mm over {plate_len} mm — 4 degrees — and overhangs the belt entry drum by 20 mm, landing 2 mm ABOVE the {belt_top} mm belt so the step is always DOWN. Match every joint to within 3 mm: a lip anywhere along here tips a floppy empty pouch over before the paddle ever sees it. No motor, no controls, nothing to commission.",
+      "parts": ["P15"],
+      "tools": "Feeler gauge, steel rule, 3 mm hex",
+      "fasteners": "4x M5x12 with 1 mm shim washers for the fall",
+      "cam": [2450, 470, 900, 1700]
+    },
+    {
+      "n": 7,
+      "text": "Mount the paddle rail along the back of the belt at z {rail_z} mm, fit the carriage, and bolt the NEMA23 to the WEST end next to SORT-CTRL. The rail sits {blade_offset} mm further east than the tray line, because the blade discharges at its downstream corner {blade_offset} mm ahead of the carriage centre — get that offset wrong and every pouch lands one slot early. One motor, one axis: the queue does the sorting, the belt does the moving. Run the cable chain over the full travel.",
+      "parts": ["P5", "P6", "P11"],
+      "tools": "4 mm hex, 1 m level, torque driver",
+      "fasteners": "M5 T-nuts on 250 mm centres; motor on 4x M5x20",
+      "cam": [3800, 600, 1200, 4600]
+    },
+    {
+      "n": 8,
+      "text": "Bolt the deflector blade to the carriage, then fit the fixed lay-down apron along the whole bench step. Set the blade so it stands in the belt path at {blade_angle} degrees with 2 mm clearance to the belt surface — deep enough to catch a sliding pouch, shallow enough not to drag. The apron's upper lip must sit 2 mm BELOW the belt surface so a pouch slides off onto it rather than up against it, and its lower lip 18 mm clear of the tray. The apron does not move: only the blade does.",
+      "parts": ["P7"],
+      "tools": "Feeler gauge, 3 mm hex, protractor",
+      "fasteners": "4x M4x10 into the carriage plate; apron on M4x10 at 300 mm",
+      "cam": [3480, 380, 1000, 1900]
+    },
+    {
+      "n": 9,
+      "text": "Set the locating pins and drop all {tray_count} flat trays onto the {tray_shelf_h} mm shelf on {tray_pitch} mm pitch, backstops toward the operator. Slot 0 is the EAST end, nearest the arriving pouch. Placard each slot with its variety and weight in queue order ({varieties} varieties x {weights} weights), so the paddle only ever steps forward as n8n advances through a run.",
+      "parts": ["P8"],
+      "tools": "Steel rule, 3 mm hex",
+      "fasteners": "2x dia 6 locating pins per slot — no bolts, the tray lifts straight out",
+      "cam": [3800, 150, 950, 4400]
+    },
+    {
+      "n": 10,
+      "text": "Fit an IR fill gate and status LED to the side of each tray and dress the wiring into the bench channel. Green means the tray has space, amber means it is full and the run must be broken out.",
+      "parts": ["P9"],
+      "tools": "Wire strippers, ferrule crimp, multimeter",
+      "fasteners": "M3x8 sensor brackets; 24 V loom in the bench cable channel",
+      "cam": [3000, 150, 900, 2500]
+    },
+    {
+      "n": 11,
+      "text": "Mount the SORT-CTRL cabinet ON ITS SIDE at the end of the bank, so its {cabinet_d} mm depth is what reaches x {cabinet_x1} rather than its {cabinet_w} mm width. That orientation is what keeps the block envelope at {env_x1} mm. Wire the motor, the {tray_count} IR gates and the 24 V loom, then home the paddle axis against the slot-0 end stop. Confirm the axis reaches slot {last_slot} without the cable chain going tight.",
+      "parts": ["P10", "P14"],
+      "tools": "4 mm hex, multimeter, laptop for FluidNC",
+      "fasteners": "4x M6 through the bench end plate; M20 glands",
+      "cam": [5000, 500, 700, 2100]
+    },
+    {
+      "n": 12,
+      "text": "Commission: send a test queue from n8n, confirm the paddle indexes only on a variety or weight change, then run 20 pouches end to end. Every pouch must land FLAT in the correct tray with no operator intervention — that is the whole point of the automatic hand-off.",
+      "parts": [],
+      "tools": "Laptop, stopwatch, 20 sample pouches",
+      "fasteners": "None — torque check only",
+      "cam": [2600, 400, 500, 7600]
+    }
+  ],
+  "sign_off": [
+    ["Both worktops level", "<= 1 mm over length"],
+    ["Both worktops the same height", "<= 1 mm step at x {bench_l}"],
+    ["Tray shelf height", "{tray_shelf_h} mm +- 2"],
+    ["Transfer plate to belt step", "DOWN, <= 3 mm"],
+    ["Apron upper lip below the belt surface", "2 mm — never above"],
+    ["Apron lower lip clear of the tray back edge", "18 mm"],
+    ["Paddle clearance to belt", "2 mm +- 0.5"],
+    ["Blade discharge corner over the tray centreline", "+- 15 mm at slot 0 and slot {last_slot}"],
+    ["Paddle reaches slot 0 and slot {last_slot}", "both, no chain strain"],
+    ["Block envelope measured on the floor", "{env_x1} x {env_depth} mm"],
+    ["20-pouch dry run", "20/20 flat in correct tray"],
+    ["All M5 torqued", "5 Nm"]
+  ],
+  "_cam_note": "build_steps[].cam is [target_x, target_y, target_z, distance] for render_steps.py. Close on small parts, wide on big ones — a step image that looks identical to the last one teaches nothing."
+}

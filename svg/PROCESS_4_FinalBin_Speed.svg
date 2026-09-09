@@ -1,0 +1,32 @@
+<svg viewBox="0 0 891 533" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="446" y="40" font-size="22" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Final bin: how it stays fast</text>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker><marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a8241b"/></marker></defs>
+<rect x="131.1" y="90.0" width="111.6" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="186.9" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Weighed</text>
+<text x="186.9" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">& scanned</text>
+<rect x="288.7" y="90.0" width="128.5" height="74.0" rx="10" fill="#e6e6e6" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="352.9" y="132.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Being sealed</text>
+<rect x="463.2" y="90.0" width="103.6" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="515.0" y="122.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Arrives at</text>
+<text x="515.0" y="142.0" font-size="16" fill="#1a1a1a" text-anchor="middle">final bin</text>
+<rect x="288.7" y="260.0" width="127.6" height="74.0" rx="10" fill="#f4f4f4" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="352.5" y="292.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Moves to the</text>
+<text x="352.5" y="312.0" font-size="16" fill="#1a1a1a" text-anchor="middle">drop point</text>
+<rect x="462.3" y="260.0" width="135.6" height="74.0" rx="10" fill="#e6e6e6" stroke="#6e6e6e" stroke-width="1.5"/>
+<text x="530.1" y="292.0" font-size="16" fill="#1a1a1a" text-anchor="middle">Already there,</text>
+<text x="530.1" y="312.0" font-size="16" fill="#1a1a1a" text-anchor="middle">waiting</text>
+<line x1="242.7" y1="127.0" x2="282.7" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="417.2" y1="127.0" x2="457.2" y2="127.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="416.3" y1="297.0" x2="456.3" y2="297.0" stroke="#1a1a1a" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="352.9" y1="164.0" x2="352.5" y2="260.0" stroke="#6e6e6e" stroke-width="1.5" stroke-dasharray="5,4"/>
+<rect x="274.7" y="201.0" width="156" height="22" fill="white"/>
+<text x="352.7" y="217.0" font-size="13" fill="#6e6e6e" text-anchor="middle" font-style="italic">at the same time</text>
+<text x="60.0" y="132.0" font-size="13" fill="#6e6e6e" font-weight="bold">THE BAG</text>
+<text x="60.0" y="302.0" font-size="13" fill="#6e6e6e" font-weight="bold">THE BOX</text>
+<text x="60" y="408.0" font-size="13" fill="#1a1a1a">The final bin does not slow the line down, and the reason is timing, not speed. Every bag's QR code is read early, at</text>
+<text x="60" y="427.0" font-size="13" fill="#1a1a1a">double-check, well before it reaches the sealer. That means the system already knows which box a bag belongs to while</text>
+<text x="60" y="446.0" font-size="13" fill="#1a1a1a">the bag is still being sealed, seconds before it actually arrives. The box can start moving into position during that time</text>
+<text x="60" y="465.0" font-size="13" fill="#1a1a1a">instead of waiting for the bag to show up first. This is true no matter which of the two options below we end up building. It</text>
+<text x="60" y="484.0" font-size="13" fill="#1a1a1a">is the one part of this design that does not change.</text>
+</svg>

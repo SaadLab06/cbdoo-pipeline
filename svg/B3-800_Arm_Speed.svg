@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="978.5" viewBox="0 0 1660 978.5">
+<rect width="1660" height="978.5" fill="#fff"/>
+<text x="40.0" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="2">B3-800</text>
+<text x="134.1" y="46.0" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#1a1a1a" font-weight="bold" text-anchor="start" letter-spacing="1">SPEED, AND HOW MUCH THIS CAN PROCESS</text>
+<text x="40.0" y="70.0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Where the seconds go, what that means per hour and per day, and which number is actually the constraint on this line.</text>
+<line x1="40.0" y1="86.0" x2="1620.0" y2="86.0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+<text x="40.0" y="128.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">U · WHERE THE 11.6 SECONDS GO</text>
+<text x="40.0" y="147.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">One bag, pick to pick, on the pass path. The reject path is 0.3 s longer because the chute is one station further from the tote.</text>
+<line x1="40.0" y1="158.0" x2="1620.0" y2="158.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<rect x="60.0" y="186.0" width="235.9" height="46.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="177.9" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">1</text>
+<rect x="295.9" y="186.0" width="117.9" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="354.8" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">2</text>
+<rect x="413.8" y="186.0" width="91.7" height="46.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="459.7" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">3</text>
+<rect x="505.5" y="186.0" width="117.9" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="564.5" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">4</text>
+<rect x="623.4" y="186.0" width="157.2" height="46.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="702.1" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">5</text>
+<rect x="780.7" y="186.0" width="104.8" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="833.1" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">6</text>
+<rect x="885.5" y="186.0" width="262.1" height="46.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="1016.6" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">7</text>
+<rect x="1147.6" y="186.0" width="13.1" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2"/>
+<rect x="1160.7" y="186.0" width="157.2" height="46.0" rx="0" fill="#f4f4f4" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="1239.3" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">9</text>
+<rect x="1317.9" y="186.0" width="262.1" height="46.0" rx="0" fill="#e6e6e6" stroke="#1a1a1a" stroke-width="1.2"/>
+<text x="1449.0" y="215.0" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#1a1a1a" font-weight="bold" text-anchor="middle">10</text>
+<line x1="60.0" y1="260.0" x2="1580.0" y2="260.0" stroke="#1a1a1a" stroke-width="1" stroke-linecap="round"/>
+<line x1="60.0" y1="255.0" x2="60.0" y2="265.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="1580.0" y1="255.0" x2="1580.0" y2="265.0" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/>
+<text x="820.0" y="253.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle">11.6 s</text>
+<line x1="60.0" y1="232.0" x2="60.0" y2="238.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<text x="60.0" y="252.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="middle">0s</text>
+<line x1="322.1" y1="232.0" x2="322.1" y2="238.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<text x="322.1" y="252.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="middle">2s</text>
+<line x1="584.1" y1="232.0" x2="584.1" y2="238.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<text x="584.1" y="252.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="middle">4s</text>
+<line x1="846.2" y1="232.0" x2="846.2" y2="238.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<text x="846.2" y="252.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="middle">6s</text>
+<line x1="1108.3" y1="232.0" x2="1108.3" y2="238.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<text x="1108.3" y="252.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="middle">8s</text>
+<line x1="1370.3" y1="232.0" x2="1370.3" y2="238.0" stroke="#6e6e6e" stroke-width="1" stroke-linecap="round"/>
+<text x="1370.3" y="252.0" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#6e6e6e" font-weight="normal" text-anchor="middle">10s</text>
+<text x="60.0" y="282.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">#</text>
+<text x="106.0" y="282.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">STEP</text>
+<text x="436.0" y="282.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">TIME</text>
+<text x="526.0" y="282.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">SHARE</text>
+<text x="606.0" y="282.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start">WHAT IS HAPPENING</text>
+<line x1="60.0" y1="290.0" x2="1576.0" y2="290.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="60.0" y="308.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">1</text>
+<text x="106.0" y="308.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Find and pick the top bag</text>
+<text x="436.0" y="308.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">1.8 s</text>
+<text x="526.0" y="308.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">16 %</text>
+<text x="606.0" y="308.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">descend at crawl until the cup seals, then lift 150</text>
+<line x1="60.0" y1="326.0" x2="1576.0" y2="326.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="333.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">2</text>
+<text x="106.0" y="333.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Carry to the scan hoop</text>
+<text x="436.0" y="333.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0.9 s</text>
+<text x="526.0" y="333.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">8 %</text>
+<text x="606.0" y="333.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">300 mm, bag hanging from the cup</text>
+<line x1="60.0" y1="351.0" x2="1576.0" y2="351.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="358.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">3</text>
+<text x="106.0" y="358.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Read the code</text>
+<text x="436.0" y="358.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0.7 s</text>
+<text x="526.0" y="358.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">6 %</text>
+<text x="606.0" y="358.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">bag settles, one of the two readers decodes</text>
+<line x1="60.0" y1="376.0" x2="1576.0" y2="376.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="383.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">4</text>
+<text x="106.0" y="383.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Carry to the balance</text>
+<text x="436.0" y="383.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0.9 s</text>
+<text x="526.0" y="383.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">8 %</text>
+<text x="606.0" y="383.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">320 mm</text>
+<line x1="60.0" y1="401.0" x2="1576.0" y2="401.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="408.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">5</text>
+<text x="106.0" y="408.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Place on the pan</text>
+<text x="436.0" y="408.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">1.2 s</text>
+<text x="526.0" y="408.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">10 %</text>
+<text x="606.0" y="408.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">last 40 mm at crawl, land, push 5, vent the cup</text>
+<line x1="60.0" y1="426.0" x2="1576.0" y2="426.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="433.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">6</text>
+<text x="106.0" y="433.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Retract and stop</text>
+<text x="436.0" y="433.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0.8 s</text>
+<text x="526.0" y="433.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">7 %</text>
+<text x="606.0" y="433.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">lift 150 clear, arm comes to a full stop</text>
+<line x1="60.0" y1="451.0" x2="1576.0" y2="451.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="bold" text-anchor="start">7</text>
+<text x="106.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">Wait for a stable reading</text>
+<text x="436.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">2.0 s</text>
+<text x="526.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">17 %</text>
+<text x="606.0" y="458.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#a8241b" font-weight="normal" text-anchor="start">the balance decides when, not a timer</text>
+<line x1="60.0" y1="476.0" x2="1576.0" y2="476.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="483.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">8</text>
+<text x="106.0" y="483.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Decide</text>
+<text x="436.0" y="483.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">0.1 s</text>
+<text x="526.0" y="483.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">1 %</text>
+<text x="606.0" y="483.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">PC compares net against the order</text>
+<line x1="60.0" y1="501.0" x2="1576.0" y2="501.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="508.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">9</text>
+<text x="106.0" y="508.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Place pass or reject</text>
+<text x="436.0" y="508.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">1.2 s</text>
+<text x="526.0" y="508.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">10 %</text>
+<text x="606.0" y="508.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">383 mm to the shelf, 766 mm to the chute</text>
+<line x1="60.0" y1="526.0" x2="1576.0" y2="526.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="60.0" y="533.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="start">10</text>
+<text x="106.0" y="533.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">Return to the tote</text>
+<text x="436.0" y="533.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">2.0 s</text>
+<text x="526.0" y="533.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">17 %</text>
+<text x="606.0" y="533.0" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#6e6e6e" font-weight="normal" text-anchor="start">924 mm back across the arc</text>
+<line x1="60.0" y1="551.0" x2="1576.0" y2="551.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="40.0" y="700.0" font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">V · WHAT THAT MEANS</text>
+<line x1="40.0" y1="712.0" x2="1040.0" y2="712.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="730.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<text x="382.0" y="730.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<text x="602.0" y="730.0" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#6e6e6e" font-weight="bold" text-anchor="start"></text>
+<line x1="52.0" y1="738.0" x2="1042.0" y2="738.0" stroke="#b4b4b4" stroke-width="1" stroke-linecap="round"/>
+<text x="52.0" y="756.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">One bag, pass path</text>
+<text x="382.0" y="756.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">11.6 s</text>
+<text x="602.0" y="756.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start"></text>
+<line x1="52.0" y1="774.5" x2="1042.0" y2="774.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="781.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Bags per hour, flat out</text>
+<text x="382.0" y="781.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">310</text>
+<text x="602.0" y="781.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start"></text>
+<line x1="52.0" y1="800.0" x2="1042.0" y2="800.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="807.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Bags in an 8 hour day</text>
+<text x="382.0" y="807.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">2 483</text>
+<text x="602.0" y="807.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Theoretical. Nobody is asking for this.</text>
+<line x1="52.0" y1="825.5" x2="1042.0" y2="825.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="832.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Actual peak demand</text>
+<text x="382.0" y="832.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">about 300 a DAY</text>
+<text x="602.0" y="832.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Across all six sizes together.</text>
+<line x1="52.0" y1="851.0" x2="1042.0" y2="851.0" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="858.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#1a1a1a" font-weight="bold" text-anchor="start">Time to clear a whole day</text>
+<text x="382.0" y="858.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">58 minutes</text>
+<text x="602.0" y="858.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">One person, one hour, and the day's weighing is done.</text>
+<line x1="52.0" y1="876.5" x2="1042.0" y2="876.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="52.0" y="883.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="bold" text-anchor="start">Is this the bottleneck?</text>
+<text x="382.0" y="883.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">No</text>
+<text x="602.0" y="883.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">Block 2 filling and the human carrying totes both pace slower than this. Speeding</text>
+<text x="602.0" y="899.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#a8241b" font-weight="normal" text-anchor="start">the arm up would change nothing at all.</text>
+<line x1="52.0" y1="917.5" x2="1042.0" y2="917.5" stroke="#b4b4b4" stroke-width="0.6" stroke-linecap="round"/>
+<text x="1090.0" y="730.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">This corrects an earlier figure</text>
+<text x="1090.0" y="745.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Earlier Block 3 documents quoted 9 seconds and 400 an hour. That costed the balance settle and</text>
+<text x="1090.0" y="760.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">the scan dwell optimistically. 11.6 s and 310 an hour are the numbers to use; both are still far</text>
+<text x="1090.0" y="775.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">beyond what the line needs.</text>
+<text x="1090.0" y="804.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">The two longest steps are both waiting</text>
+<text x="1090.0" y="820.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">The balance settle and the return move are 2.0 s each, 34 % of the cycle between them. The</text>
+<text x="1090.0" y="835.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">return could be overlapped with the PC's logging for about half a second, and the settle could be</text>
+<text x="1090.0" y="850.0" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">shortened with a gentler place. Neither is worth doing at 300 bags a day.</text>
+<text x="1090.0" y="879.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold" text-anchor="start">Bag size does not change the cycle</text>
+<text x="1090.0" y="894.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">Every size takes the same 11.6 s. What changes with size is how often the tote needs refilling,</text>
+<text x="1090.0" y="909.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#6e6e6e" font-weight="normal" text-anchor="start">which is on B3-300.</text>
+</svg>

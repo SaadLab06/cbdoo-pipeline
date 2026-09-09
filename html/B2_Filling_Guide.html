@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CBDOO Block 2 — Filling station. Buy list and build guide</title>
+<style>
+  @page { size: A4; margin: 11mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font: 9.2pt/1.4 "Inter", "Segoe UI", Arial, sans-serif;
+    color: #000; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h1 { font-size: 15pt; margin: 0 0 1mm; }
+  .sub { font-size: 8.4pt; color: #444; margin: 0 0 6mm; }
+  h2 { font-size: 10.5pt; margin: 0 0 2.5mm; padding-bottom: 1.2mm; border-bottom: 1.4pt solid #000; }
+  h2 .n { color: #888; margin-right: 2.5mm; font-variant-numeric: tabular-nums; }
+  section { margin-bottom: 6.5mm; }
+  .page-break { break-before: page; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.3pt; }
+  th {
+    text-align: left; font-size: 7.2pt; text-transform: uppercase; letter-spacing: .5px;
+    color: #444; font-weight: 600; padding: 0 2mm 1.2mm 0;
+    border-bottom: .8pt solid #000; vertical-align: bottom;
+  }
+  td { padding: 1.6mm 2mm 1.6mm 0; border-bottom: .4pt solid #ccc; vertical-align: top; }
+  tr.total td { border-bottom: none; border-top: 1pt solid #000; font-weight: 700; padding-top: 1.8mm; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .item { font-weight: 600; }
+  a { color: #000; text-decoration: none; border-bottom: .4pt solid #888; word-break: break-all; }
+  .lnk { font-size: 7.3pt; }
+  .flag { font-size: 7.2pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+
+  .box { border: .6pt solid #000; border-left: 2pt solid #000; padding: 2.2mm 3mm; }
+  .box, tr, .step, figure { break-inside: avoid; }
+  h2 { break-inside: avoid; break-after: avoid; }
+  code { font: 8pt/1.3 "Consolas", monospace; background: #eee; padding: .2mm .8mm; }
+  footer { font-size: 7pt; color: #666; border-top: .4pt solid #bbb; padding-top: 1.5mm; margin-top: 5mm; }
+
+  figure { margin: 0 0 2mm; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 7.3pt; color: #444; margin-top: 1.2mm; }
+
+  .step { display: flex; gap: 2.8mm; padding: 1.7mm 0; border-bottom: .4pt solid #ccc; }
+  .step:last-child { border-bottom: none; }
+  .step .no {
+    flex: 0 0 6mm; height: 6mm; border: .8pt solid #000;
+    font-size: 8pt; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .step .body { flex: 1; }
+  .step .ttl { font-weight: 700; font-size: 8.8pt; }
+  .step .txt { font-size: 8.3pt; margin-top: .3mm; }
+  .step .chk { font-size: 7.6pt; color: #333; margin-top: .7mm; padding-left: 2.6mm; border-left: 1.4pt solid #999; }
+
+  .d-fill  { fill: #fff; stroke: #000; stroke-width: 3; }
+  .d-shade { fill: #e8e8e8; stroke: #000; stroke-width: 3; }
+  .d-dash  { fill: none; stroke: #000; stroke-width: 3; stroke-dasharray: 14 10; }
+  .d-line  { fill: none; stroke: #000; stroke-width: 3; }
+  .d-flow  { fill: none; stroke: #000; stroke-width: 4; }
+  .dg1 .d-t  { font: 700 62px "Inter", Arial, sans-serif; fill: #000; }
+  .dg1 .d-ts { font: 400 50px "Inter", Arial, sans-serif; fill: #000; }
+  .dg1 .d-tn { font: 400 44px "Inter", Arial, sans-serif; fill: #444; }
+  .dg2 .d-t  { font: 700 44px "Inter", Arial, sans-serif; fill: #000; }
+  .dg2 .d-ts { font: 400 38px "Inter", Arial, sans-serif; fill: #000; }
+  .dg2 .d-tn { font: 400 32px "Inter", Arial, sans-serif; fill: #444; }
+  .dg3 .d-t  { font: 700 40px "Inter", Arial, sans-serif; fill: #000; }
+  .dg3 .d-ts { font: 400 38px "Inter", Arial, sans-serif; fill: #000; }
+  .dg3 .d-tn { font: 400 32px "Inter", Arial, sans-serif; fill: #444; }
+</style>
+</head>
+<body>
+
+<h1>CBDOO Block 2 — Filling station</h1>
+<p class="sub">Buy list and build guide &nbsp;·&nbsp; 31 July 2026 &nbsp;·&nbsp; built on its own, Block 1 comes later &nbsp;·&nbsp; 4 balances at 0.01 g</p>
+
+<!-- 01 BUY LIST -->
+<section>
+  <h2><span class="n">01</span>What to buy</h2>
+  <table>
+    <thead>
+      <tr><th style="width:20%">Product</th><th style="width:34%">Role</th><th class="num" style="width:5%">Qty</th><th class="num" style="width:11%">Price</th><th style="width:30%">Link</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="item">SHDA1002 balance<br>2000 g / 0.01 g</td>
+        <td>Weighs the fill. One per operator lane.</td>
+        <td class="num">4</td>
+        <td class="num">$69 ea<br>+ $35 ship</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/SHDA1002-SOHE-Square-Plate-ABS-Electronic_1601559265359.html">alibaba.com …359</a><br>supplier</td>
+      </tr>
+      <tr>
+        <td class="item">RS232 to USB adapter</td>
+        <td>Carries the weight from each balance to the tablet.</td>
+        <td class="num">4</td>
+        <td class="num">~€12 ea</td>
+        <td class="lnk">local, any electronics shop. FTDI chipset.</td>
+      </tr>
+      <tr>
+        <td class="item">Fixed mount QR scanner</td>
+        <td>Reads the label on each bag before it is filled.</td>
+        <td class="num">1</td>
+        <td class="num">~€40</td>
+        <td class="lnk">local. <a href="https://www.alibaba.com/product-detail/China-Manufacture-Auto-Sensor-QR-Code_1600627483673.html">alibaba …673</a> is the shape, not the part.</td>
+      </tr>
+      <tr>
+        <td class="item">ONN M4 stack light<br>3 colour, 24 V</td>
+        <td>Tells the operator which balance to use and when to stop pouring.</td>
+        <td class="num">4</td>
+        <td class="num">~€25 ea</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/ONN-Light-Stack-M4-CE-TUV_1601126344576.html">alibaba …576</a></td>
+      </tr>
+      <tr>
+        <td class="item">LCUS-16 relay board</td>
+        <td>Lets the tablet switch the lights. 12 channels used of 16.</td>
+        <td class="num">1</td>
+        <td class="num">~€20</td>
+        <td class="lnk"><a href="https://www.alibaba.com/product-detail/LCUS-16-Type-16-Channel-USB_1601551659496.html">alibaba …496</a></td>
+      </tr>
+      <tr>
+        <td class="item">24 V DC power supply<br>2 A or more</td>
+        <td>Powers the four lights.</td>
+        <td class="num">1</td>
+        <td class="num">~€15</td>
+        <td class="lnk">local. <span class="flag">link still owed</span></td>
+      </tr>
+      <tr>
+        <td class="item">Powered USB hub<br>7 port</td>
+        <td>Everything plugs into it. Only the hub touches the tablet.</td>
+        <td class="num">1</td>
+        <td class="num">~€25</td>
+        <td class="lnk">local. Must have its own mains supply.</td>
+      </tr>
+      <tr>
+        <td class="item">WAGO 221 lever connectors</td>
+        <td>Joins the wires. No soldering in this build.</td>
+        <td class="num">1 bag</td>
+        <td class="num">~€10</td>
+        <td class="lnk">local, any hardware store</td>
+      </tr>
+      <tr>
+        <td class="item">2 kg calibration weight<br>class M1</td>
+        <td>Checks the balances weekly.</td>
+        <td class="num">1</td>
+        <td class="num">~€25</td>
+        <td class="lnk">local</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="box" style="margin-top:3.5mm">
+    <p><span class="flag">Already on site</span> &nbsp; Two tables (staging shelf and fill table) and one tablet for the fill screen. Use what the team owns. If the station has none, buy one.</p>
+  </div>
+
+  <div class="box" style="margin-top:3.5mm">
+    <p><span class="flag">Balance ports</span> &nbsp; RS232 is required and must support continuous sending. The supplier confirmed both on 31 July. USB and ethernet are not needed.</p>
+  </div>
+</section>
+
+<!-- 02 LAYOUT -->
+<section>
+  <h2><span class="n">02</span>Layout, seen from above</h2>
+  <figure>
+  <svg class="dg1" viewBox="0 0 4300 1220" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <rect class="d-fill" x="60" y="180" width="950" height="780"/>
+    <text class="d-t"  x="105" y="270">STAGING</text>
+    <text class="d-t"  x="105" y="340">SHELF</text>
+    <text class="d-tn" x="105" y="420">trays of labelled</text>
+    <text class="d-tn" x="105" y="475">empty bags</text>
+
+    <rect class="d-fill" x="1080" y="180" width="2700" height="780"/>
+    <text class="d-t"  x="1130" y="265">FILL TABLE</text>
+    <text class="d-tn" x="1130" y="325">must not rock at all</text>
+
+    <rect class="d-dash" x="1130" y="380" width="270" height="110"/>
+    <text class="d-tn" x="1145" y="450">MISPRINT</text>
+
+    <rect class="d-shade" x="1140" y="580" width="150" height="150"/>
+    <text class="d-ts" x="1090" y="810">QR SCAN</text>
+
+    <rect class="d-fill" x="3280" y="240" width="420" height="150"/>
+    <text class="d-ts" x="3390" y="335">TABLET</text>
+
+    <rect class="d-dash" x="1440" y="470" width="2270" height="400"/>
+    <text class="d-tn" x="1445" y="440">SOFTWARE LIGHTS ONE OF THESE FOUR</text>
+
+    <circle class="d-fill" cx="1798" cy="560" r="46"/>
+    <rect class="d-shade" x="1638" y="640" width="320" height="190"/>
+    <text class="d-ts" x="1700" y="755">BAL 1</text>
+
+    <circle class="d-fill" cx="2316" cy="560" r="46"/>
+    <rect class="d-shade" x="2156" y="640" width="320" height="190"/>
+    <text class="d-ts" x="2218" y="755">BAL 2</text>
+
+    <circle class="d-fill" cx="2834" cy="560" r="46"/>
+    <rect class="d-shade" x="2674" y="640" width="320" height="190"/>
+    <text class="d-ts" x="2736" y="755">BAL 3</text>
+
+    <circle class="d-fill" cx="3352" cy="560" r="46"/>
+    <rect class="d-shade" x="3192" y="640" width="320" height="190"/>
+    <text class="d-ts" x="3254" y="755">BAL 4</text>
+
+    <rect class="d-dash" x="1130" y="890" width="2550" height="55"/>
+    <text class="d-tn" x="1130" y="1020">4 PRODUCT TUBS ON THE LOWER SHELF, ONE PER VARIETY</text>
+
+    <rect class="d-dash" x="3850" y="580" width="400" height="290"/>
+    <text class="d-ts" x="3900" y="700">OUT</text>
+    <text class="d-ts" x="3900" y="755">TRAY</text>
+
+    <path class="d-flow" d="M 1015 655 H 1125" marker-end="url(#ar)"/>
+    <path class="d-flow" d="M 1300 655 H 1425" marker-end="url(#ar)"/>
+    <path class="d-flow" d="M 3715 725 H 3835" marker-end="url(#ar)"/>
+
+    <circle class="d-fill" cx="1500" cy="1140" r="48"/>
+    <text class="d-tn" x="1590" y="1155">OPERATOR STANDS HERE</text>
+  </svg>
+  <figcaption>Solid outline = worktop. Grey = bought equipment. Dashed = nothing fixed down. The small circles are the stack lights. Filled bags go to the out tray, which goes to the existing sealing step by hand.</figcaption>
+  </figure>
+</section>
+
+<!-- 03 CONNECTIONS -->
+<section>
+  <h2><span class="n">03</span>How it connects</h2>
+  <figure>
+  <svg class="dg2" viewBox="0 0 2400 1520" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar2" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <text class="d-t" x="40" y="55">POWER</text>
+
+    <rect class="d-fill" x="40"   y="90" width="340" height="120"/>
+    <text class="d-ts" x="80"  y="145">230 V MAINS</text>
+    <text class="d-tn" x="80"  y="185">wall socket</text>
+
+    <rect class="d-fill" x="540"  y="90" width="340" height="120"/>
+    <text class="d-ts" x="580" y="145">24 V PSU</text>
+    <text class="d-tn" x="580" y="185">2 A or more</text>
+
+    <rect class="d-shade" x="1040" y="90" width="400" height="120"/>
+    <text class="d-ts" x="1080" y="145">LCUS-16 RELAY</text>
+    <text class="d-tn" x="1080" y="185">+24 V to every COM</text>
+
+    <rect class="d-fill" x="1620" y="30"  width="420" height="90"/>
+    <text class="d-ts" x="1660" y="88">STACK LIGHT 1</text>
+    <rect class="d-fill" x="1620" y="140" width="420" height="90"/>
+    <text class="d-ts" x="1660" y="198">STACK LIGHT 2</text>
+    <rect class="d-fill" x="1620" y="250" width="420" height="90"/>
+    <text class="d-ts" x="1660" y="308">STACK LIGHT 3</text>
+    <rect class="d-fill" x="1620" y="360" width="420" height="90"/>
+    <text class="d-ts" x="1660" y="418">STACK LIGHT 4</text>
+
+    <path class="d-line" d="M 380 150 H 525" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 880 150 H 1025" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1440 150 H 1530 V 75  H 1605" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1530 150 V 185 H 1605" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1530 150 V 295 H 1605" marker-end="url(#ar2)"/>
+    <path class="d-line" d="M 1530 150 V 405 H 1605" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="1620" y="500">NO screw to each colour wire</text>
+    <text class="d-tn" x="1620" y="545">light 0 V back to the PSU minus</text>
+
+    <text class="d-t" x="40" y="640">DATA</text>
+
+    <rect class="d-shade" x="40" y="680" width="340" height="95"/>
+    <text class="d-ts" x="80" y="740">BALANCE 1</text>
+    <rect class="d-shade" x="40" y="800" width="340" height="95"/>
+    <text class="d-ts" x="80" y="860">BALANCE 2</text>
+    <rect class="d-shade" x="40" y="920" width="340" height="95"/>
+    <text class="d-ts" x="80" y="980">BALANCE 3</text>
+    <rect class="d-shade" x="40" y="1040" width="340" height="95"/>
+    <text class="d-ts" x="80" y="1100">BALANCE 4</text>
+    <rect class="d-shade" x="40" y="1200" width="340" height="95"/>
+    <text class="d-ts" x="80" y="1260">QR SCANNER</text>
+
+    <rect class="d-fill" x="540" y="680"  width="340" height="95"/>
+    <text class="d-ts" x="575" y="740">RS232 to USB</text>
+    <rect class="d-fill" x="540" y="800"  width="340" height="95"/>
+    <text class="d-ts" x="575" y="860">RS232 to USB</text>
+    <rect class="d-fill" x="540" y="920"  width="340" height="95"/>
+    <text class="d-ts" x="575" y="980">RS232 to USB</text>
+    <rect class="d-fill" x="540" y="1040" width="340" height="95"/>
+    <text class="d-ts" x="575" y="1100">RS232 to USB</text>
+
+    <rect class="d-fill" x="1040" y="670" width="400" height="630"/>
+    <text class="d-ts" x="1080" y="955">POWERED</text>
+    <text class="d-ts" x="1080" y="1000">USB HUB</text>
+    <text class="d-tn" x="1080" y="1050">own mains supply</text>
+
+    <rect class="d-fill" x="1620" y="905" width="420" height="150"/>
+    <text class="d-ts" x="1745" y="990">TABLET</text>
+
+    <path class="d-dash" d="M 380 727  H 525" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 380 847  H 525" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 380 967  H 525" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 380 1087 H 525" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 880 727  H 1025" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 880 847  H 1025" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 880 967  H 1025" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 880 1087 H 1025" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 380 1247 H 1240 V 1315" marker-end="url(#ar2)"/>
+    <path class="d-dash" d="M 1240 210 V 655" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="1260" y="450">relay USB</text>
+    <path class="d-dash" d="M 1440 980 H 1605" marker-end="url(#ar2)"/>
+
+    <path class="d-line" d="M 210 210 V 1420 H 1340 V 1315" marker-end="url(#ar2)"/>
+    <text class="d-tn" x="600" y="1400">mains to the hub</text>
+
+    <line class="d-line" x1="1620" y1="1180" x2="1750" y2="1180"/>
+    <text class="d-tn" x="1770" y="1192">power</text>
+    <line class="d-dash" x1="1620" y1="1250" x2="1750" y2="1250"/>
+    <text class="d-tn" x="1770" y="1262">data, USB</text>
+  </svg>
+  <figcaption>Grey = bought equipment. Solid = power. Dashed = USB data. Six USB devices go into the hub, and only the hub touches the tablet.</figcaption>
+  </figure>
+</section>
+
+<!-- 04 HOW IT WORKS -->
+<section>
+  <h2><span class="n">04</span>How the operator works, one bag at a time</h2>
+  <figure>
+  <svg class="dg3" viewBox="0 0 2400 1680" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar3" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <rect class="d-fill" x="300" y="40" width="1200" height="120"/>
+    <text class="d-t"  x="330" y="90">1</text>
+    <text class="d-ts" x="400" y="90">Take one labelled empty bag</text>
+    <text class="d-tn" x="400" y="135">from the tray on the staging shelf</text>
+
+    <rect class="d-fill" x="300" y="230" width="1200" height="120"/>
+    <text class="d-t"  x="330" y="280">2</text>
+    <text class="d-ts" x="400" y="280">Hold its QR under the scanner</text>
+    <text class="d-tn" x="400" y="325">no button to press</text>
+
+    <polygon class="d-fill" points="900,410 1330,510 900,610 470,510"/>
+    <text class="d-ts" x="720" y="500">Is there an</text>
+    <text class="d-ts" x="700" y="545">open order?</text>
+
+    <rect class="d-fill" x="1620" y="450" width="600" height="120"/>
+    <text class="d-ts" x="1660" y="500">Put it in the</text>
+    <text class="d-ts" x="1660" y="545">MISPRINT tray</text>
+    <path class="d-line" d="M 1330 510 H 1605" marker-end="url(#ar3)"/>
+    <text class="d-tn" x="1400" y="480">NO</text>
+
+    <rect class="d-fill" x="300" y="670" width="1200" height="120"/>
+    <text class="d-t"  x="330" y="720">3</text>
+    <text class="d-ts" x="400" y="720">One lamp turns RED</text>
+    <text class="d-tn" x="400" y="765">that is your balance. You never choose.</text>
+    <path class="d-line" d="M 900 610 V 655" marker-end="url(#ar3)"/>
+    <text class="d-tn" x="930" y="645">YES</text>
+
+    <rect class="d-fill" x="300" y="860" width="1200" height="120"/>
+    <text class="d-t"  x="330" y="910">4</text>
+    <text class="d-ts" x="400" y="910">Put the empty bag on that balance</text>
+    <text class="d-tn" x="400" y="955">the software tares this bag on its own</text>
+
+    <rect class="d-fill" x="300" y="1050" width="1200" height="120"/>
+    <text class="d-t"  x="330" y="1100">5</text>
+    <text class="d-ts" x="400" y="1100">Pour from the tub for that variety</text>
+    <text class="d-tn" x="400" y="1145">watch the lamp, not the display</text>
+
+    <polygon class="d-fill" points="900,1230 1330,1330 900,1430 470,1330"/>
+    <text class="d-ts" x="800" y="1345">Lamp?</text>
+
+    <rect class="d-fill" x="300" y="1490" width="1200" height="140"/>
+    <text class="d-t"  x="330" y="1545">6</text>
+    <text class="d-ts" x="400" y="1545">Close the bag, put it in the out tray</text>
+    <text class="d-tn" x="400" y="1590">the lamp goes off, that balance is free again</text>
+
+    <path class="d-line" d="M 900 790 V 855"  marker-end="url(#ar3)"/>
+    <path class="d-line" d="M 900 980 V 1045" marker-end="url(#ar3)"/>
+    <path class="d-line" d="M 900 1170 V 1225" marker-end="url(#ar3)"/>
+    <path class="d-line" d="M 900 1430 V 1485" marker-end="url(#ar3)"/>
+    <text class="d-tn" x="930" y="1470">GREEN</text>
+
+    <path class="d-line" d="M 1330 1330 H 1560 V 1110 H 1515" marker-end="url(#ar3)"/>
+    <text class="d-ts" x="1610" y="1250">RED, keep pouring</text>
+    <text class="d-ts" x="1610" y="1300">ORANGE, slow down</text>
+    <text class="d-ts" x="1610" y="1350">FLASHING RED,</text>
+    <text class="d-ts" x="1610" y="1395">tip some back in the tub</text>
+
+    <path class="d-line" d="M 300 1560 H 160 V 100 H 285" marker-end="url(#ar3)"/>
+    <text class="d-tn" x="60" y="850" transform="rotate(-90 60 850)">next bag</text>
+  </svg>
+  <figcaption>The lit lamp is the instruction. The operator never picks a balance and never reads a number off a display.</figcaption>
+  </figure>
+
+  <table style="margin-top:3mm">
+    <tbody>
+      <tr><td style="width:24%" class="item">Tare</td><td>Every bag, every time. Never once per batch.</td></tr>
+      <tr><td class="item">Four lanes</td><td>One operator runs all four. While one bag settles, they scan and load the next.</td></tr>
+      <tr><td class="item">Out tray</td><td>Goes to the existing sealing step by hand. Block 3 replaces this later.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 05 BUILD -->
+<section>
+  <h2><span class="n">05</span>Build order</h2>
+
+  <div class="step"><div class="no">1</div><div class="body">
+    <div class="ttl">Set out two tables</div>
+    <div class="txt">Staging shelf on the left, fill table next to it.</div>
+    <div class="chk">Push hard on one corner of the fill table. Any rock at all, shim it or use another table.</div>
+  </div></div>
+
+  <div class="step"><div class="no">2</div><div class="body">
+    <div class="ttl">Place the four balances</div>
+    <div class="txt">About 400 mm apart. Level each one on its own feet using its bubble.</div>
+    <div class="chk">Steady 0.00 g on an empty pan. No drift when someone walks past.</div>
+  </div></div>
+
+  <div class="step"><div class="no">3</div><div class="body">
+    <div class="ttl">Mount the QR scanner at the left end</div>
+    <div class="txt">Short post, angled down over a marked read plate.</div>
+    <div class="chk">Reads first time when a bag is waved under it, without aiming.</div>
+  </div></div>
+
+  <div class="step"><div class="no">4</div><div class="body">
+    <div class="ttl">Put the misprint tray next to the scanner</div>
+    <div class="txt">Open, labelled, in the operator's line of sight.</div>
+  </div></div>
+
+  <div class="step"><div class="no">5</div><div class="body">
+    <div class="ttl">Fit one stack light behind each balance</div>
+    <div class="txt">High enough to see from anywhere at the bench.</div>
+  </div></div>
+
+  <div class="step"><div class="no">6</div><div class="body">
+    <div class="ttl">Wire the lights</div>
+    <div class="txt">See section 06. Lever clips and screw terminals only.</div>
+    <div class="chk">Picture version: <code>block2_balance_table_wiring.png</code></div>
+  </div></div>
+
+  <div class="step"><div class="no">7</div><div class="body">
+    <div class="ttl">Plug in the data side</div>
+    <div class="txt">Four balances through their adapters, the scanner, and the relay board all go into the hub. The hub goes into the tablet.</div>
+    <div class="chk">Plug the hub's mains supply in first. Six devices on tablet power alone will brown out.</div>
+  </div></div>
+
+  <div class="step"><div class="no">8</div><div class="body">
+    <div class="ttl">Load the tubs</div>
+    <div class="txt">Four on the lower shelf, one per variety, each marked.</div>
+  </div></div>
+
+  <div class="step"><div class="no">9</div><div class="body">
+    <div class="ttl">Put the out tray at the right end</div>
+    <div class="txt">Filled bags land here and go to sealing by hand.</div>
+  </div></div>
+
+  <div class="step"><div class="no">10</div><div class="body">
+    <div class="ttl">Commission</div>
+    <div class="txt">Scan one bag with an open order and one cancelled: green and red. Check each balance against the 2 kg weight. Then fill 20 bags end to end.</div>
+    <div class="chk">All 20 in tolerance, all four lamps driven, all five lamp states seen.</div>
+  </div></div>
+</section>
+
+<!-- 06 WIRING -->
+<section>
+  <h2><span class="n">06</span>Wiring, four moves</h2>
+  <table>
+    <thead><tr><th style="width:6%">#</th><th style="width:44%">From</th><th style="width:50%">To</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td>24 V supply, plus wire</td><td>Split with a WAGO clip, then into the COM screw of every relay channel used</td></tr>
+      <tr><td class="num">2</td><td>Each relay channel, NO screw</td><td>One colour wire on one stack light</td></tr>
+      <tr><td class="num">3</td><td>All four lights, common 0 V wire</td><td>Back to the 24 V supply minus, joined with a WAGO clip</td></tr>
+      <tr><td class="num">4</td><td>Relay board USB</td><td>Powered USB hub</td></tr>
+    </tbody>
+  </table>
+  <div class="box" style="margin-top:3mm">
+    <p><span class="flag">NO, not NC.</span> Each channel has three screws marked COM, NO and NC. NC would leave every lamp lit from the moment it is plugged in.</p>
+  </div>
+</section>
+
+<!-- 07 LAMPS -->
+<section>
+  <h2><span class="n">07</span>What the lamp means</h2>
+  <table>
+    <tbody>
+      <tr><td style="width:24%" class="item">Off</td><td>Balance is free.</td></tr>
+      <tr><td class="item">Red</td><td>This one is yours. Still short, keep pouring.</td></tr>
+      <tr><td class="item">Orange</td><td>Nearly there. Slow down.</td></tr>
+      <tr><td class="item">Green</td><td>Done. Close it, put it in the out tray.</td></tr>
+      <tr><td class="item">Red flashing</td><td>Overfilled. Tip some back into the tub.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>
+  CBDOO Automated Doypack Line &nbsp;·&nbsp; Block 2 Filling station &nbsp;·&nbsp; 31 July 2026 &nbsp;·&nbsp; see also <code>block2_balance_table_wiring.png</code>
+</footer>
+
+</body>
+</html>

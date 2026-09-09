@@ -1,0 +1,228 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO : colis en cours</title>
+<!--
+  THE TABLET. Read-only mirror of the bench, on the arm at eye level (~1340 AFL).
+
+  It has no devices and no buttons on purpose. Every device is on the laptop, and
+  every action already has a physical trigger there - the scanner, the pedal. A
+  second place to press things is a second place to press the wrong thing, and the
+  operator's hands are full of a parcel.
+
+  So this screen answers exactly one question, in the largest type that fits:
+  WHAT DO I DO NEXT? Everything else on it is the evidence for that answer.
+
+  Three ways it stays in step, in order of how often each one fires:
+    1. WebSocket - the bench publishes ship.opened / ship.extra / ship.photo /
+       order.shipped and this redraws.
+    2. visibilitychange - a tablet sleeps on its arm all morning. When it wakes it
+       refetches rather than trusting a socket it was not connected for.
+    3. a 15 s poll - the backstop for a Wi-Fi drop that never fired a close event.
+       Cheap: one small GET, and the bench does about one parcel every 30 s.
+
+  Text is set as text nodes, never HTML: variety names and SKUs are WooCommerce
+  product titles that shop staff edit.
+-->
+<style>
+  :root { --bg:#0f1116; --fg:#f2f4f8; --dim:#8b91a3; --card:#1c1f27; --line:#2a2f3a;
+          --go:#26c281; --wait:#ffcf6a; --bad:#ff6b7d; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body { margin:0; font:18px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--fg);
+         display:flex; flex-direction:column; -webkit-user-select:none; user-select:none; }
+
+  #step { padding:1.6rem 1.4rem; font-size:3rem; font-weight:800; line-height:1.1;
+          background:#22262f; }
+  #step.go   { background:#0d3226; color:var(--go); }
+  #step.wait { background:#3a2c08; color:var(--wait); }
+  #step.bad  { background:#3a1116; color:var(--bad); }
+  #sub { font-size:1.5rem; font-weight:500; opacity:.75; margin-top:.4rem; }
+
+  main { flex:1; overflow:auto; padding:1.2rem 1.4rem; }
+  .head { display:flex; align-items:baseline; gap:1rem; margin-bottom:1rem; }
+  .order { font-size:2.6rem; font-weight:700; }
+  .carrier { font-size:1.4rem; color:var(--dim); margin-left:auto; }
+
+  h2 { margin:1.4rem 0 .5rem; font-size:1rem; color:var(--dim);
+       text-transform:uppercase; letter-spacing:.08em; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; gap:1rem; align-items:center; padding:.7rem 0;
+       border-bottom:1px solid var(--line); font-size:1.7rem; }
+  li:last-child { border:0; }
+  li .tick { width:2.2rem; height:2.2rem; border-radius:8px; background:#2f3542;
+             display:grid; place-items:center; flex:0 0 auto; font-size:1.4rem; }
+  li.done .tick { background:var(--go); color:#062015; }
+  li.done { color:var(--dim); text-decoration:line-through; }
+  li .amt { margin-left:auto; color:var(--dim); font-size:1.3rem; }
+  li.empty { color:var(--dim); font-size:1.2rem; border:0; }
+
+  .xl { background:#3a2c08; color:var(--wait); border-radius:12px;
+        padding:1rem 1.2rem; margin-bottom:.6rem; font-size:1.6rem; font-weight:600; }
+  #shot { width:100%; max-width:420px; border-radius:12px; margin-top:.6rem; display:block; }
+
+  footer { display:flex; gap:1.2rem; align-items:center; flex-wrap:wrap;
+           padding:.8rem 1.4rem; background:var(--card); font-size:1.1rem; color:var(--dim); }
+  footer b { color:var(--fg); }
+  #state { margin-left:auto; }
+  #state.off { color:var(--bad); }
+</style>
+
+<div id="step">Connexion…<div id="sub"></div></div>
+
+<main>
+  <div class="head">
+    <div class="order" id="order">...</div>
+    <div class="carrier" id="carrier"></div>
+  </div>
+
+  <div id="xlbox"></div>
+
+  <h2>Sachets</h2>
+  <ul id="pouches"></ul>
+
+  <h2>Produits annexes</h2>
+  <ul id="extras"></ul>
+
+  <div id="photobox" hidden>
+    <h2>Photo enregistrée</h2>
+    <img id="shot" alt="photo du colis">
+  </div>
+</main>
+
+<footer>
+  <span>Aujourd'hui : <b id="total">0</b> colis</span>
+  <span id="carriers"></span>
+  <span id="state" class="off">hors ligne</span>
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+let parcel = null;
+
+function setStep(cls, text, sub) {
+  const el = $("#step");
+  el.className = cls;
+  el.replaceChildren(document.createTextNode(text));
+  const d = document.createElement("div");
+  d.id = "sub";
+  d.textContent = sub || "";
+  el.append(d);
+}
+
+function li(label, done, amount) {
+  const el = document.createElement("li");
+  if (done) el.className = "done";
+  const tick = document.createElement("span");
+  tick.className = "tick";
+  tick.textContent = done ? "✓" : "";
+  el.append(tick, document.createTextNode(label));
+  if (amount) {
+    const a = document.createElement("span");
+    a.className = "amt";
+    a.textContent = amount;
+    el.append(a);
+  }
+  return el;
+}
+
+function fill(ul, items, emptyText) {
+  ul.replaceChildren();
+  if (!items.length) {
+    const e = document.createElement("li");
+    e.className = "empty";
+    e.textContent = emptyText;
+    return ul.append(e);
+  }
+  ul.append(...items);
+}
+
+// Same four rules as the bench's step line, deliberately duplicated rather than shared:
+// two files of ~15 lines each beats a build step and a third file to serve.
+function render() {
+  if (!parcel) {
+    setStep("", "Scannez un bac", "Posez le bac sur l'établi, présentez son QR");
+    $("#order").textContent = "...";
+    $("#carrier").textContent = "";
+    $("#xlbox").replaceChildren();
+    fill($("#pouches"), [], "aucun");
+    fill($("#extras"), [], "aucun");
+    $("#photobox").hidden = true;
+    return;
+  }
+
+  $("#order").textContent = "Commande " + parcel.order_no;
+  $("#carrier").textContent = parcel.carrier || "";
+
+  $("#xlbox").replaceChildren(...parcel.xl_reminders.map(t => {
+    const d = document.createElement("div");
+    d.className = "xl";
+    d.textContent = t;
+    return d;
+  }));
+
+  const missing = parcel.pouches.filter(
+    p => p.status !== "SORTED" && p.status !== "SHIPPED").length;
+  const pending = parcel.extras.filter(e => !e.picked).length;
+
+  fill($("#pouches"), parcel.pouches.map(p => li(
+    p.variety + ", " + p.format_g + " g",
+    p.status === "SORTED" || p.status === "SHIPPED",
+    p.net_g ? p.net_g.toFixed(2) + " g" : "")), "aucun");
+
+  fill($("#extras"), parcel.extras.map(e => li(
+    e.sku + " ×" + e.qty, !!e.picked)), "aucun");
+
+  $("#photobox").hidden = !parcel.photo;
+  if (parcel.photo) $("#shot").src = parcel.photo + "?t=" + Date.now();
+
+  if (missing)
+    setStep("bad", missing + " sachet(s) manquant(s)",
+            "Ne fermez pas ce colis. Mettez le bac de côté.");
+  else if (pending)
+    setStep("wait", "Scannez les produits annexes",
+            pending + " article(s) sur l'étagère à scanner");
+  else if (!parcel.photo)
+    setStep("wait", "PÉDALE", "Colis ouvert sur le tapis, appuyez sur la pédale");
+  else
+    setStep("go", "Étiquette + sac", "Collez, fermez, jetez dans le sac transporteur");
+}
+
+function renderCounts(c) {
+  const entries = Object.entries(c || {});
+  $("#total").textContent = entries.reduce((n, [, v]) => n + v, 0);
+  $("#carriers").textContent = entries.map(([k, v]) => k + " " + v).join(" · ");
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/ship/current");
+    const d = await r.json();
+    parcel = d.parcel;
+    renderCounts(d.carriers);
+    render();
+  } catch { /* the socket state line already says we are offline */ }
+}
+
+// The tablet sleeps on its arm. Waking is the moment it is most likely to be wrong.
+addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+setInterval(refresh, 15000);
+refresh();
+
+let ws;
+function connect() {
+  ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+  ws.onopen = () => { $("#state").textContent = "en ligne"; $("#state").className = "";
+                      refresh(); };
+  ws.onclose = () => { $("#state").textContent = "hors ligne"; $("#state").className = "off";
+                       setTimeout(connect, 3000); };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    // Anything that changes what the operator should do next. pouch.sorted is in the
+    // list because a bin can still be filling while it sits on the bench.
+    if (["ship.opened", "ship.extra", "ship.photo", "order.shipped",
+         "pouch.sorted"].includes(m.topic)) refresh();
+  };
+}
+connect();
+</script>

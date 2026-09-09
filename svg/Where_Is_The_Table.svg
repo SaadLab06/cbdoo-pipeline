@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1260" viewBox="0 0 780 1260">
+<rect width="780" height="1260" fill="#ffffff"/>
+<rect x="120.0" y="80.0" width="554.4" height="1056.0" fill="#ffffff" stroke="#000000" stroke-width="2.6"/>
+<rect x="615.0" y="80.0" width="59.4" height="290.4" fill="#e6e6e6" stroke="#000000" stroke-width="1.4"/>
+<text x="644.7" y="230.2" font-family="Arial" font-size="11" fill="#000000" text-anchor="middle" font-weight="700">WC</text>
+<rect x="370.8" y="344.0" width="79.2" height="455.4" fill="#f2f2f2" stroke="#000000" stroke-width="1.4"/>
+<rect x="454.0" y="344.0" width="79.2" height="455.4" fill="#f2f2f2" stroke="#000000" stroke-width="1.4"/>
+<text x="452.0" y="553.6" font-family="Arial" font-size="14" fill="#000000" text-anchor="middle" font-weight="700">BELTS</text>
+<rect x="170.2" y="806.0" width="422.4" height="39.6" fill="#d9d9d9" stroke="#000000" stroke-width="1.4"/>
+<text x="381.4" y="830.8" font-family="Arial" font-size="12" fill="#000000" text-anchor="middle" font-weight="700">MAIN BELT</text>
+<rect x="183.4" y="850.9" width="188.8" height="74.6" fill="#d9d9d9" stroke="#000000" stroke-width="1.4"/>
+<text x="277.7" y="893.2" font-family="Arial" font-size="12" fill="#000000" text-anchor="middle" font-weight="700">SEALER + SCALE</text>
+<rect x="144.4" y="927.4" width="479.2" height="165.0" fill="#f2f2f2" stroke="#000000" stroke-width="1.4"/>
+<line x1="166.2" y1="927.4" x2="166.2" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="188.0" y1="927.4" x2="188.0" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="209.8" y1="927.4" x2="209.8" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="231.5" y1="927.4" x2="231.5" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="253.3" y1="927.4" x2="253.3" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="275.1" y1="927.4" x2="275.1" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="296.9" y1="927.4" x2="296.9" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="318.7" y1="927.4" x2="318.7" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="340.4" y1="927.4" x2="340.4" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="362.2" y1="927.4" x2="362.2" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="384.0" y1="927.4" x2="384.0" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="405.8" y1="927.4" x2="405.8" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="427.6" y1="927.4" x2="427.6" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="449.3" y1="927.4" x2="449.3" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="471.1" y1="927.4" x2="471.1" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="492.9" y1="927.4" x2="492.9" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="514.7" y1="927.4" x2="514.7" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="536.5" y1="927.4" x2="536.5" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="558.2" y1="927.4" x2="558.2" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="580.0" y1="927.4" x2="580.0" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="601.8" y1="927.4" x2="601.8" y2="1092.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="144.4" y1="960.4" x2="623.6" y2="960.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="144.4" y1="993.4" x2="623.6" y2="993.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="144.4" y1="1026.4" x2="623.6" y2="1026.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<line x1="144.4" y1="1059.4" x2="623.6" y2="1059.4" stroke="#bbbbbb" stroke-width="0.6"/>
+<text x="384.0" y="1006.9" font-family="Arial" font-size="17" fill="#000000" text-anchor="middle" font-weight="700">110 BINS</text>
+<text x="384.0" y="1026.9" font-family="Arial" font-size="11" fill="#000000" text-anchor="middle">22 across x 5 deep</text>
+<rect x="131.2" y="1116.2" width="505.6" height="10.6" fill="#d9d9d9" stroke="#000000" stroke-width="1.4"/>
+<text x="384.0" y="1126.5" font-family="Arial" font-size="10" fill="#000000" text-anchor="middle" font-weight="700">GANTRY RAIL</text>
+<rect x="304.8" y="80.0" width="303.6" height="92.4" fill="#ffffff" stroke="#000000" stroke-width="3.4"/>
+<text x="456.6" y="123.2" font-family="Arial" font-size="15" fill="#000000" text-anchor="middle" font-weight="700">EXPEDITION</text>
+<text x="456.6" y="140.2" font-family="Arial" font-size="15" fill="#000000" text-anchor="middle" font-weight="700">TABLE</text>
+<rect x="311.4" y="198.8" width="79.2" height="79.2" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="351.0" y="243.4" font-family="Arial" font-size="10" fill="#000000" text-anchor="middle">sack</text>
+<rect x="529.2" y="212.0" width="79.2" height="118.8" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="568.8" y="276.4" font-family="Arial" font-size="10" fill="#000000" text-anchor="middle">trolley</text>
+<line x1="159.6" y1="80.0" x2="238.8" y2="80.0" stroke="#ffffff" stroke-width="6"/>
+<line x1="159.6" y1="80.0" x2="238.8" y2="80.0" stroke="#000000" stroke-width="2.4"/>
+<text x="199.2" y="68.0" font-family="Arial" font-size="12" fill="#000000" text-anchor="middle" font-weight="700">DOOR</text>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 z" fill="#000000"/></marker></defs>
+<line x1="634.8" y1="1004.0" x2="634.8" y2="264.8" stroke="#000000" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#a)"/>
+<text x="648.8" y="634.4" font-family="Arial" font-size="12" fill="#000000" text-anchor="start" font-weight="700">worker carries</text>
+<text x="648.8" y="650.4" font-family="Arial" font-size="12" fill="#000000" text-anchor="start" font-weight="700">the bins, 4.5 m</text>
+<text x="397.2" y="1170.0" font-family="Arial" font-size="13" fill="#000000" text-anchor="middle" font-weight="700">4200 wide</text>
+<text x="74.0" y="608.0" font-family="Arial" font-size="13" font-weight="700" transform="rotate(-90 74.0 608.0)" text-anchor="middle">8000 long</text>
+<text x="304.8" y="194.4" font-family="Arial" font-size="11" fill="#000000" text-anchor="start">2300 x 700, top at 900 high</text>
+<text x="120.0" y="40.0" font-family="Arial" font-size="17" fill="#000000" text-anchor="start" font-weight="700">WHERE THE EXPEDITION TABLE GOES</text>
+<text x="120.0" y="58.0" font-family="Arial" font-size="11" fill="#000000" text-anchor="start">top view of the room, to scale</text>
+</svg>

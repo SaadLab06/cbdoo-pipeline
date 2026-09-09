@@ -1,0 +1,90 @@
+{
+  "_comment": "Every design change rev F made to get the CBDOO line into the measured 10 x 3 x 3 m warehouse.",
+  "_rule": "PROSE ONLY. Not one number is typed here. `before` and `after` are computed in master.py from 3d/engine/params.json's `superseded` block and from the live derivation, so a change that gets undone in params.json cannot leave a stale claim in the PDF.",
+  "changes": [
+    {
+      "id": 1,
+      "title": "Folded the line into a two-row serpentine",
+      "metric": "line",
+      "why": "Rev E packed all four blocks left to right in one row. The room is a 10 m corridor 3 m wide; a single row was never going to hold four blocks and it did not, by 4.28 m. Folding the line uses the 10 m of length twice: out along the north wall, back along the south, with one walkway serving both rows. It also puts the finished parcel back at the door the empty pouch came in through.",
+      "cost": "One cross-transfer conveyor, EUR 280, and 1.7 m of the east walkway that is now a dead-end pocket. No throughput cost."
+    },
+    {
+      "id": 2,
+      "title": "Stood the 110-bin matrix up",
+      "metric": "B4",
+      "why": "This is the change that made the rest possible. Rev E laid 110 bins flat, 11 across and 10 deep on a 2.28 x 2.0 m bench, and put an X-Y gantry over them. In a 3 m wide room that block alone ate more than half the width and could never share it with a walkway. Standing the matrix up as 22 columns by 5 tiers spends the room's spare headroom, which was the one axis with slack.",
+      "cost": "EUR 240 for the rack, EUR 90 for the tipping bucket that replaces the Y axis. The top bin sits within normal reach, so no step ladder and no working at height."
+    },
+    {
+      "id": 3,
+      "title": "Changed the B4 gantry from X-Y to X-Z, and made it tip",
+      "metric": "none",
+      "why": "A gantry over a flat bench lowers a bucket into an open bin. A gantry up a rack face cannot: the bins face sideways. The Z axis carries an L-arm that reaches back over the rack and a servo tips the pouch in. The X axis keeps its closed-loop driver — it is now 4.19 m long and cantilevered, which is exactly where an open-loop skip would put a pouch in the wrong order.",
+      "cost": "EUR 90 for the tipper. One new commissioning risk: a pouch that half-tips is a pouch on the floor, so the tip angle is proved on the bench before the bucket is fabricated."
+    },
+    {
+      "id": 4,
+      "title": "Moved the 50/100 g landing zone under the rack",
+      "metric": "none",
+      "why": "The oversize bags do not fit a 200 mm bin and never did, so rev E gave them their own 900 x 620 mm floor zone beside the gantry. The space under tier 0 was already reserved by the gantry footprint and was doing nothing. Two shelves there cost no floor at all.",
+      "cost": "EUR 120 for the shelves and totes. The bags are still picked by hand, which they always were."
+    },
+    {
+      "id": 5,
+      "title": "Put B1's labelling bench and tray bank in line",
+      "metric": "B1",
+      "why": "Rev E stood the two benches back to back and turned the pouch through 90 degrees on a driven feed conveyor to get from one to the other. That cost 1640 mm of depth in a room that has 3000 mm to share between two rows and a walkway. End to end, the applicator discharges straight down the same y band onto the transport belt over a 260 mm plate.",
+      "cost": "MINUS EUR 95 — the feed conveyor is deleted. The block gets 2.1 m longer, which the north row could afford; the aisle to B2 pays for it."
+    },
+    {
+      "id": 6,
+      "title": "Moved B2's placement conveyor to the end of the bench",
+      "metric": "B2",
+      "why": "Running the outfeed belt along the FRONT of the fill bench made the block 1980 mm deep for no reason: 800 mm of bench, 240 mm of belt and the gap between them. On the east end it costs nothing in depth and puts the outfeed where the cross-transfer needs it anyway.",
+      "cost": "Nothing. Same belt, same length, different end."
+    },
+    {
+      "id": 7,
+      "title": "Deleted the FIBC pallet from the line",
+      "metric": "none",
+      "why": "Rev E parked a 700 x 620 mm pallet of bulk product on the floor beside the fill bench. That is 0.43 m2 of a 30 m2 room and it stood in what is now the walkway. Bulk is decanted into four 20 L lidded tubs on the bench's lower shelf and the FIBC stays in the stockroom.",
+      "cost": "EUR 60 for the tubs, and about 10 minutes of decanting every morning. That is a real ongoing cost and it is logged as an open item, not buried."
+    },
+    {
+      "id": 8,
+      "title": "Added a staging shelf at B2",
+      "metric": "none",
+      "why": "B1 still hands over manually — an operator carries a tray of labelled empties along the north row. Rev E had nowhere for that tray to land, so it landed on the fill bench, on top of the scales. The staging shelf is set to B1's worktop height so the tray slides across instead of being lifted.",
+      "cost": "EUR 180 and 1200 mm of the north row, taken out of the B1/B2 aisle."
+    },
+    {
+      "id": 9,
+      "title": "Repacked B3 into one band and turned its service points around",
+      "metric": "B3",
+      "why": "Rev E declared B3 as 2950 x 2100 mm while its real geometry sprawled from y -560 to y +370 with a chute overrunning to x 3425. Repacked, the buffer belt, weighing island and sealer sit in one 3000 x 900 band. The control cabinet and the NOK reject bin moved to the WALKWAY face: in rev E they sat 560 mm behind the line, which against a wall means a reject bin nobody can empty.",
+      "cost": "Nothing. Same kit, arranged so a person can reach the two things a person has to reach."
+    },
+    {
+      "id": 10,
+      "title": "Added the B2 -> B3 cross-transfer conveyor",
+      "metric": "none",
+      "why": "Folding the line means the hand-over from the north row to the south row has to cross the central walkway. It does it at the east end, where the walkway is a dead end and nothing is trapped behind it. The alternative was a manual carry across the aisle, which would have added an operator touch to every single pouch — the opposite of what the line is for.",
+      "cost": "EUR 280, and the east end of the walkway becomes a hazard-marked no-through pocket."
+    },
+    {
+      "id": 11,
+      "title": "Added the B3 -> B4 exit gravity slide",
+      "metric": "none",
+      "why": "Packing the south row wall to wall leaves an aisle between B3 and B4 that the sealed pouch has to cross. A folded sheet at 909 mm with a small fall does it with no motor and nothing to commission. It runs inside the south band, so the aisle is still walkable at operator height.",
+      "cost": "EUR 60. Nothing may be stacked under it, which is logged as an open item."
+    },
+    {
+      "id": 12,
+      "title": "Made the drawn floor the actual room",
+      "metric": "none",
+      "why": "Rev E drew the line on an imaginary shop floor 16.5 x 9.4 m, built out of margin parameters described in the file itself as 'an imaginary unbounded shop floor'. Every drawing therefore showed a line that fitted. The drawn floor is now the building, so a block that does not fit is visibly outside a wall rather than comfortably inside a margin.",
+      "cost": "Nothing, except that the drawings stopped flattering the design."
+    }
+  ]
+}

@@ -1,0 +1,510 @@
+<meta charset="utf-8">
+<title>CBDOO — Line Blueprint</title>
+<style>
+  :root{
+    --paper:#f4efe2; --paper2:#ece5d3; --grid:#d9cfb8;
+    --ink:#243039; --ink2:#4a5560; --faint:#8a8471;
+    --manual:#c2762c;   /* manual */
+    --auto:#2f8f4e;     /* automated */
+    --qr:#6f42c1;       /* QR path */
+    --data:#2f6bd0;     /* data */
+    --reject:#c0392b;   /* NOK */
+    --gold:#b8860b;
+    --steel:#b9c2cc; --steel2:#93a0ab; --belt:#3b4650;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#e2dac8;color:var(--ink);
+    font:14px/1.55 "Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .sheet{max-width:1500px;margin:26px auto;background:var(--paper);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:26px 26px;
+    border:1px solid #c7bda4;box-shadow:0 10px 34px rgba(0,0,0,.22);border-radius:4px;padding:0}
+  /* engineering title block */
+  .tblock{display:flex;justify-content:space-between;align-items:stretch;
+    border-bottom:2px solid var(--ink);background:rgba(255,255,255,.35)}
+  .tblock .l{padding:16px 24px}
+  .tblock .kick{font:700 11px/1 monospace;letter-spacing:3px;color:var(--faint);text-transform:uppercase}
+  .tblock h1{margin:6px 0 2px;font-size:24px;letter-spacing:-.3px}
+  .tblock .sub{color:var(--ink2);font-size:12.5px;max-width:640px}
+  .tblock .r{display:grid;grid-template-columns:repeat(2,auto);align-content:center;gap:0;
+    border-left:1px solid #c7bda4;font:11px/1.4 monospace;color:var(--ink2)}
+  .tblock .r div{padding:7px 16px;border-bottom:1px solid #d7cdb6}
+  .tblock .r b{color:var(--ink)}
+  .band{padding:8px 24px;font:700 11px/1 monospace;letter-spacing:2px;text-transform:uppercase;
+    color:var(--faint);border-bottom:1px solid #d7cdb6;background:rgba(255,255,255,.25)}
+  svg{display:block;width:100%;height:auto}
+  .cap{padding:14px 24px 22px;color:var(--ink2);font-size:12.5px}
+  .cap b{color:var(--ink)}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 22px;padding:14px 24px;border-top:1px dashed #c7bda4;font-size:12px}
+  .legend span{display:inline-flex;align-items:center;gap:7px;color:var(--ink2)}
+  .legend i{width:22px;height:0;border-top:3px solid;display:inline-block}
+  .legend .sw{width:13px;height:13px;border-radius:3px;border:1px solid rgba(0,0,0,.25)}
+  .foot{max-width:1500px;margin:0 auto 40px;color:#6b6350;font-size:12px;padding:0 6px}
+  /* svg text helpers via classes */
+  text{font-family:"Segoe UI",Roboto,Arial,sans-serif}
+  .stName{font:700 15px monospace;fill:var(--ink);letter-spacing:1px}
+  .stSub{font:11px monospace;fill:var(--ink2)}
+  .anno{font:11px monospace;fill:var(--ink2)}
+  .tiny{font:9.5px monospace;fill:var(--faint)}
+  .num{font:700 13px monospace;fill:#fff}
+  .mono{font:11px monospace;fill:var(--ink)}
+</style>
+
+<div class="sheet">
+
+  <!-- ===== TITLE BLOCK ===== -->
+  <div class="tblock">
+    <div class="l">
+      <div class="kick">Order-fulfilment line · schematic</div>
+      <h1>CBDOO — “The Train”, top-down floor plan</h1>
+      <div class="sub">Follow the purple dotted line: it's the journey of <b>one pouch</b> from blank doypack to shipped parcel. Its QR code is read at every ◆ stop — that identity, not its position in line, is what keeps every order correct.</div>
+    </div>
+    <div class="r">
+      <div>SHEET</div><div><b>1 / 3 — Floor plan</b></div>
+      <div>SCOPE</div><div>1–20 g (95% vol.)</div>
+      <div>THROUGHPUT</div><div>300+ pouches/day</div>
+      <div>OPERATORS</div><div>3 → <b>2</b></div>
+    </div>
+  </div>
+
+  <div class="band">Sheet 1 · Physical layout — where every machine sits and how a pouch flows</div>
+
+  <!-- ============================================================= -->
+  <!-- ===================  FLOOR PLAN SVG  ========================= -->
+  <!-- ============================================================= -->
+  <svg viewBox="0 0 1500 1020" role="img" aria-label="CBDOO line floor plan">
+    <defs>
+      <!-- doypack pouch with QR -->
+      <symbol id="pouch" viewBox="0 0 34 46">
+        <path d="M5 9 Q5 5 9 5 L25 5 Q29 5 29 9 L31 41 Q31 44 28 44 L6 44 Q3 44 3 41 Z"
+              fill="#e9dcbf" stroke="#7a6a45" stroke-width="1.2"/>
+        <rect x="7" y="7" width="20" height="3.2" fill="#c9b487"/>
+        <rect x="12" y="16" width="10" height="10" fill="#1d1d1d"/>
+        <rect x="13" y="17" width="2.2" height="2.2" fill="#e9dcbf"/><rect x="18.8" y="17" width="2.2" height="2.2" fill="#e9dcbf"/>
+        <rect x="13" y="22.8" width="2.2" height="2.2" fill="#e9dcbf"/><rect x="16.5" y="20" width="2" height="2" fill="#e9dcbf"/>
+      </symbol>
+      <!-- fine scale (top view) -->
+      <symbol id="scale" viewBox="0 0 64 58">
+        <rect x="6" y="26" width="52" height="10" rx="2" fill="#7d8894"/>
+        <rect x="4" y="6" width="56" height="24" rx="3" fill="#cfd6dd" stroke="#8b98a4"/>
+        <rect x="16" y="12" width="32" height="12" rx="1.5" fill="#12222f"/>
+        <text x="32" y="21" text-anchor="middle" font="700 8px monospace" fill="#39d98a" font-family="monospace" font-size="8">0.01g</text>
+      </symbol>
+      <marker id="ah" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto">
+        <path d="M0 0 L7 3 L0 6 Z" fill="var(--ink2)"/>
+      </marker>
+      <marker id="ahP" markerWidth="11" markerHeight="11" refX="7" refY="3.2" orient="auto">
+        <path d="M0 0 L7.5 3.2 L0 6.4 Z" fill="var(--qr)"/>
+      </marker>
+    </defs>
+
+    <!-- ================= STATION A · LABELLER ================= -->
+    <g>
+      <rect x="40" y="70" width="250" height="180" rx="8" fill="#fff" fill-opacity=".55" stroke="var(--manual)" stroke-width="2"/>
+      <rect x="40" y="70" width="250" height="26" rx="8" fill="var(--manual)"/>
+      <text x="52" y="88" class="num" font-size="12">A</text>
+      <text x="74" y="88" fill="#fff" font-family="monospace" font-weight="700" font-size="12">LABELLER-PRINTER</text>
+      <!-- paper stack -->
+      <rect x="66" y="150" width="70" height="70" rx="3" fill="#f0e9d8" stroke="#9a8f72"/>
+      <line x1="66" y1="164" x2="136" y2="164" stroke="#cabf9f"/><line x1="66" y1="178" x2="136" y2="178" stroke="#cabf9f"/>
+      <line x1="66" y1="192" x2="136" y2="192" stroke="#cabf9f"/><line x1="66" y1="206" x2="136" y2="206" stroke="#cabf9f"/>
+      <text x="101" y="236" text-anchor="middle" class="tiny">blank doypacks</text>
+      <!-- printhead + ribbon roll -->
+      <circle cx="200" cy="128" r="17" fill="#d7dde3" stroke="#8b98a4"/><circle cx="200" cy="128" r="5" fill="#8b98a4"/>
+      <rect x="176" y="152" width="60" height="16" rx="2" fill="#2b333b"/>
+      <text x="206" y="182" text-anchor="middle" class="tiny">thermal print</text>
+      <!-- printed pouch coming out with QR -->
+      <use href="#pouch" x="196" y="192" width="30" height="41"/>
+      <text x="150" y="118" class="stSub">prints front label + QR</text>
+    </g>
+
+    <!-- ================= STATION B · FILLING ================= -->
+    <g>
+      <rect x="360" y="70" width="330" height="230" rx="8" fill="#fff" fill-opacity=".55" stroke="var(--auto)" stroke-width="2"/>
+      <rect x="360" y="70" width="330" height="26" rx="8" fill="var(--auto)"/>
+      <text x="372" y="88" class="num" font-size="12">B</text>
+      <text x="394" y="88" fill="#fff" font-family="monospace" font-weight="700" font-size="12">FILLING — 4 CONNECTED SCALES</text>
+      <!-- 4 scales row -->
+      <use href="#scale" x="380" y="120" width="64" height="58"/>
+      <use href="#scale" x="454" y="120" width="64" height="58"/>
+      <use href="#scale" x="528" y="120" width="64" height="58"/>
+      <use href="#scale" x="602" y="120" width="64" height="58"/>
+      <!-- LED per scale -->
+      <circle cx="412" cy="112" r="6" fill="var(--auto)"/><circle cx="486" cy="112" r="6" fill="#e0a92b"/>
+      <circle cx="560" cy="112" r="6" fill="var(--reject)"/><circle cx="634" cy="112" r="6" fill="#e6d84a"/>
+      <text x="525" y="200" text-anchor="middle" class="tiny">LED per scale · green=OK · red=short · yellow=over</text>
+      <!-- tablet -->
+      <rect x="470" y="214" width="110" height="66" rx="6" fill="#12222f" stroke="#31465a"/>
+      <rect x="478" y="222" width="94" height="42" rx="2" fill="#1d5fb0"/>
+      <text x="525" y="248" text-anchor="middle" fill="#cfe0ff" font-family="monospace" font-size="9">scan variety →</text>
+      <text x="525" y="294" text-anchor="middle" class="tiny">tablet guides: weigh → pour → zip by hand</text>
+      <!-- operator -->
+      <circle cx="410" cy="250" r="12" fill="#c9b79a"/><rect x="396" y="264" width="28" height="24" rx="6" fill="#8a7a5c"/>
+    </g>
+
+    <!-- ================= THE CONVEYOR (main spine) ================= -->
+    <!-- belt runs from under B across to the drop point -->
+    <g>
+      <rect x="360" y="360" width="1100" height="60" rx="6" fill="var(--belt)"/>
+      <rect x="360" y="360" width="1100" height="60" rx="6" fill="url(#)" stroke="#222b33"/>
+      <!-- rollers -->
+      <circle cx="372" cy="390" r="7" fill="#5b6771"/><circle cx="1448" cy="390" r="7" fill="#5b6771"/>
+      <!-- belt slats -->
+      <g stroke="#313b44" stroke-width="2">
+        <line x1="410" y1="360" x2="410" y2="420"/><line x1="470" y1="360" x2="470" y2="420"/>
+        <line x1="530" y1="360" x2="530" y2="420"/><line x1="1120" y1="360" x2="1120" y2="420"/>
+        <line x1="1180" y1="360" x2="1180" y2="420"/><line x1="1240" y1="360" x2="1240" y2="420"/>
+        <line x1="1300" y1="360" x2="1300" y2="420"/><line x1="1360" y1="360" x2="1360" y2="420"/><line x1="1420" y1="360" x2="1420" y2="420"/>
+      </g>
+      <!-- pouches lying flat on belt, QR up -->
+      <use href="#pouch" x="418" y="368" width="26" height="35"/>
+      <use href="#pouch" x="1150" y="368" width="26" height="35"/>
+      <use href="#pouch" x="1270" y="368" width="26" height="35"/>
+      <text x="1360" y="446" text-anchor="middle" class="tiny">pouches laid flat · QR facing up · one per marker</text>
+      <text x="372" y="352" class="stSub">CONVEYOR — a single straight axis, placement → sealer</text>
+    </g>
+
+    <!-- feed from B down to belt -->
+    <path d="M525 300 L525 360" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <path d="M290 160 L360 160" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+    <!-- ================= STATION C · WEIGH DOUBLE-CHECK ================= -->
+    <g>
+      <rect x="600" y="470" width="300" height="190" rx="8" fill="#fff" fill-opacity=".6" stroke="var(--auto)" stroke-width="2"/>
+      <rect x="600" y="470" width="300" height="26" rx="8" fill="var(--auto)"/>
+      <text x="612" y="488" class="num" font-size="12">C</text>
+      <text x="634" y="488" fill="#fff" font-family="monospace" font-weight="700" font-size="12">WEIGH DOUBLE-CHECK  (static 0.01 g)</text>
+      <!-- scale on column + dead plate -->
+      <rect x="700" y="560" width="110" height="10" fill="#8b98a4"/>       <!-- dead plate -->
+      <rect x="740" y="570" width="30" height="46" fill="#aeb8c1"/>         <!-- column -->
+      <rect x="712" y="616" width="86" height="14" rx="2" fill="#5b6771"/>  <!-- base -->
+      <use href="#pouch" x="738" y="524" width="26" height="35"/>
+      <!-- QR reader -->
+      <rect x="636" y="540" width="34" height="22" rx="3" fill="#12222f"/>
+      <path d="M670 551 L720 546" stroke="var(--qr)" stroke-width="1.6" stroke-dasharray="3 3"/>
+      <text x="628" y="534" class="tiny">QR read → target wt</text>
+      <!-- pusher arm -->
+      <rect x="820" y="512" width="12" height="52" fill="#c2762c"/>
+      <rect x="806" y="560" width="30" height="10" rx="3" fill="#c2762c"/>
+      <text x="852" y="536" class="anno">2-axis</text><text x="852" y="550" class="anno">pusher</text>
+      <text x="852" y="564" class="anno">(Z↓ · X→)</text>
+      <!-- verdict LED -->
+      <circle cx="755" cy="512" r="7" fill="var(--auto)"/>
+      <text x="700" y="648" text-anchor="middle" class="stSub">OK → seal   ·   NOK → reject</text>
+    </g>
+    <!-- reject branch -->
+    <path d="M600 555 L470 555 L470 500" stroke="var(--reject)" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#ah)"/>
+    <rect x="430" y="470" width="80" height="26" rx="4" fill="none" stroke="var(--reject)" stroke-width="2"/>
+    <text x="470" y="487" text-anchor="middle" fill="var(--reject)" font-family="monospace" font-size="10">REJECT → refill</text>
+    <!-- belt to C -->
+    <path d="M750 420 L750 470" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+    <!-- ================= STATION D · SEALER ================= -->
+    <g>
+      <rect x="1080" y="470" width="230" height="150" rx="8" fill="#fff" fill-opacity=".6" stroke="var(--gold)" stroke-width="2"/>
+      <rect x="1080" y="470" width="230" height="26" rx="8" fill="var(--gold)"/>
+      <text x="1092" y="488" class="num" font-size="12">D</text>
+      <text x="1114" y="488" fill="#fff" font-family="monospace" font-weight="700" font-size="12">BAND SEALER  (existing VEVOR)</text>
+      <!-- sealer body -->
+      <rect x="1120" y="516" width="150" height="60" rx="6" fill="#5b6771"/>
+      <path d="M1130 546 L1260 536" stroke="#e0a92b" stroke-width="6"/>
+      <use href="#pouch" x="1180" y="522" width="26" height="35"/>
+      <text x="1195" y="600" text-anchor="middle" class="tiny">mounted flat · seals in motion</text>
+      <text x="1300" y="512" class="anno" fill="var(--gold)">REUSED — €0</text>
+    </g>
+    <!-- belt to D -->
+    <path d="M1195 420 L1195 470" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+
+    <!-- ================= DROP → GANTRY BUCKET ================= -->
+    <path d="M1300 546 L1360 546 L1360 690" stroke="var(--ink2)" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="1372" y="620" class="anno">drops into</text><text x="1372" y="634" class="anno">gantry bucket</text>
+
+    <!-- ================= STATION E · GANTRY SORTER ================= -->
+    <g>
+      <rect x="770" y="690" width="620" height="300" rx="8" fill="#fff" fill-opacity=".5" stroke="var(--auto)" stroke-width="2"/>
+      <rect x="770" y="690" width="620" height="26" rx="8" fill="var(--auto)"/>
+      <text x="782" y="708" class="num" font-size="12">E</text>
+      <text x="804" y="708" fill="#fff" font-family="monospace" font-weight="700" font-size="12">2-AXIS GANTRY SORTER — ~130 order bins</text>
+
+      <!-- gantry rails (X axis top+bottom) -->
+      <rect x="800" y="726" width="560" height="8" fill="#8b98a4"/>
+      <rect x="800" y="958" width="560" height="8" fill="#8b98a4"/>
+      <!-- moving bridge (Y) -->
+      <rect x="1180" y="726" width="10" height="240" fill="var(--data)"/>
+      <!-- bucket on bridge -->
+      <rect x="1168" y="734" width="34" height="24" rx="3" fill="var(--data)"/>
+      <path d="M1150 728 L1185 736" stroke="var(--qr)" stroke-width="1.6" stroke-dasharray="3 3"/>
+      <text x="1200" y="722" class="tiny">QR read on drop → bin x,y</text>
+
+      <!-- bin matrix 9 x 4 -->
+      <g>
+        <!-- generate grid via explicit rects -->
+        <!-- row helper: bins 46x40, gap 12, start x812 y744 -->
+        <!-- we color a few by state -->
+        <!-- Row 1 -->
+        <g>
+          <rect x="812" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="870" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="928" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="986" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1044" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1102" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1218" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1276" y="744" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+        </g>
+        <!-- Row 2 -->
+        <g>
+          <rect x="812" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="870" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="928" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="986" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1044" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1102" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1218" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1276" y="798" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+        </g>
+        <!-- Row 3 -->
+        <g>
+          <rect x="812" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="870" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="928" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="986" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1044" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1102" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1218" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1276" y="852" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+        </g>
+        <!-- Row 4 -->
+        <g>
+          <rect x="812" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="870" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="928" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="986" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1044" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1102" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1218" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+          <rect x="1276" y="906" width="46" height="40" rx="3" fill="#e5dcc6" stroke="#b3a884"/>
+        </g>
+        <!-- state LEDs on some bins -->
+        <circle cx="835" cy="738" r="5" fill="var(--auto)"/><circle cx="893" cy="738" r="5" fill="var(--reject)"/>
+        <circle cx="951" cy="738" r="5" fill="#e0a92b"/><circle cx="1009" cy="738" r="5" fill="var(--auto)"/>
+        <circle cx="835" cy="792" r="5" fill="var(--reject)"/><circle cx="1067" cy="792" r="5" fill="var(--auto)"/>
+        <circle cx="893" cy="846" r="5" fill="var(--auto)"/><circle cx="951" cy="900" r="5" fill="#e0a92b"/>
+      </g>
+
+      <!-- west edge pick zone -->
+      <rect x="800" y="726" width="8" height="240" fill="var(--auto)"/>
+      <text x="792" y="990" class="tiny" transform="rotate(-90 792 858)"></text>
+      <text x="812" y="982" class="stSub">↑ remove GREEN bins from the west edge only</text>
+    </g>
+
+    <!-- ================= STATION F · SHIPPING ================= -->
+    <g>
+      <rect x="60" y="620" width="620" height="360" rx="8" fill="#fff" fill-opacity=".5" stroke="var(--data)" stroke-width="2"/>
+      <rect x="60" y="620" width="620" height="26" rx="8" fill="var(--data)"/>
+      <text x="72" y="638" class="num" font-size="12">F</text>
+      <text x="94" y="638" fill="#fff" font-family="monospace" font-weight="700" font-size="12">SHIPPING TABLE — scan · pack · photo · ship</text>
+      <!-- table -->
+      <rect x="90" y="720" width="560" height="200" rx="6" fill="#efe7d4" stroke="#c3b593"/>
+      <!-- boom cam -->
+      <rect x="120" y="690" width="10" height="150" fill="#7d8894"/>
+      <rect x="120" y="690" width="150" height="10" fill="#7d8894"/>
+      <rect x="252" y="700" width="34" height="24" rx="4" fill="#12222f"/><circle cx="269" cy="712" r="6" fill="#39a0d9"/>
+      <path d="M269 726 L269 760" stroke="var(--data)" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <text x="300" y="712" class="anno">auto photo (foot pedal)</text>
+      <!-- handheld scanner reading a bin -->
+      <rect x="150" y="780" width="60" height="60" rx="4" fill="#e5dcc6" stroke="#b3a884"/>
+      <rect x="164" y="792" width="20" height="20" fill="#1d1d1d"/>
+      <text x="180" y="856" text-anchor="middle" class="tiny">scan bin QR</text>
+      <path d="M244 810 L214 806" stroke="var(--qr)" stroke-width="1.6" stroke-dasharray="3 3"/>
+      <rect x="244" y="792" width="40" height="26" rx="4" fill="#12222f"/>
+      <!-- tablet showing contents -->
+      <rect x="330" y="760" width="120" height="80" rx="6" fill="#12222f" stroke="#31465a"/>
+      <rect x="338" y="768" width="104" height="56" rx="2" fill="#123a68"/>
+      <text x="390" y="792" text-anchor="middle" fill="#cfe0ff" font-family="monospace" font-size="9">expected</text>
+      <text x="390" y="806" text-anchor="middle" fill="#cfe0ff" font-family="monospace" font-size="9">contents ✓</text>
+      <!-- printers -->
+      <rect x="480" y="770" width="70" height="46" rx="4" fill="#5b6771"/><rect x="486" y="812" width="58" height="8" fill="#cfd6dd"/>
+      <text x="515" y="836" text-anchor="middle" class="tiny">label</text>
+      <rect x="566" y="762" width="72" height="60" rx="4" fill="#6b7883"/><rect x="574" y="818" width="56" height="10" fill="#e9dcbf"/>
+      <text x="602" y="842" text-anchor="middle" class="tiny">A4 note</text>
+      <text x="370" y="906" text-anchor="middle" class="stSub">note + carrier label print only when order is complete</text>
+    </g>
+    <!-- carry-by-hand gantry → shipping -->
+    <path d="M800 850 Q720 900 680 820" stroke="var(--auto)" stroke-width="2.5" stroke-dasharray="2 6" fill="none" marker-end="url(#ah)"/>
+    <text x="700" y="880" class="anno" fill="var(--auto)">carry green bin →</text>
+
+    <!-- ================================================== -->
+    <!-- =========  THE POUCH JOURNEY (purple)  =========== -->
+    <!-- ================================================== -->
+    <g stroke="var(--qr)" stroke-width="3" fill="none" stroke-dasharray="2 7" stroke-linecap="round">
+      <path d="M225 232 L280 232 Q320 232 360 232"/>            <!-- A→B -->
+      <path d="M525 300 L525 345"/>                              <!-- B→belt -->
+      <path d="M540 388 L740 388"/>                              <!-- belt to C region -->
+      <path d="M750 420 L750 470"/>                              <!-- into C -->
+      <path d="M810 545 L1120 545"/>                             <!-- C→D along -->
+      <path d="M1300 546 L1360 546 L1360 690 L1250 745"/>        <!-- D→drop→gantry -->
+      <path d="M960 780 Q740 900 400 820"/>                      <!-- gantry→shipping -->
+    </g>
+    <!-- journey nodes -->
+    <g>
+      <circle cx="225" cy="232" r="13" fill="var(--qr)"/><text x="225" y="237" text-anchor="middle" class="num">1</text>
+      <circle cx="525" cy="150" r="13" fill="var(--qr)"/><text x="525" y="155" text-anchor="middle" class="num">2</text>
+      <circle cx="620" cy="388" r="13" fill="var(--qr)"/><text x="620" y="393" text-anchor="middle" class="num">3</text>
+      <circle cx="750" cy="500" r="13" fill="var(--qr)"/><text x="750" y="505" text-anchor="middle" class="num">4</text>
+      <circle cx="1195" cy="500" r="13" fill="var(--qr)"/><text x="1195" y="505" text-anchor="middle" class="num">5</text>
+      <circle cx="1360" cy="660" r="13" fill="var(--qr)"/><text x="1360" y="665" text-anchor="middle" class="num">6</text>
+      <circle cx="1150" cy="760" r="13" fill="var(--qr)"/><text x="1150" y="765" text-anchor="middle" class="num">7</text>
+      <circle cx="400" cy="820" r="13" fill="var(--qr)"/><text x="400" y="825" text-anchor="middle" class="num">8</text>
+    </g>
+  </svg>
+
+  <!-- journey key -->
+  <div class="cap">
+    <b>The 8 stops of one pouch:</b>
+    &nbsp;①&nbsp;printed with its QR &nbsp;→&nbsp; ②&nbsp;filled &amp; weighed to target, zipped by hand &nbsp;→&nbsp; ③&nbsp;laid flat on the belt &nbsp;→&nbsp;
+    ④&nbsp;re-weighed, QR read, OK/NOK &nbsp;→&nbsp; ⑤&nbsp;sealed &nbsp;→&nbsp; ⑥&nbsp;dropped into the gantry bucket &nbsp;→&nbsp;
+    ⑦&nbsp;carried by the gantry to <b>its order's bin</b> &nbsp;→&nbsp; ⑧&nbsp;whole order scanned, packed, photographed, shipped.
+  </div>
+
+  <div class="legend">
+    <span><span class="sw" style="background:var(--manual)"></span>manual step</span>
+    <span><span class="sw" style="background:var(--auto)"></span>automated</span>
+    <span><span class="sw" style="background:var(--gold)"></span>reused (existing sealer)</span>
+    <span><i style="border-color:var(--qr);border-top-style:dotted"></i>one pouch's journey</span>
+    <span><i style="border-color:var(--reject);border-top-style:dashed"></i>reject / refill loop</span>
+    <span><span class="sw" style="background:var(--auto)"></span>green bin = order complete&nbsp;·&nbsp;<span class="sw" style="background:var(--reject)"></span>red = missing&nbsp;·&nbsp;<span class="sw" style="background:#e0a92b"></span>orange = awaiting 50–100 g</span>
+  </div>
+</div>
+
+
+<!-- ============================================================= -->
+<!-- ================  SHEET 2 · WEIGH STATION  =================== -->
+<!-- ============================================================= -->
+<div class="sheet">
+  <div class="band">Sheet 2 · Detail — the weigh-and-push station (Station C), side view, one 3–4 second cycle</div>
+  <svg viewBox="0 0 1500 430" role="img" aria-label="Weigh station cycle">
+    <defs>
+      <marker id="ah2" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="var(--ink2)"/></marker>
+    </defs>
+    <!-- FRAME 1: arrive + weigh -->
+    <g transform="translate(30,40)">
+      <text x="0" y="0" class="stName" fill="var(--auto)">1 · WEIGH</text>
+      <text x="0" y="20" class="stSub">gate releases pouch onto the dead plate — belts don't touch it</text>
+      <!-- belt in -->
+      <rect x="0" y="150" width="150" height="26" fill="var(--belt)"/>
+      <!-- gate -->
+      <rect x="150" y="110" width="8" height="40" fill="var(--manual)"/>
+      <!-- dead plate on scale column -->
+      <rect x="170" y="176" width="150" height="10" fill="#8b98a4"/>
+      <rect x="220" y="186" width="40" height="60" fill="#aeb8c1"/>
+      <rect x="200" y="246" width="80" height="16" fill="#5b6771"/>
+      <text x="240" y="286" text-anchor="middle" class="mono" fill="var(--auto)">247.31 g ✓</text>
+      <!-- pouch on plate -->
+      <use href="#pouch" x="210" y="140" width="30" height="40"/>
+      <!-- QR reader beam -->
+      <rect x="120" y="120" width="30" height="20" rx="3" fill="#12222f"/>
+      <path d="M150 130 L205 156" stroke="var(--qr)" stroke-width="1.6" stroke-dasharray="3 3"/>
+      <text x="60" y="112" class="tiny" fill="var(--qr)">QR → target</text>
+    </g>
+    <path d="M360 200 L420 200" stroke="var(--ink2)" stroke-width="2" marker-end="url(#ah2)"/>
+
+    <!-- FRAME 2: verdict + push -->
+    <g transform="translate(450,40)">
+      <text x="0" y="0" class="stName" fill="var(--auto)">2 · PUSH</text>
+      <text x="0" y="20" class="stSub">Z-arm lowers a soft lip behind the pouch, X-arm sweeps it forward</text>
+      <rect x="170" y="176" width="150" height="10" fill="#8b98a4"/>
+      <rect x="220" y="186" width="40" height="60" fill="#aeb8c1"/>
+      <rect x="200" y="246" width="80" height="16" fill="#5b6771"/>
+      <!-- pusher Z + X -->
+      <rect x="150" y="90" width="12" height="70" fill="var(--manual)"/>
+      <rect x="150" y="150" width="70" height="10" rx="3" fill="var(--manual)"/>
+      <path d="M156 70 L156 88" stroke="var(--manual)" stroke-width="2" marker-end="url(#ah2)"/>
+      <path d="M225 155 L275 155" stroke="var(--manual)" stroke-width="2" marker-end="url(#ah2)"/>
+      <use href="#pouch" x="228" y="140" width="30" height="40"/>
+      <circle cx="240" cy="120" r="7" fill="var(--auto)"/>
+      <text x="150" y="300" class="tiny">soft silicone lip — a 1 g pouch is almost flat, a rigid blade would ride over it</text>
+    </g>
+    <path d="M840 200 L900 200" stroke="var(--ink2)" stroke-width="2" marker-end="url(#ah2)"/>
+
+    <!-- FRAME 3: OK to seal / NOK to reject -->
+    <g transform="translate(930,40)">
+      <text x="0" y="0" class="stName" fill="var(--auto)">3 · SORT VERDICT</text>
+      <text x="0" y="20" class="stSub">good weight → fast belt to the sealer · bad weight or bad QR → reject bin</text>
+      <!-- fast belt out -->
+      <rect x="0" y="150" width="180" height="22" fill="var(--belt)"/>
+      <use href="#pouch" x="40" y="132" width="30" height="40"/>
+      <path d="M120 161 L300 161" stroke="var(--auto)" stroke-width="3" marker-end="url(#ah2)"/>
+      <text x="230" y="150" class="mono" fill="var(--auto)">OK → SEAL</text>
+      <!-- reject chute -->
+      <path d="M60 172 L60 250" stroke="var(--reject)" stroke-width="3" stroke-dasharray="6 4" marker-end="url(#ah2)"/>
+      <rect x="30" y="255" width="70" height="46" rx="4" fill="none" stroke="var(--reject)" stroke-width="2"/>
+      <text x="65" y="320" text-anchor="middle" class="mono" fill="var(--reject)">NOK → refill</text>
+    </g>
+  </svg>
+  <div class="cap"><b>Why static, not a moving checkweigher:</b> the target tolerance is 0.01 g. The best in-motion checkweighers on the market manage only ±0.08 g — so each pouch briefly <b>stops</b> to be weighed on an isolated scale (granite slab + wind shield), then a two-cylinder arm sweeps it on. Cycle ≈ 3–4 s → 15–20 pouches/min.</div>
+</div>
+
+
+<!-- ============================================================= -->
+<!-- ================  SHEET 3 · GANTRY SORTER  ================== -->
+<!-- ============================================================= -->
+<div class="sheet">
+  <div class="band">Sheet 3 · Detail — how the gantry knows which bin (Station E)</div>
+  <svg viewBox="0 0 1500 470" role="img" aria-label="Gantry sort logic">
+    <defs>
+      <marker id="ah3" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="var(--ink2)"/></marker>
+    </defs>
+
+    <!-- data resolve -->
+    <g transform="translate(40,40)">
+      <rect x="0" y="30" width="150" height="60" rx="8" fill="#12222f"/>
+      <text x="75" y="56" text-anchor="middle" fill="#cfe0ff" font-family="monospace" font-size="11">n8n</text>
+      <text x="75" y="74" text-anchor="middle" fill="#8fb4e6" font-family="monospace" font-size="9">order DB</text>
+      <text x="0" y="18" class="stSub">① pouch drops → onboard scanner reads QR</text>
+      <path d="M150 60 L250 60" stroke="var(--qr)" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ah3)"/>
+      <text x="160" y="50" class="tiny" fill="var(--qr)">order № 10427</text>
+      <rect x="252" y="30" width="150" height="60" rx="8" fill="#fff" fill-opacity=".6" stroke="var(--data)"/>
+      <text x="327" y="55" text-anchor="middle" class="mono" fill="var(--data)">bin = x7, y3</text>
+      <text x="327" y="74" text-anchor="middle" class="tiny">its order's bin</text>
+      <path d="M327 90 L327 140" stroke="var(--ink2)" stroke-width="2" marker-end="url(#ah3)"/>
+      <text x="240" y="118" class="tiny">② system returns coordinates → ③ gantry moves → ④ bucket tilts</text>
+    </g>
+
+    <!-- top-view mini gantry moving to x7,y3 -->
+    <g transform="translate(470,150)">
+      <rect x="0" y="0" width="470" height="270" rx="6" fill="#fff" fill-opacity=".4" stroke="var(--auto)"/>
+      <rect x="20" y="14" width="430" height="7" fill="#8b98a4"/><rect x="20" y="249" width="430" height="7" fill="#8b98a4"/>
+      <!-- bins grid 8x4 -->
+      <g fill="#e5dcc6" stroke="#b3a884">
+        <!-- draw 8 cols 4 rows -->
+        <rect x="34" y="40" width="42" height="40" rx="3"/><rect x="86" y="40" width="42" height="40" rx="3"/><rect x="138" y="40" width="42" height="40" rx="3"/><rect x="190" y="40" width="42" height="40" rx="3"/><rect x="242" y="40" width="42" height="40" rx="3"/><rect x="294" y="40" width="42" height="40" rx="3"/><rect x="346" y="40" width="42" height="40" rx="3"/><rect x="398" y="40" width="42" height="40" rx="3"/>
+        <rect x="34" y="90" width="42" height="40" rx="3"/><rect x="86" y="90" width="42" height="40" rx="3"/><rect x="138" y="90" width="42" height="40" rx="3"/><rect x="190" y="90" width="42" height="40" rx="3"/><rect x="242" y="90" width="42" height="40" rx="3"/><rect x="294" y="90" width="42" height="40" rx="3"/><rect x="346" y="90" width="42" height="40" rx="3"/><rect x="398" y="90" width="42" height="40" rx="3"/>
+        <rect x="34" y="140" width="42" height="40" rx="3"/><rect x="86" y="140" width="42" height="40" rx="3"/><rect x="138" y="140" width="42" height="40" rx="3"/><rect x="190" y="140" width="42" height="40" rx="3"/><rect x="242" y="140" width="42" height="40" rx="3"/><rect x="294" y="140" width="42" height="40" rx="3"/><rect x="346" y="140" width="42" height="40" rx="3"/><rect x="398" y="140" width="42" height="40" rx="3"/>
+        <rect x="34" y="190" width="42" height="40" rx="3"/><rect x="86" y="190" width="42" height="40" rx="3"/><rect x="138" y="190" width="42" height="40" rx="3"/><rect x="190" y="190" width="42" height="40" rx="3"/><rect x="242" y="190" width="42" height="40" rx="3"/><rect x="294" y="190" width="42" height="40" rx="3"/><rect x="346" y="190" width="42" height="40" rx="3"/><rect x="398" y="190" width="42" height="40" rx="3"/>
+      </g>
+      <!-- target bin x7,y3 highlighted -->
+      <rect x="346" y="140" width="42" height="40" rx="3" fill="none" stroke="var(--auto)" stroke-width="3"/>
+      <circle cx="367" cy="134" r="5" fill="var(--auto)"/>
+      <!-- moving bridge to col7 -->
+      <rect x="362" y="14" width="8" height="242" fill="var(--data)"/>
+      <rect x="352" y="150" width="28" height="20" rx="3" fill="var(--data)"/>
+      <text x="150" y="-8" class="stSub" transform="translate(320,0)"></text>
+    </g>
+    <text x="705" y="150" class="stSub">bridge slides to column, bucket to row, tilts — pouch lands in the right order</text>
+
+    <!-- unreadable QR note -->
+    <g transform="translate(40,240)">
+      <rect x="0" y="0" width="380" height="150" rx="8" fill="#fff" fill-opacity=".5" stroke="var(--reject)" stroke-dasharray="6 4"/>
+      <text x="18" y="30" class="stName" fill="var(--reject)" font-size="13">EDGE CASE</text>
+      <text x="18" y="56" class="anno">Unreadable QR? → dropped in the rework bin,</text>
+      <text x="18" y="76" class="anno">machine never stops. Operator re-scans by hand</text>
+      <text x="18" y="96" class="anno">and re-injects it.</text>
+      <text x="18" y="126" class="tiny">Same principle everywhere: identity travels with the pouch,</text>
+      <text x="18" y="142" class="tiny">so one stray pouch never corrupts the sequence.</text>
+    </g>
+  </svg>
+  <div class="cap"><b>The bin ↔ order link is dynamic:</b> bins aren't pre-assigned. At the start of a session the system maps each order to a free bin; each bin carries its own position-QR. LED colour tells the operator at a glance — <b style="color:var(--auto)">green</b> = complete (pick it), <b style="color:var(--reject)">red</b> = still waiting on pouches, <b style="color:#c98a12">orange</b> = needs a manual 50–100 g top-up. Bins are only ever removed from the <b>west edge</b> — hands never reach into the moving matrix.</div>
+</div>
+
+<p class="foot">CBDOO order-fulfilment line · schematic drawn from the 3 source documents + verified hardware research · not to scale · Sheet set 1–3.</p>

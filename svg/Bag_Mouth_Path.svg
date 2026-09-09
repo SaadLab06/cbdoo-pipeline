@@ -1,0 +1,274 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1370" height="1061" viewBox="0 0 1370 1061" font-family="Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="1370" height="1061" fill="#ffffff"/>
+<defs>
+<marker id="ah-1f2833" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2833"/></marker>
+<marker id="ah-1d5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d5fa8"/></marker>
+<marker id="ah-c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker>
+<marker id="ah-1f8a4c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a4c"/></marker>
+<marker id="ah-d0342c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0342c"/></marker>
+</defs>
+<text x="30" y="26" font-size="16" font-weight="bold" fill="#1f2833">Where is the bag mouth at every stage?  top view, top room 4.0 x 5.0 m, entry wall at the top</text>
+<text x="30" y="44" font-size="10" fill="#616e7c">Numbers 1-8 = the same bag on its way: buffer belt, belt nose, main belt, end stop, (P1), balance, slope 2, FR-900. Geometry from TR-7 / TR-2. Not to be scaled off, positions are the doc values.</text>
+<text x="30.0" y="56" font-size="13" font-weight="bold" fill="#1f2833">A - as the docs are today: mouth toward the FAR wall</text>
+<text x="30.0" y="72" font-size="9.5" fill="#616e7c">worker lays the bag BOTTOM edge toward themselves, mouth away; red edge = the open mouth, grey dot = where the product sits</text>
+<rect x="30.0" y="96.0" width="620.0" height="775.0" rx="0" fill="#fbfbfc" stroke="#1f2833" stroke-width="2.0"/>
+<text x="340.0" y="94.8" font-size="8.5" fill="#616e7c" text-anchor="middle">ENTRY WALL  (the wall behind the worker, stair opening top-left)</text>
+<text x="340.0" y="872.9" font-size="8.5" fill="#616e7c" text-anchor="middle">FAR WALL</text>
+<text x="28.8" y="483.5" font-size="8.5" fill="#616e7c" text-anchor="middle" transform="rotate(-90 28.8 483.5)">LEFT WALL</text>
+<text x="651.5" y="483.5" font-size="8.5" fill="#616e7c" text-anchor="middle" transform="rotate(90 651.5 483.5)">RIGHT WALL</text>
+<line x1="53.2" y1="96.0" x2="177.2" y2="96.0" stroke="#fbfbfc" stroke-width="3"/>
+<text x="115.2" y="106.8" font-size="7.5" fill="#616e7c" text-anchor="middle">stairs</text>
+<rect x="30.0" y="375.0" width="18.6" height="93.0" rx="0" fill="#eef1f4" stroke="#616e7c" stroke-width="0.8"/>
+<text x="50.9" y="421.5" font-size="7.5" fill="#616e7c" text-anchor="start">cabinet</text>
+<rect x="34.6" y="274.2" width="62.0" height="77.5" rx="0" fill="#eef1f4" stroke="#616e7c" stroke-width="0.8"/>
+<text x="44.0" y="313.0" font-size="7.5" fill="#616e7c" text-anchor="start">PC</text>
+<rect x="360.1" y="111.5" width="93.0" height="379.8" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<line x1="383.4" y1="111.5" x2="383.4" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="406.6" y1="111.5" x2="406.6" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="429.9" y1="111.5" x2="429.9" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<text x="406.6" y="344.0" font-size="8" fill="#1f2833" text-anchor="middle" font-weight="bold" transform="rotate(-90 406.6 344.0)">BUFFER BELT 1</text>
+<line x1="406.6" y1="367.2" x2="406.6" y2="429.2" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="415.9" y="406.0" font-size="7" fill="#1d5fa8" text-anchor="start" transform="rotate(-90 415.9 406.0)">belt runs</text>
+<rect x="457.8" y="111.5" width="93.0" height="379.8" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<line x1="481.1" y1="111.5" x2="481.1" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="504.3" y1="111.5" x2="504.3" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="527.5" y1="111.5" x2="527.5" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<text x="504.3" y="344.0" font-size="8" fill="#1f2833" text-anchor="middle" font-weight="bold" transform="rotate(-90 504.3 344.0)">BUFFER BELT 2</text>
+<line x1="504.3" y1="367.2" x2="504.3" y2="429.2" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="513.6" y="406.0" font-size="7" fill="#1d5fa8" text-anchor="start" transform="rotate(-90 513.6 406.0)">belt runs</text>
+<rect x="555.5" y="111.5" width="93.0" height="379.8" rx="0" fill="none" stroke="#616e7c" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="602.0" y="328.5" font-size="7.5" fill="#616e7c" text-anchor="middle" transform="rotate(-90 602.0 328.5)">belt 3 - dropped 08-18</text>
+<rect x="88.9" y="499.0" width="559.5" height="46.5" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<text x="386.5" y="530.0" font-size="8" fill="#1f2833" text-anchor="start" font-weight="bold">MAIN BELT  runs this way -&gt;  (toward u = 0)</text>
+<line x1="378.8" y1="522.2" x2="301.2" y2="522.2" stroke="#1d5fa8" stroke-width="1.4" marker-end="url(#ah-1d5fa8)"/>
+<line x1="88.9" y1="494.4" x2="88.9" y2="550.1" stroke="#1f2833" stroke-width="3"/>
+<text x="84.2" y="489.7" font-size="7" fill="#616e7c" text-anchor="start">end stop + PE3</text>
+<text x="135.4" y="489.7" font-size="7" fill="#616e7c" text-anchor="start">NT-90 above</text>
+<rect x="98.2" y="471.1" width="20.1" height="26.4" rx="0" fill="#fff4e0" stroke="#c77700" stroke-width="1.2"/>
+<text x="93.5" y="464.9" font-size="8" fill="#c77700" text-anchor="start" font-weight="bold">P1</text>
+<rect x="88.9" y="567.2" width="38.8" height="38.8" rx="0" fill="#f3f7f3" stroke="#1f2833" stroke-width="1.1"/>
+<text x="88.9" y="623.0" font-size="7" fill="#616e7c" text-anchor="start">balance / slope 1 lands here</text>
+<rect x="135.4" y="567.2" width="58.9" height="38.8" rx="0" fill="#f5f5f5" stroke="#616e7c" stroke-width="0.9"/>
+<text x="141.6" y="560.2" font-size="7" fill="#616e7c" text-anchor="start">slope 2 / sealer pan  (P3 pushes -&gt;)</text>
+<rect x="194.3" y="563.3" width="100.8" height="9.3" rx="0" fill="#f5f5f5" stroke="#616e7c" stroke-width="0.7"/>
+<rect x="194.3" y="572.6" width="131.8" height="27.9" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<text x="200.5" y="581.9" font-size="7.5" fill="#1f2833" text-anchor="start" font-weight="bold">FR-900 belt  -&gt;  (bag travels this way)</text>
+<rect x="194.3" y="600.5" width="108.5" height="38.8" rx="0" fill="#fde9e7" stroke="#1f2833" stroke-width="1.2"/>
+<text x="200.5" y="625.3" font-size="7.5" fill="#d0342c" text-anchor="start" font-weight="bold">FR-900 HEAD + BANDS  (mouth must ride HERE)</text>
+<line x1="194.3" y1="600.5" x2="302.8" y2="600.5" stroke="#d0342c" stroke-width="2.4" stroke-dasharray="6 3"/>
+<text x="305.9" y="605.2" font-size="7" fill="#d0342c" text-anchor="start">band line</text>
+<text x="192.8" y="557.1" font-size="7" fill="#616e7c" text-anchor="end">sealer 'entrance': bag comes in SIDEWAYS</text>
+<text x="192.8" y="569.5" font-size="7" fill="#616e7c" text-anchor="end">side seam first, mouth edge along the bands</text>
+<rect x="324.5" y="566.4" width="31.0" height="40.3" rx="0" fill="#f3f3f3" stroke="#1f2833" stroke-width="1.0"/>
+<text x="322.9" y="620.7" font-size="7" fill="#616e7c" text-anchor="start">nose -&gt; bucket</text>
+<rect x="58.7" y="633.1" width="562.6" height="193.8" rx="0" fill="#f7f7f7" stroke="#616e7c" stroke-width="0.9" stroke-dasharray="5 3"/>
+<text x="89.7" y="741.6" font-size="8" fill="#616e7c" text-anchor="start">bin table (gantry)</text>
+<circle cx="324.5" cy="127.0" r="8" fill="none" stroke="#1f8a4c" stroke-width="1.6"/>
+<circle cx="324.5" cy="127.0" r="2.5" fill="#1f8a4c"/>
+<text x="315.2" y="131.7" font-size="8" fill="#1f8a4c" text-anchor="end" font-weight="bold">WORKER</text>
+<text x="315.2" y="147.2" font-size="7" fill="#1f8a4c" text-anchor="end">faces the far wall,</text>
+<text x="315.2" y="161.1" font-size="7" fill="#1f8a4c" text-anchor="end">belt on the right</text>
+<line x1="324.5" y1="136.3" x2="324.5" y2="189.0" stroke="#1f8a4c" stroke-width="1.0" marker-end="url(#ah-1f8a4c)"/>
+<rect x="361.7" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="361.7" y1="154.1" x2="381.9" y2="154.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="371.8" cy="124.7" r="2.2" fill="#616e7c"/>
+<circle cx="354.7" cy="136.7" r="7.5" fill="#1d5fa8"/>
+<text x="354.7" y="139.9" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<rect x="384.9" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="384.9" y1="154.1" x2="405.1" y2="154.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="395.0" cy="124.7" r="2.2" fill="#616e7c"/>
+<rect x="408.2" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="408.2" y1="154.1" x2="428.4" y2="154.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="418.3" cy="124.7" r="2.2" fill="#616e7c"/>
+<rect x="431.4" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="431.4" y1="154.1" x2="451.6" y2="154.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="441.5" cy="124.7" r="2.2" fill="#616e7c"/>
+<rect x="361.7" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="361.7" y1="192.1" x2="381.9" y2="192.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="371.8" cy="162.7" r="2.2" fill="#616e7c"/>
+<rect x="384.9" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="384.9" y1="192.1" x2="405.1" y2="192.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="395.0" cy="162.7" r="2.2" fill="#616e7c"/>
+<rect x="408.2" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="408.2" y1="192.1" x2="428.4" y2="192.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="418.3" cy="162.7" r="2.2" fill="#616e7c"/>
+<rect x="431.4" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="431.4" y1="192.1" x2="451.6" y2="192.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="441.5" cy="162.7" r="2.2" fill="#616e7c"/>
+<text x="457.8" y="142.5" font-size="7" fill="#616e7c" text-anchor="start">laid flat, 4 lanes</text>
+<rect x="361.7" y="456.4" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="361.7" y1="491.2" x2="381.9" y2="491.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="371.8" cy="461.8" r="2.2" fill="#616e7c"/>
+<circle cx="354.7" cy="473.8" r="7.5" fill="#1d5fa8"/>
+<text x="354.7" y="477.0" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<line x1="371.8" y1="492.0" x2="371.8" y2="502.1" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="387.3" y="478.9" font-size="7" fill="#616e7c" text-anchor="start">crosses the 25 mm gap MOUTH first</text>
+<rect x="271.8" y="504.7" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="271.8" y1="539.6" x2="291.9" y2="539.6" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="281.9" cy="510.2" r="2.2" fill="#616e7c"/>
+<circle cx="264.8" cy="522.2" r="7.5" fill="#1d5fa8"/>
+<text x="264.8" y="525.4" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="298.1" y="524.5" font-size="8" fill="#616e7c" text-anchor="start">rides sideways to the end stop</text>
+<rect x="89.7" y="504.7" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="89.7" y1="539.6" x2="109.8" y2="539.6" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="99.8" cy="510.2" r="2.2" fill="#616e7c"/>
+<circle cx="82.7" cy="522.2" r="7.5" fill="#1d5fa8"/>
+<text x="82.7" y="525.4" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<line x1="108.3" y1="499.0" x2="108.3" y2="554.8" stroke="#c77700" stroke-width="1.6" marker-end="url(#ah-c77700)"/>
+<text x="126.1" y="558.7" font-size="7.5" fill="#1f8a4c" text-anchor="start" font-weight="bold">P1 pushes the BOTTOM edge  ok</text>
+<rect x="98.2" y="569.1" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="98.2" y1="603.9" x2="118.3" y2="603.9" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="108.3" cy="574.5" r="2.2" fill="#616e7c"/>
+<circle cx="91.2" cy="586.5" r="7.5" fill="#1d5fa8"/>
+<text x="91.2" y="589.7" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<line x1="132.3" y1="586.6" x2="147.8" y2="586.6" stroke="#c77700" stroke-width="1.4" marker-end="url(#ah-c77700)"/>
+<text x="135.4" y="583.5" font-size="7.5" fill="#c77700" text-anchor="start" font-weight="bold">P3</text>
+<rect x="154.0" y="569.1" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="154.0" y1="603.9" x2="174.2" y2="603.9" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="164.1" cy="574.5" r="2.2" fill="#616e7c"/>
+<circle cx="147.0" cy="586.5" r="7.5" fill="#1d5fa8"/>
+<text x="147.0" y="589.7" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<line x1="177.2" y1="586.6" x2="189.7" y2="586.6" stroke="#c77700" stroke-width="1.4" marker-end="url(#ah-c77700)"/>
+<text x="178.8" y="583.5" font-size="7.5" fill="#c77700" text-anchor="start" font-weight="bold">P4</text>
+<rect x="247.0" y="565.6" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="247.0" y1="600.5" x2="267.1" y2="600.5" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="257.1" cy="571.1" r="2.2" fill="#616e7c"/>
+<circle cx="240.0" cy="583.1" r="7.5" fill="#1d5fa8"/>
+<text x="240.0" y="586.3" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="247.0" y="554.8" font-size="7.5" fill="#1f8a4c" text-anchor="start" font-weight="bold">mouth ON the band line  ok</text>
+<line x1="326.8" y1="586.6" x2="338.4" y2="586.6" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="720.0" y="56" font-size="13" font-weight="bold" fill="#1f2833">B - as you described: mouth toward the wall BEHIND the worker</text>
+<text x="720.0" y="72" font-size="9.5" fill="#616e7c">worker lays the bag MOUTH toward themselves, bottom edge away; same room, same parts, nothing else moved</text>
+<rect x="720.0" y="96.0" width="620.0" height="775.0" rx="0" fill="#fbfbfc" stroke="#1f2833" stroke-width="2.0"/>
+<text x="1030.0" y="94.8" font-size="8.5" fill="#616e7c" text-anchor="middle">ENTRY WALL  (the wall behind the worker, stair opening top-left)</text>
+<text x="1030.0" y="872.9" font-size="8.5" fill="#616e7c" text-anchor="middle">FAR WALL</text>
+<text x="718.8" y="483.5" font-size="8.5" fill="#616e7c" text-anchor="middle" transform="rotate(-90 718.8 483.5)">LEFT WALL</text>
+<text x="1341.5" y="483.5" font-size="8.5" fill="#616e7c" text-anchor="middle" transform="rotate(90 1341.5 483.5)">RIGHT WALL</text>
+<line x1="743.2" y1="96.0" x2="867.2" y2="96.0" stroke="#fbfbfc" stroke-width="3"/>
+<text x="805.2" y="106.8" font-size="7.5" fill="#616e7c" text-anchor="middle">stairs</text>
+<rect x="720.0" y="375.0" width="18.6" height="93.0" rx="0" fill="#eef1f4" stroke="#616e7c" stroke-width="0.8"/>
+<text x="740.9" y="421.5" font-size="7.5" fill="#616e7c" text-anchor="start">cabinet</text>
+<rect x="724.6" y="274.2" width="62.0" height="77.5" rx="0" fill="#eef1f4" stroke="#616e7c" stroke-width="0.8"/>
+<text x="734.0" y="313.0" font-size="7.5" fill="#616e7c" text-anchor="start">PC</text>
+<rect x="1050.2" y="111.5" width="93.0" height="379.8" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<line x1="1073.4" y1="111.5" x2="1073.4" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="1096.7" y1="111.5" x2="1096.7" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="1119.9" y1="111.5" x2="1119.9" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<text x="1096.7" y="344.0" font-size="8" fill="#1f2833" text-anchor="middle" font-weight="bold" transform="rotate(-90 1096.7 344.0)">BUFFER BELT 1</text>
+<line x1="1096.7" y1="367.2" x2="1096.7" y2="429.2" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="1106.0" y="406.0" font-size="7" fill="#1d5fa8" text-anchor="start" transform="rotate(-90 1106.0 406.0)">belt runs</text>
+<rect x="1147.8" y="111.5" width="93.0" height="379.8" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<line x1="1171.0" y1="111.5" x2="1171.0" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="1194.3" y1="111.5" x2="1194.3" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<line x1="1217.5" y1="111.5" x2="1217.5" y2="491.2" stroke="#c9d1d8" stroke-width="0.7"/>
+<text x="1194.3" y="344.0" font-size="8" fill="#1f2833" text-anchor="middle" font-weight="bold" transform="rotate(-90 1194.3 344.0)">BUFFER BELT 2</text>
+<line x1="1194.3" y1="367.2" x2="1194.3" y2="429.2" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="1203.6" y="406.0" font-size="7" fill="#1d5fa8" text-anchor="start" transform="rotate(-90 1203.6 406.0)">belt runs</text>
+<rect x="1245.5" y="111.5" width="93.0" height="379.8" rx="0" fill="none" stroke="#616e7c" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="1292.0" y="328.5" font-size="7.5" fill="#616e7c" text-anchor="middle" transform="rotate(-90 1292.0 328.5)">belt 3 - dropped 08-18</text>
+<rect x="778.9" y="499.0" width="559.5" height="46.5" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<text x="1076.5" y="530.0" font-size="8" fill="#1f2833" text-anchor="start" font-weight="bold">MAIN BELT  runs this way -&gt;  (toward u = 0)</text>
+<line x1="1068.8" y1="522.2" x2="991.2" y2="522.2" stroke="#1d5fa8" stroke-width="1.4" marker-end="url(#ah-1d5fa8)"/>
+<line x1="778.9" y1="494.4" x2="778.9" y2="550.1" stroke="#1f2833" stroke-width="3"/>
+<text x="774.2" y="489.7" font-size="7" fill="#616e7c" text-anchor="start">end stop + PE3</text>
+<text x="825.4" y="489.7" font-size="7" fill="#616e7c" text-anchor="start">NT-90 above</text>
+<rect x="788.2" y="471.1" width="20.1" height="26.4" rx="0" fill="#fff4e0" stroke="#c77700" stroke-width="1.2"/>
+<text x="783.5" y="464.9" font-size="8" fill="#c77700" text-anchor="start" font-weight="bold">P1</text>
+<rect x="778.9" y="567.2" width="38.8" height="38.8" rx="0" fill="#f3f7f3" stroke="#1f2833" stroke-width="1.1"/>
+<text x="778.9" y="623.0" font-size="7" fill="#616e7c" text-anchor="start">balance / slope 1 lands here</text>
+<rect x="825.4" y="567.2" width="58.9" height="38.8" rx="0" fill="#f5f5f5" stroke="#616e7c" stroke-width="0.9"/>
+<text x="831.6" y="560.2" font-size="7" fill="#616e7c" text-anchor="start">slope 2 / sealer pan  (P3 pushes -&gt;)</text>
+<rect x="884.3" y="563.3" width="100.8" height="9.3" rx="0" fill="#f5f5f5" stroke="#616e7c" stroke-width="0.7"/>
+<rect x="884.3" y="572.6" width="131.8" height="27.9" rx="0" fill="#eef4fb" stroke="#1f2833" stroke-width="1.2"/>
+<text x="890.5" y="581.9" font-size="7.5" fill="#1f2833" text-anchor="start" font-weight="bold">FR-900 belt  -&gt;  (bag travels this way)</text>
+<rect x="884.3" y="600.5" width="108.5" height="38.8" rx="0" fill="#fde9e7" stroke="#1f2833" stroke-width="1.2"/>
+<text x="890.5" y="625.3" font-size="7.5" fill="#d0342c" text-anchor="start" font-weight="bold">FR-900 HEAD + BANDS  (mouth must ride HERE)</text>
+<line x1="884.3" y1="600.5" x2="992.8" y2="600.5" stroke="#d0342c" stroke-width="2.4" stroke-dasharray="6 3"/>
+<text x="995.9" y="605.2" font-size="7" fill="#d0342c" text-anchor="start">band line</text>
+<text x="882.8" y="557.1" font-size="7" fill="#616e7c" text-anchor="end">sealer 'entrance': bag comes in SIDEWAYS</text>
+<text x="882.8" y="569.5" font-size="7" fill="#616e7c" text-anchor="end">side seam first, mouth edge along the bands</text>
+<rect x="1014.5" y="566.4" width="31.0" height="40.3" rx="0" fill="#f3f3f3" stroke="#1f2833" stroke-width="1.0"/>
+<text x="1013.0" y="620.7" font-size="7" fill="#616e7c" text-anchor="start">nose -&gt; bucket</text>
+<rect x="748.7" y="633.1" width="562.6" height="193.8" rx="0" fill="#f7f7f7" stroke="#616e7c" stroke-width="0.9" stroke-dasharray="5 3"/>
+<text x="779.7" y="741.6" font-size="8" fill="#616e7c" text-anchor="start">bin table (gantry)</text>
+<circle cx="1014.5" cy="127.0" r="8" fill="none" stroke="#1f8a4c" stroke-width="1.6"/>
+<circle cx="1014.5" cy="127.0" r="2.5" fill="#1f8a4c"/>
+<text x="1005.2" y="131.7" font-size="8" fill="#1f8a4c" text-anchor="end" font-weight="bold">WORKER</text>
+<text x="1005.2" y="147.2" font-size="7" fill="#1f8a4c" text-anchor="end">faces the far wall,</text>
+<text x="1005.2" y="161.1" font-size="7" fill="#1f8a4c" text-anchor="end">belt on the right</text>
+<line x1="1014.5" y1="136.3" x2="1014.5" y2="189.0" stroke="#1f8a4c" stroke-width="1.0" marker-end="url(#ah-1f8a4c)"/>
+<rect x="1051.7" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1051.7" y1="119.2" x2="1071.8" y2="119.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1061.8" cy="148.7" r="2.2" fill="#616e7c"/>
+<circle cx="1044.7" cy="136.7" r="7.5" fill="#1d5fa8"/>
+<text x="1044.7" y="139.9" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<rect x="1075.0" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1075.0" y1="119.2" x2="1095.1" y2="119.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1085.0" cy="148.7" r="2.2" fill="#616e7c"/>
+<rect x="1098.2" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1098.2" y1="119.2" x2="1118.3" y2="119.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1108.3" cy="148.7" r="2.2" fill="#616e7c"/>
+<rect x="1121.5" y="119.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1121.5" y1="119.2" x2="1141.6" y2="119.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1131.5" cy="148.7" r="2.2" fill="#616e7c"/>
+<rect x="1051.7" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1051.7" y1="157.2" x2="1071.8" y2="157.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1061.8" cy="186.7" r="2.2" fill="#616e7c"/>
+<rect x="1075.0" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1075.0" y1="157.2" x2="1095.1" y2="157.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1085.0" cy="186.7" r="2.2" fill="#616e7c"/>
+<rect x="1098.2" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1098.2" y1="157.2" x2="1118.3" y2="157.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1108.3" cy="186.7" r="2.2" fill="#616e7c"/>
+<rect x="1121.5" y="157.2" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1121.5" y1="157.2" x2="1141.6" y2="157.2" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1131.5" cy="186.7" r="2.2" fill="#616e7c"/>
+<text x="1147.8" y="142.5" font-size="7" fill="#616e7c" text-anchor="start">laid flat, 4 lanes</text>
+<rect x="1051.7" y="456.4" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="1051.7" y1="456.4" x2="1071.8" y2="456.4" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="1061.8" cy="485.8" r="2.2" fill="#616e7c"/>
+<circle cx="1044.7" cy="473.8" r="7.5" fill="#1d5fa8"/>
+<text x="1044.7" y="477.0" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<line x1="1061.8" y1="492.0" x2="1061.8" y2="502.1" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<text x="1077.3" y="478.9" font-size="7" fill="#616e7c" text-anchor="start">crosses the 25 mm gap BOTTOM first (stiff end)</text>
+<rect x="961.8" y="504.7" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="961.8" y1="504.7" x2="982.0" y2="504.7" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="971.9" cy="534.2" r="2.2" fill="#616e7c"/>
+<circle cx="954.8" cy="522.2" r="7.5" fill="#1d5fa8"/>
+<text x="954.8" y="525.4" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="988.1" y="524.5" font-size="8" fill="#616e7c" text-anchor="start">rides sideways to the end stop</text>
+<rect x="779.7" y="504.7" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="779.7" y1="504.7" x2="799.8" y2="504.7" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="789.8" cy="534.2" r="2.2" fill="#616e7c"/>
+<circle cx="772.7" cy="522.2" r="7.5" fill="#1d5fa8"/>
+<text x="772.7" y="525.4" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<line x1="798.3" y1="499.0" x2="798.3" y2="554.8" stroke="#c77700" stroke-width="1.6" marker-end="url(#ah-c77700)"/>
+<text x="816.1" y="558.7" font-size="7.5" fill="#d0342c" text-anchor="start" font-weight="bold">P1 pushes the OPEN MOUTH edge  !!</text>
+<rect x="788.2" y="569.1" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="788.2" y1="569.1" x2="808.4" y2="569.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="798.3" cy="598.5" r="2.2" fill="#616e7c"/>
+<circle cx="781.2" cy="586.5" r="7.5" fill="#1d5fa8"/>
+<text x="781.2" y="589.7" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<line x1="822.3" y1="586.6" x2="837.8" y2="586.6" stroke="#c77700" stroke-width="1.4" marker-end="url(#ah-c77700)"/>
+<text x="825.4" y="583.5" font-size="7.5" fill="#c77700" text-anchor="start" font-weight="bold">P3</text>
+<rect x="844.0" y="569.1" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="844.0" y1="569.1" x2="864.1" y2="569.1" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="854.1" cy="598.5" r="2.2" fill="#616e7c"/>
+<circle cx="837.0" cy="586.5" r="7.5" fill="#1d5fa8"/>
+<text x="837.0" y="589.7" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<line x1="867.2" y1="586.6" x2="879.6" y2="586.6" stroke="#c77700" stroke-width="1.4" marker-end="url(#ah-c77700)"/>
+<text x="868.8" y="583.5" font-size="7.5" fill="#c77700" text-anchor="start" font-weight="bold">P4</text>
+<rect x="937.0" y="572.6" width="20.1" height="34.9" rx="0" fill="#ffffff" stroke="#1f2833" stroke-width="1.1"/>
+<line x1="937.0" y1="572.6" x2="957.1" y2="572.6" stroke="#d0342c" stroke-width="3.2"/>
+<circle cx="947.1" cy="602.1" r="2.2" fill="#616e7c"/>
+<circle cx="930.0" cy="590.1" r="7.5" fill="#1d5fa8"/>
+<text x="930.0" y="593.3" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="937.0" y="554.8" font-size="7.5" fill="#d0342c" text-anchor="start" font-weight="bold">mouth on the AISLE side, bands are on the TABLE side  !!</text>
+<line x1="1016.8" y1="586.6" x2="1028.5" y2="586.6" stroke="#1d5fa8" stroke-width="1.2" marker-end="url(#ah-1d5fa8)"/>
+<rect x="30" y="905" width="1310" height="140" rx="4" fill="#fff8f0" stroke="#c77700" stroke-width="1.2"/>
+<text x="42" y="927" font-size="10" fill="#d0342c" font-weight="bold">Does the mouth land facing the sealer 'entrance'?  NO, not in B.</text>
+<text x="42" y="951" font-size="10" fill="#1f2833">The FR-900 is a band sealer: the bag never goes mouth-first into anything. It slides SIDEWAYS along the bands with its open top edge riding in the band gap; the head sits on the table side (+v).</text>
+<text x="42" y="975" font-size="10" fill="#1f8a4c">A (docs today): mouth toward the far wall -&gt; P1 pushes the stiff bottom edge, the mouth slides first onto the balance, and at the FR-900 the mouth is exactly on the band line. Nothing to change.</text>
+<text x="42" y="999" font-size="10" fill="#d0342c">B (mouth toward the wall behind you): P1 has to push on the open mouth (film flaps, no product behind it), and the mouth reaches the FR-900 on the AISLE side while the bands are on the TABLE side.</text>
+<text x="42" y="1023" font-size="10" fill="#1f2833" font-weight="bold">To make B work you would turn the FR-900 around (head to the aisle, ~10 cm further from the main belt) AND accept P1 pushing the mouth. That is more, not less. Recommendation: keep A - lay the bag bottom-edge toward you.</text>
+</svg>

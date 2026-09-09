@@ -1,0 +1,1161 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "mcp-excalidraw-server",
+  "elements": [
+    {
+      "id": "mrr1eftw3qlgzh60weq",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "strokeColor": "#1e1e1e",
+      "text": "CBDOO · HARDWARE BUILD SCHEMA",
+      "fontSize": 30,
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1eftw3lwq3ejsc4l",
+      "type": "text",
+      "x": 0,
+      "y": 44,
+      "strokeColor": "#495057",
+      "text": "Row reads left → right, following one pouch.   YELLOW = how it MOVES.   GREEN ✓ = how we're SURE it's the right part.   RED = must test before buying.   Cheaper option under each.",
+      "fontSize": 15,
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "zA",
+      "type": "rectangle",
+      "x": 0,
+      "y": 110,
+      "width": 400,
+      "height": 1090,
+      "backgroundColor": "#f8f9fa",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "hA",
+      "type": "rectangle",
+      "x": 0,
+      "y": 110,
+      "width": 400,
+      "height": 60,
+      "backgroundColor": "#d3f9d8",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "A · LABELLING   (build + buy)"
+      },
+      "fontSize": 18,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "mA",
+      "type": "rectangle",
+      "x": 20,
+      "y": 182,
+      "width": 360,
+      "height": 118,
+      "backgroundColor": "#ffec99",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "MOVES: doypack pulled from stack → front label + QR printed on the fly → applied → operator cuts stack by variety"
+      },
+      "fontSize": 14,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "aC1",
+      "type": "rectangle",
+      "x": 20,
+      "y": 315,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Zebra ZD421t 300dpi — €650\nprints QR in ZPL over TCP:9100\nSURE: standard industrial printer"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "aC2",
+      "type": "rectangle",
+      "x": 20,
+      "y": 452,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffc9c9",
+      "strokeColor": "#e03131",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "DTM PL400e pouch applicator — €1,795\nmade for flat pouches 81–229 mm\n⚠ SURE ONLY after free sample test"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "aC3",
+      "type": "rectangle",
+      "x": 20,
+      "y": 589,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "CHEAPER: Zonesun ZS-TB180\n~€1,600 all-in\nhand-fed, 20–40 pouches / min"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "vA",
+      "type": "rectangle",
+      "x": 20,
+      "y": 1015,
+      "width": 360,
+      "height": 165,
+      "backgroundColor": "#b2f2bb",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "✓ HOW WE'RE SURE:\nSend your 3 pouch formats to DTM for a FREE placement test before spending €1,795"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.299Z",
+      "updatedAt": "2026-07-19T00:07:53.299Z",
+      "version": 1
+    },
+    {
+      "id": "zB",
+      "type": "rectangle",
+      "x": 440,
+      "y": 110,
+      "width": 400,
+      "height": 1090,
+      "backgroundColor": "#f8f9fa",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "hB",
+      "type": "rectangle",
+      "x": 440,
+      "y": 110,
+      "width": 400,
+      "height": 60,
+      "backgroundColor": "#d3f9d8",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "B · FILLING   (buy)"
+      },
+      "fontSize": 18,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "mB",
+      "type": "rectangle",
+      "x": 460,
+      "y": 182,
+      "width": 360,
+      "height": 118,
+      "backgroundColor": "#ffec99",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "MOVES: scan variety → pour into cup on scale → live weight stream → LED shows OK → zip by hand → lay flat on belt, QR up"
+      },
+      "fontSize": 14,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "bC1",
+      "type": "rectangle",
+      "x": 460,
+      "y": 315,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "4× KERN PCB 1000-2 + KUP-03\n€1,300 / set of 4\ndocumented KCP protocol (SIR stream)"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "bC2",
+      "type": "rectangle",
+      "x": 460,
+      "y": 452,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "CHEAPER: 4× G&G JJ1000B\n€600 / set of 4\nRS232 standard, public manual"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "bC3",
+      "type": "rectangle",
+      "x": 460,
+      "y": 589,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "LED indicators + 3D-printed pour cups\n< €50\nfood-safe print, 2 sizes"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "vB",
+      "type": "rectangle",
+      "x": 460,
+      "y": 1015,
+      "width": 360,
+      "height": 165,
+      "backgroundColor": "#b2f2bb",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "✓ HOW WE'RE SURE:\nBuy ONE scale first, parse its serial stream, THEN buy 4. Halves cost if G&G works"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:07:53.300Z",
+      "updatedAt": "2026-07-19T00:07:53.300Z",
+      "version": 1
+    },
+    {
+      "id": "zC",
+      "type": "rectangle",
+      "x": 880,
+      "y": 110,
+      "width": 400,
+      "height": 1090,
+      "backgroundColor": "#f8f9fa",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "hC",
+      "type": "rectangle",
+      "x": 880,
+      "y": 110,
+      "width": 400,
+      "height": 60,
+      "backgroundColor": "#d3f9d8",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "C · WEIGH CHECK   (YOU BUILD)"
+      },
+      "fontSize": 18,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "mC",
+      "type": "rectangle",
+      "x": 900,
+      "y": 182,
+      "width": 360,
+      "height": 135,
+      "backgroundColor": "#ffec99",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "MOVES: gate drops 1 pouch onto dead plate (belts don't touch it) → QR read → weight settles → OK/NOK verdict → Z-arm lowers, X-arm sweeps pouch onto fast belt.  3–4 s · 15–20/min"
+      },
+      "fontSize": 13,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "cC1",
+      "type": "rectangle",
+      "x": 900,
+      "y": 335,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Radwag WTC 600 (0.01 g) — €424\n2 s settle · RS232 stream\nSURE: only <€500 that fits the cycle"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "cC2",
+      "type": "rectangle",
+      "x": 900,
+      "y": 464,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "2× servo pusher (DS3225) — €30–50\ndirect PWM from ESP32\nsoft silicone lip for flat 1 g pouch"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "cC3",
+      "type": "rectangle",
+      "x": 900,
+      "y": 593,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Belt 1 VEVOR 1500 mm — €251\nBelt 2 rough-top — €250–350\ncatches leading edge, pulls pouch"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "cC4",
+      "type": "rectangle",
+      "x": 900,
+      "y": 722,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Waveshare ESP32 8DI/8RO — €50\ndrives gate + cylinders + LED light\nDIN rail, 24 V opto inputs"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "vC",
+      "type": "rectangle",
+      "x": 900,
+      "y": 1015,
+      "width": 360,
+      "height": 165,
+      "backgroundColor": "#b2f2bb",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "✓ HOW WE'RE SURE:\nStatic weigh, not a moving checkweigher — 0.01 g is needed; best in-motion unit is only ±0.08 g"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "zD",
+      "type": "rectangle",
+      "x": 1320,
+      "y": 110,
+      "width": 400,
+      "height": 1090,
+      "backgroundColor": "#f8f9fa",
+      "strokeColor": "#e8a838",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "hD",
+      "type": "rectangle",
+      "x": 1320,
+      "y": 110,
+      "width": 400,
+      "height": 60,
+      "backgroundColor": "#ffe066",
+      "strokeColor": "#e8a838",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "D · SEALER   (REUSE — €0)"
+      },
+      "fontSize": 18,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "mD",
+      "type": "rectangle",
+      "x": 1340,
+      "y": 182,
+      "width": 360,
+      "height": 135,
+      "backgroundColor": "#ffec99",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "MOVES: zip already closed → pouch passes flat through the sealer's side slot → sealed above the zip → drops into the gantry bucket"
+      },
+      "fontSize": 13,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "dC1",
+      "type": "rectangle",
+      "x": 1340,
+      "y": 335,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "EXISTING VEVOR band sealer\n€0 — you already own it\nmount it horizontal"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.561Z",
+      "updatedAt": "2026-07-19T00:11:05.561Z",
+      "version": 1
+    },
+    {
+      "id": "dC2",
+      "type": "rectangle",
+      "x": 1340,
+      "y": 464,
+      "width": 360,
+      "height": 140,
+      "backgroundColor": "#ffc9c9",
+      "strokeColor": "#e03131",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "⚠ TEST flat-seal on YOUR model.\nIf the head won't swivel → add a gravity-tilt righter at the belt end (vertical slot variant)"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.562Z",
+      "updatedAt": "2026-07-19T00:11:05.562Z",
+      "version": 1
+    },
+    {
+      "id": "vD",
+      "type": "rectangle",
+      "x": 1340,
+      "y": 1015,
+      "width": 360,
+      "height": 165,
+      "backgroundColor": "#b2f2bb",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "✓ WHY IT WORKS FLAT:\nbuds are trapped under the closed zip, so the seal (above the zip) stays clean even lying flat"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:05.562Z",
+      "updatedAt": "2026-07-19T00:11:05.562Z",
+      "version": 1
+    },
+    {
+      "id": "zE",
+      "type": "rectangle",
+      "x": 1760,
+      "y": 110,
+      "width": 400,
+      "height": 1090,
+      "backgroundColor": "#f8f9fa",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "hE",
+      "type": "rectangle",
+      "x": 1760,
+      "y": 110,
+      "width": 400,
+      "height": 60,
+      "backgroundColor": "#d3f9d8",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "E · GANTRY SORTER   (YOU BUILD)"
+      },
+      "fontSize": 18,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "mE",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 182,
+      "width": 360,
+      "height": 135,
+      "backgroundColor": "#ffec99",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "MOVES: pouch drops in bucket → onboard scanner reads QR → app returns bin x,y → NEMA23 moves bridge + carriage → servo tilts bucket → pouch falls into its order's bin"
+      },
+      "fontSize": 13,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "eC1",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 335,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "XY V-slot (OpenBuilds ACRO) — €300–450\n2.7×2.0 m custom rails + GT2 belts\n3D-printer motion, well documented"
+      },
+      "fontSize": 14,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "eC2",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 464,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "2× NEMA23 + 1 closed-loop X — €200–260\nclosed-loop = no lost steps\n(one lost step mis-sorts all after)"
+      },
+      "fontSize": 14,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "eC3",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 593,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "FluidNC controller — €50\nG-code over USB / WiFi\napp streams the move"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "eC4",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 722,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "130× 3.5 L bins — €200–390\n+ WS2812 LED per bin — €60\nred / orange / green status"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "vE",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 1015,
+      "width": 360,
+      "height": 165,
+      "backgroundColor": "#b2f2bb",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "✓ HOW WE'RE SURE:\nBuild an ACRO 1515 half-size (€500) as a prototype FIRST, then scale up to the full 2.7×2.0 m"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "zF",
+      "type": "rectangle",
+      "x": 2200,
+      "y": 110,
+      "width": 400,
+      "height": 1090,
+      "backgroundColor": "#f8f9fa",
+      "strokeColor": "#1971c2",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "hF",
+      "type": "rectangle",
+      "x": 2200,
+      "y": 110,
+      "width": 400,
+      "height": 60,
+      "backgroundColor": "#d0ebff",
+      "strokeColor": "#1971c2",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "F · SHIPPING   (buy)"
+      },
+      "fontSize": 18,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "mF",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 182,
+      "width": 360,
+      "height": 135,
+      "backgroundColor": "#ffec99",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "MOVES: scan bin QR → screen shows contents + note prints → pick extras, scan each → foot-pedal photo → carrier label prints only if the order is complete"
+      },
+      "fontSize": 13,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "fC1",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 335,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "2× Samsung Galaxy Tab A9+ — €310–470\nfilling + shipping tablets"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "fC2",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 464,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Zebra GK420d (refurbished) — €239\ncarrier labels (ZPL) · 2–3¢ rolls"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "fC3",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 593,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Brother HL-L2400DW — €105\nA4 delivery notes (mono laser)"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.038Z",
+      "updatedAt": "2026-07-19T00:11:49.038Z",
+      "version": 1
+    },
+    {
+      "id": "fC4",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 722,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Logitech C920 + boom arm — €95–130\n+ USB foot pedal — €20 (hands-free)"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.039Z",
+      "updatedAt": "2026-07-19T00:11:49.039Z",
+      "version": 1
+    },
+    {
+      "id": "fC5",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 851,
+      "width": 360,
+      "height": 115,
+      "backgroundColor": "#ffffff",
+      "strokeColor": "#868e96",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "Newland FM430 — €138\n+ handheld 2D scanner — €35"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.039Z",
+      "updatedAt": "2026-07-19T00:11:49.039Z",
+      "version": 1
+    },
+    {
+      "id": "vF",
+      "type": "rectangle",
+      "x": 2220,
+      "y": 1015,
+      "width": 360,
+      "height": 165,
+      "backgroundColor": "#d0ebff",
+      "strokeColor": "#1971c2",
+      "strokeWidth": 1,
+      "roughness": 0,
+      "label": {
+        "text": "✓ HOW WE'RE SURE:\nCheck the carrier label format from n8n (PDF vs ZPL) before choosing the print path"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:11:49.039Z",
+      "updatedAt": "2026-07-19T00:11:49.039Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkmw17dg4kusah",
+      "type": "arrow",
+      "x": 400,
+      "y": 660,
+      "strokeColor": "#1e1e1e",
+      "strokeWidth": 3,
+      "roughness": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkm6ummv22qavm",
+      "type": "arrow",
+      "x": 840,
+      "y": 660,
+      "strokeColor": "#1e1e1e",
+      "strokeWidth": 3,
+      "roughness": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkmmmc6tyjwhye",
+      "type": "arrow",
+      "x": 1280,
+      "y": 660,
+      "strokeColor": "#1e1e1e",
+      "strokeWidth": 3,
+      "roughness": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkmus2mrd713n",
+      "type": "arrow",
+      "x": 1720,
+      "y": 660,
+      "strokeColor": "#1e1e1e",
+      "strokeWidth": 3,
+      "roughness": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkme7q9fmc806h",
+      "type": "arrow",
+      "x": 2160,
+      "y": 660,
+      "strokeColor": "#1e1e1e",
+      "strokeWidth": 3,
+      "roughness": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkm6dv544rp71d",
+      "type": "text",
+      "x": 401,
+      "y": 612,
+      "strokeColor": "#1e1e1e",
+      "text": "labelled\nempty",
+      "fontSize": 12,
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkmr1vh1noi0m",
+      "type": "text",
+      "x": 845,
+      "y": 612,
+      "strokeColor": "#1e1e1e",
+      "text": "filled +\nzipped",
+      "fontSize": 12,
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkmr20bkl8tm",
+      "type": "text",
+      "x": 1289,
+      "y": 612,
+      "strokeColor": "#1e1e1e",
+      "text": "OK →\nseal",
+      "fontSize": 12,
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkm954hxx5g9xq",
+      "type": "text",
+      "x": 1725,
+      "y": 612,
+      "strokeColor": "#1e1e1e",
+      "text": "drop in\nbucket",
+      "fontSize": 12,
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "mrr1kjkmujyhib6czai",
+      "type": "text",
+      "x": 2165,
+      "y": 612,
+      "strokeColor": "#1e1e1e",
+      "text": "sorted\norder",
+      "fontSize": 12,
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "bg1",
+      "type": "rectangle",
+      "x": 0,
+      "y": 1240,
+      "width": 560,
+      "height": 150,
+      "backgroundColor": "#e7f5ff",
+      "strokeColor": "#1971c2",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "PHASE 1 — stations (buy first)\n€5,300 – 6,000\nworks with NO conveyor yet"
+      },
+      "fontSize": 16,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "bg2",
+      "type": "rectangle",
+      "x": 600,
+      "y": 1240,
+      "width": 560,
+      "height": 150,
+      "backgroundColor": "#e7f5ff",
+      "strokeColor": "#1971c2",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "PHASE 2 — the train (build)\n€2,400 – 3,300\nconveyor + weigh station + gantry"
+      },
+      "fontSize": 16,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "bg3",
+      "type": "rectangle",
+      "x": 1200,
+      "y": 1240,
+      "width": 560,
+      "height": 150,
+      "backgroundColor": "#b2f2bb",
+      "strokeColor": "#2f9e44",
+      "strokeWidth": 3,
+      "roughness": 0,
+      "label": {
+        "text": "TOTAL COMPLETE LINE\n€7,700 – 9,300\nvs €23,000 for ONE industrial labeller"
+      },
+      "fontSize": 16,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    },
+    {
+      "id": "bg4",
+      "type": "rectangle",
+      "x": 1800,
+      "y": 1240,
+      "width": 800,
+      "height": 150,
+      "backgroundColor": "#fff3bf",
+      "strokeColor": "#f08c00",
+      "strokeWidth": 2,
+      "roughness": 0,
+      "label": {
+        "text": "HOW WE MAKE SURE IT'S THE RIGHT PART:\n1 · Test-before-fleet — buy 1, validate its serial protocol, then bulk-buy\n2 · Use free supplier tests — DTM pouch placement + QR glare test on your glossy film\n3 · Prototype half-scale (ACRO 1515) before the full gantry"
+      },
+      "fontSize": 15,
+      "fillStyle": "solid",
+      "createdAt": "2026-07-19T00:12:38.043Z",
+      "updatedAt": "2026-07-19T00:12:38.043Z",
+      "version": 1
+    }
+  ],
+  "appState": {
+    "viewBackgroundColor": "#ffffff",
+    "gridSize": null
+  }
+}

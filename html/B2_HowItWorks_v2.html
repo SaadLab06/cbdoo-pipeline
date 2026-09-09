@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Block 2: How it works (5 steps)</title>
+<style>
+  @page { size: A4; margin: 11mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font: 9.2pt/1.4 "Inter", "Segoe UI", Arial, sans-serif;
+    color: #000; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h2 { font-size: 10.5pt; margin: 0 0 2.5mm; padding-bottom: 1.2mm; border-bottom: 1.4pt solid #000; }
+  h2 .n { color: #888; margin-right: 2.5mm; font-variant-numeric: tabular-nums; }
+  section { margin-bottom: 6.5mm; }
+
+  figure { margin: 0 0 2mm; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 7.3pt; color: #444; margin-top: 1.2mm; }
+
+  .d-fill  { fill: #fff; stroke: #000; stroke-width: 3; }
+  .d-line  { fill: none; stroke: #000; stroke-width: 4; }
+  .dg3 .d-t  { font: 700 40px "Inter", Arial, sans-serif; fill: #000; }
+  .dg3 .d-ts { font: 400 38px "Inter", Arial, sans-serif; fill: #000; }
+  .dg3 .d-tn { font: 400 32px "Inter", Arial, sans-serif; fill: #444; }
+</style>
+</head>
+<body>
+
+<section>
+  <h2><span class="n">04</span>How the operator works</h2>
+  <figure>
+  <svg class="dg3" viewBox="0 0 2400 1300" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar3" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 12 6 L 0 12 z" fill="#000"/>
+      </marker>
+    </defs>
+
+    <rect class="d-fill" x="300" y="40" width="1200" height="120"/>
+    <text class="d-t"  x="330" y="90">1</text>
+    <text class="d-ts" x="400" y="90">Pick up the pile of doypacks</text>
+
+    <path class="d-line" d="M 900 160 V 225" marker-end="url(#ar3)"/>
+
+    <rect class="d-fill" x="300" y="230" width="1200" height="190"/>
+    <text class="d-t"  x="330" y="290">2</text>
+    <text class="d-ts" x="400" y="290">Scan ONLY the first bag from the pile</text>
+    <text class="d-tn" x="400" y="335">so the system knows which weight we're working on</text>
+    <text class="d-tn" x="400" y="375">and shows the right light</text>
+
+    <path class="d-line" d="M 900 420 V 485" marker-end="url(#ar3)"/>
+
+    <rect class="d-fill" x="300" y="490" width="1200" height="150"/>
+    <text class="d-t"  x="330" y="550">3</text>
+    <text class="d-ts" x="400" y="550">Use the 3D-printed spoon</text>
+    <text class="d-tn" x="400" y="595">to weigh the products and fill the bags</text>
+
+    <path class="d-line" d="M 900 640 V 705" marker-end="url(#ar3)"/>
+
+    <rect class="d-fill" x="300" y="710" width="1200" height="290"/>
+    <text class="d-t"  x="330" y="770">4</text>
+    <text class="d-ts" x="400" y="770">ORANGE: still short</text>
+    <text class="d-ts" x="400" y="815">GREEN: perfect weight</text>
+    <text class="d-ts" x="400" y="860">Stop. Put the bag on the tray, FACE UP</text>
+    <text class="d-ts" x="400" y="905">RED: too much</text>
+
+    <path class="d-line" d="M 900 1000 V 1065" marker-end="url(#ar3)"/>
+
+    <rect class="d-fill" x="300" y="1070" width="1200" height="190"/>
+    <text class="d-t"  x="330" y="1130">5</text>
+    <text class="d-ts" x="400" y="1130">Close the bag, put it on the belt</text>
+    <text class="d-tn" x="400" y="1175">face up, QR code facing up</text>
+    <text class="d-tn" x="400" y="1215">carries it to the next block</text>
+  </svg>
+  <figcaption>The stack light is the instruction. Bag always goes face up, QR code facing up.</figcaption>
+  </figure>
+</section>
+
+</body>
+</html>
