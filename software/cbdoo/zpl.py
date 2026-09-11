@@ -94,6 +94,50 @@ def build_batch(labels: list[str]) -> str:
     return "\n".join(labels)
 
 
+def build_doypack_label(order_no: str, product: str, grams: int | None,
+                        location: str, batch: str = "", ddm: str = "",
+                        stock: LabelStock = DEFAULT_STOCK) -> str:
+    """The sticker CBDOO prints today, plus a QR.
+
+    This is not the automated line's label. It matches the existing manual process in
+    `PROCESS CBDOO.docx`: an order export feeds a Google Sheet, the sheet assigns each
+    order a bin (A11, A12...), and one sticker is printed per doypack carrying the bin,
+    the product, the weight and the batch.
+
+    The QR added here is the ORDER NUMBER, and every doypack of one order carries the
+    same one. That is deliberate and is the whole point: the sticker says which order
+    this bag belongs to, so the expedition bench can scan any bag in a bin and pull up
+    the parcel. Per-pouch identity only becomes useful with the top-room automation,
+    which is not being built yet.
+    """
+    w, h = mm(stock.width_mm), mm(stock.height_mm)
+    qr_x, qr_y = w - mm(22), mm(4)
+    size = f"{grams} g" if grams else ""
+    # Everything human stops here, so nothing can print over the QR.
+    text_w = qr_x - mm(4) - mm(3)
+
+    return "\n".join([
+        "^XA", f"^PW{w}", f"^LL{h}", "^LH0,0",
+        f"^MD{stock.darkness}", f"^PR{stock.speed_ips}", "^CI28",
+        # Bin first and biggest: it is what the picker's eye lands on.
+        f"^FO{mm(4)},{mm(4)}^A0N,{mm(11)},{mm(11)}^FD{_esc(location)}^FS",
+        # ^FB lets the PRINTER wrap the name inside `text_w`, over at most two lines.
+        # A character count cannot do this job: in this proportional font a "W" is more
+        # than twice the width of an "I", so twenty wide letters overrun a limit that
+        # thirty narrow ones respect. Wrapping is measured by the thing doing the
+        # drawing, which is the only way it is actually guaranteed.
+        f"^FO{mm(4)},{mm(19)}^A0N,{mm(6)},{mm(6)}"
+        f"^FB{text_w},2,0,L,0^FD{_esc(product)}^FS",
+        f"^FO{mm(4)},{mm(33)}^A0N,{mm(9)},{mm(9)}^FD{_esc(size)}^FS",
+        f"^FO{mm(4)},{mm(44)}^A0N,{mm(4)},{mm(4)}"
+        f"^FB{text_w},1,0,L,0^FDLot {_esc(batch)}  {_esc(ddm)}^FS",
+        f"^FO{mm(4)},{mm(51)}^A0N,{mm(4)},{mm(4)}^FDCmd {_esc(order_no)}^FS",
+        # Same order number as a QR, for the expedition bench.
+        f"^FO{qr_x},{qr_y}^BQN,2,{QR_MAGNIFICATION}^FD{QR_ECC}A,{_esc(order_no)}^FS",
+        "^XZ",
+    ])
+
+
 def send(zpl: str, host: str, port: int = 9100, timeout: float = 5.0) -> None:
     """Push ZPL straight at the printer.
 

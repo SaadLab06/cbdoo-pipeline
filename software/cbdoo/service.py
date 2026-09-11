@@ -462,10 +462,40 @@ class LineService:
 
     # -- station F: shipping table ------------------------------------------------
 
-    def open_bin(self, bin_id: str) -> dict:
-        """Scan the bin QR: returns everything the operator needs, and this is the moment
-        the delivery note prints (schema Station F — removes the old prepare-in-advance
-        step 20)."""
+    def resolve_bin(self, code: str) -> str:
+        """Turn whatever was scanned into a bin id.
+
+        The bench is given two different codes in practice and must not care which:
+
+          A11        the bin's own label, as the Google Sheet has named bins for years
+          453451     an order number, which is what the doypack sticker QR carries
+
+        The doypack QR is per ORDER, not per pouch: every doypack of order 453451 has
+        the same code on it, because the sticker's job is to say which order this bag
+        belongs to. So scanning any bag in the bin opens that bin, and scanning the bin
+        label does the same thing.
+        """
+        code = code.strip()
+        b = self.conn.execute("SELECT bin_id FROM bins WHERE bin_id=?", (code,)).fetchone()
+        if b is not None:
+            return b["bin_id"]
+
+        row = self.conn.execute(
+            "SELECT bin_id FROM bins WHERE order_no=? ORDER BY bin_id LIMIT 1",
+            (code,)).fetchone()
+        if row is not None:
+            return row["bin_id"]
+
+        if self.conn.execute("SELECT 1 FROM orders WHERE order_no=?",
+                             (code,)).fetchone():
+            raise StationError(
+                f"Order {code} has no bin yet. It has not been through composition.")
+        raise StationError(f"Unknown code {code}: neither a bin nor an order")
+
+    def open_bin(self, code: str) -> dict:
+        """Scan the bin label or any doypack in it: returns everything the operator
+        needs (schema Station F, which removed the old prepare-in-advance step 20)."""
+        bin_id = self.resolve_bin(code)
         b = self.conn.execute("SELECT * FROM bins WHERE bin_id=?", (bin_id,)).fetchone()
         if b is None or not b["order_no"]:
             raise StationError(f"Bin {bin_id} is not assigned to an order")

@@ -243,3 +243,54 @@ def test_a_failed_print_wastes_nothing(tmp_path):
         svc.print_queue()
     # second attempt, printer now fixed: the same three labels must still be queued
     assert svc.print_queue()["printed"] == 3
+
+
+# -- the doypack sticker CBDOO prints today ----------------------------------------
+#
+# Corrected 2026-09-11 against PROCESS CBDOO.docx and the real Google Sheet: the
+# existing process prints one sticker per doypack from an order export, the sheet
+# assigns each order a bin, and the QR being added carries the ORDER NUMBER.
+
+
+def test_the_doypack_qr_is_the_order_number():
+    """Every bag of one order carries the same code. That is the point: the sticker
+    says which order the bag belongs to, so the bench can scan any bag in the bin."""
+    a = zpl.build_doypack_label("453451", "MOBYDICK", 20, "A11", batch="4441")
+    b = zpl.build_doypack_label("453451", "SEED WEED", 4, "A11", batch="4429")
+    assert f"^FD{zpl.QR_ECC}A,453451^FS" in a
+    assert f"^FD{zpl.QR_ECC}A,453451^FS" in b
+
+
+def test_the_doypack_label_carries_what_the_picker_reads():
+    z = zpl.build_doypack_label("453451", "MOBYDICK", 20, "A11", batch="4441",
+                                ddm="03/2027")
+    for expected in ("A11", "MOBYDICK", "20 g", "4441", "03/2027", "453451"):
+        assert expected in z, f"{expected!r} missing from the sticker"
+    assert z.startswith("^XA") and z.rstrip().endswith("^XZ")
+
+
+def test_a_long_product_name_is_wrapped_by_the_printer_not_by_a_character_count():
+    """A character limit cannot protect the QR: in this proportional font 20 "W"s are
+    wider than 30 "I"s, and both were measured overrunning a 26-character cap. ^FB
+    hands the fitting to the printer, bounded by the dots left before the QR."""
+    z = zpl.build_doypack_label("453451", "WeNeed | DRIZZLE IN DAM EXTRA LONG NAME",
+                                20, "A11")
+    field = [l for l in z.splitlines() if "DRIZZLE" in l][0]
+    assert "^FB" in field, "the name must be wrapped, not free-running"
+    width = int(field.split("^FB")[1].split(",")[0])
+    qr_x = zpl.mm(zpl.DEFAULT_STOCK.width_mm) - zpl.mm(22)
+    assert zpl.mm(4) + width <= qr_x, "the text block may not reach the QR"
+    # and the name is not silently cut short
+    assert "EXTRA LONG NAME" in z
+
+
+def test_the_name_is_never_truncated_away():
+    z = zpl.build_doypack_label("453451", "WeNeed | BANGKOK BLAZE", 20, "A11")
+    assert "WeNeed | BANGKOK BLAZE" in z
+
+
+def test_a_doypack_with_no_weight_still_prints():
+    """The free-gift lines carry no size. The sticker must still exist so the bag can
+    be identified and put in the right bin."""
+    z = zpl.build_doypack_label("453451", "SMALL BUD OG", None, "A11")
+    assert "^XA" in z and "453451" in z

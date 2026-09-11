@@ -266,3 +266,41 @@ def test_duplicate_webhook_does_not_duplicate_pouches(svc):
     svc.import_order("D1", lines)          # WooCommerce fires order.updated repeatedly
     svc.compose_session()
     assert svc.conn.execute("SELECT COUNT(*) c FROM pouches").fetchone()["c"] == 1
+
+
+# -- the doypack QR is the ORDER, not the pouch ------------------------------------
+#
+# Corrected 2026-09-11 from how CBDOO actually works. The existing Google Sheet
+# process prints a sticker per doypack from an order export, and every doypack of one
+# order carries the same code, because the sticker's job is to say which order the bag
+# belongs to. The bench therefore has to open a parcel from either the bin's own label
+# or any bag sitting in it.
+
+
+def test_bench_opens_a_parcel_from_the_bin_label_or_the_order_number(svc):
+    session = one_order(svc, "7300", qty=1)       # one_order composes already
+    qr = session["queue"][0]["qr"]
+    svc.verify_print(qr); svc.record_tare(qr, 6.08)
+    svc.confirm_fill(qr, 10.0); svc.double_check(qr, 16.08)
+    svc.seal(qr)
+    bin_id = svc.sort(qr)["bin_id"]
+
+    by_bin = svc.open_bin(bin_id)
+    by_order = svc.open_bin("7300")          # what the doypack sticker carries
+    assert by_bin["order_no"] == by_order["order_no"] == "7300"
+    assert by_bin["bin_id"] == by_order["bin_id"] == bin_id
+
+
+def test_an_unknown_scan_says_which_kind_of_code_it_wanted(svc):
+    with pytest.raises(StationError, match="neither a bin nor an order"):
+        svc.open_bin("NOPE-123")
+
+
+def test_an_order_with_no_bin_yet_is_refused_readably(svc):
+    """Scanning a sticker for an order that was never composed must explain itself,
+    not look like a broken scanner."""
+    # imported but deliberately NOT composed, so it has no bin
+    svc.import_order("7301", [{"kind": "POUCH", "variety": "Mobydick",
+                               "format_g": 10, "qty": 1}], carrier="GLS")
+    with pytest.raises(StationError, match="no bin yet"):
+        svc.open_bin("7301")
