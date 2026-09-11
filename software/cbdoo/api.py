@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import woo
+from . import carrier, woo
 from .service import Config, LineService, StationError
 
 # Two ways this module gets loaded: `python -m uvicorn cbdoo.api:app` on a dev
@@ -64,6 +64,13 @@ async def lifespan(_: FastAPI):
     poller = woo.from_env(line.import_order, already_known=_order_exists)
     if poller is not None:
         poller.start()
+
+    # Carrier labels. The shop already books every parcel and already holds the label
+    # (see cbdoo/carrier.py); this only reads it. When it is not configured the bench
+    # prints its marked placeholder instead, which is the state today.
+    labels = carrier.from_env()
+    if labels is not None:
+        line.carrier_label_source = labels.zpl_for
 
     yield
 

@@ -327,3 +327,61 @@ def test_a_clean_parcel_shows_nothing_held(tmp_path):
     s.confirm_fill(qr, 10.0); s.double_check(qr, 16.08); s.seal(qr)
     bin_id = s.sort(qr)["bin_id"]
     assert s.parcel(bin_id)["held"] == []
+
+
+# --------------------------------------------------------------------------------------
+# Carrier labels: read the one WordPress already has, never book a second parcel
+# --------------------------------------------------------------------------------------
+
+
+def test_a_zpl_label_comes_back_ready_to_spool(monkeypatch):
+    from cbdoo import carrier
+    c = carrier.CarrierLabels("https://shop.test", "tok")
+    monkeypatch.setattr(c, "fetch", lambda o: (b"^XA^FDCOLISSIMO^FS^XZ", "text/plain"))
+    assert "COLISSIMO" in c.zpl_for("453451")
+
+
+def test_a_pdf_label_is_refused_with_the_fix_named(monkeypatch):
+    """Rasterising it would put a picture of a barcode on a thermal printer, which
+    scans badly at the depot. The fix is a plugin setting, not a converter."""
+    from cbdoo import carrier
+    c = carrier.CarrierLabels("https://shop.test", "tok")
+    monkeypatch.setattr(c, "fetch", lambda o: (b"%PDF-1.4 ...", "application/pdf"))
+    with pytest.raises(carrier.LabelUnavailable, match="ZPL"):
+        c.zpl_for("453451")
+
+
+def test_an_empty_or_unknown_response_is_refused(monkeypatch):
+    from cbdoo import carrier
+    c = carrier.CarrierLabels("https://shop.test", "tok")
+    monkeypatch.setattr(c, "fetch", lambda o: (b"", "text/plain"))
+    with pytest.raises(carrier.LabelUnavailable):
+        c.zpl_for("1")
+    monkeypatch.setattr(c, "fetch", lambda o: (b"<html>nope</html>", "text/html"))
+    with pytest.raises(carrier.LabelUnavailable, match="unrecognised"):
+        c.zpl_for("1")
+
+
+def test_a_shop_that_cannot_be_reached_is_a_label_problem_not_a_crash(monkeypatch):
+    """The bench must keep working: the operator labels by hand, as today."""
+    from cbdoo import carrier
+    c = carrier.CarrierLabels("http://127.0.0.1:1", "tok", timeout=0.2)
+    with pytest.raises(carrier.LabelUnavailable):
+        c.zpl_for("453451")
+
+
+def test_not_configured_is_a_normal_state(monkeypatch):
+    from cbdoo import carrier
+    monkeypatch.delenv("CBDOO_LABEL_TOKEN", raising=False)
+    monkeypatch.delenv("CBDOO_WOO_URL", raising=False)
+    assert carrier.from_env() is None
+
+
+def test_the_endpoint_url_only_ever_reads(monkeypatch):
+    """A guard on intent: this client must not grow a booking call. Two labels for one
+    order means two shipments billed."""
+    import inspect
+    from cbdoo import carrier
+    src = inspect.getsource(carrier)
+    for forbidden in ("method=\"POST\"", "method='POST'", "data=", "urlopen(req"):
+        assert forbidden not in src, f"carrier.py must not write to the shop: {forbidden}"
