@@ -169,12 +169,45 @@ Saved from the devices page, the target survives a reboot on its own (written to
 still works as an environment variable too, for a dev machine, and wins over the saved
 file if both are set.
 
-### What it prints today, and what it does not
+### The carrier label: two variables away from real
 
-Right now the printer serves the **pouch labels** (`/print/queue`). The **carrier
-label** is still applied by hand: nothing generates one until the carrier account exists
-and we know whether Colissimo/Chronopost/GLS hand back ZPL or PDF. When that lands, this
-same target prints it and nothing else changes.
+The printer serves the **pouch labels** (`/print/queue`) and, on every bin scan, the
+**carrier label**. Which carrier label depends on two environment variables:
+
+| Both set | What prints |
+|---|---|
+| no | a marked placeholder, the operator labels by hand as today |
+| yes | the real Colissimo / Chronopost label the shop already made |
+
+```
+set CBDOO_WOO_URL=https://cbdoo.fr
+set CBDOO_LABEL_TOKEN=<the same string as in wp-config.php>
+```
+
+Read once at startup, so restart the station after setting them.
+
+**It never books a parcel.** The shop already booked it at checkout and the carrier
+already billed it; asking again would produce a second tracking number and a second
+shipment for one order. `cbdoo/carrier.py` only ever GETs, and a test keeps it that way.
+
+**WordPress needs one snippet first.** The WooCommerce REST API does not expose the
+stored label file, so `software/wordpress/cbdoo-label-endpoint.php` adds a read-only
+route that does. Paste it into the Code Snippets plugin, define `CBDOO_LABEL_TOKEN` in
+`wp-config.php`, and set the Colissimo plugin's label format to **ZPL**.
+
+**Prove it before packing a single parcel:**
+
+```
+python -m cbdoo.carrier check 453451 --save label.zpl
+```
+
+It says exactly what came back: real ZPL, a PDF (one plugin setting away), or nothing
+at all with the reason. If it answers nothing, add `&probe=1` to the WordPress URL and
+it reports where it looked and what it found.
+
+**If the fetch ever fails mid-shift** the bench does not go silent: it prints the
+placeholder with the reason on it, and both screens show a red
+"ÉTIQUETTE PROVISOIRE" block. A parcel never leaves with paper nobody questioned.
 
 ---
 
@@ -279,10 +312,13 @@ curl "http://localhost:8000/events?limit=50"
 
 Unchanged from `EXPEDITION_TABLE.md` §6 except where noted.
 
-1. **Carrier account and output format.** Nothing prints a carrier label yet: the
-   station works, but that label is applied by hand until we know whether
-   Colissimo/Chronopost/GLS return ZPL or PDF. **This is the last thing between the
-   bench and full production.**
+1. **The WordPress side of the carrier label.** Answered 2026-09-11: the accounts are
+   already live and every parcel already has a tracking number, so nothing here books
+   anything. What is left is not a decision, it is three actions by whoever has WP
+   admin: paste `software/wordpress/cbdoo-label-endpoint.php`, define
+   `CBDOO_LABEL_TOKEN` in `wp-config.php`, set the Colissimo plugin's label format to
+   ZPL. Then set the two variables in §4 on the bench PC and restart.
+   **This is the last thing between the bench and full production.**
 2. ~~**Paper delivery note: yes or no?**~~ **Decided 2026-09-09: no paper note.** It
    costs about 6 s per parcel (13 minutes a day at 130 orders), an A4 printer on a bench
    that was sized around one thermal printer, and the paper. The invoice already goes

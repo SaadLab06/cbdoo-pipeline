@@ -63,6 +63,9 @@
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
   button:disabled { opacity:.4; cursor:not-allowed; }
   #missing { color:var(--bad); font-size:.95rem; margin-top:.6rem; }
+  .lbl { background:var(--bad-bg); color:var(--bad); border-radius:10px;
+         padding:.75rem 1rem; margin-bottom:.6rem; font-weight:700; }
+  .lbl small { display:block; font-weight:500; opacity:.85; }
   video, img#shot { width:100%; border-radius:10px; background:#000; display:block; }
   #camwarn { display:none; background:var(--bad-bg); color:var(--bad); border-radius:10px;
              padding:.75rem; font-size:.95rem; }
@@ -82,6 +85,7 @@
     <div class="order" id="order">Scannez un bac</div>
     <div id="carrier" style="color:var(--dim)"></div>
 
+    <div id="labelbox"></div>
     <div id="xlbox"></div>
 
     <h2 style="margin-top:1.2rem">Sachets</h2>
@@ -178,6 +182,21 @@ function step() {
 function render() {
   $("#order").textContent = "Commande " + bin.order_no;
   $("#carrier").textContent = bin.carrier || "";
+
+  // Which paper actually came out. From two metres a placeholder looks like a real
+  // carrier label, and a parcel that ships with one does not move.
+  $("#labelbox").replaceChildren();
+  const L = bin.label;
+  if (L && L.kind !== "carrier") {
+    const d = document.createElement("div");
+    d.className = "lbl";
+    d.append(document.createTextNode(L.kind === "none"
+      ? "AUCUNE ÉTIQUETTE IMPRIMÉE" : "ÉTIQUETTE PROVISOIRE : à coller à la main"));
+    const s = document.createElement("small");
+    s.textContent = L.reason || "compte transporteur non configuré";
+    d.append(s);
+    $("#labelbox").append(d);
+  }
 
   const xl = $("#xlbox");
   xl.replaceChildren(...bin.xl_reminders.map(t => {

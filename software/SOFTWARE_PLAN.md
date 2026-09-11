@@ -124,7 +124,7 @@ that looks finished and is wrong in a way nobody notices until a customer does.
 | Not built | The missing fact |
 |---|---|
 | ~~**n8n WooCommerce workflow**~~ | **Answered and built 2026-09-11** by reading the live shop: size is the `pa_quantite` line-item meta (`"20-grammes"`), variety is the decorated line-item name. Built as a poller in `cbdoo/woo.py` rather than an n8n workflow, because the line PC has no inbound route from the internet and pulling needs neither a tunnel nor a second daemon. |
-| ~~**Carrier label printing**~~ | **Answered 2026-09-11 by reading the live shop: the accounts already exist and the labels are already made.** Colissimo (La Poste `lpc` plugin), Chronopost (own plugin + REST namespace) and GLS are all live; 13 of 14 completed orders sampled already carried a parcel number issued by the carrier. Calling a carrier from here would book the SAME parcel a second time, so `cbdoo/carrier.py` only ever reads. The one real gap is that the WooCommerce REST API does not expose the stored label file: `software/wordpress/cbdoo-label-endpoint.php` closes it, and the plugin's label format must be set to ZPL. |
+| ~~**Carrier label printing**~~ | **Answered 2026-09-11 by reading the live shop: the accounts already exist and the labels are already made.** Colissimo (La Poste `lpc` plugin), Chronopost (own plugin + REST namespace) and GLS are all live; 13 of 14 completed orders sampled already carried a parcel number issued by the carrier. Calling a carrier from here would book the SAME parcel a second time, so `cbdoo/carrier.py` only ever reads. The one real gap is that the WooCommerce REST API does not expose the stored label file: `software/wordpress/cbdoo-label-endpoint.php` closes it (add `&probe=1` and it reports where it looked and what it found), and the plugin's label format must be set to ZPL. **Wired 2026-09-11**: set `CBDOO_WOO_URL` and `CBDOO_LABEL_TOKEN` and the real label prints on the bin scan with no code change; `python -m cbdoo.carrier check <order>` proves it before a parcel is packed; a failed fetch prints the placeholder carrying the reason rather than printing nothing, and both screens say `ÉTIQUETTE PROVISOIRE` so a parcel cannot ship on unquestioned paper. |
 | **A4 delivery note** | ~~The commercial and legal template.~~ **Decided 2026-09-09: not printing one.** 6 s per parcel and an A4 printer, for a second copy of an invoice the shop already emails. If B2B needs a *bon de livraison*, batch-print per trolley, not per parcel. |
 | **Scale protocol byte formats** | Parsers for KERN, Radwag and G&G are written from their documented protocol families, not from bytes off a real unit. `python -m cbdoo.scales capture COM3 --seconds 30` dumps the real lines; paste ten into `SAMPLES` and the tests confirm it. Budget 20 minutes, not a day. |
 | **FluidNC machine config** | Steps per mm, homing direction, soft limits. These come from the built frame. |
@@ -377,6 +377,12 @@ For Karol / Michal:
     printers` lists the queue names and `... test --to <target>` prints one label.
     `CBDOO_PRINTER` replaces `CBDOO_PRINTER_HOST` / `_PORT`.
 
+11. **The three WordPress actions for the carrier label** (Karol): paste
+    `software/wordpress/cbdoo-label-endpoint.php` into Code Snippets, define
+    `CBDOO_LABEL_TOKEN` in `wp-config.php`, set the Colissimo plugin's label format to
+    ZPL. Not a decision, and nothing on the bench changes when it lands: two
+    environment variables and a restart. It is the last thing between the expedition
+    bench and full production.
+
 Not blocking anything tonight: the 1 g tare sample (component already refuses that
-format). Photo storage is answered (§4). Carrier account details are now the **last**
-thing between the expedition bench and full production.
+format). Photo storage is answered (§4).

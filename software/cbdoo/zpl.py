@@ -129,6 +129,7 @@ def build_bin_label(bin_id: str, stock: LabelStock = BIN_STOCK) -> str:
 
 
 def build_carrier_placeholder(order_no: str, bin_id: str, carrier: str | None = None,
+                              reason: str | None = None,
                               stock: LabelStock = DEFAULT_STOCK) -> str:
     """A stand-in for the carrier label, so the bench can be rehearsed without an account.
 
@@ -148,8 +149,14 @@ def build_carrier_placeholder(order_no: str, bin_id: str, carrier: str | None = 
 
     It is deliberately ugly and says so in words, so nobody can mistake one for the
     real thing on a busy table.
+
+    `reason` is printed on the paper when there IS a carrier account and the fetch
+    still failed. That case is more dangerous than having no account at all: the
+    operator is used to real labels coming out, so the one that is not real has to say
+    why on the label itself, not only on a screen he is not looking at.
     """
     w, h = mm(stock.width_mm), mm(stock.height_mm)
+    why = _esc(" ".join((reason or "Compte transporteur non configure.").split()))[:160]
     return "\n".join([
         "^XA", f"^PW{w}", f"^LL{h}", "^LH0,0",
         f"^MD{stock.darkness}", f"^PR{stock.speed_ips}", "^CI28",
@@ -157,8 +164,8 @@ def build_carrier_placeholder(order_no: str, bin_id: str, carrier: str | None = 
         f"^FO{mm(2)},{mm(2)}^GB{w - mm(4)},{h - mm(4)},6^FS",
         f"^FO{mm(6)},{mm(6)}^A0N,{mm(7)},{mm(7)}^FDPAS D'ETIQUETTE^FS",
         f"^FO{mm(6)},{mm(15)}^A0N,{mm(7)},{mm(7)}^FDTRANSPORTEUR^FS",
-        f"^FO{mm(6)},{mm(26)}^A0N,{mm(4)},{mm(4)}"
-        f"^FB{w - mm(12)},2,0,L,0^FDCompte transporteur non configure. "
+        f"^FO{mm(6)},{mm(24)}^A0N,{mm(4)},{mm(4)}"
+        f"^FB{w - mm(12)},3,0,L,0^FD{why} "
         f"Ce papier ne vaut pas envoi.^FS",
         f"^FO{mm(6)},{mm(40)}^A0N,{mm(6)},{mm(6)}^FDCmd {_esc(order_no)}^FS",
         f"^FO{mm(6)},{mm(49)}^A0N,{mm(5)},{mm(5)}"

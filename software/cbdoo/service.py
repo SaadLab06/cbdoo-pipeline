@@ -103,6 +103,7 @@ class LineService:
         self.scales: dict[str, Any] = {}          # name -> ScaleBridge
         self._settled: dict[str, float] = {}      # name -> last settled grams
         self._open_bin: str | None = None         # bin the shipping bench is working on
+        self._label: dict | None = None           # what the last bin scan actually printed
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -503,8 +504,14 @@ class LineService:
         db.log_event(self.conn, "shipping", "BIN_OPENED",
                      order_no=b["order_no"], bin_id=bin_id)
         self._open_bin = bin_id
+        self._label = None
+        carrier = self.conn.execute(
+            "SELECT carrier FROM orders WHERE order_no=?",
+            (b["order_no"],)).fetchone()["carrier"]
+        # Print first, then build the payload: the tablet has to be told which kind of
+        # paper came out, and parcel() can only report a label that already printed.
+        self._print_carrier_label(b["order_no"], bin_id, carrier)
         parcel = self.parcel(bin_id)
-        self._print_carrier_label(b["order_no"], bin_id, parcel.get("carrier"))
         self.publish("ship.opened", **parcel)
         return parcel
 
@@ -516,23 +523,54 @@ class LineService:
     carrier_label_source: Callable[[str], str] | None = None
 
     def _print_carrier_label(self, order_no: str, bin_id: str,
-                             carrier: str | None) -> None:
+                             carrier: str | None) -> dict:
         """Print on the bin scan, per EXPEDITION_TABLE.md: the label is a piece of paper
         that commits nothing, so it does not wait for the gate.
 
         Never raises. A dead printer must not stop the operator from packing a parcel
         he can label by hand; the shipping gate is what protects correctness, not this.
+
+        Returns what came out, because the operator cannot tell a real carrier label
+        from a placeholder at a glance once he is moving: `kind` is "carrier" only when
+        the shop's own label was fetched and spooled. Anything else has to reach the
+        tablet, or a parcel goes out with no scannable barcode on it.
+
+        A failed fetch still prints the placeholder. Printing nothing would leave the
+        operator with a parcel, no paper and no explanation, which is how a parcel ends
+        up in the sack unlabelled.
         """
         if self.cfg.dry_run:
-            return
+            return self._set_label("skipped", "mode essai (CBDOO_DRY_RUN)")
+
+        kind, reason = "carrier", None
+        if self.carrier_label_source is None:
+            kind, reason = "placeholder", None
+        else:
+            try:
+                z = self.carrier_label_source(order_no)
+            except Exception as exc:                    # noqa: BLE001
+                kind, reason = "placeholder", f"{type(exc).__name__}: {exc}"
+                db.log_event(self.conn, "shipping", "CARRIER_LABEL_UNAVAILABLE",
+                             order_no=order_no, bin_id=bin_id, error=reason)
+        if kind == "placeholder":
+            z = zpl.build_carrier_placeholder(order_no, bin_id, carrier, reason)
+
         try:
-            z = (self.carrier_label_source(order_no) if self.carrier_label_source
-                 else zpl.build_carrier_placeholder(order_no, bin_id, carrier))
             self.printer(z)
         except Exception as exc:                        # noqa: BLE001
             db.log_event(self.conn, "shipping", "CARRIER_LABEL_FAILED",
                          order_no=order_no, bin_id=bin_id, error=str(exc))
             self.publish("ship.label_failed", order_no=order_no, error=str(exc))
+            return self._set_label("none", f"imprimante: {exc}")
+
+        db.log_event(self.conn, "shipping", "CARRIER_LABEL", order_no=order_no,
+                     bin_id=bin_id, kind=kind)
+        return self._set_label(kind, reason)
+
+    def _set_label(self, kind: str, reason: str | None) -> dict:
+        """ponytail: one bench, one open bin, so one variable — same as `_open_bin`."""
+        self._label = {"kind": kind, "reason": reason}
+        return self._label
 
     def parcel(self, bin_id: str) -> dict:
         """The full picture of one bin. Read-only, so both the bench and the tablet
@@ -596,6 +634,9 @@ class LineService:
                 "extras_total": len(extras),
             },
             "photo": self.photo_url(order_no),
+            # Only meaningful for the bin actually on the bench: it describes the paper
+            # that came out of the printer on THIS scan, not a property of the order.
+            "label": self._label if bin_id == self._open_bin else None,
             "can_ship": ok,
             "missing": missing,
         }
@@ -740,6 +781,7 @@ class LineService:
         db.log_event(self.conn, "shipping", "SHIPPED", order_no=order_no, photo=photo_path)
         if self._open_bin is not None:
             self._open_bin = None
+            self._label = None
         self.publish("order.shipped", order_no=order_no,
                      counts=self.carrier_counts())
         return {"order_no": order_no, "status": "SHIPPED", "photo": photo_path}

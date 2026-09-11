@@ -372,3 +372,80 @@ def test_a_dead_printer_does_not_stop_the_operator_packing(tmp_path):
     bin_id = _ready_bin(s, "7402")
     parcel = s.open_bin(bin_id)          # must not raise
     assert parcel["order_no"] == "7402"
+
+
+# --- what kind of paper came out --------------------------------------------------
+# Added after asking "is the shipping label the real one". The bench cannot answer that
+# by looking: a placeholder and a Colissimo label are both white rectangles at arm's
+# length. So the answer has to travel with the parcel payload.
+
+def test_the_tablet_is_told_when_the_label_is_real(tmp_path):
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: None, motion=FakeGantry())
+    bin_id = _ready_bin(s, "7410")
+    s.carrier_label_source = lambda order_no: f"^XA^FDCOLISSIMO {order_no}^FS^XZ"
+    assert s.open_bin(bin_id)["label"] == {"kind": "carrier", "reason": None}
+
+
+def test_the_tablet_is_told_when_it_is_only_a_placeholder(tmp_path):
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: None, motion=FakeGantry())
+    parcel = s.open_bin(_ready_bin(s, "7411"))
+    assert parcel["label"]["kind"] == "placeholder"
+
+
+def test_a_failed_fetch_still_prints_paper_and_says_why(tmp_path):
+    """The dangerous case: the account IS live, so the operator expects a real label.
+    Printing nothing leaves him with a parcel, no paper and no explanation."""
+    from cbdoo.carrier import LabelUnavailable
+    printed = []
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: printed.append(z), motion=FakeGantry())
+    bin_id = _ready_bin(s, "7412")
+
+    def boom(_order):
+        raise LabelUnavailable("came back as PDF. Set the plugin's format to ZPL.")
+
+    s.carrier_label_source = boom
+    printed.clear()
+    parcel = s.open_bin(bin_id)                       # must not raise
+    assert printed, "a failed fetch must still put paper in the operator's hand"
+    assert "PAS D'ETIQUETTE" in printed[0]
+    assert "ZPL" in printed[0], "the reason belongs on the paper, not only in a log"
+    assert parcel["label"]["kind"] == "placeholder"
+    assert "PDF" in parcel["label"]["reason"]
+
+
+def test_a_dead_printer_is_reported_as_no_label(tmp_path):
+    def dead(_z):
+        raise OSError("printer unreachable")
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=dead, motion=FakeGantry())
+    parcel = s.open_bin(_ready_bin(s, "7413"))
+    assert parcel["label"]["kind"] == "none"
+
+
+def test_the_label_state_does_not_leak_from_the_previous_bin(tmp_path):
+    """parcel() used to be built before the label printed, so the payload carried the
+    PREVIOUS scan's state: a real label on bin one made bin two look fine too."""
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: None, motion=FakeGantry())
+    first = _ready_bin(s, "7414")
+    second = _ready_bin(s, "7415")
+    s.carrier_label_source = lambda order_no: "^XA^FDREAL^FS^XZ"
+    assert s.open_bin(first)["label"]["kind"] == "carrier"
+    s.carrier_label_source = None
+    assert s.open_bin(second)["label"]["kind"] == "placeholder"
+
+
+def test_a_reason_cannot_break_the_zpl_it_is_printed_on():
+    from cbdoo import zpl
+    z = zpl.build_carrier_placeholder("453451", "A14", "Colissimo",
+                                      reason="bad ^FS ~DG \ token\nsecond line")
+    assert "^FS ~DG" not in z, "control characters would end the field early"
+    assert z.count("^XA") == 1 and z.count("^XZ") == 1

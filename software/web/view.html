@@ -106,6 +106,7 @@
   <div class="tally" id="tally"></div>
 
   <div id="heldbox"></div>
+  <div id="labelbox"></div>
   <div id="xlbox"></div>
 
   <div class="card">
@@ -188,6 +189,7 @@ function render() {
     $("#tally").replaceChildren();
     $("#xlbox").replaceChildren();
     $("#heldbox").replaceChildren();
+    $("#labelbox").replaceChildren();
     fill($("#pouches"), [], "aucun");
     fill($("#extras"), [], "aucun");
     $("#photobox").hidden = true;
@@ -221,6 +223,21 @@ function render() {
     d.append(s);
     return d;
   }));
+
+  // Which paper actually came out of the printer. A placeholder looks like a real
+  // carrier label from two metres away, and a parcel that ships with one does not move.
+  $("#labelbox").replaceChildren();
+  const L = parcel.label;
+  if (L && L.kind !== "carrier") {
+    const d = document.createElement("div");
+    d.className = "held";
+    d.append(document.createTextNode(L.kind === "none"
+      ? "AUCUNE ÉTIQUETTE IMPRIMÉE" : "ÉTIQUETTE PROVISOIRE : à coller à la main"));
+    const s = document.createElement("small");
+    s.textContent = L.reason || "compte transporteur non configuré";
+    d.append(s);
+    $("#labelbox").append(d);
+  }
 
   $("#xlbox").replaceChildren(...parcel.xl_reminders.map(x => {
     const d = document.createElement("div");
