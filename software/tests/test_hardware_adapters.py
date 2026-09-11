@@ -294,3 +294,71 @@ def test_a_doypack_with_no_weight_still_prints():
     be identified and put in the right bin."""
     z = zpl.build_doypack_label("453451", "SMALL BUD OG", None, "A11")
     assert "^XA" in z and "453451" in z
+
+
+# -- the bin label ------------------------------------------------------------------
+#
+# Corrected 2026-09-11 from a photo of a real bin. The label is glued to a crate that
+# is reused every day, so it carries the bin's own code and nothing else. Which order
+# is in A14 today lives in the sheet, not on the plastic.
+
+
+def test_the_bin_qr_is_the_bin_and_only_the_bin():
+    z = zpl.build_bin_label("A14")
+    assert f"^FD{zpl.QR_ECC}A,A14^FS" in z
+    assert "A14" in z
+
+
+def test_the_bin_label_carries_no_order_and_no_product():
+    """The whole reason this design is trustworthy. A bin outlives any order, so
+    printing one on it would be wrong by the next morning."""
+    z = zpl.build_bin_label("A14")
+    for forbidden in ("Cmd", "453451", "MOBYDICK", "g^FS"):
+        assert forbidden not in z, f"{forbidden!r} must not appear on a bin label"
+
+
+def test_the_same_bin_always_gives_the_same_label():
+    """It is printed once and never reprinted, so it must be a pure function of the
+    bin id: no date, no counter, nothing that drifts."""
+    assert zpl.build_bin_label("A14") == zpl.build_bin_label("A14")
+
+
+def test_the_bin_code_cannot_reach_the_qr():
+    z = zpl.build_bin_label("D48")
+    w = zpl.mm(zpl.BIN_STOCK.width_mm)
+    qr_x = w - zpl.mm(20) - zpl.mm(2)
+    qr_field = [l for l in z.splitlines() if "^BQN" in l][0]
+    assert f"^FO{qr_x}," in qr_field
+    text_field = [l for l in z.splitlines() if "^A0N" in l and "BQN" not in l][0]
+    assert int(text_field.split("^FO")[1].split(",")[0]) < qr_x
+
+
+@pytest.mark.parametrize("bin_id", ["A11", "A14", "A31", "B18", "C22", "D48"])
+def test_every_real_bin_id_renders(bin_id):
+    """The live sheet has 121 active bins across shelves A to D."""
+    z = zpl.build_bin_label(bin_id)
+    assert z.startswith("^XA") and z.rstrip().endswith("^XZ")
+    assert bin_id in z
+
+
+def test_bins_command_reads_ids_from_stdin(monkeypatch, capsys):
+    """How all 121 get printed in practice: paste the sheet's bin column in. The
+    first version of this crashed on a missing import, and 192 tests passed over it
+    because none of them ran the command that way."""
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO("A11\nA12\n\nA13\n"))
+    assert zpl._main(["bins"]) == 0
+    assert capsys.readouterr().out.count("^XA") == 3
+
+
+def test_bins_command_takes_ids_as_arguments(capsys):
+    assert zpl._main(["bins", "A11", "A12"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("^XA") == 2 and "A12" in out
+
+
+def test_bins_command_refuses_an_empty_list(monkeypatch, capsys):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    assert zpl._main(["bins"]) == 1
+    assert "No bin ids" in capsys.readouterr().out

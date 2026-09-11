@@ -19,6 +19,7 @@ arithmetic, not a rewrite.
 from __future__ import annotations
 
 import socket
+import sys
 from dataclasses import dataclass
 
 DPI = 300                     # ZD421t 300 dpi — required if fine legal text goes on the front
@@ -92,6 +93,39 @@ def _esc(s: str) -> str:
 
 def build_batch(labels: list[str]) -> str:
     return "\n".join(labels)
+
+
+#: Bin labels are their own stock: small, and stuck on the end of a crate.
+#: PLACEHOLDER until someone measures the white label already on the bins.
+BIN_STOCK = LabelStock(width_mm=50.0, height_mm=30.0)
+
+
+def build_bin_label(bin_id: str, stock: LabelStock = BIN_STOCK) -> str:
+    """The permanent label for one bin: its own code, big, and the same code as a QR.
+
+    Printed once per bin and never again, which is the entire point. A bin is a
+    physical object that gets reused every day, so the order it holds cannot be
+    printed on it. The QR therefore says only "I am A14", and which order is in A14
+    today stays in the sheet, where it already lives.
+
+    That is what makes the code trustworthy: a per-day sticker carrying an order
+    number is applied by hand a few hundred times a morning and can be put on the
+    wrong thing. A label glued to bin A14 saying A14 cannot become wrong.
+    """
+    w, h = mm(stock.width_mm), mm(stock.height_mm)
+    code = _esc(bin_id)
+    # QR on the right, human code filling the space left of it.
+    qr_side = mm(20)
+    qr_x = w - qr_side - mm(2)
+
+    return "\n".join([
+        "^XA", f"^PW{w}", f"^LL{h}", "^LH0,0",
+        f"^MD{stock.darkness}", f"^PR{stock.speed_ips}", "^CI28",
+        # Big enough to read from across the room while carrying a crate.
+        f"^FO{mm(3)},{mm(6)}^A0N,{mm(16)},{mm(14)}^FD{code}^FS",
+        f"^FO{qr_x},{mm(4)}^BQN,2,{QR_MAGNIFICATION - 2}^FD{QR_ECC}A,{code}^FS",
+        "^XZ",
+    ])
 
 
 def build_doypack_label(order_no: str, product: str, grams: int | None,
@@ -237,6 +271,12 @@ def _main(argv: list[str] | None = None) -> int:
     t.add_argument("--to", required=True, metavar="TARGET",
                    help="tcp://host[:port] | windows:<name> | file:<path>")
     sub.add_parser("preview", help="dump the test label's ZPL for labelary.com")
+    b = sub.add_parser("bins", help="ZPL for every bin label, printed once and kept")
+    b.add_argument("bins", nargs="*", metavar="BIN",
+                   help="bin ids, e.g. A11 A12. Omit to read them from stdin, one "
+                        "per line, which is what pasting the sheet's bin column does.")
+    b.add_argument("--to", metavar="TARGET",
+                   help="print them now instead of writing the ZPL to stdout")
 
     a = ap.parse_args(argv)
     if a.cmd == "printers":
@@ -251,6 +291,24 @@ def _main(argv: list[str] | None = None) -> int:
     if a.cmd == "preview":
         print(TEST_LABEL)
         print(f"\nPaste that at {preview_url(TEST_LABEL)} or labelary.com/viewer.html")
+        return 0
+    if a.cmd == "bins":
+        ids = a.bins or [ln.strip() for ln in sys.stdin if ln.strip()]
+        if not ids:
+            print("No bin ids given. Pass them as arguments or pipe the sheet's bin "
+                  "column in, one per line.")
+            return 1
+        batch = build_batch([build_bin_label(b) for b in ids])
+        if not a.to:
+            print(batch)
+            return 0
+        try:
+            send_to(a.to, batch)
+        except (ValueError, RuntimeError, OSError) as e:
+            print(f"Could not print: {e}")
+            return 1
+        print(f"Sent {len(ids)} bin labels to {a.to}. Stick each one on its bin; they "
+              "are never reprinted.")
         return 0
     # A stack trace is the wrong answer for someone standing at a printer with a
     # typo in a queue name.
