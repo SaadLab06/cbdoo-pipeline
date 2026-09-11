@@ -443,11 +443,35 @@ class LineService:
                     f"re-inject it once the gantry is back."
                 ) from exc
         db.advance(self.conn, qr, Status.SORTED, "gantry", bin_id=b["bin_id"])
+        self._tick_pouch_line(row["order_no"], row["variety"], row["format_g"])
 
         state = self._refresh_bin(row["order_no"])
         self.publish("pouch.sorted", qr=qr, bin_id=b["bin_id"], led=BIN_LED[state])
         return {"qr": qr, "bin_id": b["bin_id"], "x_mm": move.x_mm, "y_mm": move.y_mm,
                 "gcode": move.gcode, "bin_state": state.value, "led": BIN_LED[state]}
+
+    def _tick_pouch_line(self, order_no: str, variety: str, format_g: int) -> None:
+        """A dropped pouch ticks its own order line off.
+
+        The gate counts `order_lines.picked` so that a hand-filled bin and a
+        gantry-filled one are the same thing to it (db.order_progress). That only holds
+        if the gantry ticks the line too, which is what this does: once as many pouches
+        of this variety and size are in the bin as the line asked for.
+        """
+        line = self.conn.execute(
+            "SELECT id, qty FROM order_lines WHERE order_no=? AND kind='POUCH'"
+            " AND variety=? AND format_g=? AND picked=0",
+            (order_no, variety, format_g)).fetchone()
+        if line is None:
+            return
+        dropped = self.conn.execute(
+            "SELECT COUNT(*) c FROM pouches WHERE order_no=? AND variety=? AND format_g=?"
+            " AND status IN (?,?)",
+            (order_no, variety, format_g, Status.SORTED.value, Status.SHIPPED.value),
+        ).fetchone()["c"]
+        if dropped >= line["qty"]:
+            self.conn.execute("UPDATE order_lines SET picked=1 WHERE id=?", (line["id"],))
+            self.conn.commit()
 
     def _refresh_bin(self, order_no: str):
         prog = db.order_progress(self.conn, order_no)
@@ -581,10 +605,28 @@ class LineService:
             raise StationError(f"Bin {bin_id} is not assigned to an order")
         order_no = b["order_no"]
 
-        pouches = self.conn.execute(
-            "SELECT qr, variety, format_g, status, net_g FROM pouches WHERE order_no=?",
-            (order_no,),
+        # The checklist is the ORDER, not the line's output. `pouches` rows only exist
+        # once the automated line has run one, and none of that line is built: today a
+        # human fills the bin from the Google Sheet. Listing pouch rows showed the
+        # worker an empty list and nothing to tick, so the parcel could never close.
+        placeholders = ",".join("?" * len(XL_FORMATS))
+        pouch_lines = self.conn.execute(
+            f"SELECT id, variety, format_g, qty, picked FROM order_lines"
+            f" WHERE order_no=? AND kind='POUCH'"
+            f" AND (format_g IS NULL OR format_g NOT IN ({placeholders}))"
+            f" ORDER BY id",
+            (order_no, *XL_FORMATS),
         ).fetchall()
+        # Weights, when a pouch actually went through the line. Display only.
+        weighed = {(r["variety"], r["format_g"]): r["net_g"] for r in self.conn.execute(
+            "SELECT variety, format_g, net_g FROM pouches WHERE order_no=?", (order_no,)
+        ).fetchall()}
+        pouches = [
+            {"line_id": r["id"], "variety": r["variety"], "format_g": r["format_g"],
+             "qty": r["qty"], "picked": bool(r["picked"]),
+             "net_g": weighed.get((r["variety"], r["format_g"]))}
+            for r in pouch_lines
+        ]
         extras = self.conn.execute(
             "SELECT id, sku, qty, picked FROM order_lines WHERE order_no=? AND kind='EXTRA'",
             (order_no,),
@@ -597,23 +639,14 @@ class LineService:
         ok, missing = self.can_ship(order_no)
         prog = db.order_progress(self.conn, order_no)
 
-        # Pouch lines the line could not run: a size it is not configured for (2 g and
-        # 8 g are sold today), or a free gift whose size could not be read. They never
-        # became a pouch row, so without this the tablet would show a parcel that looks
-        # complete while a bag is missing from the bin. The worker has to see them.
-        unrunnable = self.conn.execute(
-            "SELECT variety, format_g, qty FROM order_lines"
-            " WHERE order_no=? AND kind='POUCH'"
-            " AND (format_g IS NULL OR format_g NOT IN (%s))"
-            % ",".join("?" * len(XL_FORMATS)),
-            (order_no, *XL_FORMATS),
-        ).fetchall()
-        printed = {(p["variety"], p["format_g"]) for p in pouches}
+        # Lines whose SIZE could not be read off the shop (a free gift with no
+        # `pa_quantite`). Every bag is hand-prepared today, so "the line cannot run this
+        # size" is not a warning any more; not knowing how many grams to put in one
+        # still is, and the worker has to see it.
         held = [
-            {"variety": r["variety"], "format_g": r["format_g"], "qty": r["qty"],
-             "why": ("size unknown" if not r["format_g"]
-                     else f"{r['format_g']} g not run by the line")}
-            for r in unrunnable if (r["variety"], r["format_g"]) not in printed
+            {"variety": r["variety"], "format_g": None, "qty": r["qty"],
+             "why": "taille inconnue: vérifier la commande"}
+            for r in pouch_lines if r["format_g"] is None
         ]
 
         return {
@@ -655,16 +688,21 @@ class LineService:
             self._open_bin = None
             return None
 
-    def pick_extra(self, line_id: int) -> dict:
+    def pick_line(self, line_id: int) -> dict:
+        """Tick one line off at the bench: an extra off the shelf, or a bag the worker
+        has just put in the parcel. Same action either way, because to the gate they are
+        the same thing: a line of the order somebody has accounted for."""
         row = self.conn.execute(
-            "SELECT order_no, sku FROM order_lines WHERE id=?", (line_id,)).fetchone()
+            "SELECT order_no, sku, kind, variety, format_g FROM order_lines WHERE id=?",
+            (line_id,)).fetchone()
         if row is None:
-            raise StationError(f"Unknown extra line {line_id}")
+            raise StationError(f"Unknown order line {line_id}")
         self.conn.execute("UPDATE order_lines SET picked=1 WHERE id=?", (line_id,))
         self.conn.commit()
-        db.log_event(self.conn, "shipping", "EXTRA_PICKED",
-                     order_no=row["order_no"], sku=row["sku"])
-        self.publish("ship.extra", order_no=row["order_no"], sku=row["sku"],
+        label = row["sku"] or f"{row['variety']} {row['format_g']} g"
+        db.log_event(self.conn, "shipping", "LINE_PICKED", order_no=row["order_no"],
+                     kind=row["kind"], item=label)
+        self.publish("ship.extra", order_no=row["order_no"], sku=label,
                      line_id=line_id)
         return {"line_id": line_id, "picked": True}
 

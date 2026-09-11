@@ -238,28 +238,37 @@ def bin_for_order(conn: sqlite3.Connection, order_no: str) -> sqlite3.Row | None
 
 
 def order_progress(conn: sqlite3.Connection, order_no: str) -> dict:
-    """How complete is this order — drives the bin LED and the shipping checklist."""
-    rows = conn.execute(
-        "SELECT status, format_g FROM pouches WHERE order_no=?", (order_no,)
+    """How complete is this order, counted against what the ORDER calls for.
+
+    Counted on `order_lines`, not on the `pouches` table, and that is the whole point.
+    A pouch row only exists once the automated line has printed and run it, and **none
+    of that line is built**: today humans fill the bins by hand from the Google Sheet.
+    Counting SORTED pouches therefore counted zero forever, so the shipping gate refused
+    every single parcel and the bench could not ship at all.
+
+    `order_lines.picked` is the one signal, whoever set it: the worker ticking the bag
+    off at the bench, or `sort()` when the gantry eventually drops one. One rule, both
+    worlds, and nothing to rewrite when the automation arrives.
+
+    XL is excluded because 50/100/200 g never reach the bin matrix by design; they have
+    their own reminder on the tablet.
+    """
+    placeholders = ",".join("?" * len(XL_FORMATS))
+    lines = conn.execute(
+        f"SELECT qty, picked FROM order_lines"
+        f" WHERE order_no=? AND kind='POUCH'"
+        f" AND (format_g IS NULL OR format_g NOT IN ({placeholders}))",
+        (order_no, *XL_FORMATS),
     ).fetchall()
-    done = sum(1 for r in rows if r["status"] in
-               (Status.SORTED.value, Status.SHIPPED.value))
+    expected = sum(r["qty"] for r in lines)
+    done = sum(r["qty"] for r in lines if r["picked"])
+
     extras = conn.execute(
         "SELECT COUNT(*) c FROM order_lines WHERE order_no=? AND kind='EXTRA' AND picked=0",
         (order_no,),
     ).fetchone()["c"]
 
-    # What the ORDER calls for, which is not the same as what got printed. A pouch whose
-    # size the line is not configured for never becomes a row in `pouches`, so counting
-    # only that table made such a pouch invisible to the shipping gate and let the parcel
-    # leave short. XL is excluded because it is manual by design and never printed.
-    placeholders = ",".join("?" * len(XL_FORMATS))
-    expected = conn.execute(
-        f"SELECT COALESCE(SUM(qty), 0) n FROM order_lines"
-        f" WHERE order_no=? AND kind='POUCH'"
-        f" AND (format_g IS NULL OR format_g NOT IN ({placeholders}))",
-        (order_no, *XL_FORMATS),
-    ).fetchone()["n"]
-
-    return {"total": len(rows), "sorted": done, "extras_pending": extras,
-            "expected": max(int(expected), len(rows))}
+    # `total` is the same number as `expected`: both mean "bags this order calls for".
+    # It is kept because bin_state() and the LED read it.
+    return {"total": expected, "sorted": done, "extras_pending": extras,
+            "expected": expected}

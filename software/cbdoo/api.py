@@ -230,7 +230,7 @@ def open_bin(bin_id: str):
 
 @app.post("/ship/pick/{line_id}")
 def pick(line_id: int):
-    return line.pick_extra(line_id)
+    return line.pick_line(line_id)
 
 
 @app.get("/ship/gate/{order_no}")

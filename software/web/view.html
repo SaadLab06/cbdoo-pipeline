@@ -246,13 +246,14 @@ function render() {
     return d;
   }));
 
-  const missing = parcel.pouches.filter(
-    p => p.status !== "SORTED" && p.status !== "SHIPPED").length;
+  const missing = parcel.pouches.filter(p => !p.picked)
+                                .reduce((n, p) => n + p.qty, 0);
   const pending = parcel.extras.filter(e => !e.picked).length;
 
   fill($("#pouches"), parcel.pouches.map(p => li(
-    p.variety + ", " + p.format_g + " g",
-    p.status === "SORTED" || p.status === "SHIPPED",
+    (p.qty > 1 ? p.qty + "x " : "")
+      + p.variety + (p.format_g ? ", " + p.format_g + " g" : ", taille inconnue"),
+    p.picked,
     p.net_g ? p.net_g.toFixed(2) + " g" : "")), "aucun");
 
   fill($("#extras"), parcel.extras.map(e => li(
@@ -262,11 +263,13 @@ function render() {
   if (parcel.photo) $("#shot").src = parcel.photo + "?t=" + Date.now();
 
   if ((parcel.held || []).length)
-    setStep("bad", "Colis incomplet",
-            (parcel.held.length) + " article(s) que la ligne n'a pas produits");
+    setStep("bad", "Taille inconnue",
+            (parcel.held.length) + " sachet(s) sans poids lisible: vérifiez la commande");
   else if (missing)
-    setStep("bad", missing + " sachet(s) manquant(s)",
-            "Ne fermez pas ce colis. Mettez le bac de côté.");
+    // Every bag is put in by hand, so this is the normal state of a parcel being
+    // packed, not an alarm. It only becomes an alarm at COLIS TERMINÉ, which refuses.
+    setStep("wait", missing + " sachet(s) à mettre",
+            "Mettez-les dans le colis et touchez-les sur l'établi");
   else if (pending)
     setStep("wait", "Scannez les produits annexes",
             pending + " article(s) sur l'étagère à scanner");

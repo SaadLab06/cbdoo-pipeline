@@ -5,6 +5,13 @@ The operator's one-page version is `EXPEDITION_OPERATOR_GUIDE_FR.md`.*
 
 *Design and dimensions: `EXPEDITION_TABLE.md`. Code: `software/`.*
 
+> **Scope, stated 2026-09-11: only this station is being built. No part of the
+> automated filling line exists.** The bins arrive filled by hand from the Google Sheet,
+> exactly as today, and the gantry does not touch them. The bench therefore checks each
+> parcel against the ORDER: every bag the order calls for is a line on the screen, and
+> the worker taps it as it goes into the box. Tapping and not scanning, because every
+> doypack of one order carries the same QR.
+>
 > **Status, 2026-09-11. The software is packaged and fully tested against itself. It
 > has never been run against the real equipment.** 215 automated tests pass and the
 > station has been driven end to end over real HTTP, but a test suite cannot tell you
@@ -298,8 +305,9 @@ stop at the first thing that fails: each step assumes the one above it.
 | 3 | Press the pedal once | The photo fires. If nothing happens the pedal is not mapped to F13: remap it in its own utility. |
 | 4 | Look at the camera panel | A live picture, and the resolution printed under it. A black rectangle means the page was opened on a network address instead of `localhost` (§1). |
 | 5 | `python -m cbdoo.zpl printers`, then `... test --to <target>` | One test label comes out of the printer, with readable text and a crisp QR. **A picture of the ZPL text means the driver rasterised it**: use `windows:<queue>` RAW, not the driver's own port. |
-| 6 | Make one dummy parcel, start to finish | A bin scan loads the order and prints a label; an extra scans; the pedal stores a photo; COLIS TERMINÉ enables only after all three. |
-| 7 | Try to finish a parcel with a pouch missing | It **refuses**, and names what is missing. This is the whole point of the station, so confirm it with your own hands rather than trusting the tests. |
+| 6 | Make one dummy parcel, start to finish | A bin scan loads the order and prints **one** label; tapping each bag line ticks it; an extra scans; the pedal stores a photo; COLIS TERMINÉ enables only after all of it. |
+| 6b | Count the labels in the tray | **Exactly one per bin scan.** More than one means the page is re-opening the bin instead of refreshing; that was a real bug and there is a test pinning the fix. |
+| 7 | Try to finish a parcel with a bag left untapped | It **refuses**, and names what is missing. This is the whole point of the station, so confirm it with your own hands rather than trusting the tests. |
 | 8 | Put the tablet to sleep, wake it | It catches up on its own within about 15 seconds. |
 
 Write down what step 5 needed (the exact printer target string) and what resolution

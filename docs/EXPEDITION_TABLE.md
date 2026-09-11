@@ -11,6 +11,14 @@ The software for this station already exists: `software/web/ship.html` has the b
 the extras scan, the foot pedal, the webcam and the carrier-label gate. What was missing
 is the furniture, the choreography and the pace. This document is that.
 
+> **2026-09-11: no automation exists, so the bags are put in by hand and ticked by
+> hand.** The bin arrives filled by a human working from the Google Sheet, exactly as
+> today. The bench therefore checks the parcel against the ORDER, not against what a
+> line produced: every bag the order calls for is a line on the screen, and the worker
+> taps it as it goes in the box. Tapping rather than scanning because every doypack of
+> one order carries the same QR (it names the order, not the bag), so a scan cannot say
+> which bag just went in. The gate refuses to close a parcel with a line untapped.
+>
 > **2026-09-09: the hardware landed and the software caught up.** Laptop, tablet,
 > pedal, camera and scanner are bought; the three devices are on the laptop. The gate
 > swap described in §2 below is now implemented, the photo is a real uploaded file, and
@@ -44,7 +52,7 @@ that stands at his right elbow. He stands in one spot the whole time.
 | # | Station | What happens |
 |---|---|---|
 | 1 | **SCAN BIN** (u 3300–3700) | Take the bin off the trolley's top shelf (it is already at bench height — no lifting). Present its QR to the fixed scanner. The tablet loads the order; the label printer fires immediately. |
-| 2 | **MAILER** (u 2900–3300) | Pull a flat mailer from the dispenser slot under the bench, pop it open, tip the pouches in. Grab any extras off the shelf above and scan them. |
+| 2 | **MAILER** (u 2900–3300) | Pull a flat mailer from the dispenser slot under the bench, pop it open, put the bags in **one at a time, tapping each line on the screen as it goes in**. Grab any extras off the shelf above and scan them. |
 | 3 | **PHOTO** (u 2300–2900) | Parcel open on the mat, press the **pedal**. Photo taken, filed against the order. The server refuses the shot if a pouch or an extra is missing — that is the gate. |
 | 4 | **LABEL + SEAL** (u 1700–2300) | Peel the label off the printer, stick it on, pull the seal strip. |
 | 5 | **DONE** (u 1400–1700) | Toss the parcel into the carrier sack (850 mm away, on the left). Drop the empty bin on the stack. |

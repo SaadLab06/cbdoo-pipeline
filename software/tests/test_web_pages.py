@@ -92,7 +92,29 @@ def test_the_bench_and_the_tablet_agree_on_what_to_do_next():
     Duplication is the chosen tradeoff, so pin that they still say the same things:
     two screens disagreeing about the next move is worse than either being wrong."""
     bench, tablet = read("ship.html"), read("view.html")
-    for phrase in ["sachet(s) manquant(s)", "PÉDALE", "annexe"]:
+    # "sachet(s) à mettre", not "manquant(s)": every bag is put in by hand, so a bag not
+    # yet ticked is the normal state of a parcel being packed, not an alarm. It becomes
+    # one only at COLIS TERMINÉ, which refuses.
+    for phrase in ["sachet(s) à mettre", "PÉDALE", "annexe"]:
         assert phrase in bench, f"ship.html lost the {phrase!r} rule"
-    for phrase in ["sachet(s) manquant(s)", "PÉDALE", "annexes"]:
+    for phrase in ["sachet(s) à mettre", "PÉDALE", "annexes"]:
         assert phrase in tablet, f"view.html lost the {phrase!r} rule"
+
+
+def test_the_bench_refreshes_without_reopening_the_bin():
+    """Opening a bin prints its carrier label. The page therefore must not re-open the
+    bin just to refresh: ticking three bags off would have put four labels in the tray.
+    /ship/current is the read-only view of the same parcel."""
+    bench = read("ship.html")
+    reload_fn = bench[bench.index("async function reload()"):]
+    reload_fn = reload_fn[:reload_fn.index("\n}")]
+    assert "/ship/current" in reload_fn
+    assert 'api("/bin/' not in reload_fn,         "reload() re-opens the bin, which reprints the carrier label"
+
+
+def test_bags_are_tapped_and_extras_are_scanned():
+    """Every doypack of one order carries the SAME QR: it names the order, not the bag.
+    So a scan cannot say which bag just went in the box, and pouches must be tapped."""
+    bench = read("ship.html")
+    assert '$("#pouches").addEventListener("click"' in bench
+    assert '"/ship/pick/"' in bench

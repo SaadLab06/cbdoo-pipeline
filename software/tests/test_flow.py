@@ -216,7 +216,7 @@ def test_parcel_with_an_unscanned_extra_cannot_ship(svc):
         svc.complete_order("10001")
 
     info = svc.open_bin("A1")
-    svc.pick_extra(info["extras"][0]["id"])
+    svc.pick_line(info["extras"][0]["id"])
     assert svc.complete_order("10001")["status"] == "SHIPPED"
 
 
@@ -446,6 +446,82 @@ def test_the_label_state_does_not_leak_from_the_previous_bin(tmp_path):
 def test_a_reason_cannot_break_the_zpl_it_is_printed_on():
     from cbdoo import zpl
     z = zpl.build_carrier_placeholder("453451", "A14", "Colissimo",
-                                      reason="bad ^FS ~DG \ token\nsecond line")
+                                      reason="bad ^FS ~DG " + chr(92) + " token" + chr(10) + "second line")
     assert "^FS ~DG" not in z, "control characters would end the field early"
     assert z.count("^XA") == 1 and z.count("^XZ") == 1
+
+
+# --- the world that actually exists: no automation, humans fill the bins ----------
+# Stated 2026-09-11: no part of the automated line is built, work starts at the
+# expedition table, and the bins are not filled by the gantry. Before this the gate
+# counted SORTED pouches, which only the gantry can produce, so it refused every parcel
+# and the bench could not ship at all.
+
+def test_a_hand_filled_bin_can_ship_with_no_automation_at_all(tmp_path):
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: None, motion=FakeGantry())
+    s.import_order("8001", [
+        {"kind": "POUCH", "variety": "Mobydick", "format_g": 2, "qty": 1},
+        {"kind": "POUCH", "variety": "Gorilla", "format_g": 10, "qty": 2},
+        {"kind": "EXTRA", "sku": "huile-10"},
+    ], carrier="Colissimo")
+    s.compose_session()                       # assigns the bin; nothing else runs
+    bin_id = s.conn.execute(
+        "SELECT bin_id FROM bins WHERE order_no='8001'").fetchone()["bin_id"]
+
+    parcel = s.open_bin(bin_id)
+    assert parcel["counts"]["pouches_expected"] == 3, "qty must count, not line count"
+    assert parcel["can_ship"] is False
+
+    for line in parcel["pouches"]:
+        s.pick_line(line["line_id"])
+    for extra in parcel["extras"]:
+        s.pick_line(extra["id"])
+    s.photo_path("8001").parent.mkdir(parents=True, exist_ok=True)
+    s.photo_path("8001").write_bytes(bytes((0xFF, 0xD8, 0xFF)) + b"jpeg")
+
+    assert s.complete_order("8001")["status"] == "SHIPPED"
+
+
+def test_the_gate_still_refuses_a_bag_nobody_ticked(tmp_path):
+    """The station's whole reason to exist. Ticking stays per line, so one bag left
+    unaccounted for has to block the parcel."""
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: None, motion=FakeGantry())
+    s.import_order("8002", [
+        {"kind": "POUCH", "variety": "Mobydick", "format_g": 2, "qty": 1},
+        {"kind": "POUCH", "variety": "Gorilla", "format_g": 10, "qty": 1},
+    ], carrier="Colissimo")
+    s.compose_session()
+    bin_id = s.conn.execute(
+        "SELECT bin_id FROM bins WHERE order_no='8002'").fetchone()["bin_id"]
+    parcel = s.open_bin(bin_id)
+    s.pick_line(parcel["pouches"][0]["line_id"])          # only one of the two
+    s.photo_path("8002").parent.mkdir(parents=True, exist_ok=True)
+    s.photo_path("8002").write_bytes(bytes((0xFF, 0xD8, 0xFF)) + b"jpeg")
+
+    ok, missing = s.can_ship("8002")
+    assert ok is False
+    assert "1 pouch(es) not in the bin" in missing
+    with pytest.raises(StationError):
+        s.complete_order("8002")
+
+
+def test_an_xl_bag_is_not_counted_by_the_gate(tmp_path):
+    """50/100/200 g never reach the bin matrix. They get their own reminder, and the
+    gate must not wait for a tick that has nowhere to come from."""
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: None, motion=FakeGantry())
+    s.import_order("8003", [
+        {"kind": "POUCH", "variety": "Mobydick", "format_g": 100, "qty": 1},
+        {"kind": "POUCH", "variety": "Gorilla", "format_g": 10, "qty": 1},
+    ], carrier="Colissimo")
+    s.compose_session()
+    bin_id = s.conn.execute(
+        "SELECT bin_id FROM bins WHERE order_no='8003'").fetchone()["bin_id"]
+    parcel = s.open_bin(bin_id)
+    assert parcel["counts"]["pouches_expected"] == 1
+    assert parcel["xl_reminders"], "the 100 g bag must still be shown"

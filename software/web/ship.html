@@ -54,6 +54,10 @@
              border:1px solid var(--line); display:grid; place-items:center; flex:0 0 auto; }
   li.done .tick { background:var(--go); color:#fff; border-color:var(--go); }
   li.done { color:var(--dim); text-decoration:line-through; }
+  /* Bags are ticked with a finger, so the row has to look and behave like a target. */
+  #pouches li[data-id]:not(.done) { cursor:pointer; padding:.85rem .5rem; margin:0 -.5rem;
+                                    border-radius:8px; }
+  #pouches li[data-id]:not(.done):active { background:var(--wait-bg); }
   li .amt { margin-left:auto; color:var(--dim); }
   .xl { background:var(--wait-bg); color:var(--wait); border-radius:10px; padding:.75rem 1rem;
         margin-bottom:.75rem; font-size:1.1rem; font-weight:600; }
@@ -169,10 +173,11 @@ function step() {
   const el = $("#step");
   const set = (cls, text) => { el.className = cls; el.textContent = text; };
   if (!bin) return set("", "Scannez un bac");
-  const missingPouch = bin.pouches.filter(
-    p => p.status !== "SORTED" && p.status !== "SHIPPED").length;
+  const missingPouch = bin.pouches.filter(p => !p.picked)
+                                  .reduce((n, p) => n + p.qty, 0);
   if (missingPouch)
-    return set("bad", missingPouch + " sachet(s) manquant(s). Mettez le bac de côté.");
+    return set("wait", missingPouch + " sachet(s) à mettre : "
+                       + "touchez-les dans la liste une fois dans le colis");
   const pending = bin.extras.filter(e => !e.picked).length;
   if (pending) return set("wait", "Scannez " + pending + " produit(s) annexe(s)");
   if (!bin.photo) return set("wait", "Colis ouvert sur le tapis → PÉDALE");
@@ -206,10 +211,15 @@ function render() {
     return d;
   }));
 
+  // Tapped, not scanned. Every doypack of one order carries the SAME QR (it names the
+  // order, not the bag), so a scan cannot tell a 2 g bag from a 10 g one in the same
+  // parcel. The finger is the only thing that can.
   fill($("#pouches"), bin.pouches.map(p => li({
-    done: p.status === "SORTED" || p.status === "SHIPPED",
-    label: `${p.variety}, ${p.format_g} g`,
+    done: p.picked,
+    label: (p.qty > 1 ? p.qty + "x " : "")
+           + p.variety + (p.format_g ? ", " + p.format_g + " g" : ", taille inconnue"),
     amount: p.net_g ? p.net_g.toFixed(2) + " g" : "",
+    id: p.line_id,
   })), "aucun");
 
   fill($("#extras"), bin.extras.map(e => li({
@@ -222,9 +232,23 @@ function render() {
 }
 
 async function reload() {
-  bin = await api("/bin/" + encodeURIComponent(bin.bin_id));
+  // /ship/current, NOT /bin/<id>. Opening a bin prints its carrier label, so refreshing
+  // that way put a second label in the tray on every tick: three bags, four labels.
+  // This is the read-only view of the same parcel.
+  const r = await api("/ship/current");
+  bin = r.parcel;
+  if (!bin) return clear();
   render();
 }
+
+// Tapping a bag ticks it off. Pouches cannot be scanned: every doypack of one order
+// carries the same QR, so a scan cannot say WHICH bag was just put in the box.
+$("#pouches").addEventListener("click", async e => {
+  const row = e.target.closest("li");
+  if (!row || !row.dataset.id || row.classList.contains("done")) return;
+  try { await post("/ship/pick/" + row.dataset.id); await reload(); }
+  catch (ex) { err(ex.message); }
+});
 
 function clear() {
   bin = null;

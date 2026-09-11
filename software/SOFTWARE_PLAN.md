@@ -298,8 +298,16 @@ not a second operator position. Setup: `docs/EXPEDITION_SETUP_GUIDE.md`.
 
 ## 7b. The shop sells sizes the line was never designed to run
 
-Found 2026-09-11, the moment real orders could be read instead of imagined. This is the
-largest open question in the project and it is not a software one.
+Found 2026-09-11, the moment real orders could be read instead of imagined.
+
+> **Corrected the same day, and the correction matters more than the finding.** None of
+> the automated line is built. Work starts at the expedition table and the bins are
+> filled by hand, so **a 2 g bag is not a problem: a human puts it in the bin like
+> every other bag.** Everything below is a question for whenever the filling line is
+> actually built, not a blocker on anything being deployed. What it did expose is real
+> and is fixed: the shipping gate counted pouches the LINE had produced, which in a
+> world with no line is always zero, so it refused every parcel. The gate now counts
+> what the ORDER calls for against what a human has ticked off (`db.order_progress`).
 
 The line is built around **1, 4, 10, 20 g automated** and **50, 100, 200 g manual**.
 The shop's own `pa_quantite` attribute offers far more than that. By how many products

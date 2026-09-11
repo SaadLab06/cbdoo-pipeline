@@ -184,7 +184,7 @@ def _ship_ready(svc, stats) -> None:
         except StationError:
             continue
         for e in info["extras"]:
-            svc.pick_extra(e["id"])
+            svc.pick_line(e["id"])
         # The pedal. A real bench cannot ship without one, so neither can the sim,
         # otherwise the photo gate would be untested on the only path that runs a
         # whole day end to end.

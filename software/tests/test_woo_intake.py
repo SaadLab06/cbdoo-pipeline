@@ -279,10 +279,13 @@ def test_the_sizes_that_do_run_are_unaffected(tmp_path):
 # --------------------------------------------------------------------------------------
 
 
-def test_the_tablet_is_told_about_pouches_the_line_could_not_run(tmp_path):
-    """The dangerous parcel is the one that LOOKS complete. A 2 g line never becomes a
-    pouch row, so without this the tablet would list only what was printed and the
-    worker would close a bin with a bag missing."""
+def test_every_bag_the_order_calls_for_is_on_the_checklist(tmp_path):
+    """The dangerous parcel is the one that LOOKS complete.
+
+    A 2 g line never becomes a pouch row, because no part of the automated line is
+    built. The checklist is therefore the ORDER, not the line's output: both bags are
+    listed, both have to be ticked, and the gate refuses until they are.
+    """
     s = svc(tmp_path)
     s.import_order("4001", [
         {"kind": "POUCH", "variety": "MOBYDICK", "format_g": 10, "qty": 1},
@@ -295,10 +298,32 @@ def test_the_tablet_is_told_about_pouches_the_line_could_not_run(tmp_path):
     bin_id = s.sort(qr)["bin_id"]
 
     p = s.parcel(bin_id)
-    assert p["held"], "the tablet was not told about the 2 g pouch"
-    assert p["held"][0]["variety"] == "SMALL BUD OG"
-    assert "2 g" in p["held"][0]["why"]
+    listed = {(x["variety"], x["format_g"]): x for x in p["pouches"]}
+    assert ("SMALL BUD OG", 2) in listed, "the 2 g bag is not on the checklist"
+    assert listed[("MOBYDICK", 10)]["picked"] is True, "the gantry drop ticks its line"
+    assert listed[("SMALL BUD OG", 2)]["picked"] is False
     assert p["can_ship"] is False
+    assert "1 pouch(es) not in the bin" in p["missing"]
+
+    # The worker puts the 2 g bag in by hand and ticks it off.
+    s.pick_line(listed[("SMALL BUD OG", 2)]["line_id"])
+    assert s.parcel(bin_id)["counts"] == {
+        "pouches_done": 2, "pouches_expected": 2, "extras_done": 0, "extras_total": 0}
+
+
+def test_a_bag_whose_size_could_not_be_read_is_flagged(tmp_path):
+    """Every bag is hand-prepared, so "the line cannot run this size" is not a warning.
+    Not knowing how many grams to put in one still is."""
+    s = svc(tmp_path)
+    s.import_order("4003", [
+        {"kind": "POUCH", "variety": "CADEAU", "format_g": None, "qty": 1},
+    ], carrier="GLS")
+    s.compose_session()
+    bin_id = s.conn.execute(
+        "SELECT bin_id FROM bins WHERE order_no='4003'").fetchone()["bin_id"]
+    held = s.parcel(bin_id)["held"]
+    assert held and held[0]["variety"] == "CADEAU"
+    assert "inconnue" in held[0]["why"]
 
 
 def test_the_tablet_gets_a_tally_it_can_show_before_reading_any_list(tmp_path):

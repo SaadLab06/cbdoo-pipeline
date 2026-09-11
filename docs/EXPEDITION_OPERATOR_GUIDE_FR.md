@@ -21,7 +21,8 @@ seule chose à faire ensuite. Le portable sert aux appareils : douchette, pédal
 | | Geste | La tablette affiche |
 |---|---|---|
 | 1 | **Prenez un bac** sur le chariot, présentez son QR devant la douchette. | La commande, les sachets, les produits annexes |
-| 2 | **Ouvrez une pochette**, versez les sachets dedans. Prenez les produits annexes sur l'étagère et **scannez chacun**. | `Scannez les produits annexes` puis un ✓ par article |
+| 2 | **Ouvrez une pochette.** Mettez les sachets dedans **un par un**, et **touchez chaque ligne sur l'écran** au moment où vous le mettez. | `X sachet(s) à mettre` puis un ✓ par ligne |
+| 2b | Prenez les produits annexes sur l'étagère et **scannez chacun**. | `Scannez les produits annexes` puis un ✓ par article |
 | 3 | Posez le colis **ouvert sur le tapis**, appuyez sur la **pédale**. | `PÉDALE` puis la photo enregistrée |
 | 4 | Collez l'étiquette, **fermez** la pochette. | `Étiquette + sac` en vert |
 | 5 | **Jetez le colis dans le sac** à votre gauche. Bac vide sur la pile. | `Scannez un bac` |
@@ -38,7 +39,15 @@ pédale n'a pas été appuyée. Ce n'est pas un réglage : le serveur refuse. La
 la seule preuve de ce qu'il y avait dans le colis si un client conteste sa commande
 trois semaines plus tard.
 
-Même chose pour un produit annexe non scanné : le bouton reste gris.
+Même chose pour un sachet non coché ou un produit annexe non scanné : le bouton reste
+gris.
+
+**Pourquoi toucher chaque sachet et non le scanner ?** Tous les sachets d'une même
+commande portent le **même** QR : il désigne la commande, pas le sachet. Une douchette
+ne peut donc pas dire lequel vous venez de mettre dans le colis. Le doigt, si.
+
+**Ne cochez qu'au moment où le sachet est dans le colis**, jamais avant. La coche est
+la seule chose qui dit que le sachet y est vraiment.
 
 ---
 
@@ -46,7 +55,9 @@ Même chose pour un produit annexe non scanné : le bouton reste gris.
 
 | Ce que vous voyez | Ce que ça veut dire | Ce que vous faites |
 |---|---|---|
-| **En rouge : « X sachet(s) manquant(s) »** | Un sachet de cette commande n'est pas encore arrivé dans le bac | **Ne fermez pas ce colis.** Posez le bac de côté, passez au suivant, reprenez-le plus tard |
+| **« X sachet(s) à mettre »** | Il reste X sachets à mettre dans le colis et à cocher | Normal pendant l'emballage. Mettez-les, touchez chaque ligne |
+| Un sachet de la liste **n'est pas dans le bac** | La commande en demande un que personne n'a préparé | **Ne fermez pas ce colis.** Posez le bac de côté, passez au suivant, reprenez-le plus tard |
+| Encadré **rouge** : « Taille inconnue » | Le poids de ce sachet n'a pas pu être lu sur la commande | Vérifiez la commande avant de préparer ce sachet |
 | Encadré **jaune** : « + 2x 100 g … » | Il y a du 50 g ou du 100 g dans cette commande | Allez les chercher **dans la zone XL**. Ils ne passent jamais par la table à bacs |
 | Le bouton reste gris | Il manque quelque chose | La ligne rouge sous le bouton dit exactement quoi |
 | « Bin X is not assigned to an order » | Ce bac est déjà expédié, ou vide | Normal. Mettez-le sur la pile des vides |
@@ -63,7 +74,8 @@ beaucoup moins cher qu'un colis faux.
 
 Ne faites pas un colis entre deux tâches de la ligne. **Emballez par blocs** : une série
 après le 3e lot, une série en fin de journée. Environ 30 secondes par colis, donc à peu
-près 20 minutes pour un lot complet.
+près 20 minutes pour un lot complet. Les deux ou trois touches sur l'écran font partie
+de ces 30 secondes : vous touchez la ligne pendant que la main pose le sachet.
 
 Deux astuces qui font gagner du temps réel :
 
