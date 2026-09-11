@@ -1,0 +1,10 @@
+# Git guesses binary by looking for NUL bytes near the start of a file. A PDF whose
+# header happens to carry none is guessed wrong, and then a checkout rewrites its LFs
+# as CRLFs and the file no longer opens. Say it explicitly instead of hoping.
+*.pdf   binary
+*.png   binary
+*.jpg   binary
+*.docx  binary
+*.xlsx  binary
+*.zip   binary
+*.exe   binary
