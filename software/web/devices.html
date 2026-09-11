@@ -116,7 +116,11 @@ function mark(id, state, note, fix) {
   el.querySelector(".badge").textContent =
     {ok:"ok", bad:"problème", wait:"en attente"}[state];
   if (note !== undefined) $("#n-" + id).textContent = note;
+  // Not every check has a fix line - section 5 has no #f-net. Without this guard the
+  // null deref threw, the promise chain caught its own exception, and the catch branch
+  // painted "Serveur injoignable" over a check that had just succeeded.
   const f = $("#f-" + id);
+  if (!f) return;
   if (fix) { f.textContent = fix; f.hidden = false; } else { f.hidden = true; }
 }
 

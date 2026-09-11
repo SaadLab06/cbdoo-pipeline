@@ -86,6 +86,13 @@ CREATE INDEX IF NOT EXISTS ix_events_ts      ON events(ts);
 
 
 def connect(path: str | Path = "cbdoo.db") -> sqlite3.Connection:
+    # Make the folder rather than trusting the launcher to have made it. Without this,
+    # a CBDOO_DB pointing at a directory that does not exist turns EVERY endpoint into
+    # a 500 with a raw traceback and no readable cause. save_photo() already does the
+    # same for the photo folder.
+    parent = Path(path).parent
+    if str(parent) not in ("", "."):
+        parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)

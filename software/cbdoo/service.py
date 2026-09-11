@@ -252,7 +252,19 @@ class LineService:
             for r in rows
         ]
         if labels and not self.cfg.dry_run:
-            self.printer(zpl.build_batch(labels))
+            # Same failure mode as the gantry: a network device that may simply not
+            # answer. Without this the raw socket timeout escaped as an HTTP 500, the
+            # page's `await r.json()` then choked on an HTML error body, and the
+            # operator got a JSON parse error instead of "check the printer".
+            # Nothing advanced a status above, so a refusal here wastes nothing.
+            try:
+                self.printer(zpl.build_batch(labels))
+            except Exception as exc:
+                db.log_event(self.conn, "printer", "PRINT_FAILED", error=str(exc))
+                raise StationError(
+                    f"Printer did not respond ({exc}). Nothing was printed. Check the "
+                    f"printer address on the devices page, then print the queue again."
+                ) from exc
         self.publish("print.sent", count=len(labels))
         return {"printed": len(labels), "zpl_bytes": sum(len(l) for l in labels)}
 
@@ -263,7 +275,7 @@ class LineService:
         row = db.get_pouch(self.conn, qr)
         if row is None:
             db.log_event(self.conn, "verify", "MISPRINT_UNKNOWN_QR", qr=qr)
-            raise StationError(f"Unknown QR {qr} — reject tray")
+            raise StationError(f"Unknown QR {qr}, reject tray")
         st = Status(row["status"])
         if st in (Status.SHIPPED, Status.MISPRINT, Status.REJECTED):
             db.log_event(self.conn, "verify", "MISPRINT_CLOSED", qr=qr, was=st.value)
@@ -348,7 +360,7 @@ class LineService:
         row = db.get_pouch(self.conn, qr)
         if row is None:
             db.log_event(self.conn, "check17", "UNKNOWN_QR", qr=qr, gross_g=gross_g)
-            raise StationError(f"Unknown QR {qr} — eject to reject bin")
+            raise StationError(f"Unknown QR {qr}, eject to reject bin")
         if row["tare_g"] is None:
             raise StationError(f"{qr} has no recorded tare — eject to reject bin")
 

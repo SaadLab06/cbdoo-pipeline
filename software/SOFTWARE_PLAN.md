@@ -75,13 +75,13 @@ software/
   web/devices.html   install check: scanner suffix, pedal key, camera, LAN address
   desktop/*.bat      double-click launchers for the expedition laptop
   firmware/station17/ ESP32 cycle controller
-  tests/             87 tests
+  tests/             104 tests
 ```
 
 Verified:
 
 ```
-87 passed in 4.28s
+104 passed
 ```
 
 and a simulated 130-order Monday:
@@ -220,6 +220,36 @@ Underneath it is a design gap, not a wiring bug: `fill.html` models **one** acti
 while the station has **four** scales. The right fix is a per-scale pouch slot, and the
 layout needs 20 minutes with Lucho at the real bench rather than a guess from here. Not
 patched for that reason.
+
+*Amended 2026-09-11, after testing the packaged binary over real HTTP rather than
+reading the code.* The break is one link earlier than described above, and worse.
+**`LineService.attach_scales()` is never called from anywhere** (`grep -rn attach_scales
+--include=*.py` returns only its own definition). So no bridge thread ever starts, and
+the whole chain is dead from the first link: no `scale.reading` reaches `fill.html`, so
+its four scale cards stay on `—` forever; `GET /scales` returns `{}`; and `GET
+/scale/1` returns `-1`, which the station-17 firmware treats as a reject **every
+cycle**. Confirmed against the running exe, not inferred. The simulator stays green
+because it calls `svc.fill_verdict()` directly in Python and never touches the HTTP or
+event path at all, so it cannot see any of this. The fix still needs the same bench
+visit (which COM port, which protocol, which scale is which), so it stays unpatched,
+but "the VALIDER button will not enable" understates it: **the filling station does not
+function on real hardware at all.**
+
+**C. Found 2026-09-11 by end-to-end testing the packaged exe. All three fixed.**
+
+None of these were visible from the source or from the test suite; each needed the
+real binary answering real HTTP with the hardware absent, which is the state the bench
+will actually be in on day one.
+
+| What happened | Why it mattered | Fix |
+|---|---|---|
+| `devices.html` section 5 painted **"Serveur injoignable"** over a check that had just succeeded | `mark()` dereferenced `#f-net`, which that check does not have. The `TypeError` was swallowed by the page's own `.catch()`, which then ran the failure branch. The installer sees "server unreachable" while the server is fine and the tablet URL it just computed is thrown away | `mark()` returns early when a check has no fix line |
+| Every endpoint returned **HTTP 500 with a raw traceback** when the `data\` folder did not exist | The app depended on `start-expedition.bat` having created it. Run the exe any other way, or put it somewhere it cannot write, and the whole station is dead with no readable cause | `db.connect()` creates its own parent folder, as `save_photo()` already did |
+| Printing with no printer reachable returned **HTTP 500 after a 5 s socket timeout** | The 500's HTML body then broke the page's `await r.json()`, so the operator got a JSON parse error rather than "check the printer". The gantry path already handled the identical failure mode correctly; printing did not | `StationError` → 409 with the address to check. Nothing advances status in `print_queue()`, so a refusal wastes no labels and the same queue reprints |
+
+Two regression tests cover the print path. The `devices.html` and `db.connect` fixes
+are covered by the end-to-end run, not by pytest: neither is reachable from the source
+with fakes injected, which is exactly why they survived 102 passing tests.
 
 **B. A misprinted or rejected pouch strands its whole order. Blocking.**
 `order_progress()` counts every pouch of an order in `total` but only SORTED and SHIPPED

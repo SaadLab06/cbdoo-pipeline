@@ -58,7 +58,7 @@ pip install -r requirements.txt
 python -m pytest tests -q
 ```
 
-102 tests, about 5 seconds, no hardware needed. If they pass, the logic is intact and
+104 tests, about 5 seconds, no hardware needed. If they pass, the logic is intact and
 anything that fails from here is wiring.
 
 Either way, then double-click **`software\desktop\start-expedition.bat`**.

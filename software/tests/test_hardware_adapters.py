@@ -198,3 +198,48 @@ def test_test_printer_reports_the_real_failure_not_a_stack_trace(tmp_path):
     svc.set_printer("windows:Not A Real Printer Queue")
     with pytest.raises(StationError, match="Échec de l'impression"):
         svc.test_printer()
+
+
+def test_a_dead_printer_is_a_refusal_not_a_500(tmp_path):
+    """Found by running the frozen exe against an address with no printer on it: the
+    raw socket timeout escaped as an HTTP 500, whose HTML body then broke the page's
+    `await r.json()`. The operator got a JSON parse error instead of "check the
+    printer". The gantry path already did this correctly; printing did not."""
+    from cbdoo.service import Config, LineService, StationError
+    from cbdoo.gantry import FakeGantry
+
+    def dead_printer(_zpl):
+        raise TimeoutError("timed out")
+
+    svc = LineService(Config(db_path=str(tmp_path / "t.db"), dry_run=False),
+                      printer=dead_printer, motion=FakeGantry())
+    svc.import_order("9001", [{"kind": "POUCH", "variety": "Gelato",
+                               "format_g": 10, "qty": 1}], carrier="GLS")
+    svc.compose_session()
+    with pytest.raises(StationError, match="Printer did not respond"):
+        svc.print_queue()
+
+
+def test_a_failed_print_wastes_nothing(tmp_path):
+    """The refusal must leave the queue exactly as it was, so pressing print again
+    after fixing the address reprints the same labels rather than skipping them."""
+    from cbdoo.service import Config, LineService, StationError
+    from cbdoo.gantry import FakeGantry
+
+    calls = []
+
+    def flaky(zpl_text):
+        calls.append(zpl_text)
+        if len(calls) == 1:
+            raise OSError("network unreachable")
+
+    svc = LineService(Config(db_path=str(tmp_path / "t.db"), dry_run=False),
+                      printer=flaky, motion=FakeGantry())
+    svc.import_order("9002", [{"kind": "POUCH", "variety": "Gelato",
+                               "format_g": 10, "qty": 3}], carrier="GLS")
+    svc.compose_session()
+
+    with pytest.raises(StationError):
+        svc.print_queue()
+    # second attempt, printer now fixed: the same three labels must still be queued
+    assert svc.print_queue()["printed"] == 3
