@@ -5,6 +5,18 @@ The operator's one-page version is `EXPEDITION_OPERATOR_GUIDE_FR.md`.*
 
 *Design and dimensions: `EXPEDITION_TABLE.md`. Code: `software/`.*
 
+> **Status, 2026-09-11. The software is packaged and fully tested against itself. It
+> has never been run against the real equipment.** 215 automated tests pass and the
+> station has been driven end to end over real HTTP, but a test suite cannot tell you
+> that this scanner sends Enter, that this pedal sends F13, or that this printer
+> accepts raw ZPL. **§8 is the next thing to do, and nothing else should be started
+> before it passes.**
+>
+> The carrier label is **parked on purpose** until then. It is finished in the code and
+> two environment variables away from printing the shop's real Colissimo label (§4),
+> but wiring a live shop into a bench whose scanner has never been tested would mean
+> debugging two unknowns at once. Get §8 green first, then spend ten minutes on §4.
+
 ---
 
 ## 1. What runs where, and why it is split in two
@@ -43,7 +55,7 @@ commissioned on its own, that is fine too (see §8).
 
 Two ways to do this, and the difference only matters to whoever is doing the install.
 
-**Packaged (recommended for a non-technical install).** Saad hands over a folder
+**Packaged (recommended for a non-technical install).** I hand over a folder
 containing `cbdoo-station.exe`, `desktop\`, and nothing else. No Python, no `pip`, no
 terminal: unzip it anywhere and go straight to double-clicking
 **`software\desktop\start-expedition.bat`** below. `start-expedition.bat` finds the
@@ -169,7 +181,13 @@ Saved from the devices page, the target survives a reboot on its own (written to
 still works as an environment variable too, for a dev machine, and wins over the saved
 file if both are set.
 
-### The carrier label: two variables away from real
+### The carrier label: finished, and parked until §8 passes
+
+> **Do not do this yet.** Nothing below is blocked or unknown: it is deliberately left
+> until the bench has been proven against its own hardware, so that a problem at the
+> table has one possible cause instead of two.
+
+
 
 The printer serves the **pouch labels** (`/print/queue`) and, on every bin scan, the
 **carrier label**. Which carrier label depends on two environment variables:
@@ -267,7 +285,30 @@ it, and the same file is what Catherine's remote double-check page will read lat
 
 ---
 
-## 8. Commissioning the bench on its own
+## 8. The acceptance run, before anything else
+
+Everything up to here is install. This is the part that decides whether the station
+works, and none of it can be checked from a keyboard somewhere else. Do it in order and
+stop at the first thing that fails: each step assumes the one above it.
+
+| # | Do this | It passes when |
+|---|---|---|
+| 1 | Open `/devices` on the laptop | All five checks are green. §5 of that page names the exact address for the tablet. |
+| 2 | Scan any barcode into the bin field | Text appears **and submits on its own**. If it sits there, the scanner has no Enter suffix: rescan it from the scanner manual. |
+| 3 | Press the pedal once | The photo fires. If nothing happens the pedal is not mapped to F13: remap it in its own utility. |
+| 4 | Look at the camera panel | A live picture, and the resolution printed under it. A black rectangle means the page was opened on a network address instead of `localhost` (§1). |
+| 5 | `python -m cbdoo.zpl printers`, then `... test --to <target>` | One test label comes out of the printer, with readable text and a crisp QR. **A picture of the ZPL text means the driver rasterised it**: use `windows:<queue>` RAW, not the driver's own port. |
+| 6 | Make one dummy parcel, start to finish | A bin scan loads the order and prints a label; an extra scans; the pedal stores a photo; COLIS TERMINÉ enables only after all three. |
+| 7 | Try to finish a parcel with a pouch missing | It **refuses**, and names what is missing. This is the whole point of the station, so confirm it with your own hands rather than trusting the tests. |
+| 8 | Put the tablet to sleep, wake it | It catches up on its own within about 15 seconds. |
+
+Write down what step 5 needed (the exact printer target string) and what resolution
+step 4 reported. Those two are the only facts about this bench that are not in the
+repo.
+
+---
+
+## 8b. Commissioning the bench on its own
 
 The gantry lives at `CBDOO_GANTRY_HOST` and the printer at `CBDOO_PRINTER` (§4). If
 the gantry is not on the network yet, the sort step refuses with *"Gantry did not respond"*:
@@ -312,13 +353,13 @@ curl "http://localhost:8000/events?limit=50"
 
 Unchanged from `EXPEDITION_TABLE.md` §6 except where noted.
 
-1. **The WordPress side of the carrier label.** Answered 2026-09-11: the accounts are
-   already live and every parcel already has a tracking number, so nothing here books
-   anything. What is left is not a decision, it is three actions by whoever has WP
-   admin: paste `software/wordpress/cbdoo-label-endpoint.php`, define
+1. **The WordPress side of the carrier label. PARKED until §8 passes.** Not blocked
+   and not unknown: the accounts are already live, every parcel already has a tracking
+   number, and nothing in this software books anything. What is left is three actions
+   by whoever has WP admin: paste `software/wordpress/cbdoo-label-endpoint.php`, define
    `CBDOO_LABEL_TOKEN` in `wp-config.php`, set the Colissimo plugin's label format to
-   ZPL. Then set the two variables in §4 on the bench PC and restart.
-   **This is the last thing between the bench and full production.**
+   ZPL. Then the two variables in §4 on the bench PC, and a restart. Ten minutes, once
+   the bench itself is proven.
 2. ~~**Paper delivery note: yes or no?**~~ **Decided 2026-09-09: no paper note.** It
    costs about 6 s per parcel (13 minutes a day at 130 orders), an A4 printer on a bench
    that was sized around one thermal printer, and the paper. The invoice already goes

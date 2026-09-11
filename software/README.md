@@ -3,6 +3,14 @@
 Control software for the CBD pouch order-preparation line. Read
 [SOFTWARE_PLAN.md](SOFTWARE_PLAN.md) first: it covers what exists, what does not, and why.
 
+> **Status, 2026-09-11.** The expedition station is complete and packaged as
+> `cbdoo-station.exe`. 215 tests pass and it has been driven end to end over real HTTP
+> with the hardware absent. **It has never been run against the real scanner, pedal,
+> camera or printer.** That acceptance run is section 8 of
+> [docs/EXPEDITION_SETUP_GUIDE.md](../docs/EXPEDITION_SETUP_GUIDE.md) and it comes
+> before anything else, including switching on the real carrier label (finished, two
+> environment variables away, deliberately parked until the bench is proven).
+
 ## Quick start
 
 ```bash
@@ -120,6 +128,13 @@ or a Python download. Build `cbdoo-station.exe` once and give them that instead:
 
 ```bash
 pip install pyinstaller pywin32
+python -m PyInstaller cbdoo-station.spec --noconfirm --clean
+```
+
+`cbdoo-station.spec` is that command frozen, so a rebuild cannot quietly drop a hidden
+import. The long form it was generated from, if the spec ever needs rebuilding:
+
+```bash
 pyinstaller --onefile --name cbdoo-station --add-data "web;web" \
   --hidden-import uvicorn.logging --hidden-import uvicorn.loops.auto \
   --hidden-import uvicorn.protocols.http.auto \

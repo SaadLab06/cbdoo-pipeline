@@ -377,7 +377,11 @@ For Karol / Michal:
     printers` lists the queue names and `... test --to <target>` prints one label.
     `CBDOO_PRINTER` replaces `CBDOO_PRINTER_HOST` / `_PORT`.
 
-11. **The three WordPress actions for the carrier label** (Karol): paste
+11. **The three WordPress actions for the carrier label. PARKED 2026-09-11 until the
+    bench passes its acceptance run against the real scanner, pedal, camera and
+    printer** (`docs/EXPEDITION_SETUP_GUIDE.md` section 8). Nothing here is unknown;
+    turning a live shop on while the bench hardware is still unproven would just mean
+    debugging two things at once. When it is time, paste
     `software/wordpress/cbdoo-label-endpoint.php` into Code Snippets, define
     `CBDOO_LABEL_TOKEN` in `wp-config.php`, set the Colissimo plugin's label format to
     ZPL. Not a decision, and nothing on the bench changes when it lands: two
