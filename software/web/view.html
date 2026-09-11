@@ -10,16 +10,17 @@
   second place to press things is a second place to press the wrong thing, and the
   operator's hands are full of a parcel.
 
-  So this screen answers exactly one question, in the largest type that fits:
-  WHAT DO I DO NEXT? Everything else on it is the evidence for that answer.
+  It answers two questions, in this order:
+    1. WHAT DO I DO NEXT?        the banner, in the largest type that fits
+    2. IS THIS PARCEL COMPLETE?  the checklist under it
 
   Three ways it stays in step, in order of how often each one fires:
     1. WebSocket - the bench publishes ship.opened / ship.extra / ship.photo /
-       order.shipped and this redraws.
+       order.shipped and this redraws. That is what makes it feel instant when a
+       bin is scanned.
     2. visibilitychange - a tablet sleeps on its arm all morning. When it wakes it
        refetches rather than trusting a socket it was not connected for.
     3. a 15 s poll - the backstop for a Wi-Fi drop that never fired a close event.
-       Cheap: one small GET, and the bench does about one parcel every 30 s.
 
   Text is set as text nodes, never HTML: variety names and SKUs are WooCommerce
   product titles that shop staff edit.
@@ -27,46 +28,67 @@
 <style>
   :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --card:#ffffff; --line:#e5e7eb;
           --go:#15803d; --go-bg:#dcfce7; --wait:#b45309; --wait-bg:#fef3c7;
-          --bad:#b91c1c; --bad-bg:#fee2e2; }
+          --bad:#b91c1c; --bad-bg:#fee2e2;
+          --shadow:0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.06); }
   * { box-sizing:border-box; }
   html,body { height:100%; }
   body { margin:0; font:18px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--fg);
          display:flex; flex-direction:column; -webkit-user-select:none; user-select:none; }
 
-  #step { padding:1.6rem 1.4rem; font-size:3rem; font-weight:800; line-height:1.1;
+  #step { padding:1.3rem 1.4rem; font-size:2.7rem; font-weight:800; line-height:1.1;
           background:var(--card); border-bottom:1px solid var(--line); }
   #step.go   { background:var(--go-bg); color:var(--go); border-color:transparent; }
   #step.wait { background:var(--wait-bg); color:var(--wait); border-color:transparent; }
   #step.bad  { background:var(--bad-bg); color:var(--bad); border-color:transparent; }
-  #sub { font-size:1.5rem; font-weight:500; opacity:.75; margin-top:.4rem; }
+  #sub { font-size:1.4rem; font-weight:500; opacity:.75; margin-top:.35rem; }
 
-  main { flex:1; overflow:auto; padding:1.2rem 1.4rem; }
-  .head { display:flex; align-items:baseline; gap:1rem; margin-bottom:1rem; }
-  .order { font-size:2.6rem; font-weight:700; }
-  .carrier { font-size:1.4rem; color:var(--dim); margin-left:auto; }
+  main { flex:1; overflow:auto; padding:1rem 1.4rem 1.4rem; }
 
-  h2 { margin:1.4rem 0 .5rem; font-size:1rem; color:var(--dim);
+  /* the order header: bin and order number are what the worker checks first */
+  .head { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:.9rem; }
+  .bin { font-size:2.6rem; font-weight:800; background:var(--card); border:1px solid var(--line);
+         box-shadow:var(--shadow); border-radius:14px; padding:.2rem 1rem; }
+  .order { font-size:2.1rem; font-weight:700; }
+  .carrier { font-size:1.3rem; color:var(--dim); margin-left:auto;
+             background:var(--card); border:1px solid var(--line); border-radius:99px;
+             padding:.2rem .9rem; }
+
+  /* the tally: complete/total at a glance, before reading any list */
+  .tally { display:flex; gap:.6rem; flex-wrap:wrap; margin-bottom:1rem; }
+  .pill { background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow);
+          border-radius:12px; padding:.5rem .9rem; font-size:1.2rem; }
+  .pill b { font-size:1.5rem; }
+  .pill.ok  { background:var(--go-bg); border-color:transparent; color:var(--go); }
+  .pill.bad { background:var(--bad-bg); border-color:transparent; color:var(--bad); }
+
+  .card { background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow);
+          border-radius:14px; padding:.4rem 1rem .6rem; margin-bottom:.9rem; }
+  h2 { margin:.7rem 0 .3rem; font-size:.95rem; color:var(--dim);
        text-transform:uppercase; letter-spacing:.08em; }
   ul { list-style:none; margin:0; padding:0; }
-  li { display:flex; gap:1rem; align-items:center; padding:.7rem 0;
-       border-bottom:1px solid var(--line); font-size:1.7rem; }
+  li { display:flex; gap:1rem; align-items:center; padding:.6rem 0;
+       border-bottom:1px solid var(--line); font-size:1.6rem; }
   li:last-child { border:0; }
-  li .tick { width:2.2rem; height:2.2rem; border-radius:8px; background:var(--card);
+  li .tick { width:2.1rem; height:2.1rem; border-radius:8px; background:var(--bg);
              border:1px solid var(--line); display:grid; place-items:center; flex:0 0 auto;
-             font-size:1.4rem; }
+             font-size:1.3rem; }
   li.done .tick { background:var(--go); color:#fff; border-color:var(--go); }
   li.done { color:var(--dim); text-decoration:line-through; }
-  li .amt { margin-left:auto; color:var(--dim); font-size:1.3rem; }
-  li.empty { color:var(--dim); font-size:1.2rem; border:0; }
+  li .amt { margin-left:auto; color:var(--dim); font-size:1.25rem; }
+  li.empty { color:var(--dim); font-size:1.15rem; border:0; }
 
+  /* things that need a human: XL top-ups and pouches the line could not run */
   .xl { background:var(--wait-bg); color:var(--wait); border-radius:12px;
-        padding:1rem 1.2rem; margin-bottom:.6rem; font-size:1.6rem; font-weight:600; }
-  #shot { width:100%; max-width:420px; border-radius:12px; margin-top:.6rem; display:block;
+        padding:.9rem 1.1rem; margin-bottom:.5rem; font-size:1.5rem; font-weight:600; }
+  .held { background:var(--bad-bg); color:var(--bad); border-radius:12px;
+          padding:.9rem 1.1rem; margin-bottom:.5rem; font-size:1.45rem; font-weight:600; }
+  .held small { display:block; font-size:.95rem; font-weight:500; opacity:.85; }
+  #shot { width:100%; max-width:380px; border-radius:12px; margin-top:.4rem; display:block;
           border:1px solid var(--line); }
 
   footer { display:flex; gap:1.2rem; align-items:center; flex-wrap:wrap;
-           padding:.8rem 1.4rem; background:var(--card); border-top:1px solid var(--line);
-           font-size:1.1rem; color:var(--dim); }
+           padding:.7rem 1.4rem; background:var(--card); border-top:1px solid var(--line);
+           font-size:1.05rem; color:var(--dim); }
   footer b { color:var(--fg); }
   #state { margin-left:auto; }
   #state.off { color:var(--bad); }
@@ -76,17 +98,22 @@
 
 <main>
   <div class="head">
+    <div class="bin" id="bin">—</div>
     <div class="order" id="order">...</div>
     <div class="carrier" id="carrier"></div>
   </div>
 
+  <div class="tally" id="tally"></div>
+
+  <div id="heldbox"></div>
   <div id="xlbox"></div>
 
-  <h2>Sachets</h2>
-  <ul id="pouches"></ul>
-
-  <h2>Produits annexes</h2>
-  <ul id="extras"></ul>
+  <div class="card">
+    <h2>Sachets</h2>
+    <ul id="pouches"></ul>
+    <h2>Produits annexes</h2>
+    <ul id="extras"></ul>
+  </div>
 
   <div id="photobox" hidden>
     <h2>Photo enregistrée</h2>
@@ -141,27 +168,64 @@ function fill(ul, items, emptyText) {
   ul.append(...items);
 }
 
+function pill(text, value, cls) {
+  const d = document.createElement("div");
+  d.className = "pill" + (cls ? " " + cls : "");
+  const b = document.createElement("b");
+  b.textContent = value;
+  d.append(b, document.createTextNode(" " + text));
+  return d;
+}
+
 // Same four rules as the bench's step line, deliberately duplicated rather than shared:
 // two files of ~15 lines each beats a build step and a third file to serve.
 function render() {
   if (!parcel) {
     setStep("", "Scannez un bac", "Posez le bac sur l'établi, présentez son QR");
+    $("#bin").textContent = "—";
     $("#order").textContent = "...";
     $("#carrier").textContent = "";
+    $("#tally").replaceChildren();
     $("#xlbox").replaceChildren();
+    $("#heldbox").replaceChildren();
     fill($("#pouches"), [], "aucun");
     fill($("#extras"), [], "aucun");
     $("#photobox").hidden = true;
     return;
   }
 
+  $("#bin").textContent = parcel.bin_id || "—";
   $("#order").textContent = "Commande " + parcel.order_no;
   $("#carrier").textContent = parcel.carrier || "";
 
-  $("#xlbox").replaceChildren(...parcel.xl_reminders.map(t => {
+  // The tally answers "is it complete" before any list is read.
+  const c = parcel.counts || {};
+  const t = $("#tally");
+  t.replaceChildren();
+  t.append(pill("sachets", `${c.pouches_done ?? 0}/${c.pouches_expected ?? 0}`,
+                (c.pouches_done === c.pouches_expected) ? "ok" : "bad"));
+  if (c.extras_total)
+    t.append(pill("annexes", `${c.extras_done ?? 0}/${c.extras_total}`,
+                  (c.extras_done === c.extras_total) ? "ok" : "bad"));
+  t.append(pill("photo", parcel.photo ? "oui" : "non", parcel.photo ? "ok" : "bad"));
+
+  // Pouches the line could not run. These are physically absent from the bin, so they
+  // are the loudest thing on the screen: a complete-looking parcel that is short.
+  $("#heldbox").replaceChildren(...(parcel.held || []).map(h => {
+    const d = document.createElement("div");
+    d.className = "held";
+    const size = h.format_g ? h.format_g + " g" : "taille inconnue";
+    d.append(document.createTextNode(`À PRÉPARER À LA MAIN : ${h.qty}x ${h.variety}, ${size}`));
+    const s = document.createElement("small");
+    s.textContent = h.why;
+    d.append(s);
+    return d;
+  }));
+
+  $("#xlbox").replaceChildren(...parcel.xl_reminders.map(x => {
     const d = document.createElement("div");
     d.className = "xl";
-    d.textContent = t;
+    d.textContent = x;
     return d;
   }));
 
@@ -180,7 +244,10 @@ function render() {
   $("#photobox").hidden = !parcel.photo;
   if (parcel.photo) $("#shot").src = parcel.photo + "?t=" + Date.now();
 
-  if (missing)
+  if ((parcel.held || []).length)
+    setStep("bad", "Colis incomplet",
+            (parcel.held.length) + " article(s) que la ligne n'a pas produits");
+  else if (missing)
     setStep("bad", missing + " sachet(s) manquant(s)",
             "Ne fermez pas ce colis. Mettez le bac de côté.");
   else if (pending)

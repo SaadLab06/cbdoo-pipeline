@@ -504,8 +504,35 @@ class LineService:
                      order_no=b["order_no"], bin_id=bin_id)
         self._open_bin = bin_id
         parcel = self.parcel(bin_id)
+        self._print_carrier_label(b["order_no"], bin_id, parcel.get("carrier"))
         self.publish("ship.opened", **parcel)
         return parcel
+
+    #: Where the carrier label comes from. Set this to a callable taking the order
+    #: number and returning ZPL once an account exists; Colissimo/Chronopost/GLS each
+    #: return a finished label from their own API and the line just spools it. While it
+    #: is None a clearly-marked placeholder prints instead, so the bench cycle can be
+    #: practised end to end without pretending a tracking number exists.
+    carrier_label_source: Callable[[str], str] | None = None
+
+    def _print_carrier_label(self, order_no: str, bin_id: str,
+                             carrier: str | None) -> None:
+        """Print on the bin scan, per EXPEDITION_TABLE.md: the label is a piece of paper
+        that commits nothing, so it does not wait for the gate.
+
+        Never raises. A dead printer must not stop the operator from packing a parcel
+        he can label by hand; the shipping gate is what protects correctness, not this.
+        """
+        if self.cfg.dry_run:
+            return
+        try:
+            z = (self.carrier_label_source(order_no) if self.carrier_label_source
+                 else zpl.build_carrier_placeholder(order_no, bin_id, carrier))
+            self.printer(z)
+        except Exception as exc:                        # noqa: BLE001
+            db.log_event(self.conn, "shipping", "CARRIER_LABEL_FAILED",
+                         order_no=order_no, bin_id=bin_id, error=str(exc))
+            self.publish("ship.label_failed", order_no=order_no, error=str(exc))
 
     def parcel(self, bin_id: str) -> dict:
         """The full picture of one bin. Read-only, so both the bench and the tablet
@@ -530,6 +557,26 @@ class LineService:
             (order_no, *XL_FORMATS),
         ).fetchall()
         ok, missing = self.can_ship(order_no)
+        prog = db.order_progress(self.conn, order_no)
+
+        # Pouch lines the line could not run: a size it is not configured for (2 g and
+        # 8 g are sold today), or a free gift whose size could not be read. They never
+        # became a pouch row, so without this the tablet would show a parcel that looks
+        # complete while a bag is missing from the bin. The worker has to see them.
+        unrunnable = self.conn.execute(
+            "SELECT variety, format_g, qty FROM order_lines"
+            " WHERE order_no=? AND kind='POUCH'"
+            " AND (format_g IS NULL OR format_g NOT IN (%s))"
+            % ",".join("?" * len(XL_FORMATS)),
+            (order_no, *XL_FORMATS),
+        ).fetchall()
+        printed = {(p["variety"], p["format_g"]) for p in pouches}
+        held = [
+            {"variety": r["variety"], "format_g": r["format_g"], "qty": r["qty"],
+             "why": ("size unknown" if not r["format_g"]
+                     else f"{r['format_g']} g not run by the line")}
+            for r in unrunnable if (r["variety"], r["format_g"]) not in printed
+        ]
 
         return {
             "bin_id": bin_id,
@@ -541,6 +588,13 @@ class LineService:
             # Call log §11: 50/100 g never reach the matrix, so the tablet has to say so
             "xl_reminders": [f"+ {r['qty']}x {r['format_g']} g {r['variety']} from the XL zone"
                              for r in xl],
+            "held": held,
+            "counts": {
+                "pouches_done": prog["sorted"],
+                "pouches_expected": prog["expected"],
+                "extras_done": sum(1 for e in extras if e["picked"]),
+                "extras_total": len(extras),
+            },
             "photo": self.photo_url(order_no),
             "can_ship": ok,
             "missing": missing,

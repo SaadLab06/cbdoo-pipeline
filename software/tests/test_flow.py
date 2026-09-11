@@ -304,3 +304,71 @@ def test_an_order_with_no_bin_yet_is_refused_readably(svc):
                                "format_g": 10, "qty": 1}], carrier="GLS")
     with pytest.raises(StationError, match="no bin yet"):
         svc.open_bin("7301")
+
+
+# -- the carrier label ---------------------------------------------------------------
+#
+# It prints on the bin scan, not at the gate: it is a piece of paper that commits
+# nothing (EXPEDITION_TABLE.md). Until a carrier account exists a marked placeholder
+# prints, so the physical cycle can be practised without inventing a tracking number.
+
+
+def _ready_bin(svc, order_no):
+    session = one_order(svc, order_no, qty=1)
+    qr = session["queue"][0]["qr"]
+    svc.verify_print(qr); svc.record_tare(qr, 6.08)
+    svc.confirm_fill(qr, 10.0); svc.double_check(qr, 16.08); svc.seal(qr)
+    return svc.sort(qr)["bin_id"]
+
+
+def test_the_placeholder_says_in_words_that_it_is_not_a_shipping_label():
+    """It will sit on a busy table next to real ones. Nobody may mistake it."""
+    from cbdoo import zpl
+    z = zpl.build_carrier_placeholder("453451", "A14", "Colissimo")
+    assert "PAS D'ETIQUETTE" in z and "TRANSPORTEUR" in z
+    assert "ne vaut pas envoi" in z
+    assert "453451" in z and "A14" in z
+
+
+def test_the_placeholder_invents_no_tracking_number():
+    """A label carrying a number no carrier issued is a parcel that does not move."""
+    from cbdoo import zpl
+    z = zpl.build_carrier_placeholder("453451", "A14", "Colissimo")
+    assert "^BC" not in z and "^B3" not in z, "no shipping barcode may be forged"
+
+
+def test_the_label_prints_when_the_bin_is_scanned(tmp_path):
+    printed = []
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: printed.append(z), motion=FakeGantry())
+    bin_id = _ready_bin(s, "7400")
+    printed.clear()
+    s.open_bin(bin_id)
+    assert printed and "PAS D'ETIQUETTE" in printed[0]
+
+
+def test_a_real_carrier_source_replaces_the_placeholder(tmp_path):
+    """What the account being live looks like: hand it the carrier's own bytes."""
+    printed = []
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=lambda z: printed.append(z), motion=FakeGantry())
+    bin_id = _ready_bin(s, "7401")
+    s.carrier_label_source = lambda order_no: f"^XA^FDCOLISSIMO {order_no}^FS^XZ"
+    printed.clear()
+    s.open_bin(bin_id)
+    assert "COLISSIMO 7401" in printed[0]
+    assert "PAS D'ETIQUETTE" not in printed[0]
+
+
+def test_a_dead_printer_does_not_stop_the_operator_packing(tmp_path):
+    """The gate protects correctness, not this. A parcel can be labelled by hand."""
+    def dead(_z):
+        raise OSError("printer unreachable")
+    s = LineService(Config(db_path=str(tmp_path / "t.db"),
+                           photos_dir=str(tmp_path / "p"), dry_run=False),
+                    printer=dead, motion=FakeGantry())
+    bin_id = _ready_bin(s, "7402")
+    parcel = s.open_bin(bin_id)          # must not raise
+    assert parcel["order_no"] == "7402"

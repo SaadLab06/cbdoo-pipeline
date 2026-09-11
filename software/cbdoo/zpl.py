@@ -128,6 +128,45 @@ def build_bin_label(bin_id: str, stock: LabelStock = BIN_STOCK) -> str:
     ])
 
 
+def build_carrier_placeholder(order_no: str, bin_id: str, carrier: str | None = None,
+                              stock: LabelStock = DEFAULT_STOCK) -> str:
+    """A stand-in for the carrier label, so the bench can be rehearsed without an account.
+
+    >>> THIS IS NOT A SHIPPING LABEL AND MUST NEVER BE TREATED AS ONE. <<<
+
+    The real carrier label is not ours to design. Colissimo, Chronopost and GLS each
+    return a finished label from their own API, as ZPL or PDF, carrying their branding,
+    their barcode and a tracking number only they can issue. The line's job is to print
+    whatever they send back, byte for byte. There is no layout here for us to invent,
+    and inventing one would be worse than useless: a label that looks like a carrier's
+    but carries a number no carrier issued is a parcel that does not move.
+
+    What this does instead is let the physical cycle be practised today: the label
+    prints on the bin scan, somebody peels it, sticks it, seals the parcel. Swap in the
+    carrier's bytes when the account exists (`LineService.carrier_label_source`) and
+    nothing else about the bench changes.
+
+    It is deliberately ugly and says so in words, so nobody can mistake one for the
+    real thing on a busy table.
+    """
+    w, h = mm(stock.width_mm), mm(stock.height_mm)
+    return "\n".join([
+        "^XA", f"^PW{w}", f"^LL{h}", "^LH0,0",
+        f"^MD{stock.darkness}", f"^PR{stock.speed_ips}", "^CI28",
+        # A border, so it is obviously a placeholder at arm's length.
+        f"^FO{mm(2)},{mm(2)}^GB{w - mm(4)},{h - mm(4)},6^FS",
+        f"^FO{mm(6)},{mm(6)}^A0N,{mm(7)},{mm(7)}^FDPAS D'ETIQUETTE^FS",
+        f"^FO{mm(6)},{mm(15)}^A0N,{mm(7)},{mm(7)}^FDTRANSPORTEUR^FS",
+        f"^FO{mm(6)},{mm(26)}^A0N,{mm(4)},{mm(4)}"
+        f"^FB{w - mm(12)},2,0,L,0^FDCompte transporteur non configure. "
+        f"Ce papier ne vaut pas envoi.^FS",
+        f"^FO{mm(6)},{mm(40)}^A0N,{mm(6)},{mm(6)}^FDCmd {_esc(order_no)}^FS",
+        f"^FO{mm(6)},{mm(49)}^A0N,{mm(5)},{mm(5)}"
+        f"^FDBac {_esc(bin_id)}   {_esc(carrier or 'transporteur ?')}^FS",
+        "^XZ",
+    ])
+
+
 def build_doypack_label(order_no: str, product: str, grams: int | None,
                         location: str, batch: str = "", ddm: str = "",
                         stock: LabelStock = DEFAULT_STOCK) -> str:

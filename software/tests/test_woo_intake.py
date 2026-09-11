@@ -272,3 +272,58 @@ def test_the_sizes_that_do_run_are_unaffected(tmp_path):
                    carrier="GLS")
     session = s.compose_session()
     assert session["pouches"] == 1 and not session["held"]
+
+
+# --------------------------------------------------------------------------------------
+# What the tablet must show the worker
+# --------------------------------------------------------------------------------------
+
+
+def test_the_tablet_is_told_about_pouches_the_line_could_not_run(tmp_path):
+    """The dangerous parcel is the one that LOOKS complete. A 2 g line never becomes a
+    pouch row, so without this the tablet would list only what was printed and the
+    worker would close a bin with a bag missing."""
+    s = svc(tmp_path)
+    s.import_order("4001", [
+        {"kind": "POUCH", "variety": "MOBYDICK", "format_g": 10, "qty": 1},
+        {"kind": "POUCH", "variety": "SMALL BUD OG", "format_g": 2, "qty": 1},
+    ], carrier="GLS")
+    sess = s.compose_session()
+    qr = sess["queue"][0]["qr"]
+    s.verify_print(qr); s.record_tare(qr, 6.08)
+    s.confirm_fill(qr, 10.0); s.double_check(qr, 16.08); s.seal(qr)
+    bin_id = s.sort(qr)["bin_id"]
+
+    p = s.parcel(bin_id)
+    assert p["held"], "the tablet was not told about the 2 g pouch"
+    assert p["held"][0]["variety"] == "SMALL BUD OG"
+    assert "2 g" in p["held"][0]["why"]
+    assert p["can_ship"] is False
+
+
+def test_the_tablet_gets_a_tally_it_can_show_before_reading_any_list(tmp_path):
+    s = svc(tmp_path)
+    s.import_order("4002", [
+        {"kind": "POUCH", "variety": "MOBYDICK", "format_g": 10, "qty": 2},
+        {"kind": "EXTRA", "sku": "sticker"},
+    ], carrier="GLS")
+    sess = s.compose_session()
+    for q in [x["qr"] for x in sess["queue"]]:
+        s.verify_print(q); s.record_tare(q, 6.08)
+        s.confirm_fill(q, 10.0); s.double_check(q, 16.08); s.seal(q)
+        bin_id = s.sort(q)["bin_id"]
+    c = s.parcel(bin_id)["counts"]
+    assert c["pouches_done"] == 2 and c["pouches_expected"] == 2
+    assert c["extras_done"] == 0 and c["extras_total"] == 1
+
+
+def test_a_clean_parcel_shows_nothing_held(tmp_path):
+    s = svc(tmp_path)
+    s.import_order("4003", [{"kind": "POUCH", "variety": "MOBYDICK",
+                             "format_g": 10, "qty": 1}], carrier="GLS")
+    sess = s.compose_session()
+    qr = sess["queue"][0]["qr"]
+    s.verify_print(qr); s.record_tare(qr, 6.08)
+    s.confirm_fill(qr, 10.0); s.double_check(qr, 16.08); s.seal(qr)
+    bin_id = s.sort(qr)["bin_id"]
+    assert s.parcel(bin_id)["held"] == []
