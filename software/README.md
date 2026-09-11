@@ -4,7 +4,7 @@ Control software for the CBD pouch order-preparation line. Read
 [SOFTWARE_PLAN.md](SOFTWARE_PLAN.md) first: it covers what exists, what does not, and why.
 
 > **Status, 2026-09-11.** The expedition station is complete and packaged as
-> `cbdoo-station.exe`. 215 tests pass and it has been driven end to end over real HTTP
+> `cbdoo-station.exe`. 221 tests pass and it has been driven end to end over real HTTP
 > with the hardware absent. **It has never been run against the real scanner, pedal,
 > camera or printer.** That acceptance run is section 8 of
 > [docs/EXPEDITION_SETUP_GUIDE.md](../docs/EXPEDITION_SETUP_GUIDE.md) and it comes

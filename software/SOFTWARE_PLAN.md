@@ -75,7 +75,7 @@ software/
   web/devices.html   install check: scanner suffix, pedal key, camera, LAN address
   desktop/*.bat      double-click launchers for the expedition laptop
   firmware/station17/ ESP32 cycle controller
-  tests/             209 tests
+  tests/             221 tests
 ```
 
 Verified:
@@ -182,9 +182,9 @@ The software order follows the hardware purchase order already in the BOM, so no
 waits on anything it does not have to.
 
 **Now, no hardware needed.** Already done: domain logic, database, verdicts, bin
-allocation, both tablet apps, the simulator, 78 tests. What is left in this bracket is
-the n8n workflow, which unblocks the moment someone opens the WooCommerce admin and
-tells me how a product carries its variety and gram size.
+allocation, both tablet apps, the simulator, the WooCommerce intake, the expedition
+bench end to end, 221 tests. Nothing is left in this bracket: what remains needs either
+the real devices on the bench or three actions inside WordPress (item 11 below).
 
 **Week 1, as the first units land.** Capture 30 seconds from whichever scale arrives and
 finalise the parser. Print a real label and check the QR reads off glossy film at 15

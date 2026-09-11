@@ -77,7 +77,7 @@ pip install -r requirements.txt
 python -m pytest tests -q
 ```
 
-209 tests, about 5 seconds, no hardware needed. If they pass, the logic is intact and
+221 tests, about 15 seconds, no hardware needed. If they pass, the logic is intact and
 anything that fails from here is wiring.
 
 Either way, then double-click **`software\desktop\start-expedition.bat`**.
@@ -278,9 +278,15 @@ SHIPPED without a photo on disk.**
 `can_ship()` refuses on any of three conditions, and it is checked on the server, so it
 holds even if someone opens the page in a different browser and clicks around:
 
-1. a pouch of that order is not in the bin,
+1. a bag the order calls for has not been ticked off,
 2. an extra product has not been scanned,
 3. **no parcel photo exists.**
+
+Condition 1 is counted against the ORDER, not against anything a machine produced: no
+part of the filling line exists, so the worker tapping each bag as it goes into the box
+is the only evidence there is that it went in. That is also why bags are tapped and not
+scanned: every doypack of one order carries the same QR, because it names the order and
+not the bag, so a scan cannot say which of the three bags just went in.
 
 The photo test is literally "does `data\photos\<order>.jpg` exist". No column, no
 cache, which means it survives a service restart mid-batch and cannot drift out of step
@@ -305,10 +311,28 @@ stop at the first thing that fails: each step assumes the one above it.
 | 3 | Press the pedal once | The photo fires. If nothing happens the pedal is not mapped to F13: remap it in its own utility. |
 | 4 | Look at the camera panel | A live picture, and the resolution printed under it. A black rectangle means the page was opened on a network address instead of `localhost` (§1). |
 | 5 | `python -m cbdoo.zpl printers`, then `... test --to <target>` | One test label comes out of the printer, with readable text and a crisp QR. **A picture of the ZPL text means the driver rasterised it**: use `windows:<queue>` RAW, not the driver's own port. |
+| 5b | Seed a test order (below) | `/bin/TEST-1` opens and names a bin. |
 | 6 | Make one dummy parcel, start to finish | A bin scan loads the order and prints **one** label; tapping each bag line ticks it; an extra scans; the pedal stores a photo; COLIS TERMINÉ enables only after all of it. |
 | 6b | Count the labels in the tray | **Exactly one per bin scan.** More than one means the page is re-opening the bin instead of refreshing; that was a real bug and there is a test pinning the fix. |
 | 7 | Try to finish a parcel with a bag left untapped | It **refuses**, and names what is missing. This is the whole point of the station, so confirm it with your own hands rather than trusting the tests. |
 | 8 | Put the tablet to sleep, wake it | It catches up on its own within about 15 seconds. |
+
+### Seeding a test order (step 5b)
+
+Until WooCommerce is connected there are no orders at all, so there is nothing to scan.
+Leave the station running, open PowerShell, and paste this. It invents one order with
+two bags and one extra, then tells you which bin it landed in:
+
+```powershell
+$b = "http://localhost:8000"
+Invoke-RestMethod "$b/orders" -Method Post -ContentType "application/json" -Body '{"order_no":"TEST-1","carrier":"Colissimo","lines":[{"kind":"POUCH","variety":"Test","format_g":10,"qty":2},{"kind":"EXTRA","sku":"TESTSKU"}]}'
+Invoke-RestMethod "$b/session/compose" -Method Post -ContentType "application/json" -Body '{}'
+(Invoke-RestMethod "$b/bin/TEST-1").bin_id
+```
+
+Type `TEST-1` into the bin field (or scan any barcode that reads `TEST-1`) and the
+parcel opens. `TESTSKU` is the extra to scan. Delete `data\cbdoo.db` afterwards to
+start the real day clean.
 
 Write down what step 5 needed (the exact printer target string) and what resolution
 step 4 reported. Those two are the only facts about this bench that are not in the
@@ -318,11 +342,15 @@ repo.
 
 ## 8b. Commissioning the bench on its own
 
-The gantry lives at `CBDOO_GANTRY_HOST` and the printer at `CBDOO_PRINTER` (§4). If
-the gantry is not on the network yet, the sort step refuses with *"Gantry did not respond"*:
-correct behaviour, but it stops you from making a test parcel to practise on.
+**The expedition bench needs none of this.** It never talks to the gantry: the bins
+arrive filled by hand, and §8's test order reaches a bin without any of the filling
+stations running. This section only matters the day the filling line exists.
 
-For a bench-only day, set dry run before starting:
+The gantry lives at `CBDOO_GANTRY_HOST` and the printer at `CBDOO_PRINTER` (§4). If the
+gantry is not on the network yet, the **sort** step refuses with *"Gantry did not
+respond"*, which is correct and which is the only step that cares.
+
+For a filling-station day with no gantry on the network, set dry run before starting:
 
 ```bat
 set CBDOO_DRY_RUN=1
