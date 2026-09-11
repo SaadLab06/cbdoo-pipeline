@@ -1,0 +1,98 @@
+"""Static integrity of the four station pages.
+
+These files have no test framework and no build step, so nothing ever checked them.
+That is how `mark("net", ...)` shipped while `#f-net` did not exist: the null deref
+threw, the page's own `.catch()` swallowed it, and section 5 of the install check
+reported "Serveur injoignable" on a check that had just succeeded. 102 backend tests
+could not see it.
+
+Nothing here renders a page. Every check is a question answerable from the file: does
+the thing the JS reaches for exist in the markup it ships with.
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+PAGES = ["ship.html", "view.html", "fill.html", "devices.html"]
+
+
+def read(name: str) -> str:
+    return (WEB / name).read_text(encoding="utf-8")
+
+
+def ids_in(src: str) -> set[str]:
+    # ids in the markup, plus any the JS creates at runtime (view.html rebuilds #sub)
+    return set(re.findall(r'id="([^"]+)"', src)) | set(re.findall(r'\.id\s*=\s*"([^"]+)"', src))
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_id_the_js_reaches_for_exists(page):
+    src = read(page)
+    have = ids_in(src)
+    missing = {sel for sel in re.findall(r'\$\("#([A-Za-z0-9_-]+)"\)', src) if sel not in have}
+    assert not missing, f"{page}: JS selects ids that no element has: {sorted(missing)}"
+
+
+def test_every_devices_check_has_the_elements_mark_touches():
+    """mark(key, ...) writes to #c-<key>, #n-<key> and #f-<key>. A check missing any of
+    them is a null deref that the promise chain turns into a false error message."""
+    src = read("devices.html")
+    have = ids_in(src)
+    keys = set(re.findall(r'mark\("([a-z]+)"', src))
+    assert keys, "no mark() calls found; did the check page change shape?"
+
+    # c- and n- are mandatory: mark() writes them unconditionally
+    for key in sorted(keys):
+        assert f"c-{key}" in have, f'mark("{key}") writes #c-{key}, which does not exist'
+        assert f"n-{key}" in have, f'mark("{key}") writes #n-{key}, which does not exist'
+
+    # f- is optional, but ONLY because mark() guards on it. If that guard goes, every
+    # check without a fix line breaks again, so pin the guard itself.
+    optional_f = {k for k in keys if f"f-{k}" not in have}
+    if optional_f:
+        assert re.search(r'const f = \$\("#f-" \+ id\);\s*\n\s*if \(!f\) return;', src), (
+            f"checks {sorted(optional_f)} have no #f- element, so mark() must guard "
+            f"on it being null before writing .hidden"
+        )
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_css_variables_are_all_defined(page):
+    """A var() with no definition silently renders as nothing: white text on white,
+    or an invisible status colour."""
+    src = read(page)
+    defined = set(re.findall(r'(--[a-z-]+)\s*:', src))
+    used = set(re.findall(r'var\((--[a-z-]+)\)', src))
+    assert not (used - defined), f"{page}: undefined CSS vars: {sorted(used - defined)}"
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_style_block_is_balanced(page):
+    """The classic reskin typo: one dropped brace silently kills every rule after it."""
+    body = re.search(r"<style>(.*?)</style>", read(page), re.S).group(1)
+    assert body.count("{") == body.count("}"), (
+        f"{page}: {body.count('{')} opening vs {body.count('}')} closing braces")
+    assert "<!--" not in body, f"{page}: HTML comment inside <style>, CSS needs /* */"
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_are_still_light_themed(page):
+    """The four screens were reskinned together and must stay one product. A page that
+    loses its light background reads as a different app bolted on."""
+    src = read(page)
+    assert "--bg:#f7f8fa" in src, f"{page}: not on the shared light background"
+    assert "--fg:#1a1d29" in src, f"{page}: not on the shared text colour"
+
+
+def test_the_bench_and_the_tablet_agree_on_what_to_do_next():
+    """ship.html and view.html deliberately duplicate the same four-rule step logic.
+    Duplication is the chosen tradeoff, so pin that they still say the same things:
+    two screens disagreeing about the next move is worse than either being wrong."""
+    bench, tablet = read("ship.html"), read("view.html")
+    for phrase in ["sachet(s) manquant(s)", "PÉDALE", "annexe"]:
+        assert phrase in bench, f"ship.html lost the {phrase!r} rule"
+    for phrase in ["sachet(s) manquant(s)", "PÉDALE", "annexes"]:
+        assert phrase in tablet, f"view.html lost the {phrase!r} rule"

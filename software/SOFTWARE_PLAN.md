@@ -75,13 +75,13 @@ software/
   web/devices.html   install check: scanner suffix, pedal key, camera, LAN address
   desktop/*.bat      double-click launchers for the expedition laptop
   firmware/station17/ ESP32 cycle controller
-  tests/             104 tests
+  tests/             122 tests
 ```
 
 Verified:
 
 ```
-104 passed
+122 passed
 ```
 
 and a simulated 130-order Monday:
