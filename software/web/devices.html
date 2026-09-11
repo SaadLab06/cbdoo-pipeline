@@ -17,40 +17,49 @@
   screen instead of guessed.
 -->
 <style>
-  :root { --bg:#12141a; --fg:#e8eaf0; --dim:#8b91a3; --card:#1c1f27;
-          --go:#26c281; --bad:#ff6b7d; --wait:#ffcf6a; }
+  :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --card:#ffffff; --line:#e5e7eb;
+          --go:#15803d; --go-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2;
+          --wait:#b45309; --wait-bg:#fef3c7; --accent:#3b6df0;
+          --shadow:0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.06); }
   * { box-sizing:border-box; }
   body { margin:0; padding:1.5rem; font:16px/1.5 system-ui,sans-serif;
-         background:var(--bg); color:var(--fg); max-width:820px; }
+         background:var(--bg); color:var(--fg); max-width:980px; }
   h1 { font-size:1.4rem; margin:0 0 1.5rem; }
-  .check { background:var(--card); border-radius:12px; padding:1rem 1.2rem;
-           margin-bottom:1rem; border-left:5px solid #2f3542; }
+  main.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+              gap:1rem; align-items:start; }
+  .check { background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow);
+           border-radius:14px; padding:1rem 1.2rem; border-left:4px solid var(--line); }
   .check.ok   { border-left-color:var(--go); }
   .check.bad  { border-left-color:var(--bad); }
   .check.wait { border-left-color:var(--wait); }
   .title { font-weight:700; font-size:1.1rem; display:flex; gap:.6rem; align-items:center; }
-  .badge { font-size:.8rem; padding:.15rem .5rem; border-radius:99px; background:#2f3542;
+  .badge { font-size:.8rem; padding:.15rem .5rem; border-radius:99px; background:var(--bg);
            color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
-  .ok   .badge { background:#0d3226; color:var(--go); }
-  .bad  .badge { background:#3a1116; color:var(--bad); }
-  .wait .badge { background:#3a2c08; color:var(--wait); }
+  .ok   .badge { background:var(--go-bg); color:var(--go); }
+  .bad  .badge { background:var(--bad-bg); color:var(--bad); }
+  .wait .badge { background:var(--wait-bg); color:var(--wait); }
   .note { color:var(--dim); margin-top:.4rem; }
   .fix { margin-top:.5rem; color:var(--wait); }
-  code, .val { font-family:ui-monospace,Consolas,monospace; background:#0c0e13;
-               padding:.15rem .45rem; border-radius:6px; }
+  code, .val { font-family:ui-monospace,Consolas,monospace; background:var(--bg);
+               border:1px solid var(--line); padding:.15rem .45rem; border-radius:6px; }
   video { width:320px; border-radius:10px; background:#000; margin-top:.6rem; display:block; }
-  a { color:#7fa6ff; }
-  input[type=text] { font:inherit; background:#0c0e13; color:var(--fg); border:1px solid #2f3542;
+  a { color:var(--accent); }
+  input[type=text] { font:inherit; background:#fff; color:var(--fg); border:1px solid var(--line);
                       border-radius:8px; padding:.5rem .7rem; width:100%; max-width:420px;
                       box-sizing:border-box; }
-  button { font:inherit; background:#2f3542; color:var(--fg); border:0; border-radius:8px;
-           padding:.5rem 1rem; cursor:pointer; margin-top:.6rem; margin-right:.5rem; }
-  button:hover { background:#3a4152; }
+  button { font:inherit; background:var(--bg); color:var(--fg); border:1px solid var(--line);
+           border-radius:8px; padding:.5rem 1rem; cursor:pointer; margin-top:.6rem;
+           margin-right:.5rem; }
+  button:hover { background:var(--line); }
   button:disabled { opacity:.5; cursor:default; }
-  .usb-list button { background:#0c0e13; font-size:.85rem; padding:.3rem .6rem; }
+  #btn-test-printer { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #btn-test-printer:hover { background:#2f5bd6; }
+  .usb-list button { background:#fff; font-size:.85rem; padding:.3rem .6rem; }
 </style>
 
 <h1>Test du poste d'expédition</h1>
+
+<main class="grid">
 
 <div class="check" id="c-ctx">
   <div class="title">1. Page ouverte correctement <span class="badge">…</span></div>
@@ -95,6 +104,8 @@
   <button id="btn-test-printer">Imprimer une étiquette de test</button>
   <div class="fix" id="f-printer" hidden></div>
 </div>
+
+</main>
 
 <script>
 const $ = s => document.querySelector(s);

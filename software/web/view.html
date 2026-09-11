@@ -25,18 +25,19 @@
   product titles that shop staff edit.
 -->
 <style>
-  :root { --bg:#0f1116; --fg:#f2f4f8; --dim:#8b91a3; --card:#1c1f27; --line:#2a2f3a;
-          --go:#26c281; --wait:#ffcf6a; --bad:#ff6b7d; }
+  :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --card:#ffffff; --line:#e5e7eb;
+          --go:#15803d; --go-bg:#dcfce7; --wait:#b45309; --wait-bg:#fef3c7;
+          --bad:#b91c1c; --bad-bg:#fee2e2; }
   * { box-sizing:border-box; }
   html,body { height:100%; }
   body { margin:0; font:18px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--fg);
          display:flex; flex-direction:column; -webkit-user-select:none; user-select:none; }
 
   #step { padding:1.6rem 1.4rem; font-size:3rem; font-weight:800; line-height:1.1;
-          background:#22262f; }
-  #step.go   { background:#0d3226; color:var(--go); }
-  #step.wait { background:#3a2c08; color:var(--wait); }
-  #step.bad  { background:#3a1116; color:var(--bad); }
+          background:var(--card); border-bottom:1px solid var(--line); }
+  #step.go   { background:var(--go-bg); color:var(--go); border-color:transparent; }
+  #step.wait { background:var(--wait-bg); color:var(--wait); border-color:transparent; }
+  #step.bad  { background:var(--bad-bg); color:var(--bad); border-color:transparent; }
   #sub { font-size:1.5rem; font-weight:500; opacity:.75; margin-top:.4rem; }
 
   main { flex:1; overflow:auto; padding:1.2rem 1.4rem; }
@@ -50,19 +51,22 @@
   li { display:flex; gap:1rem; align-items:center; padding:.7rem 0;
        border-bottom:1px solid var(--line); font-size:1.7rem; }
   li:last-child { border:0; }
-  li .tick { width:2.2rem; height:2.2rem; border-radius:8px; background:#2f3542;
-             display:grid; place-items:center; flex:0 0 auto; font-size:1.4rem; }
-  li.done .tick { background:var(--go); color:#062015; }
+  li .tick { width:2.2rem; height:2.2rem; border-radius:8px; background:var(--card);
+             border:1px solid var(--line); display:grid; place-items:center; flex:0 0 auto;
+             font-size:1.4rem; }
+  li.done .tick { background:var(--go); color:#fff; border-color:var(--go); }
   li.done { color:var(--dim); text-decoration:line-through; }
   li .amt { margin-left:auto; color:var(--dim); font-size:1.3rem; }
   li.empty { color:var(--dim); font-size:1.2rem; border:0; }
 
-  .xl { background:#3a2c08; color:var(--wait); border-radius:12px;
+  .xl { background:var(--wait-bg); color:var(--wait); border-radius:12px;
         padding:1rem 1.2rem; margin-bottom:.6rem; font-size:1.6rem; font-weight:600; }
-  #shot { width:100%; max-width:420px; border-radius:12px; margin-top:.6rem; display:block; }
+  #shot { width:100%; max-width:420px; border-radius:12px; margin-top:.6rem; display:block;
+          border:1px solid var(--line); }
 
   footer { display:flex; gap:1.2rem; align-items:center; flex-wrap:wrap;
-           padding:.8rem 1.4rem; background:var(--card); font-size:1.1rem; color:var(--dim); }
+           padding:.8rem 1.4rem; background:var(--card); border-top:1px solid var(--line);
+           font-size:1.1rem; color:var(--dim); }
   footer b { color:var(--fg); }
   #state { margin-left:auto; }
   #state.off { color:var(--bad); }
