@@ -49,7 +49,7 @@ Fourteen components. Nothing else is needed to run the line.
 | 9 | Block 1 paddle diverter | ESP32 | **Not built** (motor and rail not chosen) |
 | 10 | Gantry motion, bin to coordinates | PC + FluidNC | **Built**, machine config pending |
 | 11 | Bin LEDs | WLED ESP32 | **Not built** (off-the-shelf, needs wiring order) |
-| 12 | Expedition bench app + tablet mirror + parcel photo | laptop + tablet | **Built and wired to real devices** (2026-09-09); the two printouts remain |
+| 12 | Expedition bench app + tablet mirror + parcel photo | laptop + tablet | **Built, wired to real devices, packaged as a .exe**; tablet now shows held items and a tally |
 | 13 | Remote double check (Catherine) | browser | **Not built**, but unblocked: photos are now real files at `/photos/<order>.jpg` |
 | 14 | Carrier count | PC + tablet | **Built** |
 
@@ -75,13 +75,13 @@ software/
   web/devices.html   install check: scanner suffix, pedal key, camera, LAN address
   desktop/*.bat      double-click launchers for the expedition laptop
   firmware/station17/ ESP32 cycle controller
-  tests/             174 tests
+  tests/             209 tests
 ```
 
 Verified:
 
 ```
-174 passed
+209 passed
 ```
 
 and a simulated 130-order Monday:
@@ -124,7 +124,7 @@ that looks finished and is wrong in a way nobody notices until a customer does.
 | Not built | The missing fact |
 |---|---|
 | ~~**n8n WooCommerce workflow**~~ | **Answered and built 2026-09-11** by reading the live shop: size is the `pa_quantite` line-item meta (`"20-grammes"`), variety is the decorated line-item name. Built as a poller in `cbdoo/woo.py` rather than an n8n workflow, because the line PC has no inbound route from the internet and pulling needs neither a tunnel nor a second daemon. |
-| **Carrier label printing** | Colissimo / Chronopost / GLS account details and output format. The BOM already flags that if they return PDF rather than ZPL, the print path changes. |
+| ~~**Carrier label printing**~~ | **Answered 2026-09-11 by reading the live shop: the accounts already exist and the labels are already made.** Colissimo (La Poste `lpc` plugin), Chronopost (own plugin + REST namespace) and GLS are all live; 13 of 14 completed orders sampled already carried a parcel number issued by the carrier. Calling a carrier from here would book the SAME parcel a second time, so `cbdoo/carrier.py` only ever reads. The one real gap is that the WooCommerce REST API does not expose the stored label file: `software/wordpress/cbdoo-label-endpoint.php` closes it, and the plugin's label format must be set to ZPL. |
 | **A4 delivery note** | ~~The commercial and legal template.~~ **Decided 2026-09-09: not printing one.** 6 s per parcel and an A4 printer, for a second copy of an invoice the shop already emails. If B2B needs a *bon de livraison*, batch-print per trolley, not per parcel. |
 | **Scale protocol byte formats** | Parsers for KERN, Radwag and G&G are written from their documented protocol families, not from bytes off a real unit. `python -m cbdoo.scales capture COM3 --seconds 30` dumps the real lines; paste ten into `SAMPLES` and the tests confirm it. Budget 20 minutes, not a day. |
 | **FluidNC machine config** | Steps per mm, homing direction, soft limits. These come from the built frame. |
