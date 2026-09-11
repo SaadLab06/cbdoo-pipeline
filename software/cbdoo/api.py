@@ -11,6 +11,7 @@ no APK to sign — Fully Kiosk points at a URL and that is the whole deployment 
 from __future__ import annotations
 
 import asyncio
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,7 +21,14 @@ from pydantic import BaseModel
 
 from .service import Config, LineService, StationError
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+# Two ways this module gets loaded: `python -m uvicorn cbdoo.api:app` on a dev
+# machine, where __file__ is real and web/ sits next to the cbdoo/ package; or
+# frozen into cbdoo-station.exe (see run_station.py), where PyInstaller unpacks
+# bundled data under sys._MEIPASS instead and __file__ points into that temp copy.
+if getattr(sys, "frozen", False):
+    WEB = Path(sys._MEIPASS) / "web"           # type: ignore[attr-defined]
+else:
+    WEB = Path(__file__).resolve().parent.parent / "web"
 
 _loop: asyncio.AbstractEventLoop | None = None
 _sockets: set[WebSocket] = set()
@@ -95,6 +103,10 @@ class WeightIn(BaseModel):
 class CompleteIn(BaseModel):
     order_no: str
     photo_path: str | None = None
+
+
+class PrinterIn(BaseModel):
+    target: str
 
 
 # --------------------------------------------------------------------------------------
@@ -212,6 +224,23 @@ def complete(body: CompleteIn):
 @app.get("/carriers")
 def carriers():
     return line.carrier_counts()
+
+
+@app.get("/printer")
+def printer_status():
+    """Current target plus whatever USB printers Windows can see, for the devices
+    page's settings form. No terminal, no editing a .bat file by hand."""
+    return line.printer_status()
+
+
+@app.post("/printer")
+def printer_set(body: PrinterIn):
+    return line.set_printer(body.target)
+
+
+@app.post("/printer/test")
+def printer_test():
+    return line.test_printer()
 
 
 @app.get("/net")

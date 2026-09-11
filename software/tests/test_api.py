@@ -146,3 +146,29 @@ def test_tablet_joining_late_still_sees_the_open_parcel(client):
     client.post("/ship/photo/9102", content=STUB_JPEG)
     client.post("/ship/complete", json={"order_no": "9102"})
     assert client.get("/ship/current").json()["parcel"] is None
+
+
+# -- printer setup over HTTP, for the devices page --------------------------------
+
+
+def test_devices_page_can_read_and_change_the_printer_target(client):
+    got = client.get("/printer").json()
+    assert "target" in got and isinstance(got["usb_printers"], list)
+
+    saved = client.post("/printer", json={"target": "tcp://10.0.0.5:9100"}).json()
+    assert saved["target"] == "tcp://10.0.0.5:9100"
+    assert client.get("/printer").json()["target"] == "tcp://10.0.0.5:9100"
+
+
+def test_an_invalid_printer_target_is_a_409_not_a_500(client):
+    """StationError, same as every other station refusal - a sentence on the page,
+    not a stack trace."""
+    r = client.post("/printer", json={"target": "usb:ZD421"})
+    assert r.status_code == 409
+    assert "tcp://" in r.json()["detail"]
+
+
+def test_print_test_label_over_http(client):
+    # The fixture's printer is a no-op lambda, so this exercises the endpoint and the
+    # response shape without needing real hardware.
+    assert client.post("/printer/test").json()["ok"] is True

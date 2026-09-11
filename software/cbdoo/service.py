@@ -63,15 +63,24 @@ class Config:
     def from_env(cls) -> "Config":
         """Read deployment settings from the environment.
 
-        ponytail: env vars, not a config file. There are four values and one machine.
+        ponytail: env vars, not a config file, for everything except the printer.
         CBDOO_DRY_RUN=1 runs the whole service with the printer and gantry stubbed out,
         which is how you demo it or bring a station up before the rest exists.
+
+        The printer is the one setting someone can change from the devices page
+        instead of an env var (LineService.set_printer), so it needs to survive a
+        restart on its own: CBDOO_PRINTER wins if set, else whatever was last saved
+        to printer.txt next to the database, else the hardcoded default.
         """
         import os
+        db_path = os.getenv("CBDOO_DB", cls.db_path)
+        printer_file = Path(db_path).parent / "printer.txt"
+        saved_printer = (printer_file.read_text(encoding="utf-8").strip()
+                          if printer_file.exists() else None)
         return cls(
-            printer=os.getenv("CBDOO_PRINTER", cls.printer),
+            printer=os.getenv("CBDOO_PRINTER") or saved_printer or cls.printer,
             gantry_host=os.getenv("CBDOO_GANTRY_HOST", cls.gantry_host),
-            db_path=os.getenv("CBDOO_DB", cls.db_path),
+            db_path=db_path,
             photos_dir=os.getenv("CBDOO_PHOTOS", cls.photos_dir),
             dry_run=os.getenv("CBDOO_DRY_RUN", "") not in ("", "0", "false"),
         )
@@ -517,6 +526,41 @@ class LineService:
 
     _SAFE = re.compile(r"[^A-Za-z0-9_-]")
     MAX_PHOTO_BYTES = 8 * 1024 * 1024
+
+    # -- printer setup, from the browser instead of a batch file --------------------
+    #
+    # The install check page (devices.html) needs to let someone who has never opened
+    # a terminal point the line at their printer. `self.cfg.printer` is read fresh by
+    # the print lambda on every call (see __init__), so changing it here takes effect
+    # immediately, no restart. `printer.txt` next to the database is what makes that
+    # survive one - Config.from_env() reads it back on the next launch.
+
+    _PRINTER_SCHEMES = ("tcp", "windows", "file")
+
+    def _printer_file(self) -> Path:
+        return Path(self.cfg.db_path).parent / "printer.txt"
+
+    def printer_status(self) -> dict:
+        return {"target": self.cfg.printer, "usb_printers": zpl.windows_printers()}
+
+    def set_printer(self, target: str) -> dict:
+        scheme = target.partition(":")[0]
+        if scheme not in self._PRINTER_SCHEMES:
+            raise StationError(
+                f"Adresse imprimante non reconnue : {target!r}. "
+                "Doit commencer par tcp:// (réseau), windows: (USB) ou file: (test).")
+        self.cfg.printer = target
+        f = self._printer_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(target, encoding="utf-8")
+        return {"target": target}
+
+    def test_printer(self) -> dict:
+        try:
+            self.printer(zpl.TEST_LABEL)
+        except Exception as e:
+            raise StationError(f"Échec de l'impression ({self.cfg.printer}) : {e}")
+        return {"ok": True, "target": self.cfg.printer}
 
     def photo_path(self, order_no: str) -> Path:
         """Order numbers come from WooCommerce, so they are outside data: sanitise

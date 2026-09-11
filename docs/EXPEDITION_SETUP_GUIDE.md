@@ -41,7 +41,16 @@ commissioned on its own, that is fine too (see §8).
 
 ## 2. Install, once, on the laptop
 
-Python 3.11 or newer, "Add python.exe to PATH" ticked at install time.
+Two ways to do this, and the difference only matters to whoever is doing the install.
+
+**Packaged (recommended for a non-technical install).** Saad hands over a folder
+containing `cbdoo-station.exe`, `desktop\`, and nothing else. No Python, no `pip`, no
+terminal: unzip it anywhere and go straight to double-clicking
+**`software\desktop\start-expedition.bat`** below. `start-expedition.bat` finds the
+`.exe` next to itself and runs that instead of a `python` command.
+
+**From source (for a dev machine).** Python 3.11 or newer, "Add python.exe to PATH"
+ticked at install time:
 
 ```bat
 cd software
@@ -49,10 +58,10 @@ pip install -r requirements.txt
 python -m pytest tests -q
 ```
 
-87 tests, about 5 seconds, no hardware needed. If they pass, the logic is intact and
+102 tests, about 5 seconds, no hardware needed. If they pass, the logic is intact and
 anything that fails from here is wiring.
 
-Then double-click **`software\desktop\start-expedition.bat`**.
+Either way, then double-click **`software\desktop\start-expedition.bat`**.
 
 It starts the service, waits until it actually answers rather than sleeping and hoping,
 and opens Chrome (or Edge) in `--app` mode: a window with no tabs and no address bar,
@@ -130,37 +139,35 @@ The printer was already on site, so this is a matter of pointing at it rather th
 buying one. Which way it is wired decides one config string, and getting it wrong is a
 station that silently prints nothing, so find out first.
 
+**This is a `/devices` page setting now, not a terminal command.** Start the station
+(§2), open `desktop\check-devices.bat`, and scroll to section 6, "Imprimante". It shows
+the current target, lists every USB printer queue Windows knows about as clickable
+buttons, and has a text box for a network address. Type or click, hit **Enregistrer**,
+then **Imprimer une étiquette de test**. The CLI commands below still work and are
+useful for a quick check from a dev machine, but nobody installing the bench needs them.
+
 Ask the printer one question: **does it have an Ethernet port with an IP on it?**
 
-```bat
-cd software
-python -m cbdoo.zpl printers
-```
-
-That lists every printer queue installed on this PC, ready to paste. A USB printer
-appears there. A network printer does **not**, because it is not a queue, it is an
-address.
-
-| How it is wired | Set | Test it |
+| How it is wired | Type into the devices page | Or, from a terminal |
 |---|---|---|
-| Network (Ethernet / Wi-Fi) | `set CBDOO_PRINTER=tcp://192.168.1.50:9100` | `python -m cbdoo.zpl test --to tcp://192.168.1.50:9100` |
-| USB | `set CBDOO_PRINTER=windows:ZDesigner ZD421` (the exact name from the list) | `python -m cbdoo.zpl test --to "windows:ZDesigner ZD421"` |
-| No printer yet | `set CBDOO_PRINTER=file:data\labels.zpl` | paste the file at labelary.com/viewer.html |
+| Network (Ethernet / Wi-Fi) | `tcp://192.168.1.50:9100` | `python -m cbdoo.zpl test --to tcp://192.168.1.50:9100` |
+| USB | click its name in the detected list, or type `windows:ZDesigner ZD421` | `python -m cbdoo.zpl test --to "windows:ZDesigner ZD421"` |
+| No printer yet | `file:data\labels.zpl` | paste the file at labelary.com/viewer.html |
 
 A test label comes out, or nothing does. **Nothing is acknowledged**: a printer does not
 report a successful print, so the only confirmation that means anything is a label in
 your hand. That is also why the line re-scans every pouch label at Block 2 instead of
 trusting the print call.
 
-USB needs one extra package, once: `pip install pywin32`. Network needs nothing.
-
 Whichever it is, the bytes go out as **RAW**: the ZPL reaches the printer exactly as
 written, with the Windows driver bypassed. This is not an optimisation. A label driver
 left in the path will cheerfully rasterise your ZPL into a picture of the text
 `^XA^FO50,50...` and print that.
 
-Put the line in `start-expedition.bat` next to the other two `set` lines so it survives
-a reboot.
+Saved from the devices page, the target survives a reboot on its own (written to
+`data\printer.txt`); nothing to add to `start-expedition.bat` by hand. `CBDOO_PRINTER`
+still works as an environment variable too, for a dev machine, and wins over the saved
+file if both are set.
 
 ### What it prints today, and what it does not
 

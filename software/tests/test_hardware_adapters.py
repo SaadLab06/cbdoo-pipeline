@@ -113,3 +113,88 @@ def test_the_test_label_is_a_real_label():
 def test_cli_preview_needs_no_printer(capsys):
     assert zpl._main(["preview"]) == 0
     assert "^XA" in capsys.readouterr().out
+
+
+# -- printer setup from the browser, not a terminal --------------------------------
+#
+# devices.html has to let someone who has never opened a terminal point the line at
+# their printer and have it stick across a restart. These pin the two moving parts:
+# LineService picking up a change immediately, and Config.from_env() reading it back.
+
+
+def test_setting_the_printer_takes_effect_without_a_restart(tmp_path):
+    from cbdoo.service import Config, LineService
+    from cbdoo.gantry import FakeGantry
+
+    svc = LineService(Config(db_path=str(tmp_path / "t.db")), motion=FakeGantry())
+    # No `printer=` override here: this is the real dispatch lambda from __init__,
+    # which is the thing that has to notice cfg.printer changed.
+    svc.set_printer(f"file:{tmp_path / 'out.zpl'}")
+    svc.printer("^XA^FDprobe^FS^XZ")
+    assert (tmp_path / "out.zpl").read_text(encoding="utf-8").count("^XZ") == 1
+
+
+def test_an_invalid_printer_address_is_refused_in_french(tmp_path):
+    from cbdoo.service import Config, LineService, StationError
+    from cbdoo.gantry import FakeGantry
+
+    svc = LineService(Config(db_path=str(tmp_path / "t.db")), motion=FakeGantry())
+    with pytest.raises(StationError, match="tcp://"):
+        svc.set_printer("usb:ZD421")
+
+
+def test_saved_printer_survives_a_restart(tmp_path):
+    """set_printer today, a fresh Config.from_env() tomorrow: same target."""
+    from cbdoo.service import Config, LineService
+    from cbdoo.gantry import FakeGantry
+    import os
+
+    db_path = str(tmp_path / "t.db")
+    svc = LineService(Config(db_path=db_path), motion=FakeGantry())
+    svc.set_printer("tcp://10.0.0.9:9100")
+
+    os.environ.pop("CBDOO_PRINTER", None)
+    os.environ["CBDOO_DB"] = db_path
+    try:
+        reloaded = Config.from_env()
+    finally:
+        del os.environ["CBDOO_DB"]
+    assert reloaded.printer == "tcp://10.0.0.9:9100"
+
+
+def test_an_explicit_env_var_still_wins_over_a_saved_file(tmp_path, monkeypatch):
+    """A dev overriding CBDOO_PRINTER for one run should not be silently ignored
+    just because someone saved a target from the devices page earlier."""
+    from cbdoo.service import Config, LineService
+    from cbdoo.gantry import FakeGantry
+
+    db_path = str(tmp_path / "t.db")
+    svc = LineService(Config(db_path=db_path), motion=FakeGantry())
+    svc.set_printer("tcp://10.0.0.9:9100")
+
+    monkeypatch.setenv("CBDOO_DB", db_path)
+    monkeypatch.setenv("CBDOO_PRINTER", "tcp://192.168.9.9:9100")
+    assert Config.from_env().printer == "tcp://192.168.9.9:9100"
+
+
+def test_printer_status_reports_the_current_target(tmp_path):
+    from cbdoo.service import Config, LineService
+    from cbdoo.gantry import FakeGantry
+
+    svc = LineService(Config(db_path=str(tmp_path / "t.db"), printer="tcp://1.2.3.4:9100"),
+                       motion=FakeGantry())
+    status = svc.printer_status()
+    assert status["target"] == "tcp://1.2.3.4:9100"
+    assert isinstance(status["usb_printers"], list)
+
+
+def test_test_printer_reports_the_real_failure_not_a_stack_trace(tmp_path):
+    """Pointed at a printer that does not exist, the devices page needs a sentence,
+    not a Python traceback, to show the person standing at the bench."""
+    from cbdoo.service import Config, LineService, StationError
+    from cbdoo.gantry import FakeGantry
+
+    svc = LineService(Config(db_path=str(tmp_path / "t.db")), motion=FakeGantry())
+    svc.set_printer("windows:Not A Real Printer Queue")
+    with pytest.raises(StationError, match="Échec de l'impression"):
+        svc.test_printer()

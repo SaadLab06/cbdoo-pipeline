@@ -30,13 +30,23 @@ set "CBDOO_DB=data\cbdoo.db"
 set "CBDOO_PHOTOS=data\photos"
 
 set "PORT=8000"
+set "CBDOO_PORT=%PORT%"
 set "URL=http://localhost:%PORT%/ship"
 
 rem -- 1. the service ----------------------------------------------------
 rem 0.0.0.0, not 127.0.0.1: the tablet reaches this machine over the LAN.
 rem Windows Firewall asks once on the first run - answer "Private networks".
+rem
+rem Two ways to run this: cbdoo-station.exe next to this script (the packaged
+rem station - no Python needed, that is the whole point of it), or `python -m
+rem uvicorn` for a dev machine that has the source checked out instead. Same
+rem app either way; run_station.py is the one-file difference between them.
 echo Demarrage du service...
-start "CBDOO line" /min cmd /c python -m uvicorn cbdoo.api:app --host 0.0.0.0 --port %PORT%
+if exist "cbdoo-station.exe" (
+  start "CBDOO line" /min cmd /c cbdoo-station.exe
+) else (
+  start "CBDOO line" /min cmd /c python -m uvicorn cbdoo.api:app --host 0.0.0.0 --port %PORT%
+)
 
 rem -- 2. wait for it to answer ------------------------------------------
 set /a tries=0

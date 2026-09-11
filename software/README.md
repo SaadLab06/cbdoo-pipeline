@@ -38,8 +38,10 @@ uvicorn cbdoo.api:app --host 0.0.0.0 --port 8000
 `http://localhost` is and `http://192.168.x.x` is not. Full setup:
 [docs/EXPEDITION_SETUP_GUIDE.md](../docs/EXPEDITION_SETUP_GUIDE.md).
 
-On the expedition laptop there is nothing to type — double-click
-`desktop\start-expedition.bat`.
+On the expedition laptop there is nothing to type: double-click
+`desktop\start-expedition.bat`. If `cbdoo-station.exe` sits next to it (see
+Packaging below), that script runs the packaged app instead of `python -m
+uvicorn`, and the laptop needs no Python at all.
 
 ## Layout
 
@@ -55,6 +57,7 @@ On the expedition laptop there is nothing to type — double-click
 | `cbdoo/sim.py` | A whole synthetic production day, with invariant checks. |
 | `web/` | The four screens. Plain HTML, no build step, no framework. |
 | `desktop/` | Two `.bat` files: launch the expedition station, and check its devices. |
+| `run_station.py` | Entry point PyInstaller builds into `cbdoo-station.exe` (see Packaging). |
 | `firmware/station17/` | ESP32 cycle controller for the double-check station. |
 
 ## Before going live
@@ -76,14 +79,45 @@ Three things must happen, in this order:
    python -m cbdoo.zpl test --to "windows:ZDesigner ZD421"
    ```
 
-   Set the winner as `CBDOO_PRINTER`. Then confirm the QR reads off glossy pouch film at
-   roughly 15 degrees off perpendicular, and adjust `QR_MAGNIFICATION` in `cbdoo/zpl.py`
-   if it misses.
+   Set the winner as `CBDOO_PRINTER`, or, on a packaged station, open `/devices` and
+   set it there instead: same result, no terminal. Then confirm the QR reads off
+   glossy pouch film at roughly 15 degrees off perpendicular, and adjust
+   `QR_MAGNIFICATION` in `cbdoo/zpl.py` if it misses.
 
 3. **Set the real tolerances** in `cbdoo/domain.py` (`Tolerance`) once the bench
    vibration on the Radwag is known. The defaults are conservative, not measured.
 
 Every guessed constant is marked `CALIBRATE` or `NOT FINAL` in the file it lives in.
+
+## Packaging for a non-technical bench
+
+Whoever wires up the expedition laptop should never see a terminal, a `pip install`,
+or a Python download. Build `cbdoo-station.exe` once and give them that instead:
+
+```bash
+pip install pyinstaller pywin32
+pyinstaller --onefile --name cbdoo-station --add-data "web;web" \
+  --hidden-import uvicorn.logging --hidden-import uvicorn.loops.auto \
+  --hidden-import uvicorn.protocols.http.auto \
+  --hidden-import uvicorn.protocols.websockets.auto \
+  --hidden-import uvicorn.lifespan.on --collect-submodules cbdoo \
+  run_station.py
+```
+
+That produces `dist\cbdoo-station.exe`, one file, nothing else needed. Copy it next
+to `desktop\` (same level, inside `software\`) and zip the two together. On the other
+end: unzip, double-click `start-expedition.bat`, done. Printer setup moved into the
+`/devices` page itself (`LineService.set_printer`) specifically so this could be true:
+no config file to hand-edit, no `python -m cbdoo.zpl` commands to run.
+
+`pywin32` has to be installed on **this** machine (the one running `pyinstaller`), not
+the bench laptop: PyInstaller bundles it into the exe at build time, which is what lets
+a USB printer (`windows:<queue>`) work on a laptop that never runs `pip install`
+anything. Skip it and USB printing still fails on the bench, just later and more
+confusingly.
+
+Rebuild whenever `cbdoo/` or `web/` changes; the exe is a snapshot, not a live link
+to the source.
 
 ## Design notes
 

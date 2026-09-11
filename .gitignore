@@ -8,6 +8,13 @@ __pycache__/
 .venv/
 venv/
 
+# PyInstaller build output. cbdoo-station.exe is a build artifact of run_station.py,
+# not source; rebuild it with the command in software/README.md rather than diffing
+# a 70 MB binary in git.
+software/build/
+software/dist/
+software/*.spec
+
 # Runtime data. The line's database and the parcel photos are production records,
 # not source: they belong in a backup of software/data/, not in git.
 software/data/
@@ -29,3 +36,8 @@ logs/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Recipient-facing station package (rebuild with `pip install pyinstaller pywin32`
+# and the command in software/README.md, then re-zip; see that section)
+software/CBDOO-Station.zip
+software/dist_package/

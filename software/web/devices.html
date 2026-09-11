@@ -40,6 +40,14 @@
                padding:.15rem .45rem; border-radius:6px; }
   video { width:320px; border-radius:10px; background:#000; margin-top:.6rem; display:block; }
   a { color:#7fa6ff; }
+  input[type=text] { font:inherit; background:#0c0e13; color:var(--fg); border:1px solid #2f3542;
+                      border-radius:8px; padding:.5rem .7rem; width:100%; max-width:420px;
+                      box-sizing:border-box; }
+  button { font:inherit; background:#2f3542; color:var(--fg); border:0; border-radius:8px;
+           padding:.5rem 1rem; cursor:pointer; margin-top:.6rem; margin-right:.5rem; }
+  button:hover { background:#3a4152; }
+  button:disabled { opacity:.5; cursor:default; }
+  .usb-list button { background:#0c0e13; font-size:.85rem; padding:.3rem .6rem; }
 </style>
 
 <h1>Test du poste d'expédition</h1>
@@ -74,6 +82,18 @@
 <div class="check" id="c-net">
   <div class="title">5. Adresse pour la tablette <span class="badge">…</span></div>
   <div class="note" id="n-net"></div>
+</div>
+
+<div class="check" id="c-printer">
+  <div class="title">6. Imprimante <span class="badge">…</span></div>
+  <div class="note" id="n-printer"></div>
+  <div class="note usb-list" id="usb-printer-list"></div>
+  <div style="margin-top:.6rem">
+    <input type="text" id="printer-target" placeholder="tcp://192.168.1.50:9100 ou windows:nom">
+  </div>
+  <button id="btn-save-printer">Enregistrer</button>
+  <button id="btn-test-printer">Imprimer une étiquette de test</button>
+  <div class="fix" id="f-printer" hidden></div>
 </div>
 
 <script>
@@ -168,4 +188,55 @@ fetch("/net").then(r => r.json()).then(d => {
   if (!d.urls.length) return mark("net", "bad", "Aucune adresse réseau détectée.");
   mark("net", "ok", "Sur la tablette, ouvrez : " + d.urls.map(u => u + "/view").join("   ou   "));
 }).catch(() => mark("net", "bad", "Serveur injoignable. Est-il démarré ?"));
+
+// 6. Printer. Set once from here instead of editing start-expedition.bat by hand -
+// this is the step that replaces a terminal for whoever installs the station.
+async function loadPrinter() {
+  try {
+    const d = await fetch("/printer").then(r => r.json());
+    $("#printer-target").value = d.target;
+    const list = $("#usb-printer-list");
+    if (d.usb_printers.length) {
+      list.textContent = "Détectées sur ce PC : ";
+      d.usb_printers.forEach(name => {
+        const b = document.createElement("button");
+        b.textContent = name;
+        b.onclick = () => { $("#printer-target").value = "windows:" + name; };
+        list.appendChild(b);
+      });
+    } else {
+      list.textContent = "Aucune imprimante USB détectée sur ce PC (normal pour une imprimante réseau).";
+    }
+    mark("printer", "wait", "Actuelle : " + d.target);
+  } catch {
+    mark("printer", "bad", "Serveur injoignable. Est-il démarré ?");
+  }
+}
+
+$("#btn-save-printer").onclick = async () => {
+  const target = $("#printer-target").value.trim();
+  const r = await fetch("/printer", {method: "POST", headers: {"Content-Type": "application/json"},
+                                     body: JSON.stringify({target})});
+  const d = await r.json();
+  if (r.ok) mark("printer", "wait", "Enregistré : " + d.target + ". Testez l'impression ci-dessous.");
+  else mark("printer", "bad", d.detail || "Adresse refusée.");
+};
+
+$("#btn-test-printer").onclick = async () => {
+  const btn = $("#btn-test-printer");
+  btn.disabled = true;
+  mark("printer", "wait", $("#n-printer").textContent, "Impression en cours…");
+  const r = await fetch("/printer/test", {method: "POST"});
+  const d = await r.json();
+  btn.disabled = false;
+  if (r.ok) {
+    mark("printer", "ok", "Étiquette envoyée à " + d.target + ". "
+      + "L'imprimante ne confirme jamais rien elle-même : "
+      + "une étiquette dans la main est la seule preuve que ça marche.");
+  } else {
+    mark("printer", "bad", "Échec.", d.detail);
+  }
+};
+
+loadPrinter();
 </script>
