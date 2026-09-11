@@ -196,10 +196,23 @@ class LineService:
                     if is_runnable(fmt):
                         specs.append(PouchSpec(order_no, seq, ln["variety"], fmt))
                         seq += 1
+                    elif fmt in XL_FORMATS:
+                        # Manual top-up by design: never printed, surfaced to the bench
+                        # as an XL reminder instead. Not a problem, so not reported.
+                        pass
                     elif is_automated(fmt):
                         # Meant for the line but missing its tare sample (the 1 g today).
                         # Held back here rather than printed and stalled at the scale.
                         blocked.setdefault(order_no, []).append(f"{fmt} g: no tare sample")
+                    else:
+                        # Anything else: a size the line has never been configured for
+                        # (2 g and 8 g are sold today), or a line whose size could not be
+                        # read at all. This branch used to not exist, so such a pouch was
+                        # neither printed nor mentioned, and the order shipped short in
+                        # silence. Report it by name.
+                        label = f"{fmt} g" if fmt else "unknown size"
+                        blocked.setdefault(order_no, []).append(
+                            f"{label}: not configured for the line")
             per_order.append((order_no, formats))
 
         for order_no, reasons in blocked.items():
@@ -612,8 +625,11 @@ class LineService:
         """
         missing: list[str] = []
         prog = db.order_progress(self.conn, order_no)
-        if prog["sorted"] < prog["total"]:
-            missing.append(f"{prog['total'] - prog['sorted']} pouch(es) not in the bin")
+        # `expected`, not `total`: a pouch the line never printed (a size it is not
+        # configured for) has no row in `pouches`, and counting only that table let such
+        # a parcel pass the gate with the item simply absent.
+        if prog["sorted"] < prog["expected"]:
+            missing.append(f"{prog['expected'] - prog['sorted']} pouch(es) not in the bin")
         if prog["extras_pending"]:
             missing.append(f"{prog['extras_pending']} extra item(s) not scanned")
         if not self.photo_path(order_no).exists():

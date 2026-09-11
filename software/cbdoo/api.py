@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
+from . import woo
 from .service import Config, LineService, StationError
 
 # Two ways this module gets loaded: `python -m uvicorn cbdoo.api:app` on a dev
@@ -34,14 +35,59 @@ _loop: asyncio.AbstractEventLoop | None = None
 _sockets: set[WebSocket] = set()
 
 
+#: Set by lifespan when the shop is configured. Exposed at /intake so "why has nothing
+#: printed today" is answerable from the station rather than from a log file.
+poller = None
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _loop
+    global _loop, poller
     _loop = asyncio.get_running_loop()
     if _fanout not in line.subscribers:
         line.subscribers.append(_fanout)
+
+    # Scales. `attach_scales` existed since the first version and was called from
+    # nowhere, so no bridge thread ever started: /scale/N answered -1 on every poll,
+    # which station 17 reads as a reject, and the filling tablet's weights stayed
+    # blank. It stays opt-in because the COM ports differ per bench.
+    ports = _scale_ports_from_env()
+    if ports:
+        try:
+            line.attach_scales(ports)
+        except Exception as e:                          # noqa: BLE001
+            # A missing pyserial or an unplugged adapter must not stop the expedition
+            # bench, which needs no scales at all.
+            print(f"[cbdoo] scales not attached: {type(e).__name__}: {e}")
+
+    # WooCommerce intake. The PC pulls; see cbdoo/woo.py for why there is no webhook.
+    poller = woo.from_env(line.import_order, already_known=_order_exists)
+    if poller is not None:
+        poller.start()
+
     yield
+
+    if poller is not None:
+        poller.stop()
     line.subscribers.remove(_fanout)
+
+
+def _scale_ports_from_env() -> dict[str, tuple[str, str]]:
+    """CBDOO_SCALES="1=COM3:kern,2=COM4:radwag" -> {"1": ("COM3", "kern"), ...}"""
+    import os
+    raw = os.getenv("CBDOO_SCALES", "").strip()
+    ports: dict[str, tuple[str, str]] = {}
+    for chunk in filter(None, (c.strip() for c in raw.split(","))):
+        name, _, rest = chunk.partition("=")
+        port, _, proto = rest.partition(":")
+        if name and port:
+            ports[name] = (port, proto or "generic")
+    return ports
+
+
+def _order_exists(order_no: str) -> bool:
+    return line.conn.execute(
+        "SELECT 1 FROM orders WHERE order_no=?", (order_no,)).fetchone() is not None
 
 
 app = FastAPI(title="CBDOO line", version="0.1.0", lifespan=lifespan)
@@ -224,6 +270,55 @@ def complete(body: CompleteIn):
 @app.get("/carriers")
 def carriers():
     return line.carrier_counts()
+
+
+@app.get("/intake")
+def intake_status():
+    """Is the shop connected, and is it working?
+
+    The question this answers is "no labels came out this morning, is that the shop,
+    the poller, or genuinely no orders". Without it the answer lives in a console
+    window nobody has open.
+    """
+    if poller is None:
+        return {"connected": False,
+                "reason": "CBDOO_WOO_URL / _KEY / _SECRET not set, so no shop is "
+                          "configured. Orders can still be pushed to POST /orders.",
+                "imported": 0, "last_error": None, "last_seen": None}
+    return {"connected": True, "imported": poller.imported,
+            "last_error": poller.last_error, "last_seen": poller.last_seen,
+            "poll_seconds": poller.interval}
+
+
+@app.post("/intake/poll")
+def intake_poll_now():
+    """Pull immediately instead of waiting out the interval. Used when someone places
+    a test order and wants it on the line now."""
+    if poller is None:
+        raise HTTPException(409, "No shop configured (CBDOO_WOO_URL not set)")
+    try:
+        return {"imported": poller.poll_once()}
+    except Exception as e:                              # noqa: BLE001
+        raise HTTPException(502, f"Shop unreachable: {type(e).__name__}: {e}") from e
+
+
+@app.get("/held")
+def held_orders(limit: int = 50):
+    """Pouches the line took in but cannot run, newest first.
+
+    Every one of these is an order that will not ship complete until somebody acts, so
+    it needs somewhere visible to live rather than only an event-log row.
+    """
+    rows = line.conn.execute(
+        "SELECT ts, order_no, payload FROM events WHERE event='ORDER_HELD'"
+        " ORDER BY ts DESC LIMIT ?", (limit,)).fetchall()
+    import json as _json
+    out = []
+    for r in rows:
+        payload = _json.loads(r["payload"]) if r["payload"] else {}
+        out.append({"ts": r["ts"], "order_no": r["order_no"],
+                    "reasons": payload.get("reasons", [])})
+    return out
 
 
 @app.get("/printer")

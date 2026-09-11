@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable
 
-from .domain import Status, check_transition
+from .domain import Status, XL_FORMATS, check_transition
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -248,4 +248,18 @@ def order_progress(conn: sqlite3.Connection, order_no: str) -> dict:
         "SELECT COUNT(*) c FROM order_lines WHERE order_no=? AND kind='EXTRA' AND picked=0",
         (order_no,),
     ).fetchone()["c"]
-    return {"total": len(rows), "sorted": done, "extras_pending": extras}
+
+    # What the ORDER calls for, which is not the same as what got printed. A pouch whose
+    # size the line is not configured for never becomes a row in `pouches`, so counting
+    # only that table made such a pouch invisible to the shipping gate and let the parcel
+    # leave short. XL is excluded because it is manual by design and never printed.
+    placeholders = ",".join("?" * len(XL_FORMATS))
+    expected = conn.execute(
+        f"SELECT COALESCE(SUM(qty), 0) n FROM order_lines"
+        f" WHERE order_no=? AND kind='POUCH'"
+        f" AND (format_g IS NULL OR format_g NOT IN ({placeholders}))",
+        (order_no, *XL_FORMATS),
+    ).fetchone()["n"]
+
+    return {"total": len(rows), "sorted": done, "extras_pending": extras,
+            "expected": max(int(expected), len(rows))}

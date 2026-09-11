@@ -27,6 +27,29 @@ Start the line service:
 uvicorn cbdoo.api:app --host 0.0.0.0 --port 8000
 ```
 
+### Connecting the shop
+
+Set three variables and the service pulls new paid orders by itself, every minute:
+
+```bash
+set CBDOO_WOO_URL=https://cbdoo.fr
+set CBDOO_WOO_KEY=ck_...
+set CBDOO_WOO_SECRET=cs_...
+```
+
+A **read-scoped** key is all it should ever be given: nothing here writes back to the
+shop. Leave them unset and the line still runs, fed by `POST /orders`.
+
+`GET /intake` says whether the shop is connected and when it was last read;
+`POST /intake/poll` pulls immediately instead of waiting out the interval;
+`GET /held` lists pouches that came in but cannot run, with the reason for each.
+
+Scales are opt-in the same way, because the ports differ per bench:
+
+```bash
+set CBDOO_SCALES=1=COM3:kern,2=COM4:radwag
+```
+
 | URL | Opened on | What it is |
 |---|---|---|
 | `/fill` | filling tablet | the filling station |
@@ -54,6 +77,7 @@ uvicorn`, and the laptop needs no Python at all.
 | `cbdoo/gantry.py` | Bin to G-code, FluidNC client, fake gantry. |
 | `cbdoo/service.py` | `LineService`: one method per station. Hardware injected, so tests and the simulator use fakes. |
 | `cbdoo/api.py` | FastAPI. REST for stations, WebSocket for tablets, plain-text scale reads for the ESP32. |
+| `cbdoo/woo.py` | WooCommerce intake: order to pouch lines, and the poller that pulls new paid orders. |
 | `cbdoo/sim.py` | A whole synthetic production day, with invariant checks. |
 | `web/` | The four screens. Plain HTML, no build step, no framework. |
 | `desktop/` | Two `.bat` files: launch the expedition station, and check its devices. |

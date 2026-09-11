@@ -17,9 +17,19 @@ from enum import Enum
 # Formats
 # --------------------------------------------------------------------------------------
 
-ALL_FORMATS = (1, 4, 10, 20, 50, 100, 200)
+#: Every size the shop actually sells. 2 g and 8 g were added on 2026-09-11 after
+#: reading 130 real cbdoo.fr line items: they are 20 of them, about 15% of volume, and
+#: were in none of these tuples. A size missing from here is not a harmless gap, it
+#: falls through `compose_session` without being printed or reported.
+ALL_FORMATS = (1, 2, 4, 8, 10, 20, 50, 100, 200)
 
 #: Formats that run through the automated line (95% of volume).
+#:
+#: 2 g and 8 g are deliberately NOT here yet. They are small enough to belong on the
+#: line, but `TARE_STATS` has no 30-bag sample for either, and inventing one would put
+#: a made-up number in the path that decides whether a customer is shorted. They are
+#: held and reported until someone weighs 30 empty bags of each, the same 20-minute job
+#: already noted for the 1 g format.
 AUTOMATED_FORMATS = (1, 4, 10, 20)
 
 #: Formats handled off the bin matrix (call log §10 — 50/100 g are 26-28.5 cm long

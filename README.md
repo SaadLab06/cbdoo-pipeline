@@ -51,7 +51,7 @@ Nothing is dumped at the root; see [`CLAUDE.md`](CLAUDE.md) for the folder rule.
 ```bash
 cd software
 pip install -r requirements.txt
-python -m pytest tests -q          # 122 tests, no hardware needed
+python -m pytest tests -q          # 174 tests, no hardware needed
 python -m cbdoo.sim --orders 130 --seed 7 -v
 uvicorn cbdoo.api:app --host 0.0.0.0 --port 8000
 ```

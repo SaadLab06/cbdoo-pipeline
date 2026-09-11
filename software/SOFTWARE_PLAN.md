@@ -36,7 +36,7 @@ Fourteen components. Nothing else is needed to run the line.
 
 | # | Component | Runs on | Status |
 |---|---|---|---|
-| 1 | Order intake from WooCommerce | n8n | **Not built** (needs the product taxonomy) |
+| 1 | Order intake from WooCommerce | PC | **Built 2026-09-11** (`cbdoo/woo.py`); polls the shop, no n8n |
 | 2 | Print queue composer (variety then gram size) | PC | **Built** |
 | 3 | Label rendering (ZPL + QR) and printing | PC | **Built**; network *and* USB printers since 2026-09-09, layout still a placeholder |
 | 4 | Pouch identity, status tracking, event log | PC | **Built** |
@@ -75,13 +75,13 @@ software/
   web/devices.html   install check: scanner suffix, pedal key, camera, LAN address
   desktop/*.bat      double-click launchers for the expedition laptop
   firmware/station17/ ESP32 cycle controller
-  tests/             122 tests
+  tests/             174 tests
 ```
 
 Verified:
 
 ```
-122 passed
+174 passed
 ```
 
 and a simulated 130-order Monday:
@@ -123,7 +123,7 @@ that looks finished and is wrong in a way nobody notices until a customer does.
 
 | Not built | The missing fact |
 |---|---|
-| **n8n WooCommerce workflow** | How a Woo product encodes "Mobydick, 20 g". Variation attribute? SKU convention? A custom field? The mapping is three lines of code and it is unguessable. Everything downstream inherits the error, silently. |
+| ~~**n8n WooCommerce workflow**~~ | **Answered and built 2026-09-11** by reading the live shop: size is the `pa_quantite` line-item meta (`"20-grammes"`), variety is the decorated line-item name. Built as a poller in `cbdoo/woo.py` rather than an n8n workflow, because the line PC has no inbound route from the internet and pulling needs neither a tunnel nor a second daemon. |
 | **Carrier label printing** | Colissimo / Chronopost / GLS account details and output format. The BOM already flags that if they return PDF rather than ZPL, the print path changes. |
 | **A4 delivery note** | ~~The commercial and legal template.~~ **Decided 2026-09-09: not printing one.** 6 s per parcel and an A4 printer, for a second copy of an invoice the shop already emails. If B2B needs a *bon de livraison*, batch-print per trolley, not per parcel. |
 | **Scale protocol byte formats** | Parsers for KERN, Radwag and G&G are written from their documented protocol families, not from bytes off a real unit. `python -m cbdoo.scales capture COM3 --seconds 30` dumps the real lines; paste ten into `SAMPLES` and the tests confirm it. Budget 20 minutes, not a day. |
@@ -296,6 +296,64 @@ laptop, so the bench page has to run there: `getUserMedia` requires a secure con
 the LAN would have got a silent black rectangle. Hence `/view`: the tablet is a mirror,
 not a second operator position. Setup: `docs/EXPEDITION_SETUP_GUIDE.md`.
 
+## 7b. The shop sells sizes the line was never designed to run
+
+Found 2026-09-11, the moment real orders could be read instead of imagined. This is the
+largest open question in the project and it is not a software one.
+
+The line is built around **1, 4, 10, 20 g automated** and **50, 100, 200 g manual**.
+The shop's own `pa_quantite` attribute offers far more than that. By how many products
+carry each term:
+
+| Size | Products | On the line today |
+|---|---|---|
+| 1 g | 430 | automated, but **no tare sample**, so held |
+| 2 g | **206** | **not configured** |
+| 4 g | 436 | runs |
+| 10 g | 433 | runs |
+| 20 g | 436 | runs |
+| 50 g | 424 | manual XL |
+| 100 g | 419 | manual XL |
+| 12 g | 57 | **not configured** |
+| 3 g | 45 | **not configured** |
+| 8 g | 38 | **not configured** |
+| 200 g | 23 | manual XL |
+| 5 g | 21 | **not configured** |
+| 6 g | 20 | **not configured** |
+| 0,5 g | 9 | **not representable**: `format_g` is an integer |
+| 7, 11, 14, 15, 16, 40, 80 g | 1-4 each | **not configured** |
+
+Measured against a sample of 40 real orders (129 pouch lines), that leaves **74 pouches
+printable, 10 manual XL, and 48 held**. Roughly **a third of real pouch volume cannot
+run**, and nine orders out of twelve in a single morning's pull contained at least one
+held pouch.
+
+Two different problems are stacked here, and they have different owners:
+
+1. **1 g is held for a tare sample.** Already known, already costed: weigh 30 empty
+   bags, paste the numbers into `TARE_STATS`. Twenty minutes, no decision required.
+2. **2, 3, 5, 6, 8, 12 g are not configured at all.** This is a question for Lukas and
+   Michal before it is one for me: does a 2 g doypack physically run through the same
+   filler, feeder and sealer, and is its tare stable enough to weigh? If yes, each one
+   is a tare sample and one line in `AUTOMATED_FORMATS`. If no, they join the manual
+   path with 50/100 g. **Nobody can answer that from a keyboard.**
+
+Until it is answered the software does the safe thing rather than the convenient one:
+every unrunnable pouch is imported, held, named in `GET /held` with its size and the
+reason, and **counted by the shipping gate**, so the parcel cannot leave without it.
+
+### The bug this uncovered
+
+Before 2026-09-11 a size in neither list matched neither branch of `compose_session`:
+no pouch was printed, and nothing was reported. `can_ship()` then counted rows in the
+`pouches` table, so the pouch that was never printed was invisible to the gate too.
+**The parcel passed every check and shipped short**, on about 15% of line items, with
+no trace anywhere. Fixed in two places: composition reports every unrunnable size by
+name, and the gate now counts what the *order* calls for rather than what happened to
+print. Both directions are covered by tests that fail if either fix is reverted.
+
+---
+
 ## 8. Open items
 
 For Lukas, added to the five already open from the call log:
@@ -307,9 +365,9 @@ For Lukas, added to the five already open from the call log:
 For Karol / Michal:
 
 8. **Label stock dimensions and the front-label design**, including the legal text block.
-9. **How a WooCommerce product encodes variety and gram size.** This is the single
-   highest-leverage unknown in the whole software scope: it blocks component #1, and
-   everything downstream inherits whatever mapping it produces.
+9. ~~**How a WooCommerce product encodes variety and gram size.**~~ **Answered
+   2026-09-11** from the live store, and component #1 is built. But reading the real
+   catalogue raised a bigger question in its place, below.
 
 10. ~~**Is there a thermal printer on the expedition bench?**~~ **Answered
     2026-09-09: yes, they have had one for a while.** `zpl.send_to()` now takes one

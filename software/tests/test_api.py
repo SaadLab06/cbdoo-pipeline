@@ -172,3 +172,49 @@ def test_print_test_label_over_http(client):
     # The fixture's printer is a no-op lambda, so this exercises the endpoint and the
     # response shape without needing real hardware.
     assert client.post("/printer/test").json()["ok"] is True
+
+
+# -- startup wiring ----------------------------------------------------------------
+#
+# Both of these were dead code found by testing the running binary rather than the
+# source: attach_scales() was called from nowhere, and nothing pulled from the shop.
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("1=COM3:kern", {"1": ("COM3", "kern")}),
+    ("1=COM3:kern,2=COM4:radwag", {"1": ("COM3", "kern"), "2": ("COM4", "radwag")}),
+    ("1=COM3", {"1": ("COM3", "generic")}),          # protocol optional
+    ("  1=COM3:kern , 2=COM4:gg ", {"1": ("COM3", "kern"), "2": ("COM4", "gg")}),
+    ("", {}),
+    ("nonsense", {}),
+])
+def test_scale_ports_parse_from_one_env_string(raw, expected, monkeypatch):
+    from cbdoo import api
+    monkeypatch.setenv("CBDOO_SCALES", raw)
+    assert api._scale_ports_from_env() == expected
+
+
+def test_intake_reports_clearly_when_no_shop_is_configured(client):
+    """'No labels came out this morning' has to be answerable at the bench. With no
+    shop configured that is not an error, but it must not look like silence either."""
+    from cbdoo import api
+    api.poller = None
+    d = client.get("/intake").json()
+    assert d["connected"] is False and "CBDOO_WOO_URL" in d["reason"]
+
+
+def test_polling_now_is_refused_when_no_shop_is_configured(client):
+    from cbdoo import api
+    api.poller = None
+    assert client.post("/intake/poll").status_code == 409
+
+
+def test_held_lists_the_orders_the_line_cannot_run(client):
+    """A held pouch is an order that will not ship complete until somebody acts, so it
+    needs somewhere visible to live, not just an event row."""
+    client.post("/orders", json={"order_no": "H1", "carrier": "GLS", "lines": [
+        {"kind": "POUCH", "variety": "SMALL BUD", "format_g": 2, "qty": 1}]})
+    client.post("/session/compose")
+    held = client.get("/held").json()
+    assert held and held[0]["order_no"] == "H1"
+    assert any("2 g" in r for r in held[0]["reasons"])
