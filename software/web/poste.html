@@ -1,0 +1,383 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poste d'expédition</title>
+<!--
+  THE STATION, as Lukas drew it (html/poste-expedition-lot1-6.html): one 1024 x 768 screen.
+
+  One page, two places:
+    /poste              the tablet. The packer touches only this: the ticks, "Valider la
+                        photo", "Ne part pas aujourd'hui".
+    /poste?appareils=1  the laptop, in Chrome app mode. The scanner and the pedal type into
+                        this window and the camera runs here: getUserMedia needs
+                        http://localhost, a tablet on the LAN cannot have it.
+  Both draw /poste/etat and redraw on every "poste" WebSocket message, so a finger on the
+  tablet shows on the laptop and a scan on the laptop shows on the tablet. The rules
+  (what is refused, what the pedal does) are in cbdoo/poste.py, not here.
+
+  Product names come from the sheet, which shop staff edit: every value is set as text,
+  never as HTML.
+-->
+<style>
+  :root { --bg:#f7f8fa; --fg:#1a1d29; --muted:#6b7280; --line:#e2e5ea; --white:#fff;
+          --orange:#ea580c; --orange-bg:#fff4ec; --orange-line:#fed7aa;
+          --rouge:#b91c1c; --rouge-bg:#fee2e2; --rouge-line:#fecaca;
+          --vert:#14532d; --vert-bg:#dcfce7; --vert-line:#86efac;
+          --gris:#4b5563; --gris-bg:#e5e7eb; --gris-line:#9ca3af; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--fg); background:var(--bg); overflow:hidden; }
+  button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  button:disabled { cursor:default; }
+
+  /* the 1024 x 768 screen, scaled to the window */
+  .cadre { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  .screen { position:relative; flex:none; width:1024px; height:768px; background:var(--white); overflow:hidden; display:flex; flex-direction:column; transform-origin:center center; }
+
+  /* ce que Catherine renvoie : au-dessus de tout, on ne peut pas ne pas la voir */
+  .bande { flex:none; background:#dc2626; color:#fff; font-size:30px; font-weight:800;
+           padding:12px 32px; border-bottom:2px solid #991b1b; }
+  .bande.touchable { cursor:pointer; }
+  .adef { display:inline-block; color:var(--orange); background:var(--orange-bg);
+          border:1px solid var(--orange-line); padding:2px 8px; border-radius:6px;
+          font-size:13px; font-weight:600; white-space:nowrap; vertical-align:middle; }
+  .bande.touchable::after { content:"toucher pour corriger"; float:right; font-size:16px;
+                            font-weight:600; opacity:.85; margin-top:8px; }
+  .bandeau { flex:none; min-height:92px; padding:10px 32px; display:flex; flex-direction:column; justify-content:center; border-bottom:2px solid var(--line); }
+  .bandeau .t { font-size:38px; font-weight:800; line-height:1.15; }
+  .bandeau .s { font-size:22px; margin-top:2px; }
+  .bandeau.blanc { background:var(--white); color:var(--fg); }
+  .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-bottom-color:var(--orange-line); }
+  .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-bottom-color:var(--rouge-line); }
+
+  .sous { flex:none; display:flex; align-items:center; gap:28px; padding:12px 32px; border-bottom:2px solid var(--line); white-space:nowrap; }
+  .sous .bac { font-size:64px; font-weight:900; line-height:1; letter-spacing:1px; }
+  .sous .cmd { font-size:30px; font-weight:700; }
+  .pill { display:inline-block; padding:8px 22px; border-radius:999px; background:var(--gris-bg); color:var(--fg); font-size:26px; font-weight:700; }
+
+  .corps { flex:1; min-height:0; display:flex; gap:24px; padding:12px 32px 0; }
+  .liste { flex:1; min-width:0; overflow:auto; }
+  /* real variety names are longer than the mockup's: a name wraps, it is never cut */
+  .ligne { display:flex; align-items:center; gap:24px; min-height:68px; padding:4px 0; border-bottom:1px solid var(--line); }
+  .ligne .nom { font-size:38px; font-weight:800; line-height:1.1; min-width:0; }
+  .ligne .var { font-size:38px; font-weight:800; color:var(--gris); white-space:nowrap; }
+  .ligne .case { flex:none; width:56px; height:56px; margin-left:4px; border:3px solid var(--gris-line); border-radius:12px; background:var(--white); display:flex; align-items:center; justify-content:center; padding:0; }
+  .ligne.ok .case { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); font-size:38px; font-weight:900; }
+  .ligne.ok .nom, .ligne.ok .var { text-decoration:line-through; color:var(--gris-line); }
+
+  .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; }
+  .carte { border:2px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .carte h3 { margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
+  .photo { width:340px; height:160px; border-radius:8px; background:var(--bg); overflow:hidden; }
+  .photo img { width:100%; height:100%; object-fit:cover; display:block; }
+
+  .btn { display:inline-flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid var(--vert-line); background:var(--vert-bg); color:var(--vert); font-size:28px; font-weight:800; padding:0 26px; height:60px; width:100%; white-space:nowrap; }
+  .btn.pale { opacity:.42; }
+  .btn.petit { height:40px; font-size:16px; font-weight:700; width:auto; padding:0 14px; margin-left:auto; border-radius:8px; background:var(--gris-bg); border-color:var(--gris-line); color:var(--gris); }
+  .btn.choix { background:var(--white); border-color:var(--gris-line); color:var(--fg); }
+  .btn.choix.on { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); }
+
+  .pied-actions { flex:none; min-height:70px; padding:6px 32px 8px; display:flex; align-items:center; gap:16px; }
+  .raisons { flex:1; display:flex; align-items:center; gap:10px; }
+  .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
+  .raisons .btn { width:auto; height:46px; font-size:20px; padding:0 14px; }
+
+  .footer { flex:none; height:52px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:28px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
+  .footer .alerte { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:15px; color:var(--rouge); }
+
+  .ecran-vert { flex:1; background:var(--vert-bg); color:var(--vert); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
+  .ecran-vert .tr { font-size:150px; font-weight:900; line-height:1; letter-spacing:4px; }
+  .ecran-vert .tr.long { font-size:118px; }
+  .ecran-vert .msg { font-size:38px; font-weight:700; margin-top:26px; }
+
+  /* v2: the carrier label printed on the scan. Nothing is drawn while the shop is not set up */
+  .etq { font-size:20px; font-weight:800; white-space:nowrap; }
+  .etq.ok { color:var(--vert); }
+  .etq.ko { color:var(--rouge); background:var(--rouge-bg); border:2px solid var(--rouge-line); border-radius:8px; padding:6px 12px; }
+  .btn.petit.reimp { margin-left:0; }
+  .etq-vert { margin-top:24px; display:flex; align-items:center; gap:14px; }
+
+  /* the laptop only: the camera must play to be photographed, it need not be seen */
+  #cam { position:fixed; left:0; top:0; width:2px; height:2px; opacity:0; pointer-events:none; }
+  .test { position:fixed; top:8px; right:10px; z-index:5; border:1px solid var(--gris-line); background:var(--bg); color:var(--gris); border-radius:8px; padding:6px 12px; font-size:14px; font-weight:600; }
+</style>
+
+<div class="cadre"><div class="screen" id="screen"></div></div>
+<video id="cam" autoplay muted playsinline></video>
+<button id="pedale-test" class="test" hidden>Pédale (test)</button>
+
+<script>
+(function () {
+  "use strict";
+  const $ = s => document.querySelector(s);
+  const APPAREILS = new URLSearchParams(location.search).has("appareils");
+  const TRANSPORTEURS = ["Colissimo", "Chronopost", "GLS"];
+  const RAISONS = ["Produit manquant", "Autre"];
+
+  let E = null;                        // the last state the server sent
+  let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
+  let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
+  let enLigne = false;
+
+  function montrer(texte, ms) {
+    flash = texte;
+    flashJusqua = Date.now() + ms;
+    setTimeout(render, ms + 50);
+  }
+
+  function recevoir(etat) {
+    E = etat;
+    if (etat.flash) montrer(etat.flash.texte, etat.flash.ms);
+    if (etat.mode !== "ouverte") { raisons = false; raison = null; }
+    render();
+  }
+
+  async function envoyer(path, body) {
+    const photo = body instanceof Blob;
+    try {
+      const r = await fetch(path, {method: "POST",
+        headers: {"content-type": photo ? "image/jpeg" : "application/json"},
+        body: photo ? body : JSON.stringify(body || {})});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || r.statusText);
+      recevoir(d);
+    } catch (ex) { montrer(ex.message, 3000); render(); }
+  }
+
+  // -- drawing: nodes and text only ---------------------------------------------------
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function bouton(cls, text, opts) {
+    const b = el("button", cls, text);
+    if (opts.id) b.id = opts.id;
+    if (opts.disabled) b.disabled = true;
+    if (opts.coche != null) b.dataset.coche = opts.coche;
+    if (opts.raison) b.dataset.raison = opts.raison;
+    return b;
+  }
+
+  function bandeau(cls, t, s) {
+    const d = el("div", "bandeau " + cls);
+    d.append(el("div", "t", t));
+    if (s) d.append(el("div", "s", s));
+    return d;
+  }
+
+  function footer() {
+    const f = el("div", "footer");
+    if (E) {
+      const c = E.compteur;
+      f.append(el("span", null, "Aujourd'hui : " + c.fait + " / " + c.total + " colis"),
+               el("span", null, TRANSPORTEURS.map(t => {
+                 const p = c.transporteurs[t] || {fait: 0, total: 0};
+                 return t + " " + p.fait + "/" + p.total;
+               }).join(" · ")));
+    }
+    const alerte = !enLigne ? "hors ligne"
+                 : E && E.chargement.erreur ? "Feuille : " + E.chargement.erreur
+                 : E && E.journal && E.journal.erreur ? "Journal : " + E.journal.attente + " colis pas encore envoyé(s)"
+                 : "";
+    if (alerte) f.append(el("span", "alerte", alerte));
+    return f;
+  }
+
+  // The carrier label the scan printed: the shop's own, a marked placeholder, or nothing
+  // because the printer failed. The packer must tell them apart at arm's length.
+  function etiquette(x) {
+    const texte = {carrier: "Étiquette transporteur imprimée",
+                   placeholder: "ÉTIQUETTE PROVISOIRE : ne vaut pas envoi",
+                   none: "Étiquette non imprimée"}[x.kind] || x.kind;
+    const s = el("span", "etq " + (x.kind === "carrier" ? "ok" : "ko"), texte);
+    if (x.raison) s.title = x.raison;
+    return [s, bouton("btn petit reimp", "Réimprimer", {id: "b-reimprimer"})];
+  }
+
+  function ouverte(c, fl) {
+    const reste = c.lignes.length - c.coches.filter(Boolean).length, tout = reste === 0;
+
+    const sous = el("div", "sous"), pill = el("div");
+    pill.append(el("span", "pill", c.e2));
+    if (!c.correction) sous.append(el("div", "bac", c.e4));
+    sous.append(el("div", "cmd", "Commande " + c.e1), pill);
+    if (c.correction) sous.append(el("span", "adef", "en correction (bac libéré)"));
+
+    let t, s = "";
+    if (fl) t = fl;
+    else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
+    else if (!tout) t = reste + " produit(s) à valider";
+    else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
+    else t = "Vérifiez la photo, puis validez";
+
+    const corps = el("div", "corps"), liste = el("div", "liste");
+    c.lignes.forEach((l, i) => {
+      const ok = c.coches[i], ligne = el("div", "ligne" + (ok ? " ok" : ""));
+      const cases = bouton("case", ok ? "✓" : "", {coche: String(i), disabled: c.correction});
+      cases.setAttribute("aria-label", "Cocher " + l.nom + " " + l.var);
+      ligne.append(el("span", "nom", (l.cadeau ? "🎁 " : "") + l.nom), el("span", "var", l.var), cases);
+      liste.append(ligne);
+    });
+    corps.append(liste);
+    if (c.photo) {   // the photo card appears only once a photo is taken
+      const bas = el("div", "bas"), carte = el("div", "carte"), cadre = el("div", "photo"), img = el("img");
+      img.src = c.photo;
+      img.alt = "photo du colis";
+      cadre.append(img);
+      carte.append(el("h3", null, "PHOTO COLIS"), cadre);
+      bas.append(carte, bouton("btn" + (tout ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
+      corps.append(bas);
+    }
+
+    const pied = el("div", "pied-actions");
+    if (raisons) {
+      const r = el("div", "raisons");
+      r.append(el("span", "q", "Ne part pas aujourd'hui :"),
+               ...RAISONS.map(x => bouton("btn choix" + (raison === x ? " on" : ""), x, {raison: x})),
+               bouton("btn" + (raison ? "" : " pale"), "Confirmer", {id: "b-confirmer", disabled: !raison}),
+               bouton("btn choix", "Annuler", {id: "b-annuler"}));
+      pied.append(r);
+    } else {
+      if (c.etiquette) pied.append(...etiquette(c.etiquette));
+      if (!c.termine) pied.append(bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"}));
+    }
+    return [sous, bandeau(fl ? "rouge" : "orange", t, s), corps, pied, footer()];
+  }
+
+  // ce que Catherine a renvoyé : une bande rouge par commande, touchable entre deux colis
+  function bandes() {
+    if (!E || !E.bandes || !E.bandes.length) return [];
+    const ouvert = E.mode === "ouverte" || E.mode === "correction";
+    return E.bandes.map(b => {
+      const d = el("div", "bande" + (ouvert ? "" : " touchable"),
+                   "ERREUR commande " + b.e1 + " : " + (b.e9 || ""));
+      if (!ouvert) d.dataset.bande = b.e1;
+      return d;
+    });
+  }
+
+  function render() {
+    const fl = Date.now() < flashJusqua ? flash : null;
+    let nodes;
+    if (!E) {
+      nodes = [bandeau("blanc", "Connexion…"), el("div", "corps"), footer()];
+    } else if (E.mode === "vert" && E.commande) {
+      const tr = E.commande.e2, vert = el("div", "ecran-vert");
+      vert.append(el("div", "tr" + (tr.length > 9 ? " long" : ""), tr.toUpperCase()),
+                  el("div", "msg", "Emballez, puis déposez dans le sac " + tr));
+      const x = E.commande.etiquette;
+      if (x && x.kind !== "carrier") {   // the moment the label goes on: say it is not the real one
+        const ligne = el("div", "etq-vert");
+        ligne.append(...etiquette(x));
+        vert.append(ligne);
+      }
+      nodes = (fl ? [bandeau("rouge", fl)] : []).concat([vert, footer()]);
+    } else if ((E.mode === "ouverte" || E.mode === "correction") && E.commande) {
+      nodes = ouverte(E.commande, fl);
+    } else {
+      nodes = [bandeau(fl ? "rouge" : "blanc", fl || "Scannez un bac"), el("div", "corps"), footer()];
+    }
+    $("#screen").replaceChildren(...bandes().concat(nodes));
+  }
+
+  // -- the finger -------------------------------------------------------------------
+  $("#screen").addEventListener("click", e => {
+    const bande = e.target.closest("[data-bande]");
+    if (bande) { envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    b.blur();
+    if (b.dataset.coche != null) envoyer("/poste/coche/" + b.dataset.coche);
+    else if (b.id === "b-valider") envoyer("/poste/valider");
+    else if (b.id === "b-reimprimer") envoyer("/poste/etiquette");
+    else if (b.id === "b-nepart") { raisons = true; raison = null; render(); }
+    else if (b.dataset.raison) { raison = b.dataset.raison; render(); }
+    else if (b.id === "b-confirmer") { const r = raison; raisons = false; raison = null; envoyer("/poste/nepart", {raison: r}); }
+    else if (b.id === "b-annuler") { raisons = false; raison = null; render(); }
+  });
+
+  // -- the scale of the 1024 x 768 screen ---------------------------------------------
+  function fit() {
+    const k = Math.min(innerWidth / 1024, innerHeight / 768);
+    $("#screen").style.transform = "scale(" + k + ")";
+  }
+  addEventListener("resize", fit);
+
+  // -- staying in step: WebSocket, a refetch on waking, a 15 s backstop ----------------
+  async function rafraichir() {
+    try {
+      const r = await fetch("/poste/etat");
+      if (r.ok) recevoir(await r.json());
+    } catch (e) { /* the footer already says hors ligne */ }
+  }
+  function connecter() {
+    const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+    ws.onopen = () => { enLigne = true; rafraichir(); };
+    ws.onclose = () => { enLigne = false; render(); setTimeout(connecter, 3000); };
+    ws.onmessage = ev => {
+      const m = JSON.parse(ev.data);
+      if (m.topic === "poste") recevoir(m.etat);
+    };
+  }
+  addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
+  setInterval(rafraichir, 15000);
+
+  // -- the laptop: scanner, pedal, camera ---------------------------------------------
+  if (APPAREILS) {
+    navigator.mediaDevices?.getUserMedia({video: {width: 1280, height: 720}})
+      .then(s => { $("#cam").srcObject = s; })
+      .catch(() => { montrer("Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1", 3000); render(); });
+
+    let occupe = false;
+    const photo = async () => {
+      if (occupe || !E) return;   // a pedal bounce must not send two shots
+      if (!E.commande) { montrer("Scannez un bac d'abord", 3000); render(); return; }   // silence looked like a dead pedal on the 2026-09-15 call
+      const v = $("#cam");
+      if (!v.videoWidth) { montrer("Caméra indisponible", 3000); render(); return; }
+      occupe = true;
+      try {
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+        await envoyer("/poste/pedale", await new Promise(r => c.toBlob(r, "image/jpeg", 0.85)));
+      } finally { occupe = false; }
+    };
+
+    // The scanner types the bin code then Enter; the pedal (PCsensor, mapped to F13) is a key.
+    // A scanner left in its factory US layout on a French AZERTY PC types "Qà&" for "A01" (seen
+    // at the local, 2026-09-15): e.key is what Windows made of the keys, e.code is the keys the
+    // scanner meant. Both go to the server, which keeps whichever is a bin, so typing by hand on
+    // the AZERTY keyboard (the e.key one) keeps working too.
+    let buffer = "", physique = "", minuteur = null;
+    addEventListener("keydown", e => {
+      if (e.key === "F13") { e.preventDefault(); photo(); return; }
+      if (e.key === "Enter") {
+        e.preventDefault();   // or the scanner's Enter also presses whatever button has the focus
+        const code = buffer.toUpperCase(), alt = physique;
+        buffer = physique = "";
+        if (code || alt) envoyer("/poste/scan", {code, alt});
+        return;
+      }
+      const texte = /^[a-zA-Z0-9]$/.test(e.key);
+      const touche = (e.code || "").match(/^(?:Key([A-Z])|Digit([0-9])|Numpad([0-9]))$/);
+      if (texte || touche) {
+        if (texte) buffer += e.key;
+        if (touche) physique += touche[1] || touche[2] || touche[3];
+        clearTimeout(minuteur);
+        minuteur = setTimeout(() => { buffer = physique = ""; }, 1500);
+      }
+    });
+    $("#pedale-test").hidden = false;
+    $("#pedale-test").onclick = photo;
+  }
+
+  render();
+  fit();
+  connecter();
+  rafraichir();
+})();
+</script>

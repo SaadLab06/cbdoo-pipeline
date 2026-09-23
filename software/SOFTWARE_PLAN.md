@@ -49,9 +49,9 @@ Fourteen components. Nothing else is needed to run the line.
 | 9 | Block 1 paddle diverter | ESP32 | **Not built** (motor and rail not chosen) |
 | 10 | Gantry motion, bin to coordinates | PC + FluidNC | **Built**, machine config pending |
 | 11 | Bin LEDs | WLED ESP32 | **Not built** (off-the-shelf, needs wiring order) |
-| 12 | Expedition bench app + tablet mirror + parcel photo | laptop + tablet | **Built, wired to real devices, packaged as a .exe**; tablet now shows held items and a tally |
-| 13 | Remote double check (Catherine) | browser | **Not built**, but unblocked: photos are now real files at `/photos/<order>.jpg` |
-| 14 | Carrier count | PC + tablet | **Built** |
+| 12 | Expedition bench app + tablet mirror + parcel photo | laptop + tablet | **Built, wired to real devices, packaged as a .exe**; tablet now shows held items and a tally. **Changed 2026-09-13**: no label prints on the bin scan in v1 (worker applies the carrier label by hand), and the tally reads day/carrier counts (`14 / 40 colis`, per-carrier done/total) instead of a rolling 24 h window |
+| 13 | Remote double check (Catherine) | browser | **Built 2026-09-13**: page `/check`, oldest-finished-first, verdicts (OK / Erreur / Corrigé) stored in a `checks` table, red strip shown on `/view` while an order is in error |
+| 14 | Carrier count | PC + tablet | **Built**; counter format changed 2026-09-13, see #12 |
 
 ---
 
@@ -70,8 +70,10 @@ software/
   cbdoo/api.py       FastAPI: REST for stations, WebSocket for tablets
   cbdoo/sim.py       runs a whole simulated production day
   web/fill.html      filling tablet
-  web/ship.html      expedition bench: laptop only, owns scanner + pedal + camera
-  web/view.html      expedition tablet: read-only mirror, no devices
+  cbdoo/poste.py     expedition station v1 (Lukas's mockup): state machine, reads the sheet (§9)
+  web/poste.html     expedition station v1: tablet /poste, laptop /poste?appareils=1 (§9)
+  web/ship.html      OLD expedition bench (pouch scanning at the laptop), not used since §9
+  web/view.html      OLD expedition tablet mirror, not used since §9
   web/devices.html   install check: scanner suffix, pedal key, camera, LAN address
   desktop/*.bat      double-click launchers for the expedition laptop
   firmware/station17/ ESP32 cycle controller
@@ -111,7 +113,7 @@ python -m cbdoo.sim --orders 130 --seed 7 -v
 uvicorn cbdoo.api:app --host 0.0.0.0 --port 8000
 ```
 
-Then the tablets point at `http://<pc>:8000/fill` and `/ship`. There is no app to
+Then the tablets point at `http://<pc>:8000/fill` and `/poste`. There is no app to
 install and no APK to sign: Fully Kiosk opens a URL.
 
 ---
@@ -124,14 +126,14 @@ that looks finished and is wrong in a way nobody notices until a customer does.
 | Not built | The missing fact |
 |---|---|
 | ~~**n8n WooCommerce workflow**~~ | **Answered and built 2026-09-11** by reading the live shop: size is the `pa_quantite` line-item meta (`"20-grammes"`), variety is the decorated line-item name. Built as a poller in `cbdoo/woo.py` rather than an n8n workflow, because the line PC has no inbound route from the internet and pulling needs neither a tunnel nor a second daemon. |
-| ~~**Carrier label printing**~~ | **Answered 2026-09-11 by reading the live shop: the accounts already exist and the labels are already made.** Colissimo (La Poste `lpc` plugin), Chronopost (own plugin + REST namespace) and GLS are all live; 13 of 14 completed orders sampled already carried a parcel number issued by the carrier. Calling a carrier from here would book the SAME parcel a second time, so `cbdoo/carrier.py` only ever reads. The one real gap is that the WooCommerce REST API does not expose the stored label file: `software/wordpress/cbdoo-label-endpoint.php` closes it (add `&probe=1` and it reports where it looked and what it found), and the plugin's label format must be set to ZPL. **Wired 2026-09-11**: set `CBDOO_WOO_URL` and `CBDOO_LABEL_TOKEN` and the real label prints on the bin scan with no code change; `python -m cbdoo.carrier check <order>` proves it before a parcel is packed; a failed fetch prints the placeholder carrying the reason rather than printing nothing, and both screens say `ÉTIQUETTE PROVISOIRE` so a parcel cannot ship on unquestioned paper. |
+| ~~**Carrier label printing**~~ | **Answered 2026-09-11 by reading the live shop: the accounts already exist and the labels are already made.** Colissimo (La Poste `lpc` plugin), Chronopost (own plugin + REST namespace) and GLS are all live; 13 of 14 completed orders sampled already carried a parcel number issued by the carrier. Calling a carrier from here would book the SAME parcel a second time, so `cbdoo/carrier.py` only ever reads. The one real gap is that the WooCommerce REST API does not expose the stored label file: `software/wordpress/cbdoo-label-endpoint.php` closes it (add `&probe=1` and it reports where it looked and what it found), and the plugin's label format must be set to ZPL. **Wired 2026-09-11, switched off 2026-09-13.** Set `CBDOO_WOO_URL` and `CBDOO_LABEL_TOKEN` and the real label prints on the bin scan with no code change; `python -m cbdoo.carrier check <order>` proves it before a parcel is packed; a failed fetch prints the placeholder carrying the reason rather than printing nothing, and both screens say `ÉTIQUETTE PROVISOIRE` so a parcel cannot ship on unquestioned paper. **Agreed with Lukas 2026-09-13: this stays off for v1.** Nothing prints on the bin scan and the worker sticks the carrier label on by hand, exactly as before the station existed. Turning the two variables above back on is v2, once the bench has been running a while; the code and the WordPress snippet do not change. |
 | **A4 delivery note** | ~~The commercial and legal template.~~ **Decided 2026-09-09: not printing one.** 6 s per parcel and an A4 printer, for a second copy of an invoice the shop already emails. If B2B needs a *bon de livraison*, batch-print per trolley, not per parcel. |
 | **Scale protocol byte formats** | Parsers for KERN, Radwag and G&G are written from their documented protocol families, not from bytes off a real unit. `python -m cbdoo.scales capture COM3 --seconds 30` dumps the real lines; paste ten into `SAMPLES` and the tests confirm it. Budget 20 minutes, not a day. |
 | **FluidNC machine config** | Steps per mm, homing direction, soft limits. These come from the built frame. |
 | **Block 1 paddle firmware** | The motor and rail are not chosen. The logic is trivial once they are: step to the tray for the active run, and only when `run_boundaries()` says the run changed. That function already exists and is tested. |
 | **WLED bin mapping** | Which LED index is bin A1. Physical wiring order. |
 | **ZPL label layout** | Stock dimensions, Karol's design, the CBD legal text block. The generator works; the coordinates are placeholders expressed in mm so relaying out is arithmetic. |
-| **Remote double-check page** | ~~Where parcel photos live~~. Answered 2026-09-09: `data/photos/<order>.jpg`, served at `/photos/<order>.jpg`. The page itself is now an afternoon whenever Catherine needs it. |
+| ~~**Remote double-check page**~~ | ~~Where parcel photos live~~. Answered 2026-09-09: `data/photos/<order>.jpg`, served at `/photos/<order>.jpg`. **Built 2026-09-13**: `/check` reads those same files over the Wi-Fi, no password, same as `/view`. Verdicts (OK / Erreur / Corrigé) land in a `checks` table; an Erreur shows a red strip on `/view` naming the order and carrier, and it clears the moment Catherine clicks Corrigé. |
 | **Station 17 timings** | Settle window, cylinder strokes, gate pulse. Guesses, marked `CALIBRATE` in the sketch. Bring it up with the pusher disconnected. |
 
 ---
@@ -148,6 +150,11 @@ The simulator clears a 130-order day in **two waves**. The software now allocate
 waves and reports a backlog rather than silently dropping orders. What this needs from
 the floor: shipping has to keep pace, or the line stalls waiting for a free bin. If
 Lukas wants one wave, the matrix needs about 130 bins after all.
+
+**Bin codes changed 2026-09-13** to match the codes already written on the physical
+shelves instead of the software's own A1..K10: unit letter, then level 0 (top) to 4,
+then position 1-8, so shelf A is A01..A48. `CBDOO_BIN_UNITS` (default 1, shelf A only)
+sets how many units the allocator uses until the rest of the shelves are wired in.
 
 **2. Only print labels for orders that have a bin.**
 Printing ahead of allocation manufactures pouches the gantry cannot deliver, which all
@@ -226,9 +233,9 @@ reading the code.* The break is one link earlier than described above, and worse
 **`LineService.attach_scales()` is never called from anywhere** (`grep -rn attach_scales
 --include=*.py` returns only its own definition). So no bridge thread ever starts, and
 the whole chain is dead from the first link: no `scale.reading` reaches `fill.html`, so
-its four scale cards stay on `—` forever; `GET /scales` returns `{}`; and `GET
-/scale/1` returns `-1`, which the station-17 firmware treats as a reject **every
-cycle**. Confirmed against the running exe, not inferred. The simulator stays green
+its four scale cards never update, stuck on the page's placeholder dash forever; `GET
+/scales` returns `{}`; and `GET /scale/1` returns `-1`, which the station-17 firmware
+treats as a reject **every cycle**. Confirmed against the running exe, not inferred. The simulator stays green
 because it calls `svc.fill_verdict()` directly in Python and never touches the HTTP or
 event path at all, so it cannot see any of this. The fix still needs the same bench
 visit (which COM port, which protocol, which scale is which), so it stays unpatched,
@@ -385,16 +392,99 @@ For Karol / Michal:
     printers` lists the queue names and `... test --to <target>` prints one label.
     `CBDOO_PRINTER` replaces `CBDOO_PRINTER_HOST` / `_PORT`.
 
-11. **The three WordPress actions for the carrier label. PARKED 2026-09-11 until the
-    bench passes its acceptance run against the real scanner, pedal, camera and
-    printer** (`docs/EXPEDITION_SETUP_GUIDE.md` section 8). Nothing here is unknown;
-    turning a live shop on while the bench hardware is still unproven would just mean
-    debugging two things at once. When it is time, paste
+11. **The three WordPress actions for the carrier label. OFF for v1, planned for v2**
+    (`docs/EXPEDITION_SETUP_GUIDE.md` section 4). Agreed with Lukas 2026-09-13: v1
+    ships with nothing printing on the bin scan, the worker sticks the carrier label on
+    by hand as before, and reading the real label out of WordPress waits until the
+    bench has been running a while. Nothing here is unknown; when it is time, paste
     `software/wordpress/cbdoo-label-endpoint.php` into Code Snippets, define
     `CBDOO_LABEL_TOKEN` in `wp-config.php`, set the Colissimo plugin's label format to
-    ZPL. Not a decision, and nothing on the bench changes when it lands: two
-    environment variables and a restart. It is the last thing between the expedition
-    bench and full production.
+    ZPL. Not a decision, and nothing else on the bench changes when it lands: two
+    environment variables and a restart.
 
 Not blocking anything tonight: the 1 g tare sample (component already refuses that
 format). Photo storage is answered (§4).
+
+---
+
+## 9. The expedition station v1: Lukas's mockup (built 2026-09-15)
+
+Lukas sent his own clickable mockup of the tablet (`html/poste-expedition-lot1-6.html`)
+and said the process tables are not accurate: the mockup is the target. The station was
+rebuilt to it as a separate piece. `ship.html` / `view.html` (pouches ticked at the laptop,
+the tablet as a mirror) are untouched and no longer used by the bench.
+
+| Piece | What |
+|---|---|
+| `cbdoo/poste.py` | the state machine: scan, tick, pedal, validate, green screen, "Ne part pas aujourd'hui", the day counter. Tables `poste_commandes` and `poste_photos` in the same `data/cbdoo.db` |
+| `web/poste.html` | one 1024 x 768 screen. Tablet: `http://<laptop>:8000/poste` (touch). Laptop: `http://localhost:8000/poste?appareils=1` (scanner, pedal F13, camera) |
+| `tests/test_poste.py` | the mockup's rules, the grouping of the sheet into orders, the HTTP routes |
+
+**The orders come from the client's Google Sheet, never from WooCommerce and never from
+this station's own bin allocation.** `commandes_de_la_feuille()` runs the label button's
+reader (`label_button/button.py`): the bins from "DB - Order / emplacement", the lines from
+the labels of each bin (a box becomes its bags, a gift note its bag, quantity 2 two lines),
+the carrier from the export's "Shipping Method Title". Which sheet and which key: the
+button's own `label_button/config.json` (next to the exe when packaged, or `CBDOO_FEUILLE`).
+The sheet is read when the first page opens, and again when a scanned bin is unknown (at
+most every 10 s).
+
+Verified 2026-09-15 over real HTTP on the day's 34 real orders (the sheet copy): read in
+19 s; A11 opened order 453621 with its 🎁 gift line; the pedal was refused before the ticks;
+A12 was refused with "Terminez le colis en cours"; photo, validate, green screen; A12 opened
+from the green screen; "Ne part pas" freed A12 and the counter went to 1 / 33. 258 tests pass.
+The packaged `cbdoo-station.exe` (91.6 MB, 10:55 build) passed the same run over HTTP;
+`CBDOO-Station.zip` = the exe, `desktop\*.bat`, and `label_button\config.json` + the key.
+
+Defaults chosen instead of questions, to say at the test with Lukas:
+- "Point Relais (24h)" and "Livraison Domicile (24h)" name no carrier; they count as
+  Chronopost (`poste.transporteur`).
+- An unknown or finished bin is ignored without a message, exactly as the mockup does.
+- The day counter is shown (the mockup marks it v2).
+- A box is its own label line, then one line per bag (the team's EXPORT ÉTIQUETTE layout,
+  since 2026-09-15 afternoon).
+- After a restart the packer scans the bin again; ticks and photos are kept.
+
+Not in v1: Catherine's check of these parcels, the 18h Slack recap.
+
+**Carrier label on the scan ("v2" in Lukas's table): built 2026-09-15, OFF until the shop is
+ready.** `Poste(etiquette=carrier.from_env().zpl_for, imprimer=line.printer)`. On the bin
+scan the tablet shows the order at once, then the shop's own label is fetched (4 s max,
+outside the lock) and spooled to the printer chosen on the devices page (section 6). A failed
+fetch prints the marked placeholder with the reason on it; a dead printer never blocks the
+parcel; the tablet says which of the three happened and has "Réimprimer"
+(`POST /poste/etiquette`). Switched on by `CBDOO_WOO_URL` and `CBDOO_LABEL_TOKEN` once Karol has
+done item 11's three WordPress steps. The installed station (`--app`, since 2026-09-15 evening)
+does not read `start-expedition.bat`, so those two values then need a home it reads.
+Until then nothing prints on the scan, as agreed with Lukas.
+
+**First run on the real bench (2026-09-15, call with Lukas).** Camera, network and the tablet
+address were fine. Two devices were not:
+- **The scanner is in its factory US layout and the laptop is French AZERTY**: scanning A01
+  typed "Qà&". The station now reads both: the page sends the typed text (`code`) and the
+  physical keys (`alt`, from `e.code`), and `Poste._choisir` keeps whichever is a bin, so a
+  hand-typed bin on the AZERTY keyboard still works. The check page says so in step 2 instead of
+  "Saisie lente" (its speed test also wanted more than 3 characters, and a bin QR has 3).
+- **The pedal sends its factory "b"**, not F13. It must be remapped in the PCsensor FootSwitch
+  utility; the check page now names the lone key in step 3. Until then: "Pédale (test)".
+
+Result of that run: the whole parcel flow works on the real bench (scan, ticks, photo, validate,
+green screen, day counter). Pedal remapped in PCsensor FootSwitch 7.4.4: Key1 "b" -> F13, **Single
+trigger** (continuous would repeat the photo while the foot stays down). The Zebra prints from the
+check page but at the wrong size (label stock still to measure). Shipping label on the scan:
+postponed. Still unproven: a real QR scan opening an order (the only label at hand was A01, a
+level-0 bin the sheet does not use).
+
+**Go live (2026-09-15 evening).** The bench reads the real sheet as Viewer (robot canEdit False,
+`scripts/check_sheet_readonly.py`) and ships as an installer, `CBDOO-Station-Setup.exe`
+(`cbdoo-station.iss`, `make_station_setup.py`): desktop icon, no console window, data in
+`%LOCALAPPDATA%\CBDOO Station`, firewall rule for the tablet. State and steps:
+`software/HANDOFF_2026-09-15_bench_golive.md`, smoke test `tests/e2e_poste_exe.py`.
+
+**Parcel journal (built 2026-09-15 evening).** Every validated parcel (and every "Ne part pas")
+becomes one row in a CBDOO Google Sheet with its photo in Drive: `cbdoo/journal.py` (SQLite outbox
++ sender thread, never blocks the bench) POSTs to an Apps Script web app,
+`software/google/journal_colis.gs`, because the robot service account has no Drive storage
+(upload refused, tested). Columns follow Lukas's fields (E1 Commande, E2 Transporteur, E3
+Produits, E4 Bac, E6 Photo, E7 Heure, E10 Raison) plus Contrôle and Note d'erreur (E9) for the
+check. Off until the config has `journal_url`. Setup: handoff section 7.

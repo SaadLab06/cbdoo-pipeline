@@ -95,9 +95,15 @@ def build_batch(labels: list[str]) -> str:
     return "\n".join(labels)
 
 
-#: Bin labels are their own stock: small, and stuck on the end of a crate.
-#: PLACEHOLDER until someone measures the white label already on the bins.
-BIN_STOCK = LabelStock(width_mm=50.0, height_mm=30.0)
+#: Bin labels are their own stock: the white label already on the bins, measured by
+#: CBDOO at 85 x 68 mm (2026-09-13), plus 1 mm on each side (asked 2026-09-15).
+#: scripts/bin_labels_pdf.py prints the same size.
+BIN_STOCK = LabelStock(width_mm=87.0, height_mm=70.0)
+
+#: The roll on the expedition bench printer, i.e. the carrier label roll, measured by
+#: CBDOO at 98 x 150 mm (2026-09-13). Narrower than the usual 100 x 150, and that
+#: matters: anything laid out 100 mm wide loses an edge on this roll.
+CARRIER_STOCK = LabelStock(width_mm=98.0, height_mm=150.0)
 
 
 def build_bin_label(bin_id: str, stock: LabelStock = BIN_STOCK) -> str:
@@ -130,7 +136,7 @@ def build_bin_label(bin_id: str, stock: LabelStock = BIN_STOCK) -> str:
 
 def build_carrier_placeholder(order_no: str, bin_id: str, carrier: str | None = None,
                               reason: str | None = None,
-                              stock: LabelStock = DEFAULT_STOCK) -> str:
+                              stock: LabelStock = CARRIER_STOCK) -> str:
     """A stand-in for the carrier label, so the bench can be rehearsed without an account.
 
     >>> THIS IS NOT A SHIPPING LABEL AND MUST NEVER BE TREATED AS ONE. <<<
@@ -303,7 +309,9 @@ def windows_printers() -> list[str]:
         win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS)]
 
 
-TEST_LABEL = build_label("CB-TEST-1", "TEST", 10, "0000", location="A-1")
+# Printed from the devices page, so on the bench roll, not the pouch stock.
+TEST_LABEL = build_label("CB-TEST-1", "TEST", 10, "0000", location="A-1",
+                         stock=CARRIER_STOCK)
 
 
 def _main(argv: list[str] | None = None) -> int:

@@ -11,6 +11,12 @@ uvicorn[standard]>=0.30
 pydantic>=2.7
 pyserial>=3.5          # scales only; the whole decision layer imports and tests without it
 
+# the expedition station reads the client's Google Sheet through the label button
+# (cbdoo/poste.py imports label_button/button.py)
+openpyxl>=3.1
+google-api-python-client>=2.100
+google-auth>=2.20
+
 # Only for a USB label printer (a `windows:<queue>` printer target). A network printer
 # is a plain socket and needs nothing. Windows only, so it is not a hard requirement:
 #   pip install pywin32

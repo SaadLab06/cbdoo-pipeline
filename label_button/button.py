@@ -1,0 +1,596 @@
+"""Doypack label button: PROCESS CBDOO section 8, after the team's usual export.
+
+The team keeps exporting from WooCommerce, because that export ticks "État d'export" and
+the team reads that column. The button then does the copy-paste the team does by hand:
+it pastes the export into the Google Sheet and sets the first bin, waits until the sheet
+has calculated exactly as it does today, takes the label list back, adds the boxes and
+the gift notes (step 4.b), checks everything and writes the EXPORT ÉTIQUETTE file.
+
+The sheet stays the brain. Nothing here recalculates a bin, a batch or a gift, so when
+the sheet changes (a new box, a new gift tier, a new formula) the button follows.
+
+    python label_button/button.py --export "<export>.xlsx"
+    python label_button/button.py --offline "<downloaded sheet>.xlsx" --first-bin A11
+
+Setup and the test plan: label_button/PLAN.md.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.utils import column_index_from_string
+
+HERE = Path(__file__).resolve().parent
+
+# Some tab names are longer than Excel's 31 characters, so a downloaded copy shows them cut
+# short. Tabs are matched exactly first, then by prefix.
+# The live names (read 2026-09-15). The paste tab ends with " -": "Commande du jour - export
+# commande" without it is a hidden QUERY tab ("Sheet74" in a download) and must never be cleared.
+TABS = {
+    "paste": "Commande du jour - export commande -",
+    "first_bin": "Paramètre - 1er bac à définir",
+    "active_bins": "Technical - liste des bacs",
+    "report": "Report - Liste etiquettes",
+    "kdo": "Report - Liste etiquettes - KDO notes commande",
+    "boxes": "ContenuBox - pour étiquettes",
+    "order_bins": "DB - Order / emplacement",
+}
+EXPORT_WIDTH = 44  # A:AR, the WooCommerce export the paste tab holds
+LABEL_WIDTH = 10   # A:J of "Report - Liste etiquettes"
+HEADER_WIDTH = 13  # A1:M1: the team's file keeps L1:M1, "Dernier emplacement utilisé :" and the last bin
+MISSING = {"", "#N/A", "#REF!", "#VALUE!", "#ERROR!", "#NAME?", "#DIV/0!"}
+CHECKED = [(0, "bac"), (1, "produit"), (2, "quantité"), (3, "batch"), (4, "catégorie"),
+           (7, "nom produit"), (8, "poids")]
+CHECKED_BOX = [(0, "bac"), (1, "produit"), (2, "quantité"), (7, "nom produit")]  # a box's own label has no batch
+# Codes typed after the bin in the team's EXPORT ÉTIQUETTE of 2026-09-14 (C26.BSD). Other boxes get
+# their initials until Lukas gives the list; config.json "box_suffixes" wins over both.
+BOX_CODES = {"BOX SMALL BUD DÉCOUVERTE": "BSD", "BOX WENEED 5g": "BWN", "BOX WENEED 20g": "BWN"}
+# The team's own file name and tab (2026-09-14): what their ZDesigner label prints from.
+LABEL_FILE, LABEL_TAB = "EXPORT ETIQUETTE.xlsx", "Feuil1"
+GIFT = "🎁"
+# An option given without a path: the file is found in Downloads. A sentinel object, not a
+# string: argparse runs a string const through type=Path, and "auto" became a file name.
+AUTO = object()
+# (tab, cells) the result is read from. The KDO tab's QUERY starts at A6.
+RESULT_RANGES = [("report", "A1:M"),("kdo", "A6:I"), ("boxes", "A1:I"), ("order_bins", "A2:B")]
+
+
+class LabelError(Exception):
+    """A reason to stop before anything is produced, worded for the operator."""
+
+
+def cell_text(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d %H:%M:%S")
+    return str(v).strip()
+
+
+def pad(row, width: int) -> list:
+    row = list(row)[:width]
+    return row + [""] * (width - len(row))
+
+
+def norm(s) -> str:
+    """Compare names the way a person reads them: no accents, no case, single spaces."""
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", s).strip().upper()
+
+
+def xlsx_name(name: str) -> str:
+    """The name a tab gets in a downloaded .xlsx: Excel drops / \\ ? * [ ] : and cuts at 31."""
+    return re.sub(r"[/\\?*\[\]:]", "", name)[:31]
+
+
+def resolve_tab(titles: list[str], name: str) -> str:
+    """Exact names only: a prefix match once picked the QUERY tab as the paste tab. A downloaded
+    copy's cut name is accepted too, for the offline replay."""
+    for candidate in (name, xlsx_name(name)):
+        if candidate in titles:
+            return candidate
+    raise LabelError(f"onglet « {name} » introuvable dans la feuille : a-t-il été renommé ?")
+
+
+# --------------------------------------------------------------------------------------
+# The export
+# --------------------------------------------------------------------------------------
+
+def _first_cell(ws):
+    return next(ws.iter_rows(min_row=1, max_row=1, max_col=1, values_only=True), (None,))[0]
+
+
+def find_export(folder: Path) -> Path:
+    """Newest WooCommerce export in the folder: an .xlsx with one tab and "Order Number" in
+    A1. A downloaded copy of the whole sheet also starts with "Order Number", but it has many
+    tabs, so it is never picked by accident."""
+    for path, wb in _newest_workbooks(folder):
+        if len(wb.worksheets) == 1 and _first_cell(wb.worksheets[0]) == "Order Number":
+            return path
+    raise LabelError(f"aucun export WooCommerce (.xlsx avec « Order Number » en A1) dans {folder}.")
+
+
+def find_sheet_copy(folder: Path) -> Path:
+    """Newest copy of the whole sheet downloaded as .xlsx, for tests: it has the paste tab and
+    the report tab. Nothing to type, and no emoji file name to paste into a terminal."""
+    for path, wb in _newest_workbooks(folder):
+        names = wb.sheetnames
+        if xlsx_name(TABS["report"]) in names and xlsx_name(TABS["paste"]) in names:
+            return path
+    raise LabelError(f"aucune copie téléchargée de la feuille (.xlsx avec l'onglet "
+                     f"« {TABS['report']} ») dans {folder}.")
+
+
+def _newest_workbooks(folder: Path):
+    """(path, workbook) for every readable .xlsx in the folder, newest first."""
+    files = sorted((p for p in folder.glob("*.xlsx") if not p.name.startswith("~$")),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    for path in files:
+        try:
+            wb = load_workbook(path, read_only=True)
+        except Exception:  # noqa: BLE001  a locked or broken file is simply skipped
+            continue
+        try:
+            yield path, wb
+        finally:
+            wb.close()
+
+
+def _export_value(v):
+    """What a paste gives the sheet: numbers stay numbers, dates become readable text."""
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str) and v.startswith(("=", "+", "@")):
+        # the sheet would read these as formulas (a phone "+32..." becomes "=+32..."): text
+        # a customer typed must never run as a formula in the team's sheet
+        return "'" + v
+    return v if isinstance(v, (int, float, str)) else str(v)
+
+
+def read_export(path: Path) -> list[list]:
+    """The export as the team pastes it: header row included, the 44 export columns. The
+    first tab whose A1 is "Order Number" is used, so a downloaded sheet works too."""
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = next((w for w in wb.worksheets if _first_cell(w) == "Order Number"), None)
+        if ws is None:
+            raise LabelError(f"{path.name} n'est pas un export WooCommerce (pas de « Order Number » en A1).")
+        rows = [pad([_export_value(v) for v in row], EXPORT_WIDTH)
+                for row in ws.iter_rows(values_only=True)]
+    finally:
+        wb.close()
+    rows = [r for r in rows if any(v != "" for v in r)]
+    if len(rows) < 2:
+        raise LabelError(f"{path.name} ne contient aucune commande.")
+    return rows
+
+
+def orders_in(export_rows) -> set[str]:
+    return {cell_text(r[0]) for r in export_rows[1:] if cell_text(r[0])}
+
+
+# --------------------------------------------------------------------------------------
+# The sheet: the real one through Google, or a downloaded copy for offline tests
+# --------------------------------------------------------------------------------------
+
+def a1(tab: str, cells: str) -> str:
+    return "'" + tab.replace("'", "''") + "'!" + cells
+
+
+def robot_email(credentials: Path) -> str:
+    """The button's own Google address (a service account), read from its key file. The button
+    is not a person: it runs alone on the production PC, so the sheet is shared with this
+    address, not with anyone's Gmail."""
+    if not credentials.exists():
+        raise LabelError(f"clé Google introuvable : {credentials} (voir PLAN.md, test B).")
+    return json.loads(credentials.read_text(encoding="utf-8"))["client_email"]
+
+
+def google_call(request, email: str):
+    """Send one Sheets API request, and turn "no access" into what to do about it."""
+    from google.auth.exceptions import RefreshError
+    from googleapiclient.errors import HttpError
+
+    try:
+        return request.execute()
+    except RefreshError as err:
+        # Google refuses the key itself: a PC clock a few minutes off (met 2026-09-15, 12 min
+        # fast) or a key deleted in Google Cloud
+        raise LabelError(
+            "Google refuse la clé du bouton. Le plus souvent l'horloge du PC n'est pas à l'heure : "
+            "Paramètres Windows > Heure et langue > Date et heure > « Définir l'heure "
+            "automatiquement » > Synchroniser maintenant, puis relancer. Sinon la clé a été "
+            f"supprimée dans Google Cloud : en créer une nouvelle. ({err.args[0]})") from err
+    except HttpError as err:
+        if err.resp.status in (403, 404):
+            raise LabelError(
+                f"Google refuse l'accès ({err.resp.status}). Vérifiez : la copie est partagée avec "
+                f"{email} en Éditeur, l'ID dans config.json est celui de la copie, et « Google "
+                "Sheets API » est activée dans le projet Google Cloud.") from err
+        raise
+
+
+class GoogleSheet:
+    """The Google Sheet through the Sheets API, signed in as the button's service account."""
+
+    writable = True
+
+    def __init__(self, spreadsheet_id: str, credentials: Path):
+        from google.oauth2 import service_account
+        from googleapiclient.discovery import build
+
+        self.email = robot_email(credentials)
+        creds = service_account.Credentials.from_service_account_file(
+            str(credentials), scopes=["https://www.googleapis.com/auth/spreadsheets"])
+        self.api = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets()
+        self.id = spreadsheet_id
+        meta = self._run(self.api.get(spreadsheetId=spreadsheet_id,
+                                      fields="properties.title,sheets.properties.title"))
+        self.title = meta["properties"]["title"]
+        self.titles = [s["properties"]["title"] for s in meta["sheets"]]
+
+    def _run(self, request):
+        return google_call(request, self.email)
+
+    def get_many(self, ranges):
+        # one request for all ranges: the wait loop reads every few seconds and the API
+        # allows 60 reads a minute
+        res = self._run(self.api.values().batchGet(
+            spreadsheetId=self.id, ranges=[a1(t, c) for t, c in ranges],
+            valueRenderOption="FORMATTED_VALUE"))
+        return [[[cell_text(v) for v in row] for row in vr.get("values", [])]
+                for vr in res["valueRanges"]]
+
+    def get(self, tab, cells):
+        return self.get_many([(tab, cells)])[0]
+
+    def clear(self, tab, cells):
+        self._run(self.api.values().clear(spreadsheetId=self.id, range=a1(tab, cells), body={}))
+
+    def write(self, tab, cells, rows):
+        # USER_ENTERED reads the values the way a paste does: numbers, dates, text
+        self._run(self.api.values().update(spreadsheetId=self.id, range=a1(tab, cells),
+                                           valueInputOption="USER_ENTERED", body={"values": rows}))
+
+
+def _trim(rows):
+    """Like the Sheets API: no trailing empty cells, no trailing empty rows."""
+    out = []
+    for row in rows:
+        while row and row[-1] == "":
+            row = row[:-1]
+        out.append(row)
+    while out and not out[-1]:
+        out.pop()
+    return out
+
+
+class XlsxSheet:
+    """A copy of the sheet downloaded as .xlsx, read only.
+
+    Google formulas do not recalculate outside Google, so this replays the result the sheet
+    had when it was downloaded: enough to test everything that happens after the paste."""
+
+    writable = False
+
+    def __init__(self, path: Path):
+        self.wb = load_workbook(path, data_only=True)
+        self.title = path.stem
+        self.titles = self.wb.sheetnames
+
+    def get_many(self, ranges):
+        return [self.get(t, c) for t, c in ranges]
+
+    def get(self, tab, cells):
+        m = re.fullmatch(r"([A-Z]+)(\d*)(?::([A-Z]+)(\d*))?", cells)
+        if not m:
+            raise ValueError(f"range not understood: {cells}")
+        c1, r1, c2, r2 = m.groups()
+        ws = self.wb[tab]
+        min_col = column_index_from_string(c1)
+        max_col = column_index_from_string(c2) if c2 else min_col
+        min_row = int(r1) if r1 else 1
+        max_row = int(r2) if r2 else (min_row if r1 and not c2 else ws.max_row)
+        rows = [[cell_text(v) for v in row] for row in ws.iter_rows(
+            min_row=min_row, max_row=max_row, min_col=min_col, max_col=max_col, values_only=True)]
+        return _trim(rows)
+
+
+def read_results(sheet, tabs) -> dict:
+    values = sheet.get_many([(tabs[k], cells) for k, cells in RESULT_RANGES])
+    return dict(zip((k for k, _ in RESULT_RANGES), values))
+
+
+def wait_for_sheet(sheet, tabs, orders, first_bin, timeout=120.0, pause=4.0,
+                   sleep=time.sleep, now=time.monotonic) -> dict:
+    """Read until the sheet has taken the pasted export into account and stopped moving.
+
+    Taken into account: every order it gave a bin is one of the orders pasted (yesterday's
+    orders are gone), and the first order has the first bin typed (the same export clicked
+    again with another first bin shows the same orders with the old bins until the sheet
+    recalculates). Stopped moving: two reads in a row give the same result. An order the
+    sheet has not binned yet is caught afterwards as a problem, so a read taken too early
+    blocks the labels instead of producing a short list."""
+    deadline, last = now() + timeout, None
+    while True:
+        snap = read_results(sheet, tabs)
+        binned = {r[0] for r in snap["order_bins"] if r and r[0]}
+        bins = {r[1].replace(GIFT, "") for r in snap["order_bins"] if len(r) > 1}
+        fresh = bool(binned) and binned <= orders and first_bin in bins
+        if fresh and snap == last:
+            return snap
+        if now() >= deadline:
+            raise LabelError(f"la feuille n'a pas fini de calculer après {int(timeout)} s. "
+                             "Rien n'est produit : relancez le bouton.")
+        last = snap if fresh else None
+        sleep(pause)
+
+
+# --------------------------------------------------------------------------------------
+# Steps 4, 4.b and the final check
+# --------------------------------------------------------------------------------------
+
+def parse_boxes(rows) -> dict:
+    """"ContenuBox - pour étiquettes", the catalogue of every box: a title row (the box name in
+    A, the box's own label in B..I), one row per bag in B..I, then a blank row. A report line
+    names a box as in A ("BOX WENEED 5G") or as in B ("BOX DECOUVERTE WENEED 20G"); B only when
+    no other box shares it ("BOX SIGNATURE" is the 5, 10 and 20 g)."""
+    found, current = [], None
+    for row in rows[1:]:
+        row = pad(row, 9)
+        if row[0]:
+            current = {"title": row[0], "row": row, "bags": [], "pos": len(found)}
+            found.append(current)
+        elif row[1] and current is not None:
+            current["bags"].append(row)
+        else:
+            current = None
+    boxes = {}
+    for box in found:
+        boxes.setdefault(norm(box["title"]), box)
+    b_names = [norm(box["row"][1]) for box in found]
+    for box, name in zip(found, b_names):
+        if name.startswith(("BOX ", "PACK ")) and b_names.count(name) == 1:
+            boxes.setdefault(name, box)
+    return boxes
+
+
+def box_suffix(title: str, overrides: dict | None = None) -> str:
+    """The code after the bin on a box's labels (C26.BSD): config.json first, then the codes the
+    team uses, else the box's initials (BOX PARTAGE = BP)."""
+    for codes in (overrides or {}, BOX_CODES):
+        wanted = {norm(k): v for k, v in codes.items()}
+        if norm(title) in wanted:
+            return wanted[norm(title)]
+    words = norm(re.split(r"\s+-\s+|\(", title)[0]).split()
+    return "".join(w[0] for w in words if w[0].isalpha())
+
+
+def _batch_key(batch: str):
+    if re.fullmatch(r"\d+([.,]\d+)?", batch):
+        return (0, float(batch.replace(",", ".")))
+    return (1, batch)
+
+
+def _order(a, b) -> int:
+    """The report's own QUERY order: type 1 and type 2 descending, then batch, then product.
+    Google compares text without case or accents: "CBD Small" comes before "CBD hydro"."""
+    for i in (4, 6):
+        x, y = norm(a[i]), norm(b[i])
+        if x != y:
+            return -1 if x > y else 1
+    for x, y in ((_batch_key(a[3]), _batch_key(b[3])), (norm(a[1]), norm(b[1]))):
+        if x != y:
+            return -1 if x < y else 1
+    return 0
+
+
+def _missing(labels, checked) -> list[str]:
+    problems = []
+    for lab in labels:
+        missing = [name for i, name in checked if lab[i] in MISSING]
+        if missing:
+            problems.append(f"{lab[0] or '?'} « {lab[1] or lab[7]} » : {', '.join(missing)} manquant.")
+    return problems
+
+
+def build_labels(report, kdo, boxes, box_suffixes=None):
+    """The list the team builds by hand in EXPORT ÉTIQUETTE, as read off their file of
+    2026-09-14: the report in the sheet's order; each gift note next to its product, ".nt"
+    after the bin; then every box at the end, its own label then its bags, "bin.CODE", in
+    ContenuBox order. Then the final check.
+
+    Returns (header, labels, problems). Any problem stops the print."""
+    header = pad(report[0], HEADER_WIDTH) if report else [""] * HEADER_WIDTH
+    labels, blocks, problems = [], [], []
+    for n, row in enumerate(report[1:]):
+        row = pad(row, LABEL_WIDTH)
+        if not row[0]:
+            continue  # the "sum" line under the header: the row the document deletes
+        box = boxes.get(norm(row[1]))
+        if box is None:
+            if norm(row[1]).startswith(("BOX ", "PACK ")):
+                problems.append(f"{row[0]} « {row[1]} » : box absente de « ContenuBox ».")
+            else:
+                labels.append(row)
+            continue
+        if not box["bags"]:
+            problems.append(f"{row[0]} « {row[1]} » : la box n'a aucun contenu dans « ContenuBox ».")
+        code = f"{row[0].replace(GIFT, '')}.{box_suffix(box['title'], box_suffixes)}"
+        blocks.append((box["pos"], n, [[code, r[1], row[2], r[3], r[4], "", r[5], r[6], r[7], ""]
+                                       for r in [box["row"]] + box["bags"]]))
+    for row in kdo:
+        row = pad(row, LABEL_WIDTH)
+        if not row[1] and row[0] in MISSING:
+            continue  # "#N/A" alone: no gift note in these orders
+        if row[0] not in MISSING:
+            row[0] = f"{row[0].replace(GIFT, '')}.nt"
+        # Next to the same product, like the team. A product not in the report is slotted into
+        # the sheet's order rather than re-sorting it and risking a disagreement with Google.
+        at = next((i for i, lab in enumerate(labels) if row[7] and norm(lab[7]) == norm(row[7])), None)
+        if at is None:
+            at = next((i for i, lab in enumerate(labels) if _order(row, lab) < 0), len(labels))
+        labels.insert(at, row)
+    problems += _missing(labels, CHECKED)
+    for _, _, (title, *bags) in sorted(blocks, key=lambda b: b[:2]):
+        problems += _missing([title], CHECKED_BOX) + _missing(bags, CHECKED)
+        labels += [title, *bags]
+    return header, labels, problems
+
+
+def check_first_bin(active_rows, first_bin: str, n_orders: int) -> None:
+    active = [cell_text(r[0]) for r in active_rows if r and cell_text(r[0])]
+    if first_bin not in active:
+        raise LabelError(f"le bac {first_bin} n'est pas coché dans « Technical - BACS OK ».")
+    room = len(active) - active.index(first_bin)
+    if n_orders > room:
+        raise LabelError(f"{n_orders} commandes mais seulement {room} bacs actifs à partir de {first_bin}.")
+
+
+def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_sheet) -> dict:
+    """Paste, let the sheet calculate, read the result back. A downloaded copy cannot
+    recalculate, so it is replayed as it was instead of written to."""
+    tabs = {k: resolve_tab(sheet.titles, name) for k, name in TABS.items()}
+    orders = orders_in(export_rows)
+    check_first_bin(sheet.get(tabs["active_bins"], "A1:A"), first_bin, len(orders))
+    if sheet.writable:
+        sheet.write(tabs["first_bin"], "B3", [[first_bin]])
+        sheet.clear(tabs["paste"], "A:AR")
+        sheet.write(tabs["paste"], "A1", export_rows)
+        snap = wait(sheet, tabs, orders, first_bin)
+    else:
+        snap = read_results(sheet, tabs)
+    header, labels, problems = build_labels(snap["report"], snap["kdo"],
+                                            parse_boxes(snap["boxes"]), box_suffixes)
+    bins = {r[0]: r[1] for r in snap["order_bins"] if len(r) > 1 and r[0]}
+    no_bin = sorted(orders - set(bins))
+    if no_bin:
+        problems.append(f"commande(s) sans bac dans la feuille : {', '.join(no_bin)}.")
+    return {"orders": orders, "header": header, "labels": labels,
+            "problems": problems, "bins": bins}
+
+
+# --------------------------------------------------------------------------------------
+# The click
+# --------------------------------------------------------------------------------------
+
+def load_config(path: Path) -> dict:
+    """config.json is only needed for the real run (the copy's ID): offline tests and --who
+    work without it."""
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def guard_copy(sheet, allow_live: bool) -> None:
+    """Until the button is given access to the real sheet, it only writes to a copy.
+    File > Make a copy names it "Copy of ..." (or "Copie de ...")."""
+    if sheet.writable and not allow_live and not re.match(r"(?i)(copy of|copie de) ", sheet.title):
+        raise LabelError(f"« {sheet.title} » n'est pas une copie. Le bouton n'écrit que dans une copie "
+                         "tant que l'accès à la vraie feuille n'est pas donné.")
+
+
+def _as_number(v: str):
+    return int(v) if re.fullmatch(r"-?\d+", v or "") else v
+
+
+def write_label_file(header, labels, out_dir: Path) -> Path:
+    """The team's own file: same name, tab and layout, so their ZDesigner label prints it
+    unchanged. It replaces the previous one, as the team pastes over yesterday's list."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / LABEL_FILE
+    wb = Workbook()
+    ws = wb.active
+    ws.title = LABEL_TAB
+    ws.append([v or None for v in header])
+    for lab in labels:
+        ws.append([_as_number(v) if v else None for v in lab])
+    wb.save(path)
+    return path
+
+
+def ask_first_bin(sheet, tab: str) -> str:
+    rows = sheet.get(tab, "B3")
+    default = rows[0][0] if rows and rows[0] else ""
+    return input(f"Premier bac [{default}] : ").strip() or default
+
+
+def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # the Windows console cannot print 🎁 otherwise
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description="Bouton étiquettes doypack (PROCESS CBDOO, section 8).")
+    ap.add_argument("--export", type=Path, nargs="?", const=AUTO, metavar="EXPORT.xlsx",
+                    help="export WooCommerce .xlsx (défaut : le plus récent des Téléchargements). "
+                         "Sans chemin : la copie de la feuille téléchargée, pour tester")
+    ap.add_argument("--first-bin", help="premier bac, ex. A11 (défaut : demandé)")
+    ap.add_argument("--offline", type=Path, nargs="?", const=AUTO, metavar="FEUILLE.xlsx",
+                    help="test sans Google : rejoue une copie téléchargée de la feuille "
+                         "(sans chemin : la plus récente des Téléchargements)")
+    ap.add_argument("--who", action="store_true",
+                    help="affiche l'adresse Google du bouton : c'est avec elle qu'on partage la copie")
+    ap.add_argument("--config", type=Path, default=HERE / "config.json")
+    ap.add_argument("--out", type=Path, help="dossier du fichier produit (défaut : label_button/out)")
+    args = ap.parse_args(argv)
+    try:
+        cfg = load_config(args.config)
+        downloads = Path(cfg.get("downloads") or Path.home() / "Downloads")
+        credentials = HERE / cfg.get("credentials", "private/service_account.json")
+        if args.who:
+            print(robot_email(credentials))
+            return 0
+        if args.offline:
+            path = find_sheet_copy(downloads) if args.offline is AUTO else args.offline
+            sheet = XlsxSheet(path)
+            paste = resolve_tab(sheet.titles, TABS["paste"])
+            export_rows = [pad(r, EXPORT_WIDTH) for r in sheet.get(paste, "A1:AR")]
+            source = f"{path.name} (hors ligne : résultat de la feuille tel que téléchargé)"
+        else:
+            export = (find_sheet_copy(downloads) if args.export is AUTO
+                      else args.export or find_export(downloads))
+            export_rows = read_export(export)
+            if not cfg.get("spreadsheet_id"):
+                raise LabelError(f"pas d'ID de feuille : copiez config.example.json en "
+                                 f"{args.config.name} et collez l'ID de votre copie (voir PLAN.md).")
+            sheet = GoogleSheet(cfg["spreadsheet_id"], credentials)
+            guard_copy(sheet, bool(cfg.get("allow_live_sheet")))
+            source = export.name
+        print(f"Export : {source}, {len(orders_in(export_rows))} commande(s)")
+        first_bin = args.first_bin or ask_first_bin(sheet, resolve_tab(sheet.titles, TABS["first_bin"]))
+        result = run(sheet, export_rows, first_bin.strip().upper(), cfg.get("box_suffixes"))
+    except LabelError as err:
+        print(f"\nRIEN N'EST PRODUIT : {err}")
+        return 1
+    if result["problems"]:
+        print("\nRIEN N'EST PRODUIT. À corriger dans la feuille, puis relancer :")
+        for problem in result["problems"]:
+            print(f"  - {problem}")
+        return 1
+    out_dir = args.out or HERE / cfg.get("out_dir", "out")
+    try:
+        path = write_label_file(result["header"], result["labels"], out_dir)
+    except PermissionError:
+        print(f"\nRIEN N'EST PRODUIT : {out_dir / LABEL_FILE} est ouvert (Excel ou ZDesigner). "
+              "Fermez-le, puis relancez.")
+        return 1
+    bins = sorted({b.replace(GIFT, "") for b in result["bins"].values()})
+    span = f", bacs {bins[0]} à {bins[-1]}" if bins else ""
+    print(f"\nOK : {len(result['labels'])} étiquette(s) pour {len(result['orders'])} commande(s){span}.")
+    print(f"Fichier : {path}")
+    print("Rien n'a été imprimé (version test).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

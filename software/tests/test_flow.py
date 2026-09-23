@@ -5,6 +5,8 @@ by accident (e.g. someone loosens a tolerance), a customer gets shorted or a par
 ships incomplete.
 """
 
+import time
+
 import pytest
 
 from cbdoo import db
@@ -54,10 +56,10 @@ def test_full_pouch_lifecycle(svc):
     s = one_order(svc)
     qr = s["queue"][0]["qr"]
     out = happy_path(svc, qr)
-    assert out["bin_id"] == "A1"
+    assert out["bin_id"] == "A01"
     assert db.get_pouch(svc.conn, qr)["status"] == Status.SORTED.value
 
-    info = svc.open_bin("A1")
+    info = svc.open_bin("A01")
     photographed(svc, info["order_no"])
     svc.complete_order(info["order_no"])
     assert db.get_pouch(svc.conn, qr)["status"] == Status.SHIPPED.value
@@ -202,8 +204,8 @@ def test_parcel_with_a_missing_pouch_cannot_ship(svc):
     qrs = [r["qr"] for r in svc.conn.execute("SELECT qr FROM pouches")]
     happy_path(svc, qrs[0])
     ok, missing = svc.can_ship("10001")
-    assert not ok and "pouch" in missing[0]
-    with pytest.raises(StationError, match="Incomplete"):
+    assert not ok and "sachet" in missing[0]
+    with pytest.raises(StationError, match="Colis incomplet"):
         svc.complete_order("10001")
 
 
@@ -212,10 +214,10 @@ def test_parcel_with_an_unscanned_extra_cannot_ship(svc):
     qr = svc.conn.execute("SELECT qr FROM pouches").fetchone()["qr"]
     happy_path(svc, qr)
     photographed(svc)
-    with pytest.raises(StationError, match="extra"):
+    with pytest.raises(StationError, match="annexe"):
         svc.complete_order("10001")
 
-    info = svc.open_bin("A1")
+    info = svc.open_bin("A01")
     svc.pick_line(info["extras"][0]["id"])
     assert svc.complete_order("10001")["status"] == "SHIPPED"
 
@@ -256,8 +258,8 @@ def test_only_orders_with_a_bin_get_printed(svc):
     for i in range(120):
         svc.import_order(str(i), [{"kind": "POUCH", "variety": "X", "format_g": 4, "qty": 1}])
     s = svc.compose_session()
-    assert len(s["queue"]) == 110          # the matrix, not the order book
-    assert len(s["unplaced"]) == 10
+    assert len(s["queue"]) == svc.cfg.matrix.count   # the shelves, not the order book
+    assert len(s["unplaced"]) == 120 - svc.cfg.matrix.count
 
 
 def test_duplicate_webhook_does_not_duplicate_pouches(svc):
@@ -308,9 +310,10 @@ def test_an_order_with_no_bin_yet_is_refused_readably(svc):
 
 # -- the carrier label ---------------------------------------------------------------
 #
-# It prints on the bin scan, not at the gate: it is a piece of paper that commits
-# nothing (EXPEDITION_TABLE.md). Until a carrier account exists a marked placeholder
-# prints, so the physical cycle can be practised without inventing a tracking number.
+# v1 (agreed with Lukas 2026-09-13): nothing prints at the bench, the label goes on by
+# hand as today. v2 switches the carrier source on, and then it prints on the bin scan,
+# not at the gate: a piece of paper that commits nothing (EXPEDITION_TABLE.md). If that
+# fetch fails, a marked placeholder prints rather than a forged tracking number.
 
 
 def _ready_bin(svc, order_no):
@@ -337,15 +340,19 @@ def test_the_placeholder_invents_no_tracking_number():
     assert "^BC" not in z and "^B3" not in z, "no shipping barcode may be forged"
 
 
-def test_the_label_prints_when_the_bin_is_scanned(tmp_path):
+def test_nothing_prints_at_the_bench_in_v1(tmp_path):
+    """Agreed with Lukas 2026-09-13: the label goes on by hand, as today, until v2. A
+    placeholder on every bin scan was paper nobody asked for, and the tablet must not
+    warn about a label nobody is expecting."""
     printed = []
     s = LineService(Config(db_path=str(tmp_path / "t.db"),
                            photos_dir=str(tmp_path / "p"), dry_run=False),
                     printer=lambda z: printed.append(z), motion=FakeGantry())
     bin_id = _ready_bin(s, "7400")
     printed.clear()
-    s.open_bin(bin_id)
-    assert printed and "PAS D'ETIQUETTE" in printed[0]
+    parcel = s.open_bin(bin_id)
+    assert printed == []
+    assert parcel["label"] is None
 
 
 def test_a_real_carrier_source_replaces_the_placeholder(tmp_path):
@@ -370,6 +377,7 @@ def test_a_dead_printer_does_not_stop_the_operator_packing(tmp_path):
                            photos_dir=str(tmp_path / "p"), dry_run=False),
                     printer=dead, motion=FakeGantry())
     bin_id = _ready_bin(s, "7402")
+    s.carrier_label_source = lambda order_no: "^XA^FDREAL^FS^XZ"   # v2: something to print
     parcel = s.open_bin(bin_id)          # must not raise
     assert parcel["order_no"] == "7402"
 
@@ -386,14 +394,6 @@ def test_the_tablet_is_told_when_the_label_is_real(tmp_path):
     bin_id = _ready_bin(s, "7410")
     s.carrier_label_source = lambda order_no: f"^XA^FDCOLISSIMO {order_no}^FS^XZ"
     assert s.open_bin(bin_id)["label"] == {"kind": "carrier", "reason": None}
-
-
-def test_the_tablet_is_told_when_it_is_only_a_placeholder(tmp_path):
-    s = LineService(Config(db_path=str(tmp_path / "t.db"),
-                           photos_dir=str(tmp_path / "p"), dry_run=False),
-                    printer=lambda z: None, motion=FakeGantry())
-    parcel = s.open_bin(_ready_bin(s, "7411"))
-    assert parcel["label"]["kind"] == "placeholder"
 
 
 def test_a_failed_fetch_still_prints_paper_and_says_why(tmp_path):
@@ -425,8 +425,9 @@ def test_a_dead_printer_is_reported_as_no_label(tmp_path):
     s = LineService(Config(db_path=str(tmp_path / "t.db"),
                            photos_dir=str(tmp_path / "p"), dry_run=False),
                     printer=dead, motion=FakeGantry())
-    parcel = s.open_bin(_ready_bin(s, "7413"))
-    assert parcel["label"]["kind"] == "none"
+    bin_id = _ready_bin(s, "7413")
+    s.carrier_label_source = lambda order_no: "^XA^FDREAL^FS^XZ"
+    assert s.open_bin(bin_id)["label"]["kind"] == "none"
 
 
 def test_the_label_state_does_not_leak_from_the_previous_bin(tmp_path):
@@ -440,7 +441,7 @@ def test_the_label_state_does_not_leak_from_the_previous_bin(tmp_path):
     s.carrier_label_source = lambda order_no: "^XA^FDREAL^FS^XZ"
     assert s.open_bin(first)["label"]["kind"] == "carrier"
     s.carrier_label_source = None
-    assert s.open_bin(second)["label"]["kind"] == "placeholder"
+    assert s.open_bin(second)["label"] is None
 
 
 def test_a_reason_cannot_break_the_zpl_it_is_printed_on():
@@ -504,7 +505,7 @@ def test_the_gate_still_refuses_a_bag_nobody_ticked(tmp_path):
 
     ok, missing = s.can_ship("8002")
     assert ok is False
-    assert "1 pouch(es) not in the bin" in missing
+    assert "1 sachet(s) non coché(s)" in missing
     with pytest.raises(StationError):
         s.complete_order("8002")
 
@@ -525,3 +526,109 @@ def test_an_xl_bag_is_not_counted_by_the_gate(tmp_path):
     parcel = s.open_bin(bin_id)
     assert parcel["counts"]["pouches_expected"] == 1
     assert parcel["xl_reminders"], "the 100 g bag must still be shown"
+
+
+# --- the counter and Catherine's check (agreed with Lukas 2026-09-13) --------------
+
+def _shipped(svc, order_no, carrier="Colissimo"):
+    """A hand-filled parcel taken all the way through COLIS TERMINÉ."""
+    svc.import_order(order_no, [{"kind": "POUCH", "variety": "Gelato",
+                                 "format_g": 10, "qty": 1}], carrier=carrier)
+    svc.compose_session()
+    bin_id = svc.conn.execute("SELECT bin_id FROM bins WHERE order_no=?",
+                              (order_no,)).fetchone()["bin_id"]
+    for line in svc.open_bin(bin_id)["pouches"]:
+        svc.pick_line(line["line_id"])
+    photographed(svc, order_no)
+    return svc.complete_order(order_no)
+
+
+def _midnight():
+    """Independent of the production formula, so a wrong midnight cannot pass."""
+    from datetime import date, datetime, time as clock
+    return datetime.combine(date.today(), clock()).timestamp()
+
+
+def test_the_counter_is_finished_today_out_of_everything_exported(svc):
+    """Lukas: "it should be the number of orders exported". 14 / 40, per carrier too."""
+    _shipped(svc, "8101", "Colissimo")
+    for order_no in ("8102", "8103"):
+        svc.import_order(order_no, [{"kind": "POUCH", "variety": "Gelato",
+                                     "format_g": 10, "qty": 1}], carrier="GLS")
+    svc.compose_session()
+    assert svc.day_counts() == {
+        "done": 1, "total": 3,
+        "carriers": {"Colissimo": {"done": 1, "total": 1},
+                     "GLS": {"done": 0, "total": 2}}}
+
+
+def test_yesterdays_parcels_are_not_counted_today(svc):
+    """It was a rolling 24 h, so at 9 am the counter still held yesterday afternoon."""
+    _shipped(svc, "8104")
+    svc.conn.execute("UPDATE orders SET shipped_at=? WHERE order_no='8104'",
+                     (_midnight() - 60,))
+    assert svc.day_counts() == {"done": 0, "total": 0, "carriers": {}}
+
+
+def test_a_finished_parcel_waits_for_catherine_oldest_first(svc):
+    _shipped(svc, "8110")
+    _shipped(svc, "8111")
+    # Shipped in the reverse of import order, so sorting by rowid alone would fail.
+    now = time.time()
+    svc.conn.execute("UPDATE orders SET shipped_at=? WHERE order_no='8110'", (now - 60,))
+    svc.conn.execute("UPDATE orders SET shipped_at=? WHERE order_no='8111'", (now - 3600,))
+    q = svc.check_queue()
+    assert q["remaining"] == 2 and q["next"]["order_no"] == "8111"
+    assert q["next"]["photo"], "she checks the photo, so it has to come with the parcel"
+    assert [l["variety"] for l in q["next"]["lines"]] == ["Gelato"]
+    svc.record_check("8111", "OK")
+    assert svc.check_queue()["next"]["order_no"] == "8110"
+
+
+def test_a_parcel_that_left_last_week_is_not_queued(svc):
+    """It is gone with the carrier; an old rehearsal database must not flood her page."""
+    _shipped(svc, "8115")
+    svc.conn.execute("UPDATE orders SET shipped_at=? WHERE order_no='8115'",
+                     (time.time() - 8 * 24 * 3600,))
+    assert svc.check_queue()["next"] is None and svc.check_queue()["remaining"] == 0
+
+
+def test_an_order_over_two_bins_is_still_one_parcel_in_the_counter(svc):
+    svc.import_order("8105", [{"kind": "POUCH", "variety": "Gelato",
+                               "format_g": 20, "qty": 5}])            # no carrier
+    svc.compose_session()
+    bins = svc.conn.execute("SELECT COUNT(*) c FROM bins WHERE order_no='8105'").fetchone()
+    assert bins["c"] == 2, "the test needs an order that spills into a second bin"
+    assert svc.day_counts() == {"done": 0, "total": 1,
+                                "carriers": {"UNKNOWN": {"done": 0, "total": 1}}}
+
+
+def test_erreur_stays_on_the_tablet_until_corrige(svc):
+    _shipped(svc, "8112", "GLS")
+    svc.record_check("8112", "ERROR")
+    assert svc.check_errors() == [{"order_no": "8112", "carrier": "GLS"}]
+    assert svc.check_queue()["next"] is None, "an error is not queued again as unchecked"
+    svc.record_check("8112", "OK")                              # Corrigé
+    assert svc.check_errors() == []
+
+
+def test_only_a_finished_parcel_gets_a_verdict(svc):
+    one_order(svc, "8113")
+    with pytest.raises(StationError, match="pas encore terminée"):
+        svc.record_check("8113", "OK")
+    with pytest.raises(StationError, match="inconnue"):
+        svc.record_check("nope", "OK")
+    _shipped(svc, "8114")
+    with pytest.raises(StationError, match="Verdict"):
+        svc.record_check("8114", "maybe")
+
+
+def test_the_allocator_uses_only_the_shelves_that_have_labels(monkeypatch):
+    """Lukas labels shelf A first. An order put in B12 before B has QR labels could not
+    be scanned at the bench, so shelf A is the default and each unit is opted into."""
+    from cbdoo.domain import bin_id
+    monkeypatch.delenv("CBDOO_BIN_UNITS", raising=False)
+    assert Config.from_env().matrix.count == 40
+    monkeypatch.setenv("CBDOO_BIN_UNITS", "2")
+    m = Config.from_env().matrix
+    assert m.count == 80 and bin_id(m.rows - 1, m.cols - 1) == "B48"

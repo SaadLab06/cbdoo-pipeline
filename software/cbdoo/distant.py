@@ -1,0 +1,178 @@
+"""The outside door: the same station, served on a second port, behind a key.
+
+Catherine controls parcels from the Philippines (2026-09-20). Tailscale Funnel gives the bench
+laptop a permanent public address and spares her installing anything: she opens a link, that is
+the whole of her side. But public means public, and this API has no authentication at all, so
+without a lock anyone holding the address could validate parcels or drive /poste/*.
+
+Two ports, rather than a header to guess at:
+
+    8000   the workshop LAN, the tablet and the laptop, untouched
+    8001   127.0.0.1 only, behind the key, and this is the one Funnel publishes
+
+So the outside is *always* shut. There is no configuration a tired evening can leave open, and
+the packer's tablet does not change by one byte. The alternative, one port plus "is this request
+proxied?", fails open the day the proxy stops setting the header it is sniffed by.
+
+Her link:  https://<laptop>.<tailnet>.ts.net/controle?k=<key>
+She opens it once, the cookie is set, she bookmarks it and never thinks about it again.
+
+    tailscale funnel --bg 8001     # once, on the bench laptop; it survives reboots
+"""
+from __future__ import annotations
+
+import json
+import secrets
+import subprocess
+import sys
+from http.cookies import SimpleCookie
+from pathlib import Path
+from urllib.parse import parse_qs
+
+COOKIE = "cbdoo_cle"
+PARAM = "k"
+AN = 365 * 24 * 3600
+
+
+def fichier_cle() -> Path:
+    """Beside the database, never in Program Files: an update replaces the program and leaves
+    the data alone, so Catherine's link survives every new version."""
+    import os
+    return Path(os.environ.get("CBDOO_DB", "data/cbdoo.db")).parent / "cle_distante.txt"
+
+
+def cle(chemin: Path) -> str:
+    """Read if it exists, drawn once if not. Rotating it is deleting the file and restarting:
+    her old link stops working, which is exactly what you want the day it leaks."""
+    if chemin.exists():
+        valeur = chemin.read_text(encoding="utf-8").strip()
+        if valeur:
+            return valeur
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    valeur = secrets.token_urlsafe(24)
+    chemin.write_text(valeur, encoding="utf-8")
+    return valeur
+
+
+def _tailscale() -> str | None:
+    """Where the command actually is.
+
+    The Windows installer puts it in Program Files and does **not** add it to PATH, so a bare
+    "tailscale" finds nothing on a machine where it is installed, signed in and serving. Seen
+    2026-09-20 on Saad's laptop: Funnel was on and the install page still said it was missing.
+    """
+    import os
+    import shutil
+    sur_le_chemin = shutil.which("tailscale")
+    if sur_le_chemin:
+        return sur_le_chemin
+    for motif in (r"%ProgramFiles%\Tailscale\tailscale.exe",
+                  r"%ProgramFiles(x86)%\Tailscale\tailscale.exe"):
+        chemin = os.path.expandvars(motif)
+        if os.path.exists(chemin):
+            return chemin
+    return None
+
+
+def adresse_funnel(port: int = 8001) -> str | None:
+    """The laptop's public name, but only once Funnel is really on and aimed at our port.
+
+    One call answers both questions: `serve status --json` lists AllowFunnel per host and what
+    each path proxies to. Checking both matters, because printing a link while the funnel is
+    down would hand Catherine an address that answers nothing, ten thousand kilometres away.
+    """
+    exe = _tailscale()
+    if exe is None:
+        return None
+    try:
+        sortie = subprocess.run([exe, "serve", "status", "--json"], capture_output=True,
+                                timeout=10, text=True,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                if sys.platform == "win32" else 0)
+        etat = json.loads(sortie.stdout or "{}")
+    except Exception:   # noqa: BLE001  not running, not signed in, nothing served: all the same here
+        return None
+    return hote_funnel(etat, port)
+
+
+def hote_funnel(etat: dict, port: int) -> str | None:
+    """The AllowFunnel host whose handlers proxy to our port. Split out so it can be tested
+    without a Tailscale on the machine running the tests."""
+    cible = f"http://127.0.0.1:{port}"
+    for hote, ouvert in (etat.get("AllowFunnel") or {}).items():
+        if not ouvert:
+            continue
+        poignees = ((etat.get("Web") or {}).get(hote) or {}).get("Handlers") or {}
+        if any(h.get("Proxy") == cible for h in poignees.values()):
+            return hote.rsplit(":", 1)[0]
+    return None
+
+
+class Porte:
+    """Raw ASGI rather than a FastAPI middleware, for two reasons: it sees websockets too, and
+    /ws is what refreshes her screen; and it can swallow the lifespan, which matters because the
+    application is already started by the server on 8000 and must not be started twice."""
+
+    def __init__(self, app, secret: str):
+        self.app, self.secret = app, secret
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+            return await self._laisser_passer_lifespan(receive, send)
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+
+        ouvre, par_url = self._valide(scope)
+        if not ouvre:
+            return await self._refuser(scope, receive, send)
+        if not par_url or scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def avec_cookie(message):
+            # she arrived with ?k=... : set the cookie so the link works once and the bookmark
+            # keeps working without the key trailing in every address she copies afterwards
+            if message["type"] == "http.response.start":
+                message = dict(message)
+                message["headers"] = list(message.get("headers", [])) + [
+                    (b"set-cookie", f"{COOKIE}={self.secret}; Path=/; Max-Age={AN};"
+                                    " HttpOnly; Secure; SameSite=Lax".encode("latin-1"))]
+            await send(message)
+
+        await self.app(scope, receive, avec_cookie)
+
+    def _valide(self, scope) -> tuple[bool, bool]:
+        """(the key is good, it came from the URL). compare_digest, not ==: a plain comparison
+        leaks the key one character at a time to anyone patient enough to time it."""
+        params = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+        depuis_url = params.get(PARAM, [None])[0]
+        if depuis_url is not None and secrets.compare_digest(depuis_url, self.secret):
+            return True, True
+        entetes = {k.decode("latin-1").lower(): v.decode("latin-1")
+                   for k, v in scope.get("headers", [])}
+        morceau = SimpleCookie(entetes.get("cookie", "")).get(COOKIE)
+        if morceau is not None and secrets.compare_digest(morceau.value, self.secret):
+            return True, False
+        return False, False
+
+    async def _refuser(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            await receive()   # websocket.connect, which we answer by refusing the handshake
+            return await send({"type": "websocket.close", "code": 1008})
+        corps = b'{"detail":"Lien invalide ou expire"}'
+        await send({"type": "http.response.start", "status": 403,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(corps)).encode("latin-1"))]})
+        await send({"type": "http.response.body", "body": corps})
+
+    @staticmethod
+    async def _laisser_passer_lifespan(receive, send):
+        """Answer startup and shutdown without touching the application. The server on 8000 owns
+        the journal thread, the sheet reader and the scales; running them twice would double every
+        parcel sent to Google."""
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                await send({"type": "lifespan.shutdown.complete"})
+                return

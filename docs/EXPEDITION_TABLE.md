@@ -11,6 +11,16 @@ The software for this station already exists: `software/web/ship.html` has the b
 the extras scan, the foot pedal, the webcam and the carrier-label gate. What was missing
 is the furniture, the choreography and the pace. This document is that.
 
+> **2026-09-13: three behavior changes agreed with Lukas.** No label prints at the
+> bench in v1: the bin scan prints nothing and the worker sticks the carrier label on
+> by hand, exactly as today; the real Colissimo / Chronopost / GLS label stays switched
+> off until v2. The tablet's counter changed to day/carrier counts, something like
+> `14 / 40 colis` with `Colissimo 9/25 · Chronopost 3/10 · GLS 2/5` underneath, counted
+> from midnight rather than a rolling 24 h. Catherine's remote double check now exists
+> at `/check`: she reviews finished parcels from her own computer on the same Wi-Fi,
+> and an Erreur she flags shows a red strip on the tablet until she clicks Corrigé.
+> Details: `EXPEDITION_SETUP_GUIDE.md` §4, §5, §5b.
+>
 > **2026-09-11: no automation exists, so the bags are put in by hand and ticked by
 > hand.** The bin arrives filled by a human working from the Google Sheet, exactly as
 > today. The bench therefore checks the parcel against the ORDER, not against what a

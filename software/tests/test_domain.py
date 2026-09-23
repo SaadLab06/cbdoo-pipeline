@@ -144,8 +144,10 @@ def test_run_boundaries_are_where_block1_paddle_moves():
 # -- bins ------------------------------------------------------------------------------
 
 def test_bin_ids_and_positions():
-    assert bin_id(0, 0) == "A1"
-    assert bin_id(10, 9) == "K10"
+    assert bin_id(0, 0) == "A01"
+    assert bin_id(1, 0) == "A11"
+    assert bin_id(4, 7) == "A48", "shelf A ends at A48, as written on the bins"
+    assert bin_id(5, 2) == "B03"
     assert bin_position(1, 2) == (414.0, 200.0)
 
 
@@ -157,7 +159,7 @@ def test_small_orders_get_front_rows():
 
 
 def test_multi_bin_order_stays_on_one_row():
-    orders = [("huge", [20] * 40)]
+    orders = [("huge", [20] * 24)]          # 6 bins: one level holds 8
     allocs, _ = allocate_bins(orders)
     rows = {r for r, _ in allocs[0].bins}
     assert len(rows) == 1
@@ -170,7 +172,7 @@ def test_occupied_bins_are_never_reassigned():
 
 
 def test_matrix_smaller_than_monday_peak_reports_a_backlog():
-    """110 bins, 130 one-pouch orders: 20 must wait for the next wave, not vanish."""
+    """Shelf A holds 40 bins, 130 one-pouch orders: 90 must wait, not vanish."""
     orders = [(str(i), [4]) for i in range(130)]
     allocs, unplaced = allocate_bins(orders, MatrixSpec())
     assert len(unplaced) == 130 - DEFAULT_MATRIX.count

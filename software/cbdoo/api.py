@@ -5,13 +5,14 @@ Stations POST, tablets subscribe. Run it:
     uvicorn cbdoo.api:app --host 0.0.0.0 --port 8000
 
 The tablets load /fill and /ship from this same server, so there is no app to deploy and
-no APK to sign — Fully Kiosk points at a URL and that is the whole deployment story.
+no APK to sign: Fully Kiosk points at a URL and that is the whole deployment story.
 """
 
 from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,7 +20,9 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import carrier, woo
+from . import carrier, db, woo
+from .journal import journal_depuis_config
+from .poste import Poste, source_depuis_config
 from .service import Config, LineService, StationError
 
 # Two ways this module gets loaded: `python -m uvicorn cbdoo.api:app` on a dev
@@ -67,7 +70,7 @@ async def lifespan(_: FastAPI):
 
     # Carrier labels. The shop already books every parcel and already holds the label
     # (see cbdoo/carrier.py); this only reads it. When it is not configured the bench
-    # prints its marked placeholder instead, which is the state today.
+    # prints nothing, which is v1; a marked placeholder only prints if a fetch fails.
     labels = carrier.from_env()
     if labels is not None:
         line.carrier_label_source = labels.zpl_for
@@ -100,7 +103,7 @@ def _order_exists(order_no: str) -> bool:
 app = FastAPI(title="CBDOO line", version="0.1.0", lifespan=lifespan)
 
 # Built at import so routes can close over it, but the DB file is only touched on first
-# use — importing this module must not create a stray cbdoo.db in whatever directory a
+# use: importing this module must not create a stray cbdoo.db in whatever directory a
 # test or a script happened to run from.
 line = LineService(Config.from_env(), connect_lazily=True)
 
@@ -160,6 +163,27 @@ class CompleteIn(BaseModel):
 
 class PrinterIn(BaseModel):
     target: str
+
+
+class CheckIn(BaseModel):
+    verdict: str
+
+
+class PosteScanIn(BaseModel):
+    code: str
+    alt: str = ""   # the same keys read in the scanner's own US layout (poste.html)
+
+
+class RaisonIn(BaseModel):
+    raison: str
+
+
+class NoteIn(BaseModel):
+    note: str = ""
+
+
+class VerdictIn(BaseModel):
+    verdict: str
 
 
 # --------------------------------------------------------------------------------------
@@ -243,8 +267,10 @@ def gate(order_no: str):
 @app.get("/ship/current")
 def ship_current():
     """What the bench is holding. The tablet asks for this on load and after a sleep,
-    instead of trying to replay a WebSocket it was not connected for."""
-    return {"parcel": line.current_parcel(), "carriers": line.carrier_counts()}
+    instead of trying to replay a WebSocket it was not connected for. `errors` are
+    Catherine's Erreur verdicts, shown as red strips until she clicks Corrigé."""
+    return {"parcel": line.current_parcel(), "carriers": line.day_counts(),
+            "errors": line.check_errors()}
 
 
 @app.post("/ship/photo/{order_no}")
@@ -276,7 +302,19 @@ def complete(body: CompleteIn):
 
 @app.get("/carriers")
 def carriers():
-    return line.carrier_counts()
+    return line.day_counts()
+
+
+@app.get("/check/queue")
+def check_queue():
+    """Catherine's page: the oldest unchecked finished parcel, and the open errors."""
+    return line.check_queue()
+
+
+@app.post("/check/{order_no}")
+def check_verdict(order_no: str, body: CheckIn):
+    """OK, ERROR, or OK again as Corrigé. ERROR puts a red strip on the tablet."""
+    return line.record_check(order_no, body.verdict)
 
 
 @app.get("/intake")
@@ -351,6 +389,7 @@ def net(port: int = 8000):
 
     The install check prints these. A browser cannot see its host's LAN address, and
     walking someone through ipconfig over the phone is the support call this replaces.
+    These are workshop addresses only: Catherine's way in is /lien, not one of these.
     """
     import socket
     urls = []
@@ -363,6 +402,23 @@ def net(port: int = 8000):
         if f"http://{ip}:{port}" not in urls:
             urls.append(f"http://{ip}:{port}")
     return {"host": socket.gethostname(), "urls": urls}
+
+
+@app.get("/lien")
+def lien():
+    """Catherine's link, assembled rather than dictated.
+
+    She is in the Philippines: her way in is the laptop's Tailscale Funnel address plus the
+    key, never a LAN address. A key retyped with one character missing fails in a way nobody
+    can read over WhatsApp, so the install page prints the whole thing ready to copy.
+    """
+    import os
+
+    from .distant import PARAM, adresse_funnel
+    secret = getattr(app.state, "cle_distante", None)
+    hote = adresse_funnel(int(os.environ.get("CBDOO_PORT_DISTANT", "8001")))
+    return {"pret": bool(secret and hote), "hote": hote,
+            "url": f"https://{hote}/controle?{PARAM}={secret}" if secret and hote else None}
 
 
 @app.get("/scale/{name}", response_class=PlainTextResponse)
@@ -441,3 +497,152 @@ def view_page():
 def devices_page():
     """Install-time check: scanner, pedal and camera each prove themselves once."""
     return FileResponse(WEB / "devices.html")
+
+
+@app.get("/check")
+def check_page():
+    """Catherine's remote double check, from her own computer on the same Wi-Fi."""
+    return FileResponse(WEB / "check.html")
+
+
+# --------------------------------------------------------------------------------------
+# The expedition station v1 (Lukas's mockup): cbdoo/poste.py, web/poste.html
+# --------------------------------------------------------------------------------------
+
+poste: Poste | None = None
+_poste_lock = threading.Lock()
+
+
+def _config_feuille() -> Path:
+    """The label button's config.json (which sheet, which key). CBDOO_FEUILLE overrides."""
+    import os
+    if os.getenv("CBDOO_FEUILLE"):
+        return Path(os.environ["CBDOO_FEUILLE"])
+    base = (Path(sys.executable).parent if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parents[2])
+    return base / "label_button" / "config.json"
+
+
+def _poste() -> Poste:
+    """Built on first use, like `line`'s connection: importing this module must not read a
+    Google Sheet. The first page to open (the laptop's, at start-up) starts the first
+    reading in the background, so that page answers at once."""
+    global poste
+    with _poste_lock:
+        if poste is None:
+            labels = carrier.from_env()   # the shop's own carrier label, printed on the scan (v2)
+            # every finished parcel's row + photo for CBDOO's sheet, once the script is deployed
+            journal = journal_depuis_config(_config_feuille(), line.cfg.db_path, line.cfg.photos_dir)
+            poste = Poste(db.connect(line.cfg.db_path), line.cfg.photos_dir,
+                          source=source_depuis_config(_config_feuille()),
+                          publish=lambda etat: _fanout({"topic": "poste", "etat": etat}),
+                          etiquette=labels.zpl_for if labels is not None else None,
+                          imprimer=lambda z: line.printer(z),  # the devices page's printer
+                          journal=journal)
+            if poste.source is not None:
+                threading.Thread(target=poste.charger, daemon=True).start()
+            if journal is not None:
+                threading.Thread(target=journal.run, daemon=True).start()
+    return poste
+
+
+@app.get("/poste")
+def poste_page():
+    """The station: the tablet opens /poste, the laptop /poste?appareils=1."""
+    return FileResponse(WEB / "poste.html")
+
+
+@app.get("/poste/etat")
+def poste_etat():
+    return _poste().etat()
+
+
+@app.post("/poste/scan")
+def poste_scan(body: PosteScanIn):
+    return _poste().scan(body.code, body.alt)
+
+
+@app.post("/poste/coche/{i}")
+def poste_coche(i: int):
+    return _poste().coche(i)
+
+
+@app.post("/poste/pedale")
+async def poste_pedale(request: Request):
+    """Raw JPEG body from the laptop's camera, like /ship/photo."""
+    return _poste().pedale(await request.body())
+
+
+@app.post("/poste/valider")
+def poste_valider():
+    return _poste().valider()
+
+
+@app.post("/poste/nepart")
+def poste_nepart(body: RaisonIn):
+    return _poste().ne_part_pas(body.raison)
+
+
+@app.post("/poste/etiquette")
+def poste_etiquette():
+    """Réimprimer: the open parcel's carrier label, again."""
+    return _poste().reimprimer()
+
+
+@app.post("/poste/corriger/{e1}")
+def poste_corriger(e1: str):
+    """The packer touches a red band: the parcel reopens for a new photo."""
+    return _poste().corriger(e1)
+
+
+# -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle
+
+
+@app.get("/version")
+def version():
+    """Quel programme répond, vraiment. « J'ai installé la nouvelle version » se vérifie ici
+    plutôt que de se croire : le chemin dit laquelle des installations tourne, et la liste des
+    pages dit ce qu'elle sait servir."""
+    from datetime import datetime
+    exe = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
+    return {"exe": str(exe),
+            "construit": datetime.fromtimestamp(exe.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
+            "installe": bool(getattr(sys, "frozen", False)),
+            "pages": sorted(p.name for p in WEB.glob("*.html")),
+            "controle": (WEB / "controle.html").exists()}
+
+
+@app.get("/controle")
+def controle_page():
+    return FileResponse(WEB / "controle.html")
+
+
+@app.get("/controle/etat")
+def controle_etat():
+    return _poste().controle_etat()
+
+
+@app.post("/controle/cocher")
+def controle_cocher():
+    return _poste().ctrl_cocher()
+
+
+@app.post("/controle/erreur")
+def controle_erreur(ouvrir: bool = True):
+    return _poste().ctrl_erreur(ouvrir)
+
+
+@app.post("/controle/choisir/{i}")
+def controle_choisir(i: int):
+    return _poste().ctrl_choisir(i)
+
+
+@app.post("/controle/note")
+def controle_note(body: NoteIn):
+    return _poste().ctrl_note(body.note)
+
+
+@app.post("/controle/repondre")
+def controle_repondre(body: VerdictIn):
+    """OK, or Erreur with the products she picked and her note."""
+    return _poste().ctrl_repondre(body.verdict)

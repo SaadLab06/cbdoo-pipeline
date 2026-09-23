@@ -22,6 +22,7 @@ from typing import Any, Callable
 from . import db, gantry, zpl
 from .domain import (
     DEFAULT_MATRIX,
+    SHELF_LEVELS,
     Allocation,
     MatrixSpec,
     PouchSpec,
@@ -83,6 +84,10 @@ class Config:
             db_path=db_path,
             photos_dir=os.getenv("CBDOO_PHOTOS", cls.photos_dir),
             dry_run=os.getenv("CBDOO_DRY_RUN", "") not in ("", "0", "false"),
+            # How many shelving units (A, B, ...) orders may be put in. 1 = shelf A only,
+            # the pilot Lukas asked for; raise it once the next unit has its labels.
+            matrix=MatrixSpec(
+                rows=SHELF_LEVELS * max(1, int(os.getenv("CBDOO_BIN_UNITS", "1")))),
         )
 
 
@@ -532,18 +537,20 @@ class LineService:
         carrier = self.conn.execute(
             "SELECT carrier FROM orders WHERE order_no=?",
             (b["order_no"],)).fetchone()["carrier"]
-        # Print first, then build the payload: the tablet has to be told which kind of
-        # paper came out, and parcel() can only report a label that already printed.
-        self._print_carrier_label(b["order_no"], bin_id, carrier)
+        # v1 prints nothing here: the worker labels the parcel by hand, as today, and the
+        # carrier label is v2 (agreed with Lukas 2026-09-13). A placeholder on every scan
+        # was paper nobody needed. Once a source is configured, print first, then build
+        # the payload: parcel() can only report a label that already printed.
+        if self.carrier_label_source is not None:
+            self._print_carrier_label(b["order_no"], bin_id, carrier)
         parcel = self.parcel(bin_id)
         self.publish("ship.opened", **parcel)
         return parcel
 
     #: Where the carrier label comes from. Set this to a callable taking the order
-    #: number and returning ZPL once an account exists; Colissimo/Chronopost/GLS each
-    #: return a finished label from their own API and the line just spools it. While it
-    #: is None a clearly-marked placeholder prints instead, so the bench cycle can be
-    #: practised end to end without pretending a tracking number exists.
+    #: number and returning ZPL (api.py does, from carrier.from_env()). While it is None
+    #: the bench prints nothing at all, which is v1. When it is set but a fetch fails,
+    #: a clearly-marked placeholder prints instead, never a forged tracking number.
     carrier_label_source: Callable[[str], str] | None = None
 
     def _print_carrier_label(self, order_no: str, bin_id: str,
@@ -567,15 +574,12 @@ class LineService:
             return self._set_label("skipped", "mode essai (CBDOO_DRY_RUN)")
 
         kind, reason = "carrier", None
-        if self.carrier_label_source is None:
-            kind, reason = "placeholder", None
-        else:
-            try:
-                z = self.carrier_label_source(order_no)
-            except Exception as exc:                    # noqa: BLE001
-                kind, reason = "placeholder", f"{type(exc).__name__}: {exc}"
-                db.log_event(self.conn, "shipping", "CARRIER_LABEL_UNAVAILABLE",
-                             order_no=order_no, bin_id=bin_id, error=reason)
+        try:
+            z = self.carrier_label_source(order_no)     # only called once one is set
+        except Exception as exc:                        # noqa: BLE001
+            kind, reason = "placeholder", f"{type(exc).__name__}: {exc}"
+            db.log_event(self.conn, "shipping", "CARRIER_LABEL_UNAVAILABLE",
+                         order_no=order_no, bin_id=bin_id, error=reason)
         if kind == "placeholder":
             z = zpl.build_carrier_placeholder(order_no, bin_id, carrier, reason)
 
@@ -792,17 +796,17 @@ class LineService:
         # configured for) has no row in `pouches`, and counting only that table let such
         # a parcel pass the gate with the item simply absent.
         if prog["sorted"] < prog["expected"]:
-            missing.append(f"{prog['expected'] - prog['sorted']} pouch(es) not in the bin")
+            missing.append(f"{prog['expected'] - prog['sorted']} sachet(s) non coché(s)")
         if prog["extras_pending"]:
-            missing.append(f"{prog['extras_pending']} extra item(s) not scanned")
+            missing.append(f"{prog['extras_pending']} produit(s) annexe(s) non scanné(s)")
         if not self.photo_path(order_no).exists():
-            missing.append("no parcel photo")
+            missing.append("pas de photo du colis")
         return (not missing, missing)
 
     def complete_order(self, order_no: str, photo_path: str | None = None) -> dict:
         ok, missing = self.can_ship(order_no)
         if not ok:
-            raise StationError("Incomplete parcel: " + "; ".join(missing))
+            raise StationError("Colis incomplet : " + " · ".join(missing))
         photo_path = photo_path or str(self.photo_path(order_no))
         for p in self.conn.execute(
             "SELECT qr FROM pouches WHERE order_no=? AND status=?",
@@ -821,14 +825,99 @@ class LineService:
             self._open_bin = None
             self._label = None
         self.publish("order.shipped", order_no=order_no,
-                     counts=self.carrier_counts())
+                     counts=self.day_counts())
         return {"order_no": order_no, "status": "SHIPPED", "photo": photo_path}
 
-    def carrier_counts(self) -> dict:
-        """Blocking count before the carrier arrives (step 29)."""
+    def day_counts(self) -> dict:
+        """The counter under the tablet: parcels finished today out of the orders exported
+        for today, overall and per carrier (the blocking count before pickup, step 29).
+
+        "Today" starts at local midnight. It was a rolling 24 h, which at 9 am still
+        counted yesterday afternoon. `total` is finished today plus every order still
+        waiting in a bin, which is what Lukas means by the orders exported.
+        """
+        midnight = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+        per: dict[str, dict[str, int]] = {}
+
+        def add(carrier: str | None, n: int, done: bool) -> None:
+            c = per.setdefault(carrier or "UNKNOWN", {"done": 0, "total": 0})
+            c["total"] += n
+            if done:
+                c["done"] += n
+
+        for r in self.conn.execute(
+                "SELECT carrier, COUNT(*) c FROM orders WHERE status='SHIPPED'"
+                " AND shipped_at >= ? GROUP BY carrier", (midnight,)):
+            add(r["carrier"], r["c"], done=True)
+        # DISTINCT: a big order can spill into a second bin and is still one parcel.
+        for r in self.conn.execute(
+                "SELECT o.carrier, COUNT(DISTINCT o.order_no) c FROM orders o"
+                " JOIN bins b ON b.order_no = o.order_no"
+                " WHERE o.status NOT IN ('SHIPPED', 'CANCELLED') GROUP BY o.carrier"):
+            add(r["carrier"], r["c"], done=False)
+        return {"done": sum(c["done"] for c in per.values()),
+                "total": sum(c["total"] for c in per.values()),
+                "carriers": per}
+
+    # -- Catherine's remote check ---------------------------------------------------
+    #
+    # Every finished parcel waits for one look from her desk: the photo next to what the
+    # order calls for. Same building, same Wi-Fi, so her page reads the photo straight
+    # off this laptop and nothing is uploaded anywhere. A parcel waits up to a week,
+    # so Friday afternoon's batch is still there on Monday.
+
+    #: Older than this, a parcel has left with the carrier and a verdict could change
+    #: nothing. It also keeps rehearsal parcels in an old database out of her queue.
+    CHECK_WINDOW_S = 7 * 24 * 3600
+
+    def check_queue(self) -> dict:
+        """The oldest finished parcel not checked yet, how many are left, and the orders
+        currently marked wrong."""
         rows = self.conn.execute(
-            "SELECT carrier, COUNT(*) c FROM orders WHERE status='SHIPPED'"
-            " AND shipped_at > ? GROUP BY carrier",
-            (time.time() - 24 * 3600,),
-        ).fetchall()
-        return {r["carrier"] or "UNKNOWN": r["c"] for r in rows}
+            "SELECT o.order_no, o.carrier FROM orders o"
+            " LEFT JOIN checks c ON c.order_no = o.order_no"
+            " WHERE o.status='SHIPPED' AND c.order_no IS NULL AND o.shipped_at >= ?"
+            " ORDER BY o.shipped_at, o.rowid",
+            (time.time() - self.CHECK_WINDOW_S,)).fetchall()
+        nxt = None
+        if rows:
+            order_no = rows[0]["order_no"]
+            nxt = {
+                "order_no": order_no,
+                "carrier": rows[0]["carrier"],
+                "photo": self.photo_url(order_no),
+                # Every line, XL included: she checks the parcel, not what the bin held.
+                "lines": [dict(r) for r in self.conn.execute(
+                    "SELECT kind, sku, variety, format_g, qty FROM order_lines"
+                    " WHERE order_no=? ORDER BY kind DESC, id", (order_no,))],
+            }
+        return {"next": nxt, "remaining": len(rows), "errors": self.check_errors()}
+
+    def check_errors(self) -> list[dict]:
+        """Orders Catherine marked Erreur and has not marked Corrigé. The tablet shows
+        each one as a red strip until she does."""
+        return [dict(r) for r in self.conn.execute(
+            "SELECT o.order_no, o.carrier FROM checks c"
+            " JOIN orders o ON o.order_no = c.order_no"
+            " WHERE c.verdict='ERROR' ORDER BY c.ts")]
+
+    def record_check(self, order_no: str, verdict: str) -> dict:
+        """OK, Erreur, or Corrigé (which is OK again). One row per order, overwritten, so
+        a fixed parcel stops being an error; the history stays in `events`."""
+        if verdict not in ("OK", "ERROR"):
+            raise StationError(f"Verdict inconnu : {verdict!r} (OK ou ERROR)")
+        row = self.conn.execute(
+            "SELECT status FROM orders WHERE order_no=?", (order_no,)).fetchone()
+        if row is None:
+            raise StationError(f"Commande inconnue : {order_no}")
+        if row["status"] != "SHIPPED":
+            raise StationError(
+                f"Commande {order_no} pas encore terminée (COLIS TERMINÉ non appuyé)")
+        self.conn.execute(
+            "INSERT INTO checks (order_no, verdict, ts) VALUES (?,?,?)"
+            " ON CONFLICT(order_no) DO UPDATE SET verdict=excluded.verdict, ts=excluded.ts",
+            (order_no, verdict, time.time()))
+        self.conn.commit()
+        db.log_event(self.conn, "check", f"CHECK_{verdict}", order_no=order_no)
+        self.publish("check.done", order_no=order_no, verdict=verdict)
+        return {"order_no": order_no, "verdict": verdict}

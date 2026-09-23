@@ -186,7 +186,7 @@ def test_an_order_whose_pouch_never_printed_cannot_ship(tmp_path):
     s.save_photo("2002", bytes((0xFF, 0xD8, 0xFF)))
     ok, missing = s.can_ship("2002")
     assert not ok, "gate passed an order whose 2 g pouch was never printed"
-    assert any("pouch" in m for m in missing)
+    assert any("sachet" in m for m in missing)
 
 
 def test_a_gift_with_no_size_also_blocks_the_gate(tmp_path):
@@ -303,7 +303,7 @@ def test_every_bag_the_order_calls_for_is_on_the_checklist(tmp_path):
     assert listed[("MOBYDICK", 10)]["picked"] is True, "the gantry drop ticks its line"
     assert listed[("SMALL BUD OG", 2)]["picked"] is False
     assert p["can_ship"] is False
-    assert "1 pouch(es) not in the bin" in p["missing"]
+    assert "1 sachet(s) non coché(s)" in p["missing"]
 
     # The worker puts the 2 g bag in by hand and ticks it off.
     s.pick_line(listed[("SMALL BUD OG", 2)]["line_id"])

@@ -19,10 +19,15 @@ The operator's one-page version is `EXPEDITION_OPERATOR_GUIDE_FR.md`.*
 > accepts raw ZPL. **§8 is the next thing to do, and nothing else should be started
 > before it passes.**
 >
-> The carrier label is **parked on purpose** until then. It is finished in the code and
-> two environment variables away from printing the shop's real Colissimo label (§4),
-> but wiring a live shop into a bench whose scanner has never been tested would mean
-> debugging two unknowns at once. Get §8 green first, then spend ten minutes on §4.
+> **Agreed with Lukas 2026-09-13: nothing prints at the bench in v1.** A bin scan
+> prints no label; the worker sticks the carrier label on by hand, exactly as today.
+> Reading the shop's real Colissimo / Chronopost / GLS label out of WordPress is
+> already built and two environment variables away from working (§4), but it stays
+> switched off on purpose: that is v2, later. Catherine's remote double check (§5b) is
+> new in this same round of changes, and so is the tablet's day/carrier counter (§5).
+> **Section 4 (the label printer) is therefore not needed to accept v1** and can be
+> skipped for now; the label roll it takes is 98 x 150 mm, noted there for whenever it
+> is set up.
 
 ---
 
@@ -154,9 +159,16 @@ Check the framing on the check page: a 65° 1080p webcam at that height frames a
 
 ## 4. The label printer
 
+> **Not needed for v1.** Nothing prints at the bench until the carrier label is turned
+> on in v2 (below). This section can be skipped entirely for now; come back to it when
+> v2 is switched on.
+
 The printer was already on site, so this is a matter of pointing at it rather than
 buying one. Which way it is wired decides one config string, and getting it wrong is a
 station that silently prints nothing, so find out first.
+
+The label roll is **98 mm wide by 150 mm tall**, not the more common 100 x 150. Order
+that exact size when the roll runs low.
 
 **This is a `/devices` page setting now, not a terminal command.** Start the station
 (§2), open `desktop\check-devices.bat`, and scroll to section 6, "Imprimante". It shows
@@ -188,39 +200,45 @@ Saved from the devices page, the target survives a reboot on its own (written to
 still works as an environment variable too, for a dev machine, and wins over the saved
 file if both are set.
 
-### The carrier label: finished, and parked until §8 passes
+### The carrier label: built, and switched off for v1 on purpose
 
-> **Do not do this yet.** Nothing below is blocked or unknown: it is deliberately left
-> until the bench has been proven against its own hardware, so that a problem at the
-> table has one possible cause instead of two.
+> **v1, agreed with Lukas 2026-09-13: nothing prints at the bench.** Scanning a bin
+> prints no label at all. The worker sticks the carrier label on by hand, exactly as
+> they do today. Reading the real Colissimo / Chronopost / GLS label out of WordPress
+> is already built (below), but it stays switched off: that is v2, turned on once the
+> bench has been running for a while. The station still never books a parcel with the
+> carrier itself, in either version.
 
+The printer serves the **pouch labels** (`/print/queue`) only, for now. Carrier-label
+printing on the bin scan exists in the code and is one setting away, described here so
+it is ready when v2 happens; it is not part of the v1 install.
 
-
-The printer serves the **pouch labels** (`/print/queue`) and, on every bin scan, the
-**carrier label**. Which carrier label depends on two environment variables:
+Which carrier label would print depends on two environment variables:
 
 | Both set | What prints |
 |---|---|
-| no | a marked placeholder, the operator labels by hand as today |
-| yes | the real Colissimo / Chronopost label the shop already made |
+| no (v1, current) | nothing: the worker labels by hand as today |
+| yes (v2, later) | the real Colissimo / Chronopost label the shop already made |
 
 ```
 set CBDOO_WOO_URL=https://cbdoo.fr
 set CBDOO_LABEL_TOKEN=<the same string as in wp-config.php>
 ```
 
-Read once at startup, so restart the station after setting them.
+Read once at startup, so restart the station after setting them. **Do not set these for
+the v1 install.**
 
 **It never books a parcel.** The shop already booked it at checkout and the carrier
 already billed it; asking again would produce a second tracking number and a second
 shipment for one order. `cbdoo/carrier.py` only ever GETs, and a test keeps it that way.
 
-**WordPress needs one snippet first.** The WooCommerce REST API does not expose the
-stored label file, so `software/wordpress/cbdoo-label-endpoint.php` adds a read-only
-route that does. Paste it into the Code Snippets plugin, define `CBDOO_LABEL_TOKEN` in
-`wp-config.php`, and set the Colissimo plugin's label format to **ZPL**.
+**WordPress needs one snippet first, when v2 happens.** The WooCommerce REST API does
+not expose the stored label file, so `software/wordpress/cbdoo-label-endpoint.php` adds
+a read-only route that does. Paste it into the Code Snippets plugin, define
+`CBDOO_LABEL_TOKEN` in `wp-config.php`, and set the Colissimo plugin's label format to
+**ZPL**.
 
-**Prove it before packing a single parcel:**
+**Prove it before turning it on:**
 
 ```
 python -m cbdoo.carrier check 453451 --save label.zpl
@@ -230,9 +248,10 @@ It says exactly what came back: real ZPL, a PDF (one plugin setting away), or no
 at all with the reason. If it answers nothing, add `&probe=1` to the WordPress URL and
 it reports where it looked and what it found.
 
-**If the fetch ever fails mid-shift** the bench does not go silent: it prints the
-placeholder with the reason on it, and both screens show a red
-"ÉTIQUETTE PROVISOIRE" block. A parcel never leaves with paper nobody questioned.
+**If the fetch ever fails mid-shift, once v2 is on,** the bench does not go silent: it
+prints a marked placeholder with the reason on it, and both screens show a red
+"ÉTIQUETTE PROVISOIRE" block. A parcel never leaves with paper nobody questioned. None
+of this fires in v1, since the carrier-label print path is not called at all.
 
 ---
 
@@ -259,6 +278,39 @@ place to press things is a second place to press the wrong thing.
 If the laptop's IP moves, the tablet stops updating and shows **hors ligne** in the
 footer. Give the laptop a DHCP reservation on the router and it never moves again.
 
+The footer also carries a counter, something like `Aujourd'hui : 14 / 40 colis` with a
+per-carrier breakdown under it (`Colissimo 9/25 · Chronopost 3/10 · GLS 2/5`). 40 is the
+orders exported for today (parcels finished plus everything still waiting in a bin), 14
+is parcels finished since midnight. The laptop's own "Comptage transporteurs" list shows
+the same numbers, so either screen tells you whether a carrier's sack is complete before
+they arrive to collect it.
+
+---
+
+## 5b. Catherine's remote double check
+
+Catherine works in the same building, on the same Wi-Fi, and checks every finished
+parcel from her own computer before it leaves. Nothing to install on her side either:
+the check page prints her address at the same step as the tablet's, right underneath it,
+something like `http://192.168.1.42:8000/check`.
+
+Her page shows finished parcels one at a time, oldest first: the parcel photo (click it
+to open full size), the order number, the carrier, and what the order should contain
+(bags with their size, other products). A count at the top says how many are left.
+
+- **OK** moves on to the next parcel.
+- **Erreur** puts that order on an "En erreur" list on her page, and a red strip appears
+  at the top of the worker's tablet naming the order and which carrier's sack to pull it
+  back out of (something like `ERREUR commande 48213 : sortez-le du sac Colissimo`). The
+  worker takes the parcel back out of the sack and fixes it.
+- Once it is fixed, Catherine clicks **Corrigé** next to that order in her "En erreur"
+  list, and the red strip disappears from the tablet.
+
+Same rule as the tablet: **no password**, it only works from a computer on the local
+network. The photos stay on the laptop the whole time; her page reads them over the
+Wi-Fi and nothing is uploaded anywhere else. Parcels wait up to a week for her check,
+so nothing is skipped over a weekend.
+
 ---
 
 ## 6. Start it automatically
@@ -271,9 +323,10 @@ only failure mode where nobody is standing there to fix it.
 
 ## 7. What the software enforces, so you know what you cannot skip
 
-The gate moved (`EXPEDITION_TABLE.md` §2, now implemented): the carrier label is a piece
-of paper that commits nothing, so it is free to print early, but **nothing becomes
-SHIPPED without a photo on disk.**
+The gate is on the photo, not on the label (`EXPEDITION_TABLE.md` §2). In v1 the bin
+scan prints nothing at all, so there is no label to gate on in the first place; once v2
+turns the carrier label back on, it is still just a piece of paper that commits nothing,
+free to print early, because **nothing becomes SHIPPED without a photo on disk.**
 
 `can_ship()` refuses on any of three conditions, and it is checked on the server, so it
 holds even if someone opens the page in a different browser and clicks around:
@@ -294,7 +347,7 @@ with what is actually on disk.
 
 Before this, the page invented a filename and uploaded nothing: "photo taken" was a
 claim the server had no way to check. Now the pedal uploads the JPEG, the server writes
-it, and the same file is what Catherine's remote double-check page will read later.
+it, and the same file is what Catherine's remote double-check page (§5b) reads.
 
 ---
 
@@ -310,12 +363,13 @@ stop at the first thing that fails: each step assumes the one above it.
 | 2 | Scan any barcode into the bin field | Text appears **and submits on its own**. If it sits there, the scanner has no Enter suffix: rescan it from the scanner manual. |
 | 3 | Press the pedal once | The photo fires. If nothing happens the pedal is not mapped to F13: remap it in its own utility. |
 | 4 | Look at the camera panel | A live picture, and the resolution printed under it. A black rectangle means the page was opened on a network address instead of `localhost` (§1). |
-| 5 | `python -m cbdoo.zpl printers`, then `... test --to <target>` | One test label comes out of the printer, with readable text and a crisp QR. **A picture of the ZPL text means the driver rasterised it**: use `windows:<queue>` RAW, not the driver's own port. |
+| 5 (v2, skip for v1) | `python -m cbdoo.zpl printers`, then `... test --to <target>` | One test label comes out of the printer, with readable text and a crisp QR. **A picture of the ZPL text means the driver rasterised it**: use `windows:<queue>` RAW, not the driver's own port. Not needed to accept v1: nothing prints at the bench until v2 is switched on. |
 | 5b | Seed a test order (below) | `/bin/TEST-1` opens and names a bin. |
-| 6 | Make one dummy parcel, start to finish | A bin scan loads the order and prints **one** label; tapping each bag line ticks it; an extra scans; the pedal stores a photo; COLIS TERMINÉ enables only after all of it. |
-| 6b | Count the labels in the tray | **Exactly one per bin scan.** More than one means the page is re-opening the bin instead of refreshing; that was a real bug and there is a test pinning the fix. |
+| 6 | Make one dummy parcel, start to finish | A bin scan loads the order (nothing prints in v1); tapping each bag line ticks it; an extra scans; the pedal stores a photo; COLIS TERMINÉ enables only after all of it. |
+| 6b | Stick a label on it by hand and check the printer tray | The tray is empty: v1 prints nothing on the bin scan. (If v2 is ever turned on, re-run this step expecting **exactly one** carrier label per bin scan; more than one means the page is re-opening the bin instead of refreshing, a bug with a test pinning the fix.) |
 | 7 | Try to finish a parcel with a bag left untapped | It **refuses**, and names what is missing. This is the whole point of the station, so confirm it with your own hands rather than trusting the tests. |
 | 8 | Put the tablet to sleep, wake it | It catches up on its own within about 15 seconds. |
+| 9 | Open Catherine's page (§5b) from another computer on the same network, click Erreur on the dummy parcel, then click Corrigé | A red strip names the dummy order on the tablet the moment Erreur is clicked, and disappears the moment Corrigé is clicked. |
 
 ### Seeding a test order (step 5b)
 
@@ -376,6 +430,7 @@ in production**: it also silences the label printer.
 | "COLIS TERMINÉ" stays greyed out | One of the three gate conditions | The red line under the button names which one. |
 | "Bin X is not assigned to an order" | The bin was already shipped, or never allocated | Correct refusal. Put it on the empty stack. |
 | Service window closes immediately | Missing dependencies | `pip install -r requirements.txt` in `software\`. |
+| A label prints with its left or right edge cut off (v2 only) | The printer's own driver settings, not the ZPL | In Windows, open the printer's Printing Preferences and set the label size to 9.8 x 15 cm, not 10 x 15. Push the roll guides in until they touch the roll, then run the printer's calibration. Printing a PDF label: choose Fit to page. |
 
 The `data\cbdoo.db` event log answers "what happened to order 7001" without guessing:
 
@@ -389,13 +444,13 @@ curl "http://localhost:8000/events?limit=50"
 
 Unchanged from `EXPEDITION_TABLE.md` §6 except where noted.
 
-1. **The WordPress side of the carrier label. PARKED until §8 passes.** Not blocked
+1. **The WordPress side of the carrier label. OFF for v1, planned for v2.** Not blocked
    and not unknown: the accounts are already live, every parcel already has a tracking
    number, and nothing in this software books anything. What is left is three actions
    by whoever has WP admin: paste `software/wordpress/cbdoo-label-endpoint.php`, define
    `CBDOO_LABEL_TOKEN` in `wp-config.php`, set the Colissimo plugin's label format to
-   ZPL. Then the two variables in §4 on the bench PC, and a restart. Ten minutes, once
-   the bench itself is proven.
+   ZPL. Then the two variables in §4 on the bench PC, and a restart. Ten minutes,
+   whenever v2 is decided.
 2. ~~**Paper delivery note: yes or no?**~~ **Decided 2026-09-09: no paper note.** It
    costs about 6 s per parcel (13 minutes a day at 130 orders), an A4 printer on a bench
    that was sized around one thermal printer, and the paper. The invoice already goes
@@ -406,8 +461,9 @@ Unchanged from `EXPEDITION_TABLE.md` §6 except where noted.
    trolley is pulled, in trolley order, and the 6 s becomes about 1 s.
 3. **Where parcel photos live long term.** Answered for now: `data\photos\`, one file
    per order, served back at `/photos/<order>.jpg`. That is enough for the bench and it
-   is what Catherine's remote double-check page will read. If those photos should leave
-   the laptop (a NAS, a bucket, a retention limit), that is a decision, not a rewrite.
+   is what Catherine's remote double-check page (§5b) reads. If those photos should
+   leave the laptop (a NAS, a bucket, a retention limit), that is a decision, not a
+   rewrite.
 4. ~~**Label printer on the bench.**~~ **Answered 2026-09-09: it already exists.**
    Both wirings are supported now, network and USB, from one `CBDOO_PRINTER` string.
    See §4.

@@ -31,7 +31,16 @@ set "CBDOO_PHOTOS=data\photos"
 
 set "PORT=8000"
 set "CBDOO_PORT=%PORT%"
-set "URL=http://localhost:%PORT%/ship"
+rem The laptop's window runs the scanner, the pedal and the camera. The tablet opens
+rem http://<this laptop's address>:%PORT%/poste and is the screen the packer touches.
+set "URL=http://localhost:%PORT%/poste?appareils=1"
+
+rem v2, the carrier label printed on the bin scan: the shop's own label, read out of
+rem WordPress once cbdoo-label-endpoint.php is live (docs\EXPEDITION_SETUP_GUIDE.md section 4).
+rem Until then keep these two lines commented: nothing prints on the scan, which is v1.
+rem The printer itself is chosen on the install check page (check-devices.bat, section 6).
+rem set "CBDOO_WOO_URL=https://cbdoo.fr"
+rem set "CBDOO_LABEL_TOKEN=the token defined in wp-config.php"
 
 rem -- 1. the service ----------------------------------------------------
 rem 0.0.0.0, not 127.0.0.1: the tablet reaches this machine over the LAN.

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-PAGES = ["ship.html", "view.html", "fill.html", "devices.html"]
+PAGES = ["ship.html", "view.html", "fill.html", "devices.html", "check.html", "poste.html"]
 
 
 def read(name: str) -> str:

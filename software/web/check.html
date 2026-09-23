@@ -1,0 +1,226 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO : contrôle des colis</title>
+<!--
+  CATHERINE'S PAGE. The remote double check, from her own computer in the same building:
+  http://<laptop-ip>:8000/check (the devices page prints the address).
+
+  One finished parcel at a time, oldest first: the photo the pedal took, next to what the
+  ORDER calls for. One thing to decide, does the photo match the list:
+    OK      -> next parcel
+    Erreur  -> the order goes red on the bench tablet until she clicks Corrigé
+
+  Nothing is uploaded anywhere: the photo is read straight off the laptop over the LAN,
+  the same way the tablet reads everything else. No password, same as the tablet.
+
+  Text goes in as text nodes: variety names and SKUs are WooCommerce titles staff edit.
+-->
+<style>
+  :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --card:#ffffff; --line:#e5e7eb;
+          --go:#15803d; --bad:#b91c1c; --bad-bg:#fee2e2;
+          --shadow:0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.06); }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:16px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; gap:1rem; align-items:center; padding:.75rem 1rem;
+           background:var(--card); border-bottom:1px solid var(--line); }
+  #left { font-weight:600; }
+  #state { margin-left:auto; font-size:.85rem; color:var(--dim); }
+  main { padding:1rem; max-width:1300px; margin:0 auto; }
+  #err { background:var(--bad-bg); color:var(--bad); border-radius:10px; padding:1rem;
+         margin-bottom:1rem; font-size:1.05rem; }
+  .empty-state { text-align:center; color:var(--dim); font-size:1.4rem; padding:4rem 1rem; }
+  .wrap { display:grid; gap:1rem; align-items:start;
+          grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr); }
+  @media (max-width:800px) { .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow);
+          border-radius:14px; padding:1rem; }
+  #photo { width:100%; display:block; border-radius:10px; background:#000; }
+  #loading { color:var(--dim); text-align:center; padding:4rem 1rem; }
+  #nophoto { background:var(--bad-bg); color:var(--bad); border-radius:10px; padding:2rem;
+             text-align:center; font-weight:600; }
+  .order { font-size:1.8rem; font-weight:700; }
+  #carrier { color:var(--dim); }
+  h2 { margin:1rem 0 .3rem; font-size:.9rem; color:var(--dim); text-transform:uppercase;
+       letter-spacing:.06em; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { padding:.55rem 0; border-bottom:1px solid var(--line); font-size:1.15rem; }
+  li:last-child { border:0; }
+  li.none { color:var(--dim); font-size:1rem; }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-top:1.2rem; }
+  button { font:inherit; font-size:1.2rem; font-weight:700; padding:1rem; border:0;
+           border-radius:10px; color:#fff; cursor:pointer; }
+  button.ok { background:var(--go); }
+  button.bad { background:var(--bad); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  #errbox { margin-top:1.5rem; }
+  #errors li { display:flex; align-items:center; gap:1rem; }
+  #errors li span { color:var(--bad); font-weight:600; }
+  #errors button { margin-left:auto; font-size:1rem; padding:.55rem 1rem; background:var(--fg); }
+</style>
+
+<header><b>Contrôle des colis</b><span id="left"></span><span id="state">connexion…</span></header>
+
+<main>
+  <div id="err" hidden></div>
+  <div id="empty" class="empty-state" hidden>Rien à contrôler pour le moment.</div>
+
+  <div id="job" class="wrap" hidden>
+    <div class="card">
+      <a id="photolink" target="_blank" rel="noopener"><img id="photo" alt="photo du colis ouvert" hidden></a>
+      <div id="loading" hidden>Chargement de la photo…</div>
+      <div id="nophoto" hidden>Photo introuvable sur le portable</div>
+    </div>
+    <div class="card">
+      <div class="order" id="order"></div>
+      <div id="carrier"></div>
+      <h2>Sachets</h2>
+      <ul id="pouches"></ul>
+      <h2>Produits annexes</h2>
+      <ul id="extras"></ul>
+      <div class="btns">
+        <button id="ok" class="ok" disabled>OK</button>
+        <button id="bad" class="bad" disabled>Erreur</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="errbox" class="card" hidden>
+    <h2>En erreur : colis à ressortir du sac</h2>
+    <ul id="errors"></ul>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let current = null, busy = false, seq = 0, lastErrors = "", unlockTimer = null;
+
+function err(m) { $("#err").textContent = m; $("#err").hidden = !m; }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+
+function li(text, cls) {
+  const el = document.createElement("li");
+  if (cls) el.className = cls;
+  el.textContent = text;
+  return el;
+}
+
+function fill(ul, items) {
+  ul.replaceChildren(...(items.length ? items : [li("aucun", "none")]));
+}
+
+// The buttons stay locked until the photo of THIS parcel is on screen, plus a beat, so
+// neither slow Wi-Fi nor a double click can pass a parcel she has not looked at.
+function lock() { clearTimeout(unlockTimer); $("#ok").disabled = $("#bad").disabled = true; }
+function unlockSoon() {
+  clearTimeout(unlockTimer);
+  unlockTimer = setTimeout(() => { $("#ok").disabled = $("#bad").disabled = false; }, 800);
+}
+
+function showParcel(p) {
+  $("#order").textContent = "Commande " + p.order_no;
+  $("#carrier").textContent = p.carrier || "";
+  fill($("#pouches"), p.lines.filter(l => l.kind === "POUCH").map(l => li(
+    (l.qty > 1 ? l.qty + "x " : "") + l.variety
+    + (l.format_g ? ", " + l.format_g + " g" : ", taille inconnue"))));
+  fill($("#extras"), p.lines.filter(l => l.kind !== "POUCH").map(l => li(
+    (l.sku || l.variety) + " ×" + l.qty)));
+
+  // Hide the previous parcel's photo first: until the new JPEG arrives the browser
+  // would keep showing the old one next to this parcel's list.
+  lock();
+  const img = $("#photo");
+  img.hidden = true;
+  img.removeAttribute("src");
+  $("#nophoto").hidden = true;
+  if (!p.photo) { $("#nophoto").hidden = false; return unlockSoon(); }
+
+  const mine = p.order_no;
+  const still = () => current && current.order_no === mine;
+  $("#loading").hidden = false;
+  img.onload = () => { if (!still()) return;
+                       $("#loading").hidden = true; img.hidden = false; unlockSoon(); };
+  img.onerror = () => { if (!still()) return;
+                        $("#loading").hidden = true; $("#nophoto").hidden = false; unlockSoon(); };
+  const url = p.photo + "?t=" + Date.now();
+  $("#photolink").href = url;
+  img.src = url;
+}
+
+async function load() {
+  // Six things call load(). Only the newest answer may paint: an older response that
+  // left the server before her last verdict would bring back the parcel she just judged.
+  const mine = ++seq;
+  let q;
+  try { q = await api("/check/queue"); }
+  catch (ex) { if (mine === seq) err(ex.message); return; }
+  if (mine !== seq) return;
+  err("");
+
+  const changed = (q.next && q.next.order_no) !== (current && current.order_no);
+  current = q.next;
+  $("#left").textContent = q.remaining ? "reste " + q.remaining + " à contrôler" : "";
+  $("#empty").hidden = !!current;
+  $("#job").hidden = !current;
+  if (current && changed) showParcel(current);
+
+  // Rebuild the error list only when it actually changed: rebuilding it under her
+  // cursor between mouse-down and mouse-up would swallow a Corrigé click.
+  const key = JSON.stringify(q.errors);
+  if (key === lastErrors) return;
+  lastErrors = key;
+  $("#errbox").hidden = !q.errors.length;
+  $("#errors").replaceChildren(...q.errors.map(e => {
+    const el = document.createElement("li");
+    const t = document.createElement("span");
+    t.textContent = "Commande " + e.order_no + (e.carrier ? ", sac " + e.carrier : "");
+    const b = document.createElement("button");
+    b.textContent = "Corrigé";
+    b.dataset.order = e.order_no;
+    el.append(t, b);
+    return el;
+  }));
+}
+
+async function verdict(orderNo, v) {
+  if (busy) return err("Un instant, l'enregistrement précédent n'est pas terminé.");
+  busy = true;
+  lock();
+  try {
+    await api("/check/" + encodeURIComponent(orderNo), {method:"POST",
+      headers:{"content-type":"application/json"}, body: JSON.stringify({verdict: v})});
+    await load();
+  } catch (ex) { err(ex.message); unlockSoon(); }
+  finally { busy = false; }
+}
+
+$("#ok").onclick  = () => current && verdict(current.order_no, "OK");
+$("#bad").onclick = () => current && verdict(current.order_no, "ERROR");
+// Corrigé is OK again: the parcel was fixed, so the tablet's red strip goes away.
+$("#errors").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (b) verdict(b.dataset.order, "OK");
+});
+
+// Parcels arrive as the bench finishes them; she should never have to reload.
+addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+setInterval(load, 30000);
+load();
+
+function connect() {
+  const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+  ws.onopen  = () => { $("#state").textContent = "en ligne"; load(); };
+  ws.onclose = () => { $("#state").textContent = "hors ligne"; setTimeout(connect, 3000); };
+  ws.onmessage = ev => {
+    if (["order.shipped", "check.done"].includes(JSON.parse(ev.data).topic)) load();
+  };
+}
+connect();
+</script>

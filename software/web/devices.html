@@ -40,6 +40,9 @@
   .wait .badge { background:var(--wait-bg); color:var(--wait); }
   .note { color:var(--dim); margin-top:.4rem; }
   .fix { margin-top:.5rem; color:var(--wait); }
+  /* the link carries a key: it must wrap without inventing a space inside the token, and a
+     half-selected URL sent on WhatsApp is the failure this card exists to prevent */
+  #n-lien, #f-lien { white-space:pre-wrap; overflow-wrap:anywhere; }
   code, .val { font-family:ui-monospace,Consolas,monospace; background:var(--bg);
                border:1px solid var(--line); padding:.15rem .45rem; border-radius:6px; }
   video { width:320px; border-radius:10px; background:#000; margin-top:.6rem; display:block; }
@@ -93,8 +96,15 @@
   <div class="note" id="n-net"></div>
 </div>
 
+<div class="check" id="c-lien">
+  <div class="title">6. Lien de Catherine (à distance) <span class="badge">…</span></div>
+  <div class="note" id="n-lien"></div>
+  <button id="btn-copier-lien" hidden>Copier le lien</button>
+  <div class="fix" id="f-lien" hidden></div>
+</div>
+
 <div class="check" id="c-printer">
-  <div class="title">6. Imprimante <span class="badge">…</span></div>
+  <div class="title">7. Imprimante <span class="badge">…</span></div>
   <div class="note" id="n-printer"></div>
   <div class="note usb-list" id="usb-printer-list"></div>
   <div style="margin-top:.6rem">
@@ -136,12 +146,15 @@ if (window.isSecureContext) {
 // 2. Scanner. A scanner is a keyboard that types fast and ends with Enter; a human
 // types slowly. Timing the keystrokes is what tells the two apart, and telling them
 // apart is what makes "you forgot the Enter suffix" diagnosable.
-let buf = "", t0 = 0, timer = null;
+let buf = "", phys = "", t0 = 0, timer = null;
 addEventListener("keydown", e => {
   if (e.key === "F13") return;
   if (e.key.length === 1) {
     if (!buf) t0 = performance.now();
     buf += e.key;
+    // The key the scanner meant, whatever Windows' layout made of it ("Qà&" for A01 on AZERTY).
+    const m = (e.code || "").match(/^(?:Key([A-Z])|Digit([0-9])|Numpad([0-9]))$/);
+    if (m) phys += m[1] || m[2] || m[3];
     clearTimeout(timer);
     timer = setTimeout(finishScan, 400);       // no Enter came: judge on timing alone
   } else if (e.key === "Enter" && buf) {
@@ -152,14 +165,23 @@ addEventListener("keydown", e => {
 
 function finishScan(withEnter) {
   const ms = Math.round(performance.now() - t0);
-  const fast = buf.length > 3 && ms < buf.length * 30;
-  const code = buf; buf = "";
+  // A bin QR is 3 characters (A01): a scanner types them in well under 60 ms each.
+  const fast = buf.length >= 3 && ms < buf.length * 60;
+  const code = buf, sens = phys; buf = ""; phys = "";
   if (!fast) {
+    if (code.length === 1 && !withEnter) {   // one lone key: the pedal still on its factory "b"
+      mark("pedal", "bad", "Touche reçue : « " + code + " » (attendu F13).",
+        "Si c'était la pédale : ouvrez l'utilitaire PCsensor FootSwitch et remappez-la sur F13.");
+    }
     return mark("scan", "wait",
       "Saisie lente (" + ms + " ms pour " + code.length + " caractères). C'était le clavier ?",
       "Scannez un vrai code-barres avec la douchette.");
   }
-  if (withEnter) {
+  if (withEnter && /[&é"'(\-è_çà]/.test(code)) {   // digits typed unshifted: a US scanner on AZERTY
+    mark("scan", "ok", "Lu : " + code + " (" + ms + " ms, suffixe Entrée présent).",
+      "La douchette est en clavier QWERTY et le PC en AZERTY : elle tape « " + code + " » pour « "
+      + sens + " ». Le poste d'expédition le corrige tout seul.");
+  } else if (withEnter) {
     mark("scan", "ok", "Lu : " + code + " (" + ms + " ms, suffixe Entrée présent).");
   } else {
     mark("scan", "bad", "Lu : " + code + " (" + ms + " ms) mais sans Entrée à la fin.",
@@ -201,8 +223,28 @@ navigator.mediaDevices?.getUserMedia({video:{width:1920, height:1080}})
 // browser does not, and reading it off ipconfig is a support call.
 fetch("/net").then(r => r.json()).then(d => {
   if (!d.urls.length) return mark("net", "bad", "Aucune adresse réseau détectée.");
-  mark("net", "ok", "Sur la tablette, ouvrez : " + d.urls.map(u => u + "/view").join("   ou   "));
+  mark("net", "ok", "Sur la tablette, ouvrez : " + d.urls.map(u => u + "/poste").join("   ou   "));
 }).catch(() => mark("net", "bad", "Serveur injoignable. Est-il démarré ?"));
+
+// 5 bis. Le lien de Catherine. Elle est aux Philippines : aucune adresse de l'atelier ne lui
+// sert, son chemin est l'adresse publique Tailscale Funnel de ce portable, clé comprise.
+fetch("/lien").then(r => r.json()).then(d => {
+  if (d.pret) {
+    mark("lien", "ok", "À envoyer à Catherine une seule fois, elle le met en favori :\n\n"
+      + d.url + "\n\nNe le publiez nulle part : ce lien est la clé.");
+    const b = $("#btn-copier-lien");
+    b.hidden = false;
+    // copier plutôt que sélectionner : une URL à moitié sélectionnée envoyée sur WhatsApp
+    // donne une page « Lien invalide » que personne ne sait relire
+    b.onclick = () => navigator.clipboard.writeText(d.url)
+      .then(() => { b.textContent = "Copié"; setTimeout(() => b.textContent = "Copier le lien", 2000); });
+    return;
+  }
+  mark("lien", "bad", "Tailscale Funnel n'est pas encore en place sur ce portable.",
+    "À faire une seule fois : installer Tailscale, se connecter, puis lancer\n"
+    + "    tailscale funnel --bg 8001\n"
+    + "Le lien de Catherine s'affichera ici. Il survit aux redémarrages et aux mises à jour.");
+}).catch(() => mark("lien", "bad", "Serveur injoignable. Est-il démarré ?"));
 
 // 6. Printer. Set once from here instead of editing start-expedition.bat by hand -
 // this is the step that replaces a terminal for whoever installs the station.

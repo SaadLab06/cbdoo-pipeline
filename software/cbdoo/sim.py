@@ -93,7 +93,7 @@ def run(orders: int = 40, reject_rate: float = 0.04, misprint_rate: float = 0.02
         _run_wave(svc, session, scale, rng, reject_rate, misprint_rate, stats)
         _ship_ready(svc, stats)
 
-    stats["carriers"] = svc.carrier_counts()
+    stats["carriers"] = svc.day_counts()
     stats["backlog_orders"] = svc.conn.execute(
         "SELECT COUNT(*) c FROM orders WHERE status='OPEN'"
     ).fetchone()["c"]

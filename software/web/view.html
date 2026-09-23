@@ -83,6 +83,9 @@
   .held { background:var(--bad-bg); color:var(--bad); border-radius:12px;
           padding:.9rem 1.1rem; margin-bottom:.5rem; font-size:1.45rem; font-weight:600; }
   .held small { display:block; font-size:.95rem; font-weight:500; opacity:.85; }
+  /* Catherine's Erreur: the loudest thing on the screen, above the banner */
+  .alert { background:var(--bad); color:#fff; font-size:1.9rem; font-weight:800;
+           padding:.8rem 1.4rem; border-bottom:2px solid #fff; }
   #shot { width:100%; max-width:380px; border-radius:12px; margin-top:.4rem; display:block;
           border:1px solid var(--line); }
 
@@ -94,6 +97,7 @@
   #state.off { color:var(--bad); }
 </style>
 
+<div id="alerts"></div>
 <div id="step">Connexion…<div id="sub"></div></div>
 
 <main>
@@ -269,7 +273,7 @@ function render() {
     // Every bag is put in by hand, so this is the normal state of a parcel being
     // packed, not an alarm. It only becomes an alarm at COLIS TERMINÉ, which refuses.
     setStep("wait", missing + " sachet(s) à mettre",
-            "Mettez-les dans le colis et touchez-les sur l'établi");
+            "Mettez-les dans le colis, puis touchez chaque sachet sur l'écran du portable");
   else if (pending)
     setStep("wait", "Scannez les produits annexes",
             pending + " article(s) sur l'étagère à scanner");
@@ -279,10 +283,26 @@ function render() {
     setStep("go", "Étiquette + sac", "Collez, fermez, jetez dans le sac transporteur");
 }
 
+// "14 / 40": finished today out of the orders exported for today, then the same per
+// carrier, so a sack that is not complete yet shows before the carrier arrives.
 function renderCounts(c) {
-  const entries = Object.entries(c || {});
-  $("#total").textContent = entries.reduce((n, [, v]) => n + v, 0);
-  $("#carriers").textContent = entries.map(([k, v]) => k + " " + v).join(" · ");
+  if (!c) return;
+  $("#total").textContent = c.done + " / " + c.total;
+  $("#carriers").textContent = Object.entries(c.carriers || {})
+    .map(([k, v]) => `${k} ${v.done}/${v.total}`).join(" · ");
+}
+
+// Catherine's Erreur. Above everything, over whatever parcel is open, because the parcel
+// it is about is already in a sack and has to come back out before the carrier arrives.
+// It stays until she clicks Corrigé on her page.
+function renderAlerts(list) {
+  $("#alerts").replaceChildren(...(list || []).map(e => {
+    const d = document.createElement("div");
+    d.className = "alert";
+    d.textContent = `ERREUR commande ${e.order_no} : sortez-le du sac`
+                    + (e.carrier ? " " + e.carrier : "");
+    return d;
+  }));
 }
 
 async function refresh() {
@@ -291,6 +311,7 @@ async function refresh() {
     const d = await r.json();
     parcel = d.parcel;
     renderCounts(d.carriers);
+    renderAlerts(d.errors);
     render();
   } catch { /* the socket state line already says we are offline */ }
 }
@@ -312,7 +333,7 @@ function connect() {
     // Anything that changes what the operator should do next. pouch.sorted is in the
     // list because a bin can still be filling while it sits on the bench.
     if (["ship.opened", "ship.extra", "ship.photo", "order.shipped",
-         "pouch.sorted"].includes(m.topic)) refresh();
+         "pouch.sorted", "check.done"].includes(m.topic)) refresh();
   };
 }
 connect();

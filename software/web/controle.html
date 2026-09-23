@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO : contrôle des colis</title>
+<!--
+  LA PAGE DE CATHERINE, sur son ordinateur, dans le même bâtiment :
+  http://<ip-du-portable>:8000/controle  (la page Appareils affiche l'adresse).
+
+  Un colis à la fois, le plus ancien d'abord ; un colis corrigé repasse en premier.
+  Elle répond à une question à la fois : la commande, le transporteur, le nombre de
+  produits, puis chaque produit. À la fin, un récapitulatif et une dernière validation.
+  « Erreur » à n'importe quel moment : elle coche les produits en cause, ajoute une note
+  si elle veut, et le colis repart en rouge sur la tablette du préparateur.
+
+  Dessin : html/controle-des-colis-checklist-7.html (Lukas, 2026-09-18).
+  Rien n'est envoyé ailleurs : la photo est lue sur le portable, par le réseau local.
+  Comme les autres pages du poste, le HTML est écrit ici et le script ne pose que du
+  texte (textContent) : aucune chaîne du serveur n'est interprétée comme du HTML.
+-->
+<style>
+  :root {
+    --ink:#1a1d29; --muted:#6b7280; --line:#e2e5ea; --white:#fff;
+    --orange:#ea580c; --orange-bg:#fff4ec;
+    --vert:#14532d; --vert-bg:#dcfce7; --vert-line:#86efac;
+    --rouge:#b91c1c; --rouge-bg:#fee2e2;
+    --gris:#4b5563; --gris-bg:#e5e7eb;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink);
+         background:var(--white); overflow:hidden; display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  button:disabled { cursor:default; }
+  [hidden] { display:none !important; }
+
+  #err { flex:none; padding:10px 28px; background:var(--rouge-bg); color:var(--rouge); font-weight:700; }
+
+  .ctop { flex:none; height:60px; display:flex; align-items:center; gap:24px; padding:0 28px;
+          border-bottom:2px solid var(--line); background:#f9fafb; }
+  .ctop .titre { font-size:22px; font-weight:800; }
+  .ctop .reste { font-size:20px; font-weight:700; color:var(--orange); }
+  .ctop .droite { margin-left:auto; display:flex; align-items:center; gap:12px; white-space:nowrap; }
+  .enligne { font-size:16px; font-weight:600; color:var(--vert); display:flex; align-items:center; gap:10px; }
+  .enligne::before { content:""; width:10px; height:10px; border-radius:50%; background:#16a34a; }
+  .enligne.ko { color:var(--rouge); }
+  .enligne.ko::before { background:#dc2626; }
+  .badge { border:1px solid #cfd3da; background:#fff; border-radius:8px; padding:6px 12px;
+           font-size:14px; font-weight:700; color:var(--gris); white-space:nowrap; }
+  .badge.err { border-color:#fca5a5; background:var(--rouge-bg); color:var(--rouge); }
+
+  .cvide { flex:1; display:flex; align-items:center; justify-content:center; font-size:26px; color:var(--muted); }
+  .cplein { flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 28px 14px; }
+  .ctitre { display:flex; align-items:center; gap:14px; font-size:24px; font-weight:800; margin-bottom:6px; }
+  .cpill { padding:4px 14px; border-radius:999px; background:var(--gris-bg); font-size:18px; font-weight:700; }
+  .corrige { padding:4px 12px; border-radius:6px; background:var(--orange-bg); color:var(--orange);
+             border:1px solid #fdba74; font-size:16px; font-weight:800; }
+  .cbig { width:100%; height:460px; border-radius:10px; background:#eceff3; display:flex;
+          align-items:center; justify-content:center; color:var(--muted); font-size:20px;
+          overflow:hidden; cursor:zoom-in; flex:none; }
+  .cbig img { width:100%; height:100%; object-fit:contain; display:block; }
+  .cbig.petit { height:250px; }
+
+  .check { margin-top:8px; flex:1; min-height:0; overflow:auto; }
+  .faites { display:flex; flex-wrap:wrap; gap:6px 8px; margin-bottom:4px; }
+  .etape { display:inline-flex; align-items:center; gap:8px; padding:3px 10px 3px 6px;
+           border-radius:999px; background:#f3f4f6; border:1px solid #e5e7eb; }
+  .etape .q { font-size:14px; font-weight:600; color:var(--muted); }
+  .etape .v { width:18px; height:18px; border-radius:50%; background:#d1d5db; color:#fff;
+              font-size:13px; font-weight:900; display:flex; align-items:center; justify-content:center; }
+  .etape .n { font-size:13px; color:var(--muted); }
+  .cur { display:flex; width:100%; min-height:60px; margin-top:4px; gap:14px; align-items:center; }
+  .cur .qz { flex:0 0 520px; display:flex; align-items:baseline; gap:14px; min-width:0; }
+  .cur .q { font-size:26px; font-weight:800; color:var(--ink); white-space:nowrap;
+            overflow:hidden; text-overflow:ellipsis; }
+  .cur .n { font-size:16px; color:var(--muted); font-weight:600; }
+  .cur .cocher { flex:none; width:56px; height:56px; border-radius:12px; border:3px solid #f2cf5b;
+                 background:#fef9c3; color:#7a5a00; font-size:30px; font-weight:900; }
+  .cur .valider { flex:none; height:56px; padding:0 22px; border-radius:12px; border:3px solid #f2cf5b;
+                  background:#fef9c3; color:#7a5a00; font-size:20px; font-weight:800; }
+  .cur .err { flex:none; height:56px; padding:0 18px; border-radius:12px; border:2px solid #cfd3da;
+              background:#f3f4f6; color:#4b5563; font-size:20px; font-weight:800; }
+  .cur button:disabled { background:#f3f4f6; color:#9ca3af; border-color:#e5e7eb; }
+  .recap { margin:4px 0 10px; padding:10px 16px; border:1px solid #e5e7eb; border-radius:12px;
+           background:#fafafa; display:grid; grid-template-columns:1fr 1fr; column-gap:24px; }
+  .recap .rt { grid-column:1 / -1; font-size:15px; font-weight:800; color:var(--gris); margin-bottom:6px; }
+  .rl { display:flex; align-items:center; gap:10px; padding:4px 0; font-size:18px; }
+  .rl .v { width:22px; height:22px; border-radius:50%; background:var(--vert); color:#fff;
+           font-size:13px; font-weight:900; display:flex; align-items:center; justify-content:center; }
+  .rl .n { font-size:14px; color:var(--muted); }
+
+  .cerr { margin-top:6px; display:flex; flex-direction:column; gap:10px; padding:12px 14px;
+          border:2px solid #fca5a5; border-radius:12px; background:#fff; }
+  .cerr .t { font-size:17px; font-weight:800; color:var(--rouge); }
+  .prods { display:flex; flex-wrap:wrap; gap:8px; }
+  .pchip { display:inline-flex; align-items:center; gap:10px; min-height:48px; padding:6px 14px 6px 8px;
+           border-radius:10px; border:2px solid #cfd3da; background:#fff; font:inherit;
+           font-size:17px; color:var(--ink); }
+  .pchip .box { width:26px; height:26px; border-radius:6px; border:2px solid #cfd3da; display:flex;
+                align-items:center; justify-content:center; font-weight:900; font-size:16px; }
+  .pchip .fois { color:var(--muted); font-size:13px; }
+  .pchip.on { border-color:var(--rouge); background:var(--rouge-bg); }
+  .pchip.on .box { border-color:var(--rouge); background:var(--rouge); color:#fff; }
+  .ligne2 { display:flex; gap:10px; align-items:center; }
+  .ligne2 label { white-space:nowrap; font-size:17px; font-weight:700; }
+  .ligne2 input { flex:1; font:inherit; font-size:18px; padding:9px 12px; border:2px solid #cfd3da;
+                  border-radius:10px; }
+  .envoyer { height:46px; padding:0 22px; border-radius:10px; font-size:18px; font-weight:800;
+             border:2px solid var(--vert-line); background:var(--vert-bg); color:var(--vert); }
+  .envoyer:disabled { background:#f3f4f6; color:#9ca3af; border-color:#e5e7eb; }
+  .annuler { height:46px; padding:0 16px; border-radius:10px; font-size:16px; font-weight:700;
+             border:2px solid #fdba74; background:var(--orange-bg); color:var(--orange); }
+  .apercu { font-size:14px; color:var(--muted); }
+  .apercu b { color:var(--ink); }
+
+  .lightbox { position:fixed; inset:0; background:rgba(17,24,39,.94); z-index:20; display:flex;
+              align-items:center; justify-content:center; cursor:zoom-out; overflow:hidden; }
+  .lightbox img { max-width:96%; max-height:92%; transform-origin:center center; transition:transform .08s; }
+  .lightbox .aide { position:absolute; bottom:14px; left:0; right:0; text-align:center;
+                    color:#d1d5db; font-size:14px; }
+  .voile { position:fixed; inset:0; background:rgba(17,24,39,.35); z-index:15; }
+  .tiroir { position:fixed; top:0; right:0; bottom:0; width:560px; background:#fff; z-index:16;
+            box-shadow:-8px 0 30px rgba(0,0,0,.25); display:flex; flex-direction:column; }
+  .tiroir .th { display:flex; align-items:center; padding:16px 22px; border-bottom:2px solid var(--line);
+                font-size:20px; font-weight:800; }
+  .tiroir .th button { margin-left:auto; border:1px solid #cfd3da; background:#fff; border-radius:8px;
+                       padding:6px 12px; font-size:15px; }
+  .tiroir .tb { flex:1; overflow:auto; padding:14px 22px; }
+  .tiroir h4 { margin:10px 0 6px; font-size:15px; font-weight:800; color:var(--gris); letter-spacing:.5px; }
+  .tiroir h4.rouge { color:var(--rouge); }
+  .jl { display:flex; gap:12px; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--line);
+        font-size:16px; }
+  .jl .h { flex:none; width:52px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .jl .r { flex:none; font-weight:800; }
+  .jl .r.ok { color:var(--vert); }
+  .jl .r.er { color:var(--rouge); }
+  .jl .note { color:var(--muted); }
+  .vide { color:var(--muted); padding:8px 0; }
+</style>
+
+<div id="err" hidden></div>
+
+<div class="ctop">
+  <span class="titre">Contrôle des colis</span>
+  <span class="reste" id="reste" hidden></span>
+  <span class="droite">
+    <span class="enligne ko" id="lien">hors ligne</span>
+    <button class="badge err" id="b-erreurs" data-tiroir="1" hidden></button>
+    <button class="badge" id="b-faits" data-tiroir="1"></button>
+  </span>
+</div>
+
+<div class="cvide" id="vide">Rien à contrôler pour le moment.</div>
+
+<div class="cplein" id="plein" hidden>
+  <div class="ctitre">
+    <span id="titre-cmd"></span>
+    <span class="cpill" id="titre-tr"></span>
+    <span class="corrige" id="titre-corrige" hidden>Corrigé</span>
+  </div>
+  <div class="cbig" id="photo" data-zoom="1"><span id="photo-vide">pas de photo</span></div>
+  <div class="check">
+    <div class="faites" id="faites"></div>
+    <div class="recap" id="recap" hidden><div class="rt">Vérifié</div></div>
+
+    <div class="cur" id="pas" hidden>
+      <span class="qz"><span class="q" id="pas-q"></span><span class="n" id="pas-n"></span></span>
+      <button class="cocher" data-a="cocher" aria-label="Oui">✓</button>
+      <button class="err" data-a="erreur">Erreur</button>
+    </div>
+    <div class="cur" id="fin" hidden>
+      <span class="qz"><span class="q">Tout est bon ?</span></span>
+      <button class="valider" data-a="ok">Valider le colis</button>
+      <button class="err" data-a="erreur">Erreur</button>
+    </div>
+
+    <div class="cerr" id="bloc-erreur" hidden>
+      <div class="t">Produit(s) en erreur</div>
+      <div class="prods" id="prods"></div>
+      <div class="ligne2">
+        <label for="note">Note (facultatif)</label>
+        <input id="note" placeholder="ex. sachet abîmé">
+        <button class="envoyer" data-a="envoyer">Envoyer</button>
+        <button class="annuler" data-a="annuler">Annuler</button>
+      </div>
+      <div class="apercu">Note envoyée : <b id="apercu"></b></div>
+    </div>
+  </div>
+</div>
+
+<div class="voile" id="voile" data-fermer="1" hidden></div>
+<div class="tiroir" id="tiroir" hidden>
+  <div class="th">Aujourd'hui<button data-fermer="1">Fermer</button></div>
+  <div class="tb">
+    <h4 class="rouge">En erreur, en attente de correction</h4>
+    <div id="t-erreurs"></div>
+    <h4 id="t-faits-titre"></h4>
+    <div id="t-faits"></div>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox" data-lb="1" hidden>
+  <img id="lightbox-img" alt="photo du colis en grand">
+  <div class="aide">molette : zoom · clic ou Échap : retour</div>
+</div>
+
+<script>
+"use strict";
+var S = null, zoom = 0, occupe = false, relie = false;
+
+var $ = function (id) { return document.getElementById(id); };
+function vider(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+// le seul endroit qui pose du texte venu du serveur : textContent, jamais du HTML
+function bout(tag, cls, texte) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (texte != null) n.textContent = String(texte);
+  return n;
+}
+function err(m) { $("err").textContent = m || ""; $("err").hidden = !m; }
+function lien(ok) {
+  relie = ok;
+  $("lien").classList.toggle("ko", !ok);
+  $("lien").textContent = ok ? "en ligne" : "hors ligne";
+}
+
+async function api(path, opts) {
+  var r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
+  return r.json();
+}
+// une action à la fois : deux clics rapides sur « Valider » ne valident pas deux colis
+async function agir(path, body) {
+  if (occupe) return;
+  occupe = true;
+  try {
+    S = await api(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                          body: body === undefined ? null : JSON.stringify(body) });
+    lien(true); err(""); rendre();
+  } catch (e) { err("Erreur : " + e.message); }
+  finally { occupe = false; }
+}
+async function charger() {
+  try { S = await api("/controle/etat"); lien(true); err(""); rendre(); }
+  catch (e) { lien(false); err("Le poste ne répond pas. La page réessaie toute seule."); }
+}
+
+function libelle(l) { return (l.cadeau ? "🎁 " : "") + (l.nom + " " + (l.var || "")).trim(); }
+
+// l'aperçu, pendant qu'elle tape ; le serveur recalcule la même phrase à l'envoi
+function apercuNote() {
+  var c = S.colis;
+  var noms = S.sel.slice().sort(function (a, b) { return a - b; })
+    .map(function (i) { return libelle(c.lignes[i]); });
+  var note = (S.note || "").trim();
+  if (noms.length) return note ? noms.join(", ") + " : " + note : "il manque " + noms.join(", ");
+  if (S.etape >= c.etapes.length) return note;
+  var base = S.etape === 0 ? "ce n'est pas la commande " + c.e1
+           : S.etape === 1 ? "ce n'est pas le bon transporteur, attendu " + c.e2
+           : S.etape === 2 ? "le nombre de produits ne correspond pas"
+           : c.etapes[S.etape].q;
+  return note ? base + " : " + note : base;
+}
+function peutEnvoyer() {
+  if (S.sel.length > 0 || S.etape < 3) return true;
+  return S.etape >= S.colis.etapes.length ? !!(S.note || "").trim() : true;
+}
+
+function rendreEntete() {
+  $("reste").hidden = !S.attente;
+  $("reste").textContent = "reste " + S.attente + " à contrôler";
+  $("b-erreurs").hidden = !S.en_erreur.length;
+  $("b-erreurs").textContent = "En erreur : " + S.en_erreur.length;
+  $("b-faits").textContent = "Contrôlés aujourd'hui : " + S.journal.length;
+}
+
+function rendrePhoto(c, petit) {
+  var cadre = $("photo");
+  vider(cadre);
+  cadre.classList.toggle("petit", petit);
+  if (c.photo) {
+    var img = document.createElement("img");
+    img.src = c.photo;                  // /photos/<fichier>, servi par le poste
+    img.alt = "photo du colis";
+    cadre.appendChild(img);
+  } else {
+    cadre.appendChild(bout("span", null, "pas de photo"));
+  }
+}
+
+function rendreFaites(list, e, fini) {
+  var box = $("faites");
+  vider(box);
+  box.hidden = fini || e === 0;
+  if (box.hidden) return;
+  for (var i = 0; i < e && i < list.length; i++) {
+    var d = bout("div", "etape");
+    d.appendChild(bout("span", "v", "✓"));
+    d.appendChild(bout("span", "q", list[i].q));
+    if (list[i].n) d.appendChild(bout("span", "n", list[i].n));
+    box.appendChild(d);
+  }
+}
+
+function rendreRecap(list, fini) {
+  var box = $("recap");
+  box.hidden = !fini;
+  vider(box);
+  if (!fini) return;
+  box.appendChild(bout("div", "rt", "Vérifié"));
+  list.forEach(function (st) {
+    var d = bout("div", "rl");
+    d.appendChild(bout("span", "v", "✓"));
+    d.appendChild(bout("span", null, st.q.replace(/ \?$/, "")));
+    if (st.n) d.appendChild(bout("span", "n", st.n));
+    box.appendChild(d);
+  });
+}
+
+function rendreProduits(c) {
+  var box = $("prods"), total = {}, vus = {};
+  vider(box);
+  c.lignes.forEach(function (l) { var k = libelle(l); total[k] = (total[k] || 0) + 1; });
+  c.lignes.forEach(function (l, i) {
+    var k = libelle(l);
+    vus[k] = (vus[k] || 0) + 1;
+    var on = S.sel.indexOf(i) >= 0;
+    var b = bout("button", "pchip" + (on ? " on" : ""));
+    b.dataset.sel = String(i);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.appendChild(bout("span", "box", on ? "✓" : ""));
+    b.appendChild(bout("b", null, l.nom));
+    b.appendChild(bout("span", null, " " + (l.var || "")));
+    if (total[k] > 1) b.appendChild(bout("span", "fois", " " + vus[k] + " sur " + total[k]));
+    box.appendChild(b);
+  });
+}
+
+function rendreTiroir() {
+  var box = $("t-erreurs");
+  vider(box);
+  if (S.en_erreur.length) {
+    S.en_erreur.forEach(function (x) {
+      var d = bout("div", "jl");
+      d.appendChild(bout("span", null, "Commande " + x.e1 + ", sac " + x.e2 + " : " + (x.e9 || "")));
+      box.appendChild(d);
+    });
+  } else {
+    box.appendChild(bout("div", "vide", "aucune"));
+  }
+  $("t-faits-titre").textContent = "Colis contrôlés aujourd'hui : " + S.journal.length;
+  var f = $("t-faits");
+  vider(f);
+  if (!S.journal.length) { f.appendChild(bout("div", "vide", "aucun pour le moment")); return; }
+  S.journal.forEach(function (j) {
+    var d = bout("div", "jl");
+    d.appendChild(bout("span", "h", j.h || ""));
+    d.appendChild(bout("span", null, "Commande " + j.e1 + " · " + j.e2));
+    d.appendChild(bout("span", "r " + (j.r === "OK" ? "ok" : "er"), j.r));
+    if (j.note) d.appendChild(bout("span", "note", j.note));
+    f.appendChild(d);
+  });
+}
+
+function rendre() {
+  rendreEntete();
+  rendreTiroir();
+  var c = S.colis;
+  $("vide").hidden = !!c;
+  $("plein").hidden = !c;
+  if (!c) { $("lightbox").hidden = true; return; }
+
+  var list = c.etapes, e = S.etape, fini = e >= list.length;
+  $("titre-cmd").textContent = "Commande " + c.e1;
+  $("titre-tr").textContent = c.e2;
+  $("titre-corrige").hidden = !c.corrige;
+  rendrePhoto(c, S.erreur || fini);
+  rendreFaites(list, e, fini);
+  rendreRecap(list, fini);
+
+  $("pas").hidden = fini;
+  $("fin").hidden = !fini;
+  if (!fini) {
+    $("pas-q").textContent = list[e].q;
+    $("pas-n").textContent = list[e].n || "";
+  }
+  // pendant que le panneau rouge est ouvert, la checklist ne bouge plus
+  Array.prototype.forEach.call(document.querySelectorAll(".cur button"), function (b) {
+    b.disabled = !!S.erreur;
+  });
+
+  $("bloc-erreur").hidden = !S.erreur;
+  if (S.erreur) {
+    rendreProduits(c);
+    var inp = $("note");
+    if (document.activeElement !== inp) {
+      inp.value = S.note || "";
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+    $("apercu").textContent = apercuNote();
+    document.querySelector("[data-a=envoyer]").disabled = !peutEnvoyer();
+  }
+  if (zoom && c.photo) { $("lightbox-img").src = c.photo; $("lightbox").hidden = false; }
+  else $("lightbox").hidden = true;
+}
+
+function tiroir(ouvert) { $("tiroir").hidden = !ouvert; $("voile").hidden = !ouvert; }
+
+document.addEventListener("click", function (ev) {
+  if (ev.target.closest("[data-lb]")) { zoom = 0; rendre(); return; }
+  if (ev.target.closest("[data-fermer]")) { tiroir(false); return; }
+  if (ev.target.closest("[data-tiroir]")) { tiroir(true); return; }
+  if (ev.target.closest("[data-zoom]") && S && S.colis && S.colis.photo) { zoom = 1; rendre(); return; }
+  var b = ev.target.closest("button");
+  if (!b || b.disabled) return;
+  if (b.dataset.sel != null) return agir("/controle/choisir/" + encodeURIComponent(b.dataset.sel));
+  var a = b.dataset.a;
+  if (a === "cocher") return agir("/controle/cocher");
+  if (a === "erreur") return agir("/controle/erreur?ouvrir=true");
+  if (a === "annuler") return agir("/controle/erreur?ouvrir=false");
+  if (a === "ok") return agir("/controle/repondre", { verdict: "OK" });
+  if (a === "envoyer") return agir("/controle/repondre", { verdict: "Erreur" });
+});
+
+// la note part au serveur quand elle s'arrête d'écrire ; l'aperçu reste local en attendant
+var tNote = null;
+document.addEventListener("input", function (ev) {
+  if (ev.target.id !== "note" || !S || !S.colis) return;
+  S.note = ev.target.value;
+  $("apercu").textContent = apercuNote();
+  document.querySelector("[data-a=envoyer]").disabled = !peutEnvoyer();
+  clearTimeout(tNote);
+  tNote = setTimeout(function () {
+    fetch("/controle/note", { method: "POST", headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ note: S.note }) }).catch(function () {});
+  }, 400);
+});
+document.addEventListener("wheel", function (ev) {
+  if (!zoom) return;
+  ev.preventDefault();
+  zoom = Math.min(4, Math.max(1, zoom + (ev.deltaY < 0 ? 0.25 : -0.25)));
+  $("lightbox-img").style.transform = "scale(" + zoom + ")";
+}, { passive: false });
+document.addEventListener("keydown", function (ev) {
+  if (ev.key !== "Escape") return;
+  if (zoom) { zoom = 0; rendre(); }
+  tiroir(false);
+});
+
+// un colis validé au poste arrive ici sans que personne ne recharge la page
+try {
+  var ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+  ws.onmessage = function () { if (!occupe && !(S && S.erreur)) charger(); };
+  ws.onclose = function () { lien(false); };
+} catch (e) { /* le rafraîchissement périodique suffit */ }
+setInterval(function () { if (!occupe && !(S && S.erreur)) charger(); }, 5000);
+charger();
+</script>
+</html>

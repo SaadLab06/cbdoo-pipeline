@@ -1,0 +1,11 @@
+{
+  "spreadsheet_id": "PASTE-THE-ID-OF-YOUR-COPY-OF-THE-SHEET",
+  "credentials": "private/service_account.json",
+  "downloads": "",
+  "out_dir": "out",
+  "allow_live_sheet": false,
+  "box_suffixes": {
+    "BOX SIGNATURE": "s",
+    "BOX DÉCOUVERTE": "d"
+  }
+}

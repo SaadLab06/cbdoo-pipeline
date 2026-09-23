@@ -22,6 +22,12 @@ software/data/
 *.db-wal
 *.db-shm
 
+# Label button: the Google key, the local config and the test output. Test exports pasted
+# into a copy of the sheet carry customer names and addresses: never commit them.
+label_button/config.json
+label_button/private/
+label_button/out/
+
 # Tool and editor state
 .omc/
 .claude/settings.local.json
@@ -40,5 +46,6 @@ desktop.ini
 # Recipient-facing station package (rebuild with `pip install pyinstaller pywin32`
 # and the command in software/README.md, then re-zip; see that section)
 software/CBDOO-Station.zip
+software/CBDOO-Station-Setup.exe
 software/dist_package/
 software/cbdoo-station.exe

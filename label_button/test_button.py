@@ -1,0 +1,376 @@
+"""Offline checks of the label button: no Google, no printer.
+
+    python -m pytest label_button -q
+"""
+import json
+import os
+from datetime import datetime
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+import button as lb
+
+HEADER = ["Emplacement", "Produit report", "Quantité", "Batch", "Catégorie de produit", "VT",
+          "Catégorie de produit", "Nom produit", "Poids", "DDM"]
+# Product rows as they appear in the real sheet (no customer data).
+REPORT = [
+    HEADER,
+    ["", "", "sum", "", "", "", "", "#VALUE!", "#N/A"],
+    ["A12🎁", "OLIVETTE AMNESIA - 6 grammes", "1", "2113", "Résine", "1", "CBD", "OLIVETTE AMNESIA", "6"],
+    ["A11", "SMALL BUD SHIVA HAZE - 20 grammes", "1", "4430", "Fleur", "1", "CBD Small",
+     "SMALL BUD SHIVA HAZE", "20"],
+    ["A13", "BOX PARTAGE", "2", "", "#N/A", "", "", "BOX PARTAGE", "10"],
+]
+BOXES = [
+    ["", "Produit report", "Quantité", "Batch", "Catégorie de produit", "Catégorie de produit",
+     "Nom produit", "Poids", "Nom variété"],
+    ["BOX PARTAGE", "BOX PARTAGE", "", "", "#N/A", "", "BOX PARTAGE", "10"],
+    ["", "2 gramme de SUPREME 50%", "", "2125", "Résine", "CBD", "SUPREME 50%", "2", "SUPREME 50%"],
+    ["", "2 grammes de CHEESY ICEOLATOR", "", "2124", "Résine", "CBD", "CHEESY ICEOLATOR", "2",
+     "CHEESY ICEOLATOR"],
+    [],
+    ["BOX SIGNATURE DÉCOUVERTE", "BOX SIGNATURE DÉCOUVERTE", "", "", "#N/A", "",
+     "BOX SIGNATURE DÉCOUVERTE", "5"],
+    ["", "1 gramme de PINEAPPLE", "", "2301", "Fleur", "CBD", "PINEAPPLE", "1", "PINEAPPLE"],
+]
+KDO = [["A11", "2g BIG BUDDHA CHEESE", "1", "4401", "Fleur", "1", "CBD", "BIG BUDDHA CHEESE", "2"]]
+ACTIVE = [["A11"], ["A12"], ["A13"]]
+ORDER_BINS = [["453615", "A11"], ["453614", "A12"], ["453613", "A13"]]
+
+
+def test_boxes_go_last_with_their_bags_gifts_are_added_and_the_sheet_order_is_kept():
+    header, labels, problems = lb.build_labels(REPORT, KDO, lb.parse_boxes(BOXES))
+    assert header[:10] == HEADER and problems == []
+    assert [(l[0], l[7], l[2], l[3]) for l in labels] == [
+        ("A12🎁", "OLIVETTE AMNESIA", "1", "2113"),   # Résine, CBD, lowest batch
+        ("A11", "SMALL BUD SHIVA HAZE", "1", "4430"),  # Fleur, "CBD Small" before "CBD"
+        ("A11.nt", "BIG BUDDHA CHEESE", "1", "4401"),  # the gift note, in the sheet's order
+        ("A13.BP", "BOX PARTAGE", "2", ""),            # the box's own label, at the end
+        ("A13.BP", "SUPREME 50%", "2", "2125"),        # its bags in ContenuBox order, box quantity
+        ("A13.BP", "CHEESY ICEOLATOR", "2", "2124"),
+    ]
+
+
+def test_the_teams_own_export_etiquette_is_rebuilt():
+    # Rows copied from the team's EXPORT ÉTIQUETTE of 2026-09-14 (products and bins only): the
+    # gift note sits right before its product, boxes come last in ContenuBox order (not the
+    # report's), a box's own label keeps its catalogue row, and "BOX DECOUVERTE WENEED 20G" is
+    # the catalogue's column B name for "BOX WENEED 20g".
+    report = [
+        HEADER,
+        ["C38", "WeNeed | SOLERO CREAM - 4 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
+         "WeNeed | SOLERO CREAM", "4"],
+        ["B37", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1"],
+        ["B28", "BOX DECOUVERTE WENEED 20G", "1", "", "", "", "", "BOX DECOUVERTE WENEED", "20"],
+        ["A17", "BOX WENEED 5G", "1", "", "", "", "", "BOX WENEED", "5"],
+    ]
+    kdo = [["A25", "2g Lifter USA", "1", "4475", "Fleur", "", "", "LIFTER USA", "2"]]
+    catalogue = [
+        ["", "Produit report"],
+        ["BOX WENEED 5g", "BOX WENEED 5G", "", "", "", "", "BOX WENEED", "5"],
+        ["", "1 grammes de WENEED - TOAD VENOM", "", "4470", "WENEED - BANGKOK BLAZE", "AAAA+",
+         "WENEED - TOAD VENOM", "1", "WENEED - TOAD VENOM"],
+        [],
+        ["BOX WENEED 20g", "BOX DECOUVERTE WENEED 20G", "", "", "", "", "BOX DECOUVERTE WENEED", "20"],
+        ["", "4 grammes de WENEED - TOAD VENOM", "", "4470", "WENEED - BANGKOK BLAZE", "AAAA+",
+         "WENEED - TOAD VENOM", "4", "WENEED - TOAD VENOM"],
+    ]
+    _, labels, problems = lb.build_labels(report, kdo, lb.parse_boxes(catalogue))
+    assert problems == []
+    assert labels == [
+        ["C38", "WeNeed | SOLERO CREAM - 4 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
+         "WeNeed | SOLERO CREAM", "4", ""],
+        ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "", "LIFTER USA", "2", ""],
+        ["B37", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1", ""],
+        ["A17.BWN", "BOX WENEED 5G", "1", "", "", "", "", "BOX WENEED", "5", ""],
+        ["A17.BWN", "1 grammes de WENEED - TOAD VENOM", "1", "4470", "WENEED - BANGKOK BLAZE", "",
+         "AAAA+", "WENEED - TOAD VENOM", "1", ""],
+        ["B28.BWN", "BOX DECOUVERTE WENEED 20G", "1", "", "", "", "", "BOX DECOUVERTE WENEED", "20", ""],
+        ["B28.BWN", "4 grammes de WENEED - TOAD VENOM", "1", "4470", "WENEED - BANGKOK BLAZE", "",
+         "AAAA+", "WENEED - TOAD VENOM", "4", ""],
+    ]
+
+
+# The real report exactly as the sheet ordered it (downloaded 2026-09-14). Google sorts text
+# without case, so "CBD Small" comes before "CBD hydro": a plain Python sort gets this wrong.
+SHEET_ORDER = [
+    HEADER,
+    ["", "", "sum", "", "", "", "", "#VALUE!", "#N/A"],
+    ["A12🎁", "OLIVETTE AMNESIA - 6 grammes", "1", "2113", "Résine", "1", "CBD", "OLIVETTE AMNESIA", "6"],
+    ["A11", "SMALL BUD SHIVA HAZE - 20 grammes", "1", "4430", "Fleur", "1", "CBD Small",
+     "SMALL BUD SHIVA HAZE", "20"],
+    ["A12", "WeNeed | SOLERO CREAM - 20 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
+     "WeNeed | SOLERO CREAM", "20"],
+    ["A11🎁", "BIG BUDDHA CHEESE - 2 grammes", "1", "4425", "Fleur", "2", "CBD", "BIG BUDDHA CHEESE", "2"],
+    ["A11", "SEED WEED - 10 grammes", "1", "4429", "Fleur", "2", "CBD", "SEED WEED", "10"],
+    ["A12", "WeNeed | TOAD VENOM - 10 grammes", "1", "4492", "AAAA+", "2", "CBD",
+     "WeNeed | TOAD VENOM", "10"],
+]
+
+
+def test_the_sheets_own_order_is_kept_and_added_rows_follow_it():
+    gift = ["A12", "2g LEMON OG", "1", "4450", "Fleur", "1", "CBD hydro", "LEMON OG", "2"]
+    _, labels, problems = lb.build_labels(SHEET_ORDER, [gift], {})
+    assert problems == []
+    assert [l[7] for l in labels] == [
+        "OLIVETTE AMNESIA", "SMALL BUD SHIVA HAZE", "LEMON OG", "WeNeed | SOLERO CREAM",
+        "BIG BUDDHA CHEESE", "SEED WEED", "WeNeed | TOAD VENOM"]
+
+
+def test_a_missing_batch_or_category_blocks_and_names_the_bag():
+    report = REPORT[:3] + [["A14", "APOLLO 11 - 3 grammes", "1", "", "#N/A", "", "#N/A", "APOLLO 11", "3"]]
+    _, _, problems = lb.build_labels(report, [["#N/A"]], {})
+    assert problems == ["A14 « APOLLO 11 - 3 grammes » : batch, catégorie manquant."]
+
+
+def test_a_box_missing_from_contenubox_blocks():
+    report = [HEADER, ["A15", "BOX HIVER", "1", "", "#N/A", "", "", "BOX HIVER", ""]]
+    _, labels, problems = lb.build_labels(report, [], lb.parse_boxes(BOXES))
+    assert labels == [] and "BOX HIVER" in problems[0]
+
+
+def test_an_unknown_box_without_the_box_prefix_is_still_blocked():
+    # Not in ContenuBox and not named "BOX ..."/"PACK ...": the sheet finds no batch for it
+    # in "Base de donnée produit", so the missing-value check stops it instead of printing
+    # one label for a whole box.
+    report = [HEADER, ["A16", "COFFRET NOEL", "1", "", "#N/A", "", "#N/A", "COFFRET NOEL", ""]]
+    _, _, problems = lb.build_labels(report, [], lb.parse_boxes(BOXES))
+    assert problems == ["A16 « COFFRET NOEL » : batch, catégorie, poids manquant."]
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("BOX SMALL BUD DÉCOUVERTE", "BSD"),  # the team's codes (their file of 2026-09-14)
+    ("BOX WENEED 5g", "BWN"),
+    ("BOX WENEED 20g", "BWN"),
+    ("BOX PARTAGE", "BP"),                # the others: initials
+    ("BOX SIGNATURE 10g", "BS"),
+    ("BOX SIGNATURE DU CHEF (plus utilisé)", "BSDC"),
+    ("Pack Exclusivité - 8 Variétés pour 1€", "PE"),
+])
+def test_box_suffix_is_the_teams_code_or_the_initials(title, expected):
+    assert lb.box_suffix(title) == expected
+
+
+def test_box_suffix_override_wins():
+    assert lb.box_suffix("BOX SMALL BUD DECOUVERTE", {"BOX SMALL BUD DÉCOUVERTE": "sb"}) == "sb"
+
+
+def test_tabs_are_found_by_exact_live_or_downloaded_name():
+    # the live copy's tabs (2026-09-15): the paste tab ends with " -"; the one without is a
+    # hidden QUERY tab, which the old prefix match would have cleared
+    live = ["Commande du jour - export commande -", "Copy of Commande du jour - export commande -",
+            "Commande du jour - export commande", "Report - Liste etiquettes",
+            "Report - Liste etiquettes - KDO notes commande", "DB - Order / emplacement"]
+    assert lb.resolve_tab(live, lb.TABS["paste"]) == "Commande du jour - export commande -"
+    assert lb.resolve_tab(live, lb.TABS["report"]) == "Report - Liste etiquettes"
+    assert lb.resolve_tab(live, lb.TABS["kdo"]) == "Report - Liste etiquettes - KDO notes commande"
+    assert lb.resolve_tab(live, lb.TABS["order_bins"]) == "DB - Order / emplacement"
+    downloaded = ["Commande du jour - export comma", "Report - Liste etiquettes - KDO",
+                  "DB - Order  emplacement"]
+    assert [lb.resolve_tab(downloaded, lb.TABS[k]) for k in ("paste", "kdo", "order_bins")] == downloaded
+    with pytest.raises(lb.LabelError, match="renommé"):
+        lb.resolve_tab(["Commande du jour - export commande"], lb.TABS["paste"])
+
+
+def test_first_bin_must_be_active_and_leave_room():
+    lb.check_first_bin(ACTIVE, "A12", 2)
+    with pytest.raises(lb.LabelError, match="pas coché"):
+        lb.check_first_bin(ACTIVE, "A99", 1)
+    with pytest.raises(lb.LabelError, match="bacs actifs"):
+        lb.check_first_bin(ACTIVE, "A12", 3)
+
+
+def _xlsx(path, rows):
+    wb = Workbook()
+    for row in rows:
+        wb.active.append(row)
+    wb.save(path)
+    return path
+
+
+def test_the_newest_real_export_is_picked_and_read_like_a_paste(tmp_path):
+    old = _xlsx(tmp_path / "old.xlsx", [["Order Number", "Order Status", "Order Date"],
+                                        [1, "En cours", datetime(2026, 9, 14, 13, 46)]])
+    new = _xlsx(tmp_path / "new.xlsx", [["Order Number", "Order Status", "Order Date", "Customer Note", "Phone"],
+                                        [453615, "En cours", datetime(2026, 9, 15, 9, 5), "", "+32468455054"],
+                                        [453615, "En cours", datetime(2026, 9, 15, 9, 5)]])
+    wb = load_workbook(new)
+    note = wb.active["D2"]
+    note.value, note.data_type = '=IMAGE("http://x")', "s"  # stored as text, as in a real export
+    wb.save(new)
+    other = _xlsx(tmp_path / "budget.xlsx", [["Month", "Total"]])
+    copy = _xlsx(tmp_path / "sheet copy.xlsx", [["Order Number"]])
+    wb = load_workbook(copy)
+    wb.create_sheet("Report - Liste etiquettes")
+    wb.save(copy)
+    os.utime(old, (1, 1))
+    os.utime(new, (3, 3))
+    os.utime(copy, (4, 4))   # a downloaded copy of the whole sheet: "Order Number" too, many tabs
+    os.utime(other, (5, 5))  # newest file, but not an export
+    assert lb.find_export(tmp_path) == new
+    rows = lb.read_export(new)
+    assert len(rows) == 3 and len(rows[0]) == lb.EXPORT_WIDTH
+    assert rows[1][:3] == [453615, "En cours", "2026-09-15 09:05:00"]
+    assert rows[1][3:5] == ['\'=IMAGE("http://x")', "'+32468455054"]  # pasted as text, never run
+    assert lb.orders_in(rows) == {"453615"}
+
+
+class _Named:
+    writable = True
+
+    def __init__(self, title):
+        self.title = title
+
+
+def test_the_button_writes_only_to_a_copy_unless_allowed():
+    live = "🛠️ - Préparation Commande - Template - Version OK"
+    lb.guard_copy(_Named("Copy of " + live), False)
+    lb.guard_copy(_Named("Copie de " + live), False)
+    with pytest.raises(lb.LabelError, match="pas une copie"):
+        lb.guard_copy(_Named(live), False)
+    lb.guard_copy(_Named(live), True)
+
+
+class FakeSheet:
+    """Answers with yesterday's result until the export is pasted, then with today's."""
+
+    writable, title, titles = True, "Copy of prep", list(lb.TABS.values())
+
+    def __init__(self, before, after):
+        self.before, self.after, self.calls, self.pasted = before, after, [], False
+
+    def get_many(self, ranges):
+        state = self.after if self.pasted else self.before
+        return [state.get(tab, []) for tab, _ in ranges]
+
+    def get(self, tab, cells):
+        return self.get_many([(tab, cells)])[0]
+
+    def clear(self, tab, cells):
+        self.calls.append(("clear", tab, cells))
+
+    def write(self, tab, cells, rows):
+        self.calls.append(("write", tab, cells, rows))
+        self.pasted = self.pasted or tab == lb.TABS["paste"]
+
+
+def _no_wait(ticks):
+    return lambda s, t, o, f: lb.wait_for_sheet(s, t, o, f, sleep=lambda _: None,
+                                                now=lambda: next(ticks))
+
+
+def test_run_pastes_like_the_team_then_reads_the_fresh_result():
+    T = lb.TABS
+    before = {T["active_bins"]: ACTIVE, T["order_bins"]: [["400001", "A11"]], T["report"]: [HEADER]}
+    after = {T["active_bins"]: ACTIVE, T["report"]: REPORT, T["kdo"]: KDO, T["boxes"]: BOXES,
+             T["order_bins"]: ORDER_BINS}
+    sheet = FakeSheet(before, after)
+    export = [pad44(["Order Number"])] + [pad44([n]) for n in (453615, 453614, 453613)]
+    result = lb.run(sheet, export, "A11", wait=_no_wait(iter(range(100))))
+    assert sheet.calls == [("write", T["first_bin"], "B3", [["A11"]]),
+                           ("clear", T["paste"], "A:AR"),
+                           ("write", T["paste"], "A1", export)]
+    assert result["problems"] == [] and len(result["labels"]) == 6  # the box's own label too
+
+
+def test_an_order_the_sheet_did_not_bin_blocks():
+    T = lb.TABS
+    state = {T["active_bins"]: ACTIVE, T["report"]: REPORT, T["kdo"]: KDO, T["boxes"]: BOXES,
+             T["order_bins"]: ORDER_BINS[:2]}
+    export = [pad44(["Order Number"])] + [pad44([n]) for n in (453615, 453614, 453613)]
+    result = lb.run(FakeSheet(state, state), export, "A11", wait=_no_wait(iter(range(100))))
+    assert result["problems"] == ["commande(s) sans bac dans la feuille : 453613."]
+
+
+def test_waiting_ignores_yesterdays_result_and_gives_up_loudly():
+    sheet = FakeSheet({lb.TABS["order_bins"]: [["400001", "A11"]]}, {})
+    with pytest.raises(lb.LabelError, match="pas fini de calculer"):
+        lb.wait_for_sheet(sheet, lb.TABS, {"453615"}, "A11", timeout=60, sleep=lambda _: None,
+                          now=iter(range(0, 1000, 10)).__next__)
+
+
+def test_waiting_ignores_the_same_orders_with_the_old_first_bin():
+    # met on the copy 2026-09-15: same export clicked again with A13 instead of A11; until
+    # the sheet recalculates it shows the same two orders on A11/A12, which must not print
+    sheet = FakeSheet({lb.TABS["order_bins"]: [["453615", "A11"], ["453614", "A12"]]}, {})
+    with pytest.raises(lb.LabelError, match="pas fini de calculer"):
+        lb.wait_for_sheet(sheet, lb.TABS, {"453615", "453614"}, "A13", timeout=60,
+                          sleep=lambda _: None, now=iter(range(0, 1000, 10)).__next__)
+
+
+def pad44(row):
+    return lb.pad(row, lb.EXPORT_WIDTH)
+
+
+def test_a_google_refusal_names_the_address_to_share_with():
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    class Refused:
+        def execute(self):
+            raise HttpError(httplib2.Response({"status": 403}),
+                            b'{"error": {"message": "The caller does not have permission"}}')
+
+    with pytest.raises(lb.LabelError, match="label-button@proj.iam.gserviceaccount.com"):
+        lb.google_call(Refused(), "label-button@proj.iam.gserviceaccount.com")
+
+
+def test_a_refused_key_points_at_the_pc_clock():
+    from google.auth.exceptions import RefreshError
+
+    class BadClock:
+        def execute(self):
+            raise RefreshError("invalid_grant: Invalid JWT: Token must be a short-lived token")
+
+    with pytest.raises(lb.LabelError, match="horloge du PC"):
+        lb.google_call(BadClock(), "label-button@proj.iam.gserviceaccount.com")
+
+
+def test_who_prints_the_buttons_own_google_address(tmp_path, capsys):
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps({"client_email": "label-button@proj.iam.gserviceaccount.com"}),
+                   encoding="utf-8")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"credentials": str(key)}), encoding="utf-8")
+    assert lb.main(["--who", "--config", str(config)]) == 0
+    assert "label-button@proj.iam.gserviceaccount.com" in capsys.readouterr().out
+
+
+def test_offline_replay_of_a_downloaded_sheet_writes_the_label_file(tmp_path):
+    T = lb.TABS
+    wb = Workbook()
+    wb.remove(wb.active)
+    tabs = {
+        T["paste"]: [["Order Number", "Order Status"], [453615, "En cours"], [453614, "En cours"],
+                     [453613, "En cours"]],
+        T["first_bin"]: [[None], [None], [" ici >", "A11"]],
+        T["active_bins"]: ACTIVE,
+        T["report"]: REPORT,
+        T["kdo"]: [HEADER[:9], [], [], [], [], KDO[0]],  # the KDO QUERY starts at row 6
+        T["boxes"]: BOXES,
+        T["order_bins"]: [["order id", "Emplacement"]] + ORDER_BINS,
+    }
+    for name, rows in tabs.items():
+        ws = wb.create_sheet(lb.xlsx_name(name))  # the names a real download has
+        for r, row in enumerate(rows, start=1):
+            for c, value in enumerate(row, start=1):
+                ws.cell(r, c, value or None)
+    path = tmp_path / "sheet.xlsx"
+    wb.save(path)
+    export = _xlsx(tmp_path / "export.xlsx", [["Order Number"], [1]])
+    os.utime(path, (1, 1))
+    os.utime(export, (2, 2))  # newer, but a plain export is not a copy of the sheet
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"downloads": str(tmp_path)}), encoding="utf-8")
+
+    # "--offline" without a path: the newest downloaded copy of the sheet, nothing to type
+    code = lb.main(["--offline", "--first-bin", "a11", "--config", str(config),
+                    "--out", str(tmp_path / "out")])
+    assert code == 0
+    (made,) = (tmp_path / "out").glob("*.xlsx")
+    assert made.name == "EXPORT ETIQUETTE.xlsx"  # the team's file name and tab: ZDesigner reads them
+    rows = list(load_workbook(made)["Feuil1"].iter_rows(values_only=True))
+    assert rows[0][:10] == tuple(HEADER) and len(rows) == 7
+    assert rows[4][:4] == ("A13.BP", "BOX PARTAGE", 2, None)
+    assert rows[6][:4] == ("A13.BP", "2 grammes de CHEESY ICEOLATOR", 2, 2124)

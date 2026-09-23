@@ -303,10 +303,19 @@ def run_boundaries(queue: list[PouchSpec]) -> list[int]:
 FORMAT_POINTS = {1: 1, 4: 1, 10: 2, 20: 3}
 
 
+#: The picking shelves as built (photos 2026-09-13): one shelving unit per letter, 5 levels
+#: numbered 0 (top) to 4, 8 bins per level. Unit A is A01..A08 on top down to A41..A48.
+SHELF_LEVELS = 5
+SHELF_BINS_PER_LEVEL = 8
+
+
 @dataclass(frozen=True)
 class MatrixSpec:
-    rows: int = 11            # call log §8 — 11 x 10 = 110 bins, supersedes the old ~130
-    cols: int = 10
+    # Shelf A only by default: CBDOO labels one unit at a time, and an order put in a bin
+    # with no QR label yet could not be scanned at the bench. CBDOO_BIN_UNITS adds units.
+    # (The top-room design's 11 x 10 table, call log section 8, is not built.)
+    rows: int = SHELF_LEVELS
+    cols: int = SHELF_BINS_PER_LEVEL
     pitch_x_mm: float = 207.0
     pitch_y_mm: float = 200.0
     origin_x_mm: float = 0.0
@@ -322,8 +331,12 @@ DEFAULT_MATRIX = MatrixSpec()
 
 
 def bin_id(row: int, col: int) -> str:
-    """Human-readable bin label, e.g. A1..K10 — matches how the team already names bins."""
-    return f"{chr(ord('A') + row)}{col + 1}"
+    """The code written on the bin: unit letter, level, position, e.g. A01, A48, B13.
+
+    `row` counts levels across units in order (row 5 is B's top level), so a matrix of
+    SHELF_LEVELS x units rows walks the shelves A, B, C... without a lookup table.
+    """
+    return f"{chr(ord('A') + row // SHELF_LEVELS)}{row % SHELF_LEVELS}{col + 1}"
 
 
 def bin_position(row: int, col: int, m: MatrixSpec = DEFAULT_MATRIX) -> tuple[float, float]:

@@ -78,6 +78,15 @@ CREATE TABLE IF NOT EXISTS events (
     payload     TEXT
 );
 
+-- Catherine's remote check: one verdict per finished parcel. A table of its own, not a
+-- column on orders, so an existing cbdoo.db picks it up through IF NOT EXISTS with no
+-- migration step.
+CREATE TABLE IF NOT EXISTS checks (
+    order_no    TEXT PRIMARY KEY REFERENCES orders(order_no),
+    verdict     TEXT NOT NULL,              -- OK | ERROR
+    ts          REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS ix_pouches_order  ON pouches(order_no);
 CREATE INDEX IF NOT EXISTS ix_pouches_status ON pouches(status);
 CREATE INDEX IF NOT EXISTS ix_events_qr      ON events(qr);

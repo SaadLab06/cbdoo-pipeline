@@ -69,10 +69,10 @@ set CBDOO_SCALES=1=COM3:kern,2=COM4:radwag
 `http://localhost` is and `http://192.168.x.x` is not. Full setup:
 [docs/EXPEDITION_SETUP_GUIDE.md](../docs/EXPEDITION_SETUP_GUIDE.md).
 
-On the expedition laptop there is nothing to type: double-click
-`desktop\start-expedition.bat`. If `cbdoo-station.exe` sits next to it (see
-Packaging below), that script runs the packaged app instead of `python -m
-uvicorn`, and the laptop needs no Python at all.
+On the expedition laptop there is nothing to type: run `CBDOO-Station-Setup.exe` once (see
+Packaging below), then the desktop icon "Poste d'expédition" opens the station. The laptop
+needs no Python at all. On a dev machine `desktop\start-expedition.bat` still works: it runs
+`python -m uvicorn` when no `cbdoo-station.exe` sits next to it.
 
 ## Layout
 
@@ -88,8 +88,9 @@ uvicorn`, and the laptop needs no Python at all.
 | `cbdoo/woo.py` | WooCommerce intake: order to pouch lines, and the poller that pulls new paid orders. |
 | `cbdoo/sim.py` | A whole synthetic production day, with invariant checks. |
 | `web/` | The four screens. Plain HTML, no build step, no framework. |
-| `desktop/` | Two `.bat` files: launch the expedition station, and check its devices. |
-| `run_station.py` | Entry point PyInstaller builds into `cbdoo-station.exe` (see Packaging). |
+| `desktop/` | The app icon, and two `.bat` files for a dev machine (the bench uses the installer's icons). |
+| `run_station.py` | Entry point PyInstaller builds into `cbdoo-station.exe`; `--app` is the installed station (see Packaging). |
+| `cbdoo-station.iss`, `make_station_setup.py` | The bench installer, `CBDOO-Station-Setup.exe` (see Packaging). |
 | `firmware/station17/` | ESP32 cycle controller for the double-check station. |
 
 ## Before going live
@@ -143,11 +144,25 @@ pyinstaller --onefile --name cbdoo-station --add-data "web;web" \
   run_station.py
 ```
 
-That produces `dist\cbdoo-station.exe`, one file, nothing else needed. Copy it next
-to `desktop\` (same level, inside `software\`) and zip the two together. On the other
-end: unzip, double-click `start-expedition.bat`, done. Printer setup moved into the
-`/devices` page itself (`LineService.set_printer`) specifically so this could be true:
-no config file to hand-edit, no `python -m cbdoo.zpl` commands to run.
+That produces `dist\cbdoo-station.exe`. Smoke it (`python tests/e2e_poste_exe.py`, every line
+PASS), then wrap it in the installer with Inno Setup 6:
+
+```bash
+python make_station_setup.py --config ../label_button/private/config_live.json
+```
+
+`CBDOO-Station-Setup.exe` installs the exe plus the label button's `config.json` and key into
+Program Files (the station reads the day's orders from the same Google Sheet as the label
+button: `cbdoo/poste.py`, SOFTWARE_PLAN.md §9), adds the desktop and Start-menu icons ("Poste
+d'expédition", "Vérifier les appareils"), opens TCP 8000 to private networks for the tablet,
+and stops a running station before replacing it. The icons run `cbdoo-station.exe --app`: no
+console window, and the database, photos, `printer.txt` and `station.log` live in
+`%LOCALAPPDATA%\CBDOO Station`, so an update or an uninstall never touches them. An update is
+the new Setup run over the old one. On the tablet: `http://<laptop>:8000/poste`. Printer setup
+lives in the `/devices` page (`LineService.set_printer`): no config file to hand-edit.
+
+The installer is not code-signed, so SmartScreen says "Windows protected your PC" on first
+run: More info, Run anyway.
 
 `pywin32` has to be installed on **this** machine (the one running `pyinstaller`), not
 the bench laptop: PyInstaller bundles it into the exe at build time, which is what lets

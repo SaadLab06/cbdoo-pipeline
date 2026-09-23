@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poste d'expédition</title>
+<style>
+  :root {
+    --ink:#1a1d29; --muted:#6b7280; --line:#e2e5ea; --white:#fff;
+    --orange:#ea580c; --orange-bg:#fff4ec; --rouge-bg:#fee2e2;
+    --vert:#14532d; --vert-bg:#dcfce7; --vert-line:#86efac;
+    --rouge:#b91c1c;
+    --gris:#4b5563; --gris-bg:#e5e7eb;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:#111827; overflow:hidden; }
+  button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  button:disabled { cursor:default; }
+
+  /* l'écran : 1024 x 768, mis à l'échelle de la fenêtre */
+  .cadre { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  .screen { position:relative; width:1024px; height:768px; background:var(--white); overflow:hidden; display:flex; flex-direction:column; transform-origin:center center; }
+
+  .bandeau { flex:none; min-height:92px; padding:10px 32px; display:flex; flex-direction:column; justify-content:center; border-bottom:2px solid var(--line); }
+  .bandeau .t { font-size:38px; font-weight:800; line-height:1.15; }
+  .bandeau .s { font-size:22px; margin-top:2px; }
+  .bandeau.blanc { background:var(--white); color:var(--ink); }
+  .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-bottom-color:#fed7aa; }
+  .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-bottom-color:#fecaca; }
+
+  .sous { flex:none; display:flex; align-items:center; gap:28px; padding:12px 32px; border-bottom:2px solid var(--line); white-space:nowrap; }
+  .sous .bac { font-size:64px; font-weight:900; line-height:1; letter-spacing:1px; }
+  .sous .cmd { font-size:30px; font-weight:700; }
+  .pill { display:inline-block; padding:8px 22px; border-radius:999px; background:var(--gris-bg); color:var(--ink); font-size:26px; font-weight:700; }
+
+  .corps { flex:1; min-height:0; display:flex; gap:24px; padding:12px 32px 0; }
+  .liste { flex:1; min-width:0; overflow:auto; }
+  
+  .ligne { display:flex; align-items:center; gap:24px; height:68px; border-bottom:1px solid var(--line); }
+  .ligne .nom { font-size:38px; font-weight:800; white-space:nowrap; }
+  .ligne .var { font-size:38px; font-weight:800; color:var(--gris); white-space:nowrap; }
+  .ligne .case { flex:none; width:56px; height:56px; margin-left:4px; border:3px solid #9ca3af; border-radius:12px; background:var(--white); display:flex; align-items:center; justify-content:center; padding:0; }
+  .ligne.ok .case { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); font-size:38px; font-weight:900; }
+  .ligne.ok .nom, .ligne.ok .var { text-decoration:line-through; color:#9ca3af; }
+
+  .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; }
+  .carte { border:2px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .carte h3 { margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
+  .photo { width:340px; height:160px; border-radius:8px; background:#f3f4f6; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:22px; overflow:hidden; }
+  .photo img { width:100%; height:100%; object-fit:cover; display:block; }
+
+  .btn { display:inline-flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid var(--vert-line); background:var(--vert-bg); color:var(--vert); font-size:28px; font-weight:800; padding:0 26px; height:60px; width:100%; white-space:nowrap; }
+  .btn.pale { opacity:.42; }
+  .btn.moyen { height:56px; font-size:22px; width:auto; padding:0 20px; }
+  .btn.petit { height:40px; font-size:16px; font-weight:700; width:auto; padding:0 14px; margin-left:auto; border-radius:8px; background:var(--gris-bg); border-color:#d1d5db; color:var(--gris); }
+  .ligne-gestes { flex:none; }
+  .btn.adefinir { background:var(--orange-bg); border-color:#fdba74; color:var(--orange); }
+  .btn.adefinir small { font-size:12px; font-weight:600; margin-left:6px; }
+  .btn.choix { background:var(--white); border-color:#cfd3da; color:var(--ink); }
+  .btn.choix.on { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); }
+
+  .pied-actions { flex:none; min-height:70px; padding:6px 32px 8px; display:flex; align-items:center; gap:16px; }
+  .raisons { flex:1; display:flex; align-items:center; gap:10px; flex-wrap:nowrap; }
+  .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
+  .raisons .btn { width:auto; height:46px; font-size:20px; padding:0 14px; }
+  .v2 { font-size:14px; color:#9ca3af; font-weight:600; }
+
+  .footer { flex:none; height:52px; padding:0 32px; border-top:2px solid var(--line); background:#f9fafb; display:flex; align-items:center; gap:28px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
+  
+
+  /* gestes du préparateur, pas à l'écran en vrai : douchette, pédale */
+  .reset { position:absolute; top:10px; right:12px; z-index:5; border:1px solid #cfd3da; background:#f3f4f6; color:var(--gris); border-radius:8px; padding:6px 12px; font-size:14px; font-weight:600; }
+  .reset small { color:#9ca3af; font-weight:500; margin-left:4px; }
+  .gestes { border:2px dashed #cfd3da; border-radius:12px; padding:10px 14px; background:#f9fafb; }
+  .gestes .gt { font-size:14px; color:#9ca3af; font-weight:700; letter-spacing:.5px; margin-bottom:8px; }
+  .gestes .grille { display:flex; flex-wrap:wrap; gap:10px; }
+  .gbtn { border:2px solid #9ca3af; background:#f3f4f6; color:var(--gris); border-radius:12px; padding:8px 14px; min-height:56px; text-align:left; display:flex; flex-direction:column; justify-content:center; }
+  .gbtn b { font-size:24px; color:var(--ink); line-height:1.1; }
+  .gbtn span { font-size:14px; color:var(--muted); }
+  .gbtn.fait { opacity:.45; }
+  .gbtn.pedale { font-size:22px; font-weight:800; align-items:center; flex-direction:row; gap:10px; }
+  .gbtn.pedale span { font-size:14px; font-weight:600; }
+  .corps.vide { flex-direction:column; justify-content:flex-start; }
+  .gestes .gt { display:flex; align-items:center; }
+  .gestes .gt .recommencer { margin-left:auto; border:1px solid #cfd3da; background:#fff; color:var(--muted); border-radius:8px; padding:3px 10px; font-size:13px; font-weight:600; letter-spacing:0; white-space:nowrap; }
+  .gestes.compact { padding:8px 12px; }
+  .gestes.compact .gt { margin-bottom:6px; }
+  .gestes.compact .gbtn { min-height:46px; padding:4px 12px; }
+  .gestes.compact .gbtn b { font-size:18px; }
+  .gestes.compact .gbtn span { font-size:12px; }
+  .gestes.compact .gbtn.pedale { font-size:18px; }
+  .ecran-vert { flex:1; background:var(--vert-bg); color:var(--vert); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
+  .ecran-vert .tr { font-size:150px; font-weight:900; line-height:1; letter-spacing:4px; }
+  .ecran-vert .msg { font-size:38px; font-weight:700; margin-top:26px; }
+</style>
+
+<div class="cadre"><div class="screen" id="screen"></div></div>
+
+<script>
+(function () {
+  'use strict';
+  var KEY = 'poste_expedition_lot1b';
+
+  // commandes du jour, chargées au démarrage du poste (export fait avant, colonne 1)
+  var DEMO = [
+    { e1: 48190, e4: 'A01', e2: 'GLS',        e3: [['Amnesia Haze', '10 g'], ['Lemon Haze', '4 g'], ['Gelato', '1 g'], ['Huile', '10 ml']] },
+    { e1: 48193, e4: 'A02', e2: 'Colissimo',  e3: [['Lemon Haze', '20 g'], ['Lemon Haze', '20 g'], ['Gelato', '4 g']] },
+    { e1: 48201, e4: 'A03', e2: 'Chronopost', e3: [['Amnesia Haze', '50 g'], ['Huile', '10 ml']] },
+    { e1: 48205, e4: 'A04', e2: 'Colissimo',  e3: [['Gelato', '10 g'], ['Amnesia Haze', '1 g'], ['Lemon Haze', '1 g'], ['Huile', '10 ml'], ['Gelato', '100 g']] },
+    { e1: 48208, e4: 'A05', e2: 'Colissimo',  e3: [['Amnesia Haze', '4 g'], ['Amnesia Haze', '4 g'], ['Amnesia Haze', '4 g'], ['Lemon Haze', '10 g'], ['Gelato', '20 g'], ['Huile', '10 ml']] },
+    { e1: 48210, e4: 'A06', e2: 'Chronopost', e3: [['Gelato', '50 g'], ['Lemon Haze', '100 g'], ['Huile', '10 ml']] },
+    { e1: 48213, e4: 'A07', e2: 'Colissimo',  e3: [['Amnesia Haze', '10 g'], ['Amnesia Haze', '10 g'], ['Lemon Haze', '4 g'], ['Gelato', '1 g'], ['Huile', '10 ml']] },
+    { e1: 48217, e4: 'A08', e2: 'Colissimo',  e3: [['Lemon Haze', '10 g'], ['Gelato', '4 g']] }
+  ];
+  var TRANSPORTEURS = ['Colissimo', 'Chronopost', 'GLS'];
+
+  var S, flash = null;
+
+  function initial() {
+    return {
+      heure: 9 * 60,
+      commandes: DEMO.map(function (d) {
+        return { e1: d.e1, e2: d.e2, e3: d.e3.slice(), e4: d.e4, e4Libere: false,
+          e5: d.e3.map(function () { return false; }), e6: [], e7: null, e8: null, e9: null, e10: null, statut: 'a_faire' };
+      }),
+      tablette: { mode: 'scan', cur: null, raisons: false, raison: null }
+    };
+  }
+  function save() {}
+  function load() { return false; }
+
+  function hh(min) { var h = Math.floor(min / 60), m = min % 60; return (h < 10 ? '0' : '') + h + 'h' + (m < 10 ? '0' : '') + m; }
+  function tick() { S.heure += 1; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function cur() { return S.tablette.cur == null ? null : S.commandes[S.tablette.cur]; }
+  function duJour() { return S.commandes.filter(function (c) { return !c.e10; }); }
+  function terminees() { return duJour().filter(function (c) { return c.e7; }); }
+  function parTr(tr) { var j = duJour().filter(function (c) { return c.e2 === tr; }); return { fait: j.filter(function (c) { return c.e7; }).length, total: j.length }; }
+  function derniere(c) { return c.e6.length ? c.e6[c.e6.length - 1] : null; }
+  function toutCoche(c) { return c.e5.every(function (x) { return x; }); }
+
+  // photo prise par la caméra : ici une image fictive avec les noms des produits
+  function photoSVG(c, n, heure) {
+    var w = 680, h = 320, cols = 2, cw = (w - 60) / cols;
+    var items = c.e3.map(function (pr, i) {
+      var nom = pr[0] + ' ' + pr[1];
+      var x = 30 + (i % cols) * cw + 20, y = 64 + Math.floor(i / cols) * 70;
+      return '<rect x="' + x + '" y="' + (y - 34) + '" width="' + (cw - 40) + '" height="52" rx="8" fill="#ffffff" stroke="#b8b2a3"/>' +
+        '<text x="' + (x + 16) + '" y="' + y + '" font-family="system-ui,sans-serif" font-size="24" fill="#1a1d29">' + esc(nom) + '</text>';
+    }).join('');
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '"><rect width="' + w + '" height="' + h + '" fill="#d9d3c4"/><rect x="12" y="12" width="' + (w - 24) + '" height="' + (h - 24) + '" fill="#efeadf"/>' + items +
+      '<text x="' + (w - 22) + '" y="' + (h - 22) + '" text-anchor="end" font-family="system-ui,sans-serif" font-size="18" fill="#6b7280">' + heure + '</text></svg>';
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  }
+
+  // ---- douchette : scan du QR du bac ----
+  function scan(bac) {
+    var t = S.tablette, c = cur();
+    if (t.mode === 'ouverte' && c) {
+      if (c.e4 === bac) return;
+      flashMsg('Terminez le colis en cours', 'rouge');
+      return;
+    }
+    var idx = -1;
+    S.commandes.forEach(function (x, i) { if (x.e4 === bac && !x.e4Libere && x.statut === 'a_faire') idx = i; });
+    if (idx < 0) return;
+    S.commandes[idx].statut = 'ouverte';
+    t.mode = 'ouverte'; t.cur = idx; t.raisons = false; t.raison = null;
+    tick(); save(); render();
+  }
+  // ---- coche produit ----
+  function coche(i) {
+    var c = cur(); if (!c || S.tablette.mode !== 'ouverte') return;
+    c.e5[i] = !c.e5[i];
+    tick(); save(); render();
+  }
+  // ---- pédale : photo ----
+  function pedale() {
+    var c = cur(); if (!c) return;
+    var t = S.tablette;
+    if (t.mode !== 'ouverte' && t.mode !== 'vert') return;
+    if (!toutCoche(c)) { flashMsg('Validez les produits de la commande d\'abord !', 'rouge'); return; }
+    tick();
+    var n = c.e6.length + 1;
+    c.e6.push({ fichier: 'photo_' + c.e1 + '_' + n + '.jpg', heure: hh(S.heure), validee: false, img: photoSVG(c, n, hh(S.heure)) });
+    if (t.mode === 'vert') t.mode = 'ouverte';
+    save(); render();
+  }
+  // ---- Valider la photo ----
+  function valider() {
+    var c = cur(); if (!c || S.tablette.mode !== 'ouverte') return;
+    if (!toutCoche(c) || !c.e6.length) return;
+    tick();
+    c.e6.forEach(function (p) { p.validee = false; });
+    derniere(c).validee = true;
+    if (!c.e7) { c.e7 = hh(S.heure); c.e4Libere = true; c.statut = 'terminee'; }
+    S.tablette.mode = 'vert';
+    save(); render();
+  }
+  // ---- Ne part pas aujourd'hui ----
+  function ouvrirRaisons() { var t = S.tablette; if (t.mode !== 'ouverte' || cur().e7) return; t.raisons = true; t.raison = null; render(); }
+  function choisirRaison(r) { S.tablette.raison = r; render(); }
+  function annulerRaisons() { S.tablette.raisons = false; S.tablette.raison = null; render(); }
+  function confirmerNePartPas() {
+    var c = cur(), t = S.tablette; if (!c || !t.raison) return;
+    tick();
+    c.e10 = t.raison; c.e4Libere = true; c.statut = 'ne_part_pas';
+    t.mode = 'scan'; t.cur = null; t.raisons = false; t.raison = null;
+    save(); render();
+  }
+  var flashCls = '';
+  function flashMsg(m, cls) { flash = m; flashCls = cls || ''; render(); setTimeout(function () { flash = null; flashCls = ''; render(); }, 3000); }
+
+  // ---- rendu ----
+  // gestes du préparateur : boutons de la maquette, pas à l'écran en vrai
+  function bacBtn(c) {
+    var fait = c.statut !== 'a_faire';
+    var st = c.statut === 'terminee' ? 'colis terminé, bac libéré' : c.statut === 'ne_part_pas' ? 'ne part pas, bac libéré' : c.statut === 'ouverte' ? 'ouvert sur la tablette' : c.e3.length + ' produit(s)';
+    return '<button class="gbtn' + (fait ? ' fait' : '') + '" data-scan="' + c.e4 + '"><b>' + c.e4 + '</b><span>commande ' + c.e1 + ' · ' + c.e2 + ' · ' + st + '</span></button>';
+  }
+  function gestesScan(titre) {
+    return '<div class="gestes"><div class="gt">' + titre + '</div><div class="grille">' + S.commandes.map(bacBtn).join('') + '</div></div>';
+  }
+  function gestePedale(txt) {
+    return '<button class="gbtn pedale" data-pedale="1">' + txt + '<span>geste, pédale au pied</span></button>';
+  }
+
+  function footer() {
+    var d = duJour().length, f = terminees().length;
+    var trs = TRANSPORTEURS.map(function (tr) { var p = parTr(tr); return tr + ' ' + p.fait + '/' + p.total; }).join(' · ');
+    return '<div class="footer"><span>Aujourd\'hui : ' + f + ' / ' + d + ' colis <span class="v2">(v2)</span></span><span>' + trs + ' <span class="v2">(v2)</span></span></div>';
+  }
+
+  function render() {
+    var t = S.tablette, c = cur(), html = '';
+    if (t.mode === 'boot') {
+      html = '<div class="bandeau blanc"><div class="t">Connexion…</div></div><div class="corps"></div>' + footer();
+    } else if (t.mode === 'scan') {
+      html = '<div class="bandeau blanc"><div class="t">' + esc(flash || 'Scannez un bac') + '</div></div><div class="corps vide">' + gestesScan('GESTE : QR DU BAC SOUS LA DOUCHETTE (en vrai, la liste est vide)') + '</div>' + footer();
+    } else if (t.mode === 'vert') {
+      html = '<div class="ecran-vert"><div class="tr">' + esc(c.e2.toUpperCase()) + '</div><div class="msg">Emballez, puis déposez dans le sac ' + esc(c.e2) + '</div></div>' +
+        '<div class="corps vide" style="flex:none;padding-bottom:12px">' + gestesScan('GESTE : BAC SUIVANT SOUS LA DOUCHETTE, OU PÉDALE POUR REFAIRE LA PHOTO') + '<div style="margin-top:10px">' + gestePedale('Appuyer sur la pédale') + '</div></div>' + footer();
+    } else if (t.mode === 'ouverte') {
+      var n = c.e3.length, k = c.e5.filter(Boolean).length, reste = n - k;
+      var photo = derniere(c), aPhoto = !!photo, tout = reste === 0;
+
+      // 1er bloc : bac, commande, transporteur
+      html += '<div class="sous"><div class="bac">' + esc(c.e4) + '</div><div class="cmd">Commande ' + c.e1 + '</div><div><span class="pill">' + esc(c.e2) + '</span></div></div>';
+
+      // 2e bloc : consigne en orange
+      var bt, bs = '';
+      if (flash) bt = flash;
+      else if (!tout) bt = reste + ' produit(s) à valider';
+      else if (!aPhoto) { bt = 'Prendre photo'; bs = 'Produits sous la caméra, appuyez sur la pédale'; }
+      else bt = 'Vérifiez la photo, puis validez';
+      html += '<div class="bandeau ' + (flash && flashCls ? flashCls : 'orange') + '"><div class="t">' + esc(bt) + '</div>' + (bs ? '<div class="s">' + esc(bs) + '</div>' : '') + '</div>';
+
+      // liste des produits, case à cocher à droite ; la photo n'apparaît qu'une fois prise
+      html += '<div class="corps"><div class="liste">';
+      c.e3.forEach(function (pr, i) {
+        html += '<div class="ligne' + (c.e5[i] ? ' ok' : '') + '"><span class="nom">' + esc(pr[0]) + '</span><span class="var">' + esc(pr[1]) + '</span><button class="case" data-coche="' + i + '" aria-label="Cocher ' + esc(pr[0] + ' ' + pr[1]) + '">' + (c.e5[i] ? '✓' : '') + '</button></div>';
+      });
+      html += '</div>';
+      if (aPhoto) {
+        var ok = tout && aPhoto;
+        html += '<div class="bas"><div class="carte"><h3>PHOTO COLIS</h3><div class="photo"><img src="' + photo.img + '" alt="photo du colis"></div></div>' +
+          '<button class="btn' + (ok ? '' : ' pale') + '" id="b-valider"' + (ok ? '' : ' disabled') + '>Valider la photo</button></div>';
+      }
+      html += '</div>';
+
+      // rangée du bas : gestes à gauche, Ne part pas aujourd'hui en petit à droite
+      var autre = null; S.commandes.forEach(function (x) { if (!autre && x.statut === 'a_faire') autre = x; });
+      html += '<div class="pied-actions">';
+      if (t.raisons) {
+        html += '<div class="raisons"><span class="q">Ne part pas aujourd\'hui :</span>' +
+          '<button class="btn choix' + (t.raison === 'Produit manquant' ? ' on' : '') + '" data-raison="Produit manquant">Produit manquant</button>' +
+          '<button class="btn choix' + (t.raison === 'Autre' ? ' on' : '') + '" data-raison="Autre">Autre</button>' +
+          '<button class="btn' + (t.raison ? '' : ' pale') + '" id="b-confirmer"' + (t.raison ? '' : ' disabled') + '>Confirmer</button>' +
+          '<button class="btn adefinir" id="b-annuler">Annuler<small>à définir</small></button></div>';
+      } else {
+        html += '<div class="gestes compact ligne-gestes"><div class="gt">GESTES</div><div class="grille">' + '<button class="gbtn pedale" data-pedale="1">Appuyer sur la pédale</button>' +
+          (autre ? '<button class="gbtn" data-scan="' + autre.e4 + '"><b>Scanner ' + autre.e4 + '</b><span>un autre bac pendant ce colis</span></button>' : '') + '</div></div>';
+        if (!c.e7) html += '<button class="btn petit" id="b-nepart">Ne part pas aujourd\'hui</button>';
+      }
+      html += '</div>' + footer();
+    }
+    document.getElementById('screen').innerHTML = html + '<button class="reset" data-reset="1">Réinitialiser<small>test, retour à l\'étape 0</small></button>';
+  }
+
+  // ---- mise à l'échelle de l'écran 1024 x 768 dans la fenêtre ----
+  function fit() {
+    var k = Math.min(window.innerWidth / 1024, window.innerHeight / 768);
+    document.getElementById('screen').style.transform = 'scale(' + k + ')';
+  }
+  window.addEventListener('resize', fit);
+
+  // ---- démarrage : « Connexion… » puis l'écran ----
+  function boot() {
+    var apres = (S.tablette.mode === 'ouverte' || S.tablette.mode === 'vert') ? S.tablette.mode : 'scan';
+    S.tablette.mode = 'boot'; render();
+    setTimeout(function () { if (S.tablette.mode === 'boot') { S.tablette.mode = apres; save(); render(); } }, 1200);
+  }
+
+  // ---- toucher sur l'écran ----
+  document.getElementById('screen').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    b.blur();
+    if (b.dataset.scan) scan(b.dataset.scan);
+    else if (b.dataset.pedale) pedale();
+    else if (b.dataset.reset) { S = initial(); boot(); }
+    else if (b.dataset.coche != null) coche(+b.dataset.coche);
+    else if (b.id === 'b-valider') valider();
+    else if (b.id === 'b-nepart') ouvrirRaisons();
+    else if (b.dataset.raison) choisirRaison(b.dataset.raison);
+    else if (b.id === 'b-confirmer') confirmerNePartPas();
+    else if (b.id === 'b-annuler') annulerRaisons();
+  });
+
+  // ---- clavier : une douchette tape le code du bac puis Entrée ----
+  var buffer = '', bufTimer = null;
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { var code = buffer.toUpperCase(); buffer = ''; if (code) scan(code); return; }
+    if (/^[a-zA-Z0-9]$/.test(e.key)) {
+      buffer += e.key; clearTimeout(bufTimer);
+      bufTimer = setTimeout(function () { buffer = ''; }, 1500);
+    }
+  });
+
+  if (!load()) S = initial();
+  fit(); boot();
+  window.poste = { get state() { return S; }, scan: scan, pedale: pedale, valider: valider, coche: coche };
+})();
+</script>
+</html>

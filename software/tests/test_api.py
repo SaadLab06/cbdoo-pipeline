@@ -43,12 +43,13 @@ def test_order_to_shipped_over_http(client):
 
     # No photo yet, so the parcel is not shippable however complete it looks.
     gate = client.get("/ship/gate/9001").json()
-    assert gate["can_ship"] is False and gate["missing"] == ["no parcel photo"]
+    assert gate["can_ship"] is False and gate["missing"] == ["pas de photo du colis"]
 
     assert client.post("/ship/photo/9001", content=STUB_JPEG).status_code == 200
     assert client.get("/ship/gate/9001").json()["can_ship"] is True
     assert client.post("/ship/complete", json={"order_no": "9001"}).json()["status"] == "SHIPPED"
-    assert client.get("/carriers").json() == {"GLS": 1}
+    assert client.get("/carriers").json() == {
+        "done": 1, "total": 1, "carriers": {"GLS": {"done": 1, "total": 1}}}
 
 
 def test_station_refusal_is_409_not_500(client):
@@ -79,7 +80,7 @@ def test_scale_endpoint_is_bare_text_for_the_esp32(client):
 
 
 def test_tablet_pages_are_served(client):
-    for path in ("/fill", "/ship"):
+    for path in ("/fill", "/ship", "/view", "/devices", "/check"):
         r = client.get(path)
         assert r.status_code == 200 and b"<!doctype html>" in r.content[:40].lower()
 
@@ -146,6 +147,33 @@ def test_tablet_joining_late_still_sees_the_open_parcel(client):
     client.post("/ship/photo/9102", content=STUB_JPEG)
     client.post("/ship/complete", json={"order_no": "9102"})
     assert client.get("/ship/current").json()["parcel"] is None
+
+
+def test_catherines_erreur_reaches_the_tablet_and_corrige_clears_it(client):
+    """Same building, same Wi-Fi: her page and the tablet are two clients of one row."""
+    bin_id = _parcel_ready(client, "9103")
+    client.get(f"/bin/{bin_id}")
+    client.post("/ship/photo/9103", content=STUB_JPEG)
+    client.post("/ship/complete", json={"order_no": "9103"})
+
+    q = client.get("/check/queue").json()
+    assert q["next"]["order_no"] == "9103" and q["remaining"] == 1
+    assert client.get(q["next"]["photo"]).content == STUB_JPEG, "she must see the real photo"
+
+    assert client.post("/check/9103", json={"verdict": "ERROR"}).status_code == 200
+    assert client.get("/ship/current").json()["errors"] == [
+        {"order_no": "9103", "carrier": "GLS"}]
+    assert client.get("/check/queue").json()["next"] is None
+
+    client.post("/check/9103", json={"verdict": "OK"})             # Corrigé
+    assert client.get("/ship/current").json()["errors"] == []
+
+
+def test_a_parcel_still_on_the_bench_cannot_be_checked(client):
+    """A 409 sentence on her page, not a 500, and no verdict on an unfinished parcel."""
+    _parcel_ready(client, "9104")
+    r = client.post("/check/9104", json={"verdict": "OK"})
+    assert r.status_code == 409 and "pas encore terminée" in r.json()["detail"]
 
 
 # -- printer setup over HTTP, for the devices page --------------------------------

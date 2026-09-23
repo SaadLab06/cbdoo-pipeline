@@ -1,0 +1,37 @@
+r"""Build the bench installer, CBDOO-Station-Setup.exe, around the smoke-tested exe:
+
+    python software/make_station_setup.py [--config label_button/private/config_live.json]
+
+Inno Setup 6 compiles cbdoo-station.iss. --config picks the file installed as
+label_button\config.json: the live sheet's config lives in label_button/private/, so Saad's own
+config.json can stay on his copy for the label button's trial.
+"""
+import argparse
+import json
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+SW = Path(__file__).resolve().parent
+KEY = "private/service_account.json"
+ISCC = Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Build the bench installer.")
+    ap.add_argument("--config", type=Path, default=SW.parent / "label_button" / "config.json")
+    args = ap.parse_args(argv)
+    cfg = json.loads(args.config.read_text(encoding="utf-8"))
+    if cfg.get("credentials", KEY) != KEY or not cfg.get("spreadsheet_id") or cfg.get("allow_live_sheet"):
+        raise SystemExit(f"{args.config}: needs a spreadsheet_id, credentials {KEY} "
+                         "(read from label_button\\ once installed) and no allow_live_sheet")
+    version = datetime.now().strftime("%Y.%m.%d.%H%M")
+    subprocess.run([str(ISCC), "/Q", f"/DConfig={args.config.resolve()}", f"/DVersion={version}",
+                    str(SW / "cbdoo-station.iss")], check=True)
+    out = SW / "CBDOO-Station-Setup.exe"
+    print(f"setup OK, {out.stat().st_size / 1e6:.1f} MB, version {version}, sheet {cfg['spreadsheet_id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

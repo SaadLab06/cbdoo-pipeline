@@ -24,7 +24,7 @@ seule chose à faire ensuite. Le portable sert aux appareils : douchette, pédal
 | 2 | **Ouvrez une pochette.** Mettez les sachets dedans **un par un**, et **touchez chaque ligne sur l'écran** au moment où vous le mettez. | `X sachet(s) à mettre` puis un ✓ par ligne |
 | 2b | Prenez les produits annexes sur l'étagère et **scannez chacun**. | `Scannez les produits annexes` puis un ✓ par article |
 | 3 | Posez le colis **ouvert sur le tapis**, appuyez sur la **pédale**. | `PÉDALE` puis la photo enregistrée |
-| 4 | Collez l'étiquette, **fermez** la pochette. | `Étiquette + sac` en vert |
+| 4 | Collez vous-même l'étiquette transporteur (rien ne sort de l'imprimante), **fermez** la pochette. | `Étiquette + sac` en vert |
 | 5 | **Jetez le colis dans le sac** à votre gauche. Bac vide sur la pile. | `Scannez un bac` |
 
 Quand le chariot n'a plus que des bacs vides, un aller-retour : les bacs retournent
@@ -64,6 +64,7 @@ la seule chose qui dit que le sachet y est vraiment.
 | La douchette ne fait rien | Elle a perdu son réglage | Cliquez une fois sur l'écran. Si ça continue, prévenez : c'est le suffixe Entrée |
 | La caméra est noire | La page a été ouverte au mauvais endroit | Fermez la fenêtre, relancez **start-expedition.bat** |
 | La tablette affiche **hors ligne** | Wi-Fi ou portable éteint | Vérifiez que le portable est allumé et connecté |
+| Bandeau **rouge** en haut de la tablette : « ERREUR commande ... » | Catherine a trouvé un problème sur ce colis en le vérifiant depuis son ordinateur | Sortez ce colis du sac transporteur, corrigez-le, puis prévenez Catherine pour qu'elle clique sur Corrigé. Le bandeau disparaît tout seul |
 
 En cas de doute sur un colis : **mettez le bac de côté**. Un colis en retard coûte
 beaucoup moins cher qu'un colis faux.
@@ -87,5 +88,10 @@ Deux astuces qui font gagner du temps réel :
 
 ## En fin de journée
 
-Le compteur en bas de la tablette donne le nombre de colis par transporteur. C'est ce
-chiffre que vous annoncez au transporteur qui vient récupérer les sacs.
+Le compteur en bas de la tablette affiche par exemple `Aujourd'hui : 14 / 40 colis` :
+14 colis terminés depuis minuit, sur 40 commandes du jour (colis déjà faits plus tout ce
+qui attend encore dans un bac).
+
+En dessous, le détail par transporteur : `Colissimo 9/25 · Chronopost 3/10 · GLS 2/5`.
+C'est ce chiffre que vous annoncez au transporteur qui vient récupérer son sac : par
+exemple GLS 5/5 veut dire que son sac est complet.

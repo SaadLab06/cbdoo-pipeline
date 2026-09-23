@@ -322,13 +322,15 @@ $("#finish").onclick = async () => {
   } catch (ex) { err(ex.message); }
 };
 
+// Finished today / exported for today, same numbers as the tablet's footer.
 async function counts() {
   const c = await api("/carriers");
-  fill($("#carriers"), Object.entries(c).map(([k, v]) => {
-    const el = li({label: k, amount: String(v)});
+  const rows = [["Total", c], ...Object.entries(c.carriers)];
+  fill($("#carriers"), c.total ? rows.map(([k, v]) => {
+    const el = li({label: k, amount: v.done + " / " + v.total});
     el.querySelector(".tick").remove();
     return el;
-  }), "aucun");
+  }) : [], "aucun");
 }
 counts();
 

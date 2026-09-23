@@ -1,21 +1,117 @@
-"""Entry point PyInstaller builds into cbdoo-station.exe.
+r"""Entry point PyInstaller builds into cbdoo-station.exe.
 
-Only reason this file exists: `uvicorn cbdoo.api:app` from the command line needs
-a Python on PATH to run. This is the same call, frozen into one double-clickable
-.exe, so the bench laptop needs neither. start-station.bat still owns opening the
-browser in kiosk mode - this only serves the app, exactly like the dev command did.
+    cbdoo-station.exe                 serve the app, nothing else (start-expedition.bat on a dev
+                                      machine, tests/e2e_poste_exe.py)
+    cbdoo-station.exe --app           what the installer's shortcuts run: data in
+                                      %LOCALAPPDATA%\CBDOO Station, serve, open the bench window
+    cbdoo-station.exe --app /devices  the same, opening the install check page instead
+
+--app on a station that already answers only opens the window: the server keeps serving the
+tablet whether the laptop's window is open or not. Built with console=False (no black window),
+so when nobody reads stdout the log goes to station.log next to the database.
+CBDOO_BROWSER names the browser when Chrome and Edge are not in their usual places.
 """
+import ctypes
 import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+from pathlib import Path
 
-import uvicorn
+BROWSERS = [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+            r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+            r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe",
+            r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+            r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"]
 
-from cbdoo.api import app  # imported directly, not by string: PyInstaller has to
-                            # see this at analysis time to bundle cbdoo.api at all
+
+def answering(port: int) -> bool:
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/carriers", timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def open_window(url: str) -> None:
+    exe = os.environ.get("CBDOO_BROWSER") or next(
+        (p for p in map(os.path.expandvars, BROWSERS) if os.path.exists(p)), None)
+    if not exe:
+        webbrowser.open(url)
+        return
+    # its own profile: that is where Chrome remembers "localhost may use the camera"
+    subprocess.Popen([exe, f"--app={url}",
+                      "--user-data-dir=" + os.path.expandvars(r"%LOCALAPPDATA%\cbdoo-station"),
+                      "--start-maximized", "--disable-features=TranslateUI"])
+
+
+def porte_distante(uvicorn, api) -> None:
+    """The second port, the one Tailscale Funnel publishes, behind Catherine's key.
+
+    Loopback only: nothing on the workshop LAN can reach it, so the only way in from outside is
+    through the funnel, and the only way through the funnel is with the key. CBDOO_PORT_DISTANT=0
+    turns it off. See cbdoo/distant.py for why it is a second port and not a middleware on 8000.
+    """
+    port = int(os.environ.get("CBDOO_PORT_DISTANT", "8001"))
+    if not port:
+        return
+    from cbdoo.distant import Porte, cle, fichier_cle
+
+    secret = cle(fichier_cle())
+    api.state.cle_distante = secret   # the install page prints the link to send her
+
+    def servir():
+        config = uvicorn.Config(Porte(api, secret), host="127.0.0.1", port=port,
+                                log_level="warning")
+        serveur = uvicorn.Server(config)
+        serveur.install_signal_handlers = lambda: None   # uvicorn only does that in the main thread
+        serveur.run()
+
+    threading.Thread(target=servir, daemon=True).start()
 
 
 def main() -> None:
     port = int(os.environ.get("CBDOO_PORT", "8000"))
-    uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
+    app = "--app" in sys.argv
+    if app:   # an update or an uninstall replaces Program Files, never this folder
+        data = Path(os.path.expandvars(r"%LOCALAPPDATA%\CBDOO Station"))
+        os.environ.setdefault("CBDOO_DB", str(data / "cbdoo.db"))
+        os.environ.setdefault("CBDOO_PHOTOS", str(data / "photos"))
+    log = Path(os.environ.get("CBDOO_DB", "data/cbdoo.db")).parent / "station.log"
+    if sys.stdout is None:   # no console: uvicorn's log formatter calls sys.stdout.isatty()
+        log.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+
+    if app:
+        page = next((a for a in sys.argv[1:] if a.startswith("/")), "/poste?appareils=1")
+        url = f"http://localhost:{port}{page}"
+        if answering(port):
+            open_window(url)
+            return
+
+        def when_up():
+            for _ in range(120):
+                if answering(port):
+                    open_window(url)
+                    return
+                time.sleep(0.5)
+        threading.Thread(target=when_up, daemon=True).start()
+
+    import uvicorn
+    from cbdoo.api import app as api   # after the env above: the service reads it on import
+
+    porte_distante(uvicorn, api)
+
+    try:
+        uvicorn.run(api, host="0.0.0.0", port=port, log_level="info")
+    except SystemExit as ex:   # uvicorn exits on a port it cannot bind; say so, there is no console
+        if app and ex.code:
+            ctypes.windll.user32.MessageBoxW(
+                None, f"Le poste d'expédition n'a pas démarré.\n\nDétails : {log}", "CBDOO Station", 0x10)
+        raise
 
 
 if __name__ == "__main__":
