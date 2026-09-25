@@ -1,6 +1,6 @@
 ﻿; CBDOO Station installer (Inno Setup 6). Build it with
 ;     python software/make_station_setup.py --config label_button/private/config_live.json
-; which compiles this file around dist\cbdoo-station.exe.
+; which compiles this file around dist\cbdoo-station\ (PyInstaller one-folder: the exe and _internal\).
 ;
 ; The data (database, photos, station.log) lives in %LOCALAPPDATA%\CBDOO Station, outside {app}:
 ; an update or an uninstall never touches the records of packed parcels.
@@ -41,14 +41,21 @@ ShowLanguageDialog=auto
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[InstallDelete]
+; a previous build's packages: what this build dropped must not linger next to it
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
-Source: "dist\cbdoo-station.exe"; DestDir: "{app}"; Flags: ignoreversion
+; one folder, not one file: the one-file exe unpacked 249 MB into %TEMP% at every start (2026-09-24)
+Source: "dist\cbdoo-station\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Config}"; DestDir: "{app}\label_button"; DestName: "config.json"; Flags: ignoreversion
 Source: "..\label_button\private\service_account.json"; DestDir: "{app}\label_button\private"; Flags: ignoreversion
 
 [Icons]
 Name: "{autodesktop}\Poste d'expédition"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app"
 Name: "{autoprograms}\CBDOO Station\Poste d'expédition"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app"
+Name: "{autodesktop}\Étiquettes du jour"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /etiquettes"
+Name: "{autoprograms}\CBDOO Station\Étiquettes du jour"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /etiquettes"
 Name: "{autoprograms}\CBDOO Station\Vérifier les appareils"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /devices"
 
 [Run]
@@ -62,7 +69,8 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/IM cbdoo-station.exe /T /F"; Flags
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""CBDOO Station"""; Flags: runhidden; RunOnceId: "FirewallRule"; Check: IsAdminInstallMode
 
 [Code]
-// A running station locks its exe. A one-file PyInstaller exe is a parent and a child: /T.
+// A running station locks its files. /T: the one-file builds before 2026-09-24 ran as a parent
+// and a child, and an update may still find one of those running.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;

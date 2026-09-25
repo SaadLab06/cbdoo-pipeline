@@ -144,7 +144,9 @@ pyinstaller --onefile --name cbdoo-station --add-data "web;web" \
   run_station.py
 ```
 
-That produces `dist\cbdoo-station.exe`. Smoke it (`python tests/e2e_poste_exe.py`, every line
+That produces `dist\cbdoo-station\` (`cbdoo-station.exe` plus `_internal\`): one folder, not
+one file, since 2026-09-24, because the one-file exe unpacked 249 MB into `%TEMP%` at every start
+(16-18 s before the window). Smoke it (`python tests/e2e_poste_exe.py`, every line
 PASS), then wrap it in the installer with Inno Setup 6:
 
 ```bash

@@ -32,7 +32,7 @@ const ONGLETS = ['Colissimo', 'Chronopost', 'GLS', AUTRES];
 const COULEURS = {Colissimo: '#1d4ed8', Chronopost: '#b91c1c', GLS: '#ca8a04', Autres: '#6b7280'};
 // Bump when the tabs change: the next parcel rebuilds the sheet by itself. Deploying a new version
 // runs nothing, so a change that only lives in installer() never happens until someone clicks Run.
-const VERSION = 2;
+const VERSION = 3;   // 3: a retake replaces the parcel's photo in Drive (2026-09-24)
 
 function installer() {
   const props = PropertiesService.getScriptProperties();
@@ -164,16 +164,30 @@ function ecrire(e) {
     }
     const nom = onglet(d.transporteur);
     const sh = ss.getSheetByName(nom) || preparer(ss, nom);
+    // the same ref again (a resend, the parcel validated again, a retake) updates its row; a row
+    // deleted by hand is simply written again
+    const trouve = chercher(sh, d.ref);
     let lien = '';
     if (d.photo) {
       const racine = DriveApp.getFolderById(props.getProperty('DOSSIER'));
       const jours = racine.getFoldersByName(d.date);
       const jour = jours.hasNext() ? jours.next() : racine.createFolder(d.date);
-      const blob = Utilities.newBlob(Utilities.base64Decode(d.photo), 'image/jpeg', d.commande + '_' + d.bac + '.jpg');
-      lien = jour.createFile(blob).getUrl();
+      const nomPhoto = d.commande + '_' + d.bac + '.jpg';
+      // One photo per parcel in Drive: a retake (the first was not sharp enough, 2026-09-24) or a
+      // resend replaces it. The old files are the same name in the day's folder, plus whatever the
+      // row still links to; they go to the Drive trash (30 days), only after the new one is saved.
+      const vieux = [];
+      const memes = jour.getFilesByName(nomPhoto);
+      while (memes.hasNext()) vieux.push(memes.next());
+      const ancienLien = trouve ? sh.getRange(trouve.getRow(), COL.photo).getRichTextValue().getLinkUrl() : null;
+      const ancienId = ancienLien && (ancienLien.match(/[-\w]{25,}/) || [])[0];
+      const neuf = jour.createFile(Utilities.newBlob(Utilities.base64Decode(d.photo), 'image/jpeg', nomPhoto));
+      lien = neuf.getUrl();
+      vieux.forEach(function (f) { f.setTrashed(true); });
+      if (ancienId && ancienId !== neuf.getId() && !vieux.some(function (f) { return f.getId() === ancienId; })) {
+        try { DriveApp.getFileById(ancienId).setTrashed(true); } catch (err) { /* already gone */ }
+      }
     }
-    // the same ref again (a resend, or the parcel validated again) updates its row
-    const trouve = chercher(sh, d.ref);
     const r = trouve ? trouve.getRow() : sh.getLastRow() + 1;
     const garde = trouve ? sh.getRange(r, COL.controle, 1, 2).getValues()[0] : ['', ''];
     // the control station sends its verdict; anything else keeps what the row already had

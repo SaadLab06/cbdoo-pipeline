@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXE = ROOT / "software" / "dist" / "cbdoo-station.exe"
+EXE = ROOT / "software" / "dist" / "cbdoo-station" / "cbdoo-station.exe"   # one-folder build
 SCR = Path(tempfile.mkdtemp(prefix="cbdoo_e2e_"))
 PORT = 8767
 BASE = f"http://127.0.0.1:{PORT}"
@@ -145,8 +145,12 @@ def main():
         # the control station must be inside the exe too, not only in the checkout
         controle = get("/controle").decode("utf-8")
         check("control page is bundled", "/controle/etat" in controle and "Tout est bon ?" in controle)
+        # since 2026-09-20 card 6 builds her link from /lien (Tailscale + key), not a LAN address
+        lien = json.loads(get("/lien"))
         check("control page sends Catherine to the right address",
-              "/controle" in get("/devices").decode("utf-8"))
+              '"/lien"' in get("/devices").decode("utf-8")
+              and (lien["url"] is None or lien["url"].startswith("https://") and "/controle?" in lien["url"]))
+        check("labels button page is bundled", "Étiquettes du jour" in get("/etiquettes").decode("utf-8"))
         check("nothing to check before a parcel is packed",
               json.loads(get("/controle/etat"))["colis"] is None)
         check("pedal with no order says so", "Scannez un bac d'abord" in get("/poste").decode("utf-8"))
@@ -185,6 +189,12 @@ def main():
         check("Reimprimer prints again", labels().count("^XA") == n + 1)
 
         a12 = e.get("commande") or {}
+        # "Nombre de produit ?" comes first; a box makes the count differ from the lines, and two
+        # answers always open the list (the second with the gap in red)
+        check("count asked before the list", (a12.get("compte") or {}).get("fait") is False, str(a12.get("compte")))
+        for _ in range(2):
+            if (post(f"/poste/compte/{len(a12.get('lignes', []))}")["commande"]["compte"]["fait"]):
+                break
         for i in range(len(a12.get("lignes", []))):
             post(f"/poste/coche/{i}")
         photo = urllib.request.Request(BASE + "/poste/pedale", data=b"\xff\xd8\xff\xe0 smoke", method="POST",

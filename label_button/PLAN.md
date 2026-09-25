@@ -52,7 +52,7 @@ box, gift tier or formula in the sheet needs no change in the button.
 | 5 | Access to the real sheet for the button's Google address | Lukas / Michal | waiting |
 | 6 | Trial week: team works by hand, button runs on the same export, files compared | Saad + team | after 4 and 5 |
 | 7 | Packing station reads "DB - Order / emplacement" (order to bin) | Saad | later |
-| 8 | Desktop icon on the production PC, remember printed orders | Saad | with phase 6 |
+| 8 | Desktop icon on the production PC, remember printed orders | Saad | built 2026-09-25 in the station: "Étiquettes du jour" page (version A, spec `html/table-export-etiquettes-lumecav-v1.html`), live test on the copy passed |
 | 9 | Automate the WooCommerce export too; it must still tick "État d'export" | Saad | when 6 runs well (Lukas, 2026-09-15) |
 
 ## Test today
@@ -114,6 +114,21 @@ Then open your copy: the paste tab holds the export again, and `label_button\out
 file. It should list the same 6 labels as test A.
 
 If Google refuses, the message says which address the copy must be shared with.
+
+## Version A in the station (2026-09-25)
+
+Lukas's spec `html/table-export-etiquettes-lumecav-v1.html`, phase B (columns 4 to 11), on the
+station's "Étiquettes du jour" page (`software/web/etiquettes.html`, `software/cbdoo/api.py`):
+the page shows the newest export in Downloads ("Dernier export trouvé : 25/09 09:12, 40
+commandes") and the first bin, prefilled with the bin after the last one the button used; Entrée
+runs it. The click drops orders already produced (`etiquettes_imprimees.json` next to the station's
+database), pastes, waits, reads, checks, writes EXPORT ETIQUETTE.xlsx, and only then marks the
+orders. A failed click marks nothing; a second click on the same export is refused.
+Version A only runs on a copy, or on the real sheet once `"allow_live_sheet": true` is in its
+config (needs Lukas's OK and the robot as Editor). Otherwise the page falls back to version B:
+the team pastes by hand, the button only reads.
+Live test on the copy, 2026-09-25: 34 orders pasted, sheet done in 14 s, blocked on the grinder;
+without it 127 labels, bins A11 to B31, next proposal B32, second click refused.
 
 ## Open questions
 

@@ -254,6 +254,10 @@ class FakeSheet:
         self.calls.append(("write", tab, cells, rows))
         self.pasted = self.pasted or tab == lb.TABS["paste"]
 
+    def write_many(self, writes):
+        self.calls.append(("write_many", writes))
+        self.pasted = self.pasted or any(t == lb.TABS["paste"] for t, _, _ in writes)
+
 
 def _no_wait(ticks):
     return lambda s, t, o, f: lb.wait_for_sheet(s, t, o, f, sleep=lambda _: None,
@@ -265,13 +269,26 @@ def test_run_pastes_like_the_team_then_reads_the_fresh_result():
     before = {T["active_bins"]: ACTIVE, T["order_bins"]: [["400001", "A11"]], T["report"]: [HEADER]}
     after = {T["active_bins"]: ACTIVE, T["report"]: REPORT, T["kdo"]: KDO, T["boxes"]: BOXES,
              T["order_bins"]: ORDER_BINS}
+    before[T["paste"]] = [["Order Number"]] + [["400001"]] * 5   # yesterday: a longer paste
     sheet = FakeSheet(before, after)
     export = [pad44(["Order Number"])] + [pad44([n]) for n in (453615, 453614, 453613)]
     result = lb.run(sheet, export, "A11", wait=_no_wait(iter(range(100))))
-    assert sheet.calls == [("write", T["first_bin"], "B3", [["A11"]]),
-                           ("clear", T["paste"], "A:AR"),
-                           ("write", T["paste"], "A1", export)]
+    # one write, first bin and paste together; blank rows wipe yesterday's last 2 rows
+    assert sheet.calls == [("write_many", [(T["first_bin"], "B3", [["A11"]]),
+                                           (T["paste"], "A1", export + [[""] * 44] * 2)])]
     assert result["problems"] == [] and len(result["labels"]) == 6  # the box's own label too
+
+
+def test_from_sheet_reads_the_teams_paste_and_never_writes():
+    T = lb.TABS
+    export = [pad44(["Order Number"])] + [pad44([n]) for n in (453615, 453614, 453613)]
+    state = {T["active_bins"]: ACTIVE, T["report"]: REPORT, T["kdo"]: KDO, T["boxes"]: BOXES,
+             T["order_bins"]: ORDER_BINS, T["paste"]: export, T["first_bin"]: [["a11"]]}
+    sheet = FakeSheet(state, state)
+    result = lb.from_sheet(sheet)
+    assert sheet.calls == [] and result["problems"] == [] and len(result["labels"]) == 6
+    with pytest.raises(lb.LabelError, match="vide"):
+        lb.from_sheet(FakeSheet({**state, T["paste"]: []}, {}))
 
 
 def test_an_order_the_sheet_did_not_bin_blocks():
@@ -374,3 +391,28 @@ def test_offline_replay_of_a_downloaded_sheet_writes_the_label_file(tmp_path):
     assert rows[0][:10] == tuple(HEADER) and len(rows) == 7
     assert rows[4][:4] == ("A13.BP", "BOX PARTAGE", 2, None)
     assert rows[6][:4] == ("A13.BP", "2 grammes de CHEESY ICEOLATOR", 2, 2124)
+
+
+def test_version_a_never_makes_an_order_twice(tmp_path):
+    memo = tmp_path / "etiquettes_imprimees.json"
+    assert lb.load_printed(memo) == {"commandes": {}, "dernier_bac": ""}
+    export = [pad44(["Order Number"])] + [pad44([n, x]) for n, x in
+                                          ((453615, "a"), (453615, "b"), (453614, "c"))]
+    lb.mark_printed(memo, {"453615"}, "A12", "2026-09-25 09:14")
+    left = lb.drop_printed(export, lb.load_printed(memo)["commandes"])
+    assert left[0][0] == "Order Number" and [r[1] for r in left[1:]] == ["c"]
+    assert lb.load_printed(memo)["dernier_bac"] == "A12"
+    memo.write_text("{broken", encoding="utf-8")   # never read a broken memo as "nothing printed"
+    with pytest.raises(lb.LabelError, match="illisible"):
+        lb.load_printed(memo)
+
+
+def test_first_bin_proposed_after_the_last_one_used():
+    active = lb.active_bins([["A11"], ["A12"], [""], ["A13"]])
+    assert active == ["A11", "A12", "A13"]
+    assert lb.last_bin(active, ["A12", "A11🎁", "Z9"]) == "A12"
+    assert lb.next_bin(active, "A12") == "A13"
+    assert lb.next_bin(active, "A13") == "A11"   # end of the list: back to the first bin
+    assert lb.next_bin(active, "") == "A11" and lb.next_bin([], "A11") == ""
+    assert lb.next_bin(active, "A11", 2) == "A12"
+    assert lb.next_bin(active, "A11", 3) == "A11"   # 3 orders do not fit from A12: start over

@@ -58,13 +58,17 @@
   .corps { flex:1; min-height:0; display:flex; gap:24px; padding:12px 32px 0; }
   .liste { flex:1; min-width:0; overflow:auto; }
   /* real variety names are longer than the mockup's: a name wraps, it is never cut */
-  .ligne { display:flex; align-items:center; gap:24px; min-height:68px; padding:4px 0; border-bottom:1px solid var(--line); }
+  /* air between the lines: easier to read at arm's length on the tablet (Lukas, 2026-09-24) */
+  .ligne { display:flex; align-items:center; gap:24px; min-height:84px; padding:12px 0; border-bottom:1px solid var(--line); }
   .ligne .nom { font-size:38px; font-weight:800; line-height:1.1; min-width:0; }
   .ligne .var { font-size:38px; font-weight:800; color:var(--gris); white-space:nowrap; }
   .ligne .case { flex:none; width:56px; height:56px; margin-left:4px; border:3px solid var(--gris-line); border-radius:12px; background:var(--white); display:flex; align-items:center; justify-content:center; padding:0; }
   .ligne.ok .case { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); font-size:38px; font-weight:900; }
   .ligne.ok .nom, .ligne.ok .var { text-decoration:line-through; color:var(--gris-line); }
 
+  /* "Nombre de produit ?": 20 big targets, a gloved finger must not hit the neighbour */
+  .grille-compte { flex:1; display:grid; grid-template-columns:repeat(5, 1fr); grid-auto-rows:1fr; gap:12px; padding-bottom:12px; }
+  .grille-compte .btn.n { height:auto; font-size:40px; }
   .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; }
   .carte { border:2px solid var(--line); border-radius:12px; padding:10px 14px; }
   .carte h3 { margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
@@ -158,6 +162,7 @@
     if (opts.disabled) b.disabled = true;
     if (opts.coche != null) b.dataset.coche = opts.coche;
     if (opts.raison) b.dataset.raison = opts.raison;
+    if (opts.compte) b.dataset.compte = opts.compte;
     return b;
   }
 
@@ -206,8 +211,20 @@
     sous.append(el("div", "cmd", "Commande " + c.e1), pill);
     if (c.correction) sous.append(el("span", "adef", "en correction (bac libéré)"));
 
+    // "Nombre de produit ?" first, blind: the list stays hidden until he has counted
+    if (!c.compte.fait) {
+      const grille = el("div", "grille-compte");
+      for (let n = 1; n <= 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
+      const corpsN = el("div", "corps");
+      corpsN.append(grille);
+      return [sous, bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?",
+                            fl ? "" : "Comptez les produits dans le bac"), corpsN, footer()];
+    }
+    const ecart = c.compte.ecart;
+
     let t, s = "";
     if (fl) t = fl;
+    else if (ecart && !tout) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Vérifiez chaque produit : il en manque un ou il y en a un de trop"; }
     else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
     else if (!tout) t = reste + " produit(s) à valider";
     else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
@@ -244,7 +261,7 @@
       if (c.etiquette) pied.append(...etiquette(c.etiquette));
       if (!c.termine) pied.append(bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"}));
     }
-    return [sous, bandeau(fl ? "rouge" : "orange", t, s), corps, pied, footer()];
+    return [sous, bandeau(fl || (ecart && !tout) ? "rouge" : "orange", t, s), corps, pied, footer()];
   }
 
   // ce que Catherine a renvoyé : une bande rouge par commande, touchable entre deux colis
@@ -290,7 +307,8 @@
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
     b.blur();
-    if (b.dataset.coche != null) envoyer("/poste/coche/" + b.dataset.coche);
+    if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte);
+    else if (b.dataset.coche != null) envoyer("/poste/coche/" + b.dataset.coche);
     else if (b.id === "b-valider") envoyer("/poste/valider");
     else if (b.id === "b-reimprimer") envoyer("/poste/etiquette");
     else if (b.id === "b-nepart") { raisons = true; raison = null; render(); }
@@ -300,9 +318,14 @@
   });
 
   // -- the scale of the 1024 x 768 screen ---------------------------------------------
+  // Scaled on the tighter side, then stretched on the other: a 16:10 tablet used to show white
+  // bands left and right of the 4:3 mockup (Lukas, 2026-09-24). The layout is flex, so the list
+  // and the buttons take the extra room.
   function fit() {
-    const k = Math.min(innerWidth / 1024, innerHeight / 768);
-    $("#screen").style.transform = "scale(" + k + ")";
+    const k = Math.min(innerWidth / 1024, innerHeight / 768), s = $("#screen").style;
+    s.width = innerWidth / k + "px";
+    s.height = innerHeight / k + "px";
+    s.transform = "scale(" + k + ")";
   }
   addEventListener("resize", fit);
 
@@ -327,9 +350,21 @@
 
   // -- the laptop: scanner, pedal, camera ---------------------------------------------
   if (APPAREILS) {
-    navigator.mediaDevices?.getUserMedia({video: {width: 1280, height: 720}})
+    // ideal, not exact: the camera gives its best up to 4K. 1280 x 720 left the shipping label
+    // unreadable on the control photo (2026-09-24).
+    // The camera chosen on "Vérifier les appareils", by id: never the laptop's webcam by default
+    // because the USB one was unplugged at start (2026-09-24). Missing: said, and the pedal refuses.
+    let idCam = "";
+    try { idCam = localStorage.getItem("cbdoo.camera") || ""; } catch (e) { /* private window */ }
+    navigator.mediaDevices?.getUserMedia({video: {...(idCam ? {deviceId: {exact: idCam}} : {}),
+                                                  width: {ideal: 3840}, height: {ideal: 2160}}})
       .then(s => { $("#cam").srcObject = s; })
-      .catch(() => { montrer("Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1", 3000); render(); });
+      .catch(e => {
+        montrer(e.name === "OverconstrainedError"
+          ? "Caméra du poste débranchée : branchez-la, puis rouvrez le poste"
+          : "Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1", 10000);
+        render();
+      });
 
     let occupe = false;
     const photo = async () => {
@@ -339,13 +374,30 @@
       if (!v.videoWidth) { montrer("Caméra indisponible", 3000); render(); return; }
       occupe = true;
       try {
-        const c = document.createElement("canvas");
-        c.width = v.videoWidth;
-        c.height = v.videoHeight;
-        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-        await envoyer("/poste/pedale", await new Promise(r => c.toBlob(r, "image/jpeg", 0.85)));
+        await envoyer("/poste/pedale", await cliche(v));
       } finally { occupe = false; }
     };
+
+    // A real still, not a video frame: takePhoto() shoots at the sensor's full photo resolution
+    // and hands over the camera's own JPEG, sent untouched (the server and the journal keep the
+    // bytes as they are), so the shipping label stays readable for the control (2026-09-24).
+    // A camera or driver without stills falls back to the video frame at maximum JPEG quality.
+    async function cliche(v) {
+      const piste = v.srcObject?.getVideoTracks()[0];
+      if (piste && "ImageCapture" in window) {
+        try {
+          const ic = new ImageCapture(piste);
+          const cap = await ic.getPhotoCapabilities();
+          const jpeg = await ic.takePhoto({imageWidth: cap.imageWidth.max, imageHeight: cap.imageHeight.max});
+          if (jpeg.type === "image/jpeg") return jpeg;   // the server only takes JPEG
+        } catch (e) { console.warn("takePhoto indisponible, image vidéo", e); }
+      }
+      const c = document.createElement("canvas");
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      return await new Promise(r => c.toBlob(r, "image/jpeg", 1.0));
+    }
 
     // The scanner types the bin code then Enter; the pedal (PCsensor, mapped to F13) is a key.
     // A scanner left in its factory US layout on a French AZERTY PC types "Qà&" for "A01" (seen

@@ -525,8 +525,8 @@ def _config_feuille() -> Path:
 
 def _poste() -> Poste:
     """Built on first use, like `line`'s connection: importing this module must not read a
-    Google Sheet. The first page to open (the laptop's, at start-up) starts the first
-    reading in the background, so that page answers at once."""
+    Google Sheet. The first page to open (the laptop's, at start-up) starts the readings in
+    the background (Poste.suivre, the first one at once), so that page answers at once."""
     global poste
     with _poste_lock:
         if poste is None:
@@ -540,7 +540,7 @@ def _poste() -> Poste:
                           imprimer=lambda z: line.printer(z),  # the devices page's printer
                           journal=journal)
             if poste.source is not None:
-                threading.Thread(target=poste.charger, daemon=True).start()
+                threading.Thread(target=poste.suivre, daemon=True).start()
             if journal is not None:
                 threading.Thread(target=journal.run, daemon=True).start()
     return poste
@@ -560,6 +560,12 @@ def poste_etat():
 @app.post("/poste/scan")
 def poste_scan(body: PosteScanIn):
     return _poste().scan(body.code, body.alt)
+
+
+@app.post("/poste/compte/{n}")
+def poste_compte(n: int):
+    """"Nombre de produit ?": the packer's count of the bags in the bin."""
+    return _poste().compter(n)
 
 
 @app.post("/poste/coche/{i}")
@@ -593,6 +599,145 @@ def poste_etiquette():
 def poste_corriger(e1: str):
     """The packer touches a red band: the parcel reopens for a new photo."""
     return _poste().corriger(e1)
+
+
+# -- Étiquettes du jour: the label button, one click on the laptop (label_button/button.py)
+
+_etiquettes_lock = threading.Lock()
+
+
+@app.get("/etiquettes")
+def etiquettes_page():
+    return FileResponse(WEB / "etiquettes.html")
+
+
+class EtiquettesIn(BaseModel):
+    premier_bac: str = ""   # given = version A (the button pastes); empty = version B (reads)
+
+
+def _etiquettes_setup():
+    """(button module, config, sheet, may the button paste?) from label_button/config.json."""
+    import json
+    from .poste import button
+
+    path = _config_feuille()
+    if not path.exists():
+        raise button.LabelError("feuille non configurée sur ce poste.")
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    if not cfg.get("spreadsheet_id"):
+        raise button.LabelError(f"pas d'ID de feuille dans {path}.")
+    sheet = button.GoogleSheet(cfg["spreadsheet_id"],
+                               path.parent / cfg.get("credentials", "private/service_account.json"))
+    try:
+        button.guard_copy(sheet, bool(cfg.get("allow_live_sheet")))
+        colle = True
+    except button.LabelError:
+        colle = False   # the real sheet without Lukas's OK: version B, the team pastes by hand
+    return button, cfg, sheet, colle
+
+
+def _memo_etiquettes() -> Path:
+    """Commandes imprimées (B4): next to the station's database, which an update keeps."""
+    import os
+    return Path(os.getenv("CBDOO_DB", line.cfg.db_path)).parent / "etiquettes_imprimees.json"
+
+
+def _downloads(cfg) -> Path:
+    return Path(cfg.get("downloads") or Path.home() / "Downloads")
+
+
+@app.get("/etiquettes/export")
+def etiquettes_export():
+    """What the page shows before the click (spec steps 4 and 6): the newest WooCommerce export
+    in Downloads, how many of its orders are new, and the proposed first bin."""
+    from datetime import datetime
+    from .poste import button
+
+    try:
+        _, cfg, sheet, colle = _etiquettes_setup()
+        if not colle:
+            return {"ok": True, "version": "B"}
+        try:
+            export = button.find_export(_downloads(cfg))
+            rows = button.read_export(export)
+        except button.LabelError as err:
+            return {"ok": True, "version": "A", "export": None, "problems": [str(err)]}
+        memo = button.load_printed(_memo_etiquettes())
+        tabs = {k: button.resolve_tab(sheet.titles, n) for k, n in button.TABS.items()}
+        active_rows, order_bins = sheet.get_many([(tabs["active_bins"], "A1:A"),
+                                                  (tabs["order_bins"], "A2:B")])
+    except button.LabelError as err:
+        return {"ok": False, "problems": [str(err)]}
+    active = button.active_bins(active_rows)
+    # after the last bin the button used; the first time, after the sheet's last run by hand
+    last = memo["dernier_bac"] or button.last_bin(active, [r[1] for r in order_bins if len(r) > 1])
+    toutes = button.orders_in(rows)
+    neuves = len(toutes - set(memo["commandes"]))
+    return {"ok": True, "version": "A", "export": export.name,
+            "heure": datetime.fromtimestamp(export.stat().st_mtime).strftime("%d/%m %H:%M"),
+            "commandes": len(toutes), "deja": len(toutes) - neuves,
+            "premier_bac": button.next_bin(active, last, max(neuves, 1))}
+
+
+@app.post("/etiquettes")
+def etiquettes(body: EtiquettesIn | None = None):
+    """Version A (spec html/table-export-etiquettes-lumecav-v1.html, phase B): takes the newest
+    export in Downloads, drops the orders already produced, pastes it into the sheet with the
+    first bin, waits for the sheet, adds boxes and gifts, checks, writes the team's EXPORT
+    ETIQUETTE.xlsx for ZDesigner and remembers the orders. Version B (no first bin, or the real
+    sheet without allow_live_sheet): only reads what the team's own paste calculated."""
+    import os
+    import shutil
+    from datetime import datetime
+    from .poste import button
+
+    if not _etiquettes_lock.acquire(blocking=False):
+        return {"ok": False, "problems": ["Déjà en cours, patientez."]}
+    try:
+        try:
+            _, cfg, sheet, colle = _etiquettes_setup()
+            premier = (body.premier_bac if body else "").strip().upper()
+            if premier and colle:
+                memo_path = _memo_etiquettes()
+                export = button.find_export(_downloads(cfg))
+                rows = button.read_export(export)
+                todo = button.drop_printed(rows, button.load_printed(memo_path)["commandes"])
+                if not button.orders_in(todo):
+                    return {"ok": False, "problems": [
+                        f"Les {len(button.orders_in(rows))} commandes de {export.name} ont déjà leurs "
+                        "étiquettes : faire d'abord un nouvel export dans WooCommerce."]}
+                r = button.run(sheet, todo, premier, cfg.get("box_suffixes"))
+            else:
+                memo_path = None
+                r = button.from_sheet(sheet, cfg.get("box_suffixes"))
+        except button.LabelError as err:
+            return {"ok": False, "problems": [str(err)]}
+        if r["problems"]:
+            return {"ok": False, "problems": r["problems"]}
+        out = Path(cfg.get("etiquettes_dir") or Path.home() / "Desktop" / "Étiquettes du jour")
+        try:
+            fichier = button.write_label_file(r["header"], r["labels"], out)
+        except PermissionError:
+            return {"ok": False, "problems": [f"{out / button.LABEL_FILE} est ouvert (Excel ou "
+                                              "ZDesigner) : fermez-le, puis recliquez."]}
+        now = datetime.now()
+        # the single file is replaced at each click: a dated copy keeps every run printable
+        shutil.copy2(fichier, (out / "historique").mkdir(exist_ok=True) or
+                     out / "historique" / f"{now:%Y-%m-%d %H%M} {button.LABEL_FILE}")
+        if memo_path is not None:   # only once the file exists: a failed click marks nothing
+            try:   # no Google call here: nothing between the file and the memo can fail but the disk
+                button.mark_printed(memo_path, r["orders"], button.last_bin(r["active"], r["bins"].values()),
+                                    f"{now:%Y-%m-%d %H:%M}")
+            except OSError as err:
+                return {"ok": False, "problems": [
+                    f"Étiquettes écrites dans {fichier}, mais le poste n'a pas pu noter ces commandes "
+                    f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."]}
+        if hasattr(os, "startfile"):
+            os.startfile(out)   # the folder pops up on the laptop, ready for ZDesigner
+        return {"ok": True, "etiquettes": len(r["labels"]), "commandes": len(r["orders"]),
+                "fichier": str(fichier)}
+    finally:
+        _etiquettes_lock.release()
 
 
 # -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle

@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Étiquettes du jour</title>
+<!--
+  The label button, one click. The team pastes the export and sets the first bin in the
+  sheet as today; this reads the result, adds boxes and gifts, checks, and writes
+  EXPORT ETIQUETTE.xlsx for ZDesigner (POST /etiquettes). It never writes to the sheet.
+-->
+<style>
+  :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --go:#15803d; --go-bg:#dcfce7;
+          --bad:#b91c1c; --bad-bg:#fee2e2; --accent:#3b6df0; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:2rem 1rem; font:18px/1.5 system-ui,sans-serif; background:var(--bg);
+         color:var(--fg); display:flex; flex-direction:column; align-items:center; gap:1.5rem; }
+  h1 { margin:0; font-size:1.5rem; }
+  p.aide { margin:0; color:var(--dim); max-width:560px; text-align:center; }
+  button { font:inherit; font-size:1.6rem; font-weight:700; padding:1.4rem 3rem; border:0;
+           border-radius:16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  #res { max-width:640px; width:100%; border-radius:12px; padding:1rem 1.2rem; }
+  #res:empty { display:none; }
+  #res.ok { background:var(--go-bg); color:var(--go); }
+  #res.bad { background:var(--bad-bg); color:var(--bad); }
+  #res ul { margin:.4rem 0 0; padding-left:1.2rem; }
+  #bac { font-size:1.3rem; }
+  #bac input { font:inherit; font-weight:700; width:5ch; padding:.2rem .4rem; text-transform:uppercase; }
+</style>
+<h1>Étiquettes du jour</h1>
+<p class="aide" id="aide">Lecture de l'export…</p>
+<label id="bac" hidden>Premier bac : <input id="premier" size="5" autocomplete="off"></label>
+<button id="go" disabled>Étiquettes du jour</button>
+<div id="res"></div>
+<script>
+  const go = document.getElementById("go"), res = document.getElementById("res"),
+        aide = document.getElementById("aide"), bac = document.getElementById("bac"),
+        premier = document.getElementById("premier");
+  let versionA = false;
+  // Version A (Lukas's spec): the export is picked in Downloads and pasted by the button, the
+  // first bin is proposed, Entrée accepts it. Version B: the team pastes by hand, as today.
+  async function charger() {
+    try {
+      const r = await (await fetch("/etiquettes/export")).json();
+      versionA = r.version === "A";
+      if (!r.ok) { aide.textContent = ""; montrer("bad", "Rien n'est produit.", r.problems); return; }
+      if (!versionA) {
+        aide.textContent = "D'abord, comme aujourd'hui : coller l'export dans la feuille et mettre " +
+                           "le premier bac. Ensuite, cliquer ici.";
+      } else if (!r.export) {
+        aide.textContent = "D'abord : WooCommerce > Commandes > cocher les « En cours » non exportées > " +
+                           "Actions groupées > Exporter en XLSX. Puis recharger cette page.";
+        montrer("bad", "Aucun export trouvé.", r.problems);
+        return;
+      } else {
+        const neuves = r.commandes - r.deja;
+        aide.textContent = `Dernier export trouvé : ${r.heure}, ${r.commandes} commandes` +
+                           (r.deja ? ` (${r.deja} déjà faites, ${neuves} nouvelles).` : ".");
+        bac.hidden = false;
+        premier.value = r.premier_bac;
+        premier.focus(); premier.select();
+      }
+      go.disabled = false;
+    } catch (e) {
+      montrer("bad", "Le poste ne répond pas.", [String(e)]);
+      go.disabled = false;   // a click retries: version A re-reads everything anyway
+    }
+  }
+  premier.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
+  function montrer(cls, titre, lignes) {
+    res.className = cls;
+    res.textContent = "";
+    const b = document.createElement("b"); b.textContent = titre; res.append(b);
+    if (lignes.length) {
+      const ul = document.createElement("ul");
+      for (const l of lignes) { const li = document.createElement("li"); li.textContent = l; ul.append(li); }
+      res.append(ul);
+    }
+  }
+  go.onclick = async () => {
+    if (versionA && !premier.value.trim()) { premier.focus(); return; }
+    go.disabled = true; res.className = "";
+    res.textContent = versionA ? "Envoi dans la feuille, puis calcul (jusqu'à 2 minutes)…"
+                               : "Lecture de la feuille…";
+    try {
+      const r = await (await fetch("/etiquettes", {method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({premier_bac: versionA ? premier.value : ""})})).json();
+      if (r.ok) montrer("ok", `${r.etiquettes} étiquettes pour ${r.commandes} commandes.`,
+                        [`Fichier : ${r.fichier}`, "Imprimer ce fichier avec ZDesigner, comme aujourd'hui."]
+                        .concat(versionA ? ["La table d'expédition lit ces bacs dans la feuille (30 s)."] : []));
+      else montrer("bad", "Rien n'est produit. À corriger dans la feuille, puis recliquer :", r.problems);
+    } catch (e) {
+      montrer("bad", "Le poste ne répond pas.", [String(e)]);
+    }
+    go.disabled = false;
+    if (versionA && res.className === "ok") charger();   // "déjà faites" now counts this run
+  };
+  charger();
+</script>

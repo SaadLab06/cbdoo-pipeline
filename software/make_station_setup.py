@@ -1,4 +1,5 @@
-r"""Build the bench installer, CBDOO-Station-Setup.exe, around the smoke-tested exe:
+r"""Build the bench installer, CBDOO-Station-Setup.exe, around the smoke-tested build
+(dist/cbdoo-station/, PyInstaller one-folder since 2026-09-24):
 
     python software/make_station_setup.py [--config label_button/private/config_live.json]
 
@@ -25,6 +26,10 @@ def main(argv=None) -> int:
     if cfg.get("credentials", KEY) != KEY or not cfg.get("spreadsheet_id") or cfg.get("allow_live_sheet"):
         raise SystemExit(f"{args.config}: needs a spreadsheet_id, credentials {KEY} "
                          "(read from label_button\\ once installed) and no allow_live_sheet")
+    if not (SW / "dist" / "cbdoo-station" / "cbdoo-station.exe").exists():
+        raise SystemExit("no dist/cbdoo-station/cbdoo-station.exe: build it first "
+                         "(cd software; python -m PyInstaller cbdoo-station.spec --noconfirm --clean). "
+                         "dist/cbdoo-station.exe alone is the old one-file build.")
     version = datetime.now().strftime("%Y.%m.%d.%H%M")
     subprocess.run([str(ISCC), "/Q", f"/DConfig={args.config.resolve()}", f"/DVersion={version}",
                     str(SW / "cbdoo-station.iss")], check=True)

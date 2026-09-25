@@ -25,8 +25,8 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.utils import column_index_from_string
+# openpyxl is imported where a workbook is opened: the bench imports this module to read
+# the sheet and never touches an .xlsx, and openpyxl costs ~0.7 s of the station's start-up.
 
 HERE = Path(__file__).resolve().parent
 
@@ -135,6 +135,8 @@ def _newest_workbooks(folder: Path):
     """(path, workbook) for every readable .xlsx in the folder, newest first."""
     files = sorted((p for p in folder.glob("*.xlsx") if not p.name.startswith("~$")),
                    key=lambda p: p.stat().st_mtime, reverse=True)
+    from openpyxl import load_workbook
+
     for path in files:
         try:
             wb = load_workbook(path, read_only=True)
@@ -164,6 +166,8 @@ def _export_value(v):
 def read_export(path: Path) -> list[list]:
     """The export as the team pastes it: header row included, the 44 export columns. The
     first tab whose A1 is "Order Number" is used, so a downloaded sheet works too."""
+    from openpyxl import load_workbook
+
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         ws = next((w for w in wb.worksheets if _first_cell(w) == "Order Number"), None)
@@ -261,6 +265,12 @@ class GoogleSheet:
     def clear(self, tab, cells):
         self._run(self.api.values().clear(spreadsheetId=self.id, range=a1(tab, cells), body={}))
 
+    def write_many(self, writes):
+        # one request = one recalculation: nobody reading the sheet sees half of it
+        self._run(self.api.values().batchUpdate(spreadsheetId=self.id, body={
+            "valueInputOption": "USER_ENTERED",
+            "data": [{"range": a1(t, c), "values": rows} for t, c, rows in writes]}))
+
     def write(self, tab, cells, rows):
         # USER_ENTERED reads the values the way a paste does: numbers, dates, text
         self._run(self.api.values().update(spreadsheetId=self.id, range=a1(tab, cells),
@@ -288,6 +298,8 @@ class XlsxSheet:
     writable = False
 
     def __init__(self, path: Path):
+        from openpyxl import load_workbook
+
         self.wb = load_workbook(path, data_only=True)
         self.title = path.stem
         self.titles = self.wb.sheetnames
@@ -296,6 +308,8 @@ class XlsxSheet:
         return [self.get(t, c) for t, c in ranges]
 
     def get(self, tab, cells):
+        from openpyxl.utils import column_index_from_string
+
         m = re.fullmatch(r"([A-Z]+)(\d*)(?::([A-Z]+)(\d*))?", cells)
         if not m:
             raise ValueError(f"range not understood: {cells}")
@@ -461,16 +475,21 @@ def check_first_bin(active_rows, first_bin: str, n_orders: int) -> None:
         raise LabelError(f"{n_orders} commandes mais seulement {room} bacs actifs à partir de {first_bin}.")
 
 
-def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_sheet) -> dict:
+def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_sheet,
+        paste=True) -> dict:
     """Paste, let the sheet calculate, read the result back. A downloaded copy cannot
     recalculate, so it is replayed as it was instead of written to."""
     tabs = {k: resolve_tab(sheet.titles, name) for k, name in TABS.items()}
     orders = orders_in(export_rows)
-    check_first_bin(sheet.get(tabs["active_bins"], "A1:A"), first_bin, len(orders))
-    if sheet.writable:
-        sheet.write(tabs["first_bin"], "B3", [[first_bin]])
-        sheet.clear(tabs["paste"], "A:AR")
-        sheet.write(tabs["paste"], "A1", export_rows)
+    active_rows = sheet.get(tabs["active_bins"], "A1:A")
+    check_first_bin(active_rows, first_bin, len(orders))
+    if sheet.writable and paste:
+        # First bin and export in ONE write: the bench reads this sheet every 30 s, and the new
+        # first bin with yesterday's paste gave yesterday's orders today's bins (review
+        # 2026-09-25). Blank rows wipe what is left of a longer old paste.
+        old = len(sheet.get(tabs["paste"], "A1:AR"))
+        rows = export_rows + [[""] * EXPORT_WIDTH] * max(0, old - len(export_rows))
+        sheet.write_many([(tabs["first_bin"], "B3", [[first_bin]]), (tabs["paste"], "A1", rows)])
         snap = wait(sheet, tabs, orders, first_bin)
     else:
         snap = read_results(sheet, tabs)
@@ -481,7 +500,77 @@ def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_she
     if no_bin:
         problems.append(f"commande(s) sans bac dans la feuille : {', '.join(no_bin)}.")
     return {"orders": orders, "header": header, "labels": labels,
-            "problems": problems, "bins": bins}
+            "problems": problems, "bins": bins, "active": active_bins(active_rows)}
+
+
+def from_sheet(sheet, box_suffixes=None) -> dict:
+    """The team already pasted the export and set the first bin by hand: read what the sheet
+    calculated, never write. What the station's "Étiquettes du jour" runs on the REAL sheet
+    (Lukas, 2026-09-15: never paste into it; the robot is Viewer there anyway)."""
+    tabs = {k: resolve_tab(sheet.titles, name) for k, name in TABS.items()}
+    export_rows = [pad(r, EXPORT_WIDTH) for r in sheet.get(tabs["paste"], "A1:AR")]
+    if not orders_in(export_rows):
+        raise LabelError("l'onglet « Commande du jour - export commande - » est vide : "
+                         "collez d'abord l'export du jour dans la feuille.")
+    first = sheet.get(tabs["first_bin"], "B3")
+    first_bin = cell_text(first[0][0]).strip().upper() if first and first[0] else ""
+    if not first_bin:
+        raise LabelError("pas de premier bac dans « Paramètre - 1er bac à définir » (B3).")
+    return run(sheet, export_rows, first_bin, box_suffixes, paste=False)
+
+
+# --------------------------------------------------------------------------------------
+# Version A (Lukas's spec, html/table-export-etiquettes-lumecav-v1.html): the button pastes
+# the team's export itself. What it produced is remembered ("Commandes imprimées B4"), so a
+# second click on the same export never makes the same labels twice.
+# --------------------------------------------------------------------------------------
+
+def load_printed(path: Path) -> dict:
+    """{"commandes": {order: "2026-09-25 09:14"}, "dernier_bac": "A23"}. A broken file stops
+    the button instead of being read as empty: empty would print every order again."""
+    try:
+        memo = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"commandes": {}, "dernier_bac": ""}
+    except ValueError as err:
+        raise LabelError(f"{path} est illisible : le renommer, puis recliquer ({err}).") from err
+    return {"commandes": memo.get("commandes", {}), "dernier_bac": memo.get("dernier_bac", "")}
+
+
+def mark_printed(path: Path, orders, last_bin: str, when: str) -> None:
+    # ponytail: grows by ~40 orders a day (a few KB a month); prune by date if it ever matters
+    memo = load_printed(path)
+    memo["commandes"].update({o: when for o in orders})
+    memo["dernier_bac"] = last_bin
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(memo, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)   # a crash mid-write never leaves half a file
+
+
+def drop_printed(export_rows, printed) -> list:
+    """The export without the orders already produced, header kept (spec step 4: a second
+    click on the same export is safe)."""
+    return export_rows[:1] + [r for r in export_rows[1:] if cell_text(r[0]) not in printed]
+
+
+def active_bins(rows) -> list[str]:
+    return [cell_text(r[0]) for r in rows if r and cell_text(r[0])]
+
+
+def last_bin(active: list[str], used) -> str:
+    """The furthest active bin among `used`: a run's bins follow each other from the first bin."""
+    at = [active.index(b) for b in {cell_text(u).replace(GIFT, "").strip() for u in used} if b in active]
+    return active[max(at)] if at else ""
+
+
+def next_bin(active: list[str], last: str, n_orders: int = 1) -> str:
+    """The bin after `last`; the first active bin when the day's orders do not fit before the
+    end of the list (a run never wraps: check_first_bin)."""
+    if not active:
+        return ""
+    at = active.index(last) + 1 if last in active else 0
+    return active[at] if len(active) - at >= n_orders else active[0]
 
 
 # --------------------------------------------------------------------------------------
@@ -510,6 +599,8 @@ def write_label_file(header, labels, out_dir: Path) -> Path:
     """The team's own file: same name, tab and layout, so their ZDesigner label prints it
     unchanged. It replaces the previous one, as the team pastes over yesterday's list."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    from openpyxl import Workbook
+
     path = out_dir / LABEL_FILE
     wb = Workbook()
     ws = wb.active

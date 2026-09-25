@@ -45,7 +45,11 @@ def open_window(url: str) -> None:
     # its own profile: that is where Chrome remembers "localhost may use the camera"
     subprocess.Popen([exe, f"--app={url}",
                       "--user-data-dir=" + os.path.expandvars(r"%LOCALAPPDATA%\cbdoo-station"),
-                      "--start-maximized", "--disable-features=TranslateUI"])
+                      "--start-maximized", "--disable-features=TranslateUI",
+                      # a cold start of this profile was the slow part of opening a window
+                      # (2026-09-24: the station hands over in 0.4 s): skip Chrome's own extras
+                      "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                      "--disable-component-update", "--disable-extensions"])
 
 
 def porte_distante(uvicorn, api) -> None:

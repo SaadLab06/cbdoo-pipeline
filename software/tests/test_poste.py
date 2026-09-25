@@ -99,7 +99,6 @@ def test_the_pedal_on_the_green_screen_retakes_and_keeps_the_first_time(setup):
     p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
     first = p._row("453615")["e7"]
     clock.t += 60
-    assert p.scan("A11")["mode"] == "vert"            # a finished bin is freed: ignored
     e = p.pedale(JPEG)
     assert e["mode"] == "ouverte" and e["commande"]["photo"] == "/photos/453615_2.jpg"
     assert p.valider()["mode"] == "vert"
@@ -145,7 +144,8 @@ def test_rescanning_a_finished_or_freed_bin_does_not_reread_the_sheet(setup):
     p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
     p.scan("A12"); p.ne_part_pas("Autre")
     clock.t += 11
-    assert p.scan("A11")["mode"] == "scan" and p.scan("A12")["mode"] == "scan"
+    assert p.scan("A11")["mode"] == "correction"       # packed today: reopens for a retake
+    assert p.scan("A12")["commande"]["e1"] == "453615"  # freed (ne part pas): ignored
     assert len(reads) == 1                            # a reading takes ~16 s on the real sheet
 
 
@@ -326,6 +326,51 @@ def test_the_list_is_the_labels_of_the_bin_one_line_per_bag():
         ("OLIVETTE AMNESIA", "6 g", True),                              # 🎁 in the bin
         ("BOX PARTAGE", "10 g", False),                                 # the box's own label
         ("SUPREME 50%", "2 g", False), ("CHEESY ICEOLATOR", "2 g", False)]))  # the box's bags
+    # what the packer counts: A11 = 2 SEED WEED + grinder + gift, A12 = the 🎁 bag + the box as one
+    assert {c["e4"]: c["attendu"] for c in commandes_de_la_feuille(feuille)} == {"A11": 4, "A12": 2}
+
+
+def _compte(tmp_path, attendu=3):
+    clock = Clock()
+    o = order("453700", "A20", [("AK-47", "20 g"), ("TROPICAL LEMON", "20 g"), ("GORILLA GLUE", "4 g")])
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos",
+              source=lambda: [{**o, "attendu": attendu}], now=clock)
+    p.charger()
+    return p
+
+
+def test_nombre_de_produit_before_the_list_right_count_opens_it(tmp_path):
+    p = _compte(tmp_path)
+    e = p.scan("A20")
+    assert e["commande"]["compte"] == {"fait": False, "ecart": None}
+    assert p.coche(0)["commande"]["coches"] == [False] * 3        # no ticking before the count
+    e = p.compter(3)
+    assert e["commande"]["compte"] == {"fait": True, "ecart": None} and e["flash"] is None
+    assert p.coche(0)["commande"]["coches"][0] is True
+
+
+def test_a_wrong_count_asks_again_then_opens_the_list_with_the_gap(tmp_path):
+    p = _compte(tmp_path)
+    p.scan("A20")
+    e = p.compter(2)
+    assert e["flash"]["texte"] == "2 ne correspond pas : recomptez les produits du bac"
+    assert e["commande"]["compte"]["fait"] is False
+    e = p.compter(4)                                              # still wrong: a real gap
+    assert e["commande"]["compte"] == {"fait": True, "ecart": {"compte": 4, "attendu": 3}}
+
+
+def test_a_parcel_already_started_is_not_counted_again(tmp_path):
+    p = _compte(tmp_path)
+    p.scan("A20")
+    p.compter(3)
+    p.coche(0)
+    p.cur, p.mode = None, "scan"                                  # a restart: parcel in memory lost
+    assert p.scan("A20")["commande"]["compte"]["fait"] is True
+
+
+def test_an_order_read_before_the_count_existed_goes_straight_to_the_list(tmp_path):
+    p = _compte(tmp_path, attendu=None)
+    assert p.scan("A20")["commande"]["compte"]["fait"] is True
 
 
 def test_an_order_survives_the_next_export_and_dies_with_the_day(setup):
@@ -347,3 +392,155 @@ def test_an_order_survives_the_next_export_and_dies_with_the_day(setup):
     assert p.scan("A12")["mode"] == "vert"           # yesterday's unpacked bin: nothing opens
     assert p.scan("A11")["commande"]["e1"] == "454100"   # the bin is somebody else's now
     assert p._compteur()["total"] == 1
+
+
+def test_a_paste_starting_again_at_a11_replaces_the_morning_paste(setup):
+    """2026-09-24, live: 36 orders in A11..A46 packed by hand, then a second paste of 7 orders
+    in A11..A17. A11 opened a morning order and the counter said 0 / 43."""
+    p, clock, sheet, *_ = setup
+    matin = [order(str(455000 + i), f"A{11 + i}", [("SEED WEED", "1 g")]) for i in range(36)]
+    sheet["orders"] = matin
+    clock.t += 11
+    p.charger()
+    p.scan("A20"); p.coche(0); p.pedale(JPEG); p.valider()   # one morning parcel packed on the bench
+    assert p._compteur()["total"] == 36          # the setup's A11 and A12 were taken the same way
+
+    sheet["orders"] = [order(str(457347 + i), f"A{11 + i}", [("BIG BUDDHA", "2 g")]) for i in range(7)]
+    clock.t += 60
+    p.charger()
+    assert p.scan("A11")["commande"]["e1"] == "457347"       # the newer paste wins the bin
+    assert p._compteur() == {"fait": 1, "total": 8, "transporteurs": {
+        "Colissimo": {"fait": 0, "total": 0}, "Chronopost": {"fait": 0, "total": 0},
+        "GLS": {"fait": 1, "total": 8}}}                      # 7 new + the one packed today
+    p.coche(0); p.pedale(JPEG); p.valider()
+    assert p.scan("A30")["mode"] == "vert"                    # the morning's bins: nothing opens
+    assert p._row("455009")["e7"] and p._row("455009")["lot"] == p._lot()   # packed: untouched
+    assert p._photo_validee("455009")["fichier"] == "455009_1.jpg"
+    assert [r["e1"] for r in p._file()] == ["455009", "457347"]              # Catherine's queue
+
+
+def test_a_paste_on_new_bins_keeps_the_waiting_ones_and_so_does_a_reused_free_bin(setup):
+    p, clock, sheet, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()   # A11 packed and freed
+    sheet["orders"] = [order("453999", "A11", [("SEED WEED", "1 g")]),   # the freed bin again
+                       order("454000", "A13", [("SEED WEED", "1 g")])]
+    clock.t += 60
+    p.charger()
+    assert p.scan("A12")["commande"]["e1"] == "453614"     # still waiting, its bin not reused
+    assert p._compteur()["total"] == 4
+
+
+def test_a_new_paste_under_an_untouched_open_parcel_closes_it_and_a_ticked_one_stays(setup):
+    p, clock, sheet, *_ = setup
+    p.scan("A11")                                          # opened in the window before the reading
+    sheet["orders"] = [order("457347", "A11", [("BIG BUDDHA", "2 g")])]
+    clock.t += 60
+    e = p.charger()
+    assert e["mode"] == "scan" and "A11" in e["flash"]["texte"]
+    assert p.scan("A11")["commande"]["e1"] == "457347"
+
+    p.coche(0)                                             # ticked: the packer keeps his parcel
+    sheet["orders"] = [order("457400", "A11", [("SEED WEED", "1 g")])]
+    clock.t += 60
+    e = p.charger()
+    assert e["commande"]["e1"] == "457347" and e["commande"]["coches"] == [True]
+    p.pedale(JPEG); p.valider()
+    assert p.scan("A11")["commande"]["e1"] == "457400"
+
+
+def test_the_bench_rereads_the_sheet_on_its_own_and_keeps_the_last_good_reading(setup):
+    p, clock, sheet, reads, *_ = setup
+    naps = []
+
+    def dormir(s):
+        naps.append(s)
+        clock.t += s
+        if len(naps) == 3:
+            raise StopIteration
+
+    sheet["orders"] = [order("457347", "A11", [("BIG BUDDHA", "2 g")])]
+    with pytest.raises(StopIteration):
+        p.suivre(dormir)
+    assert naps == [30.0, 30.0, 30.0] and len(reads) == 3   # start-up, then every 30 s
+    assert p.scan("A11")["commande"]["e1"] == "457347"      # a known bin, no scan-time reading
+
+    def down():
+        raise OSError("réseau coupé")
+    p.source, naps[:] = down, []
+    with pytest.raises(StopIteration):
+        p.suivre(dormir)
+    assert "réseau coupé" in p.etat()["chargement"]["erreur"]
+    assert p.etat()["commande"]["e1"] == "457347" and p._compteur()["total"] == 1
+
+
+def test_a_packed_bin_scanned_again_reopens_for_a_new_photo(setup):
+    p, clock, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    p.scan("A12")                                   # the packer moved on to the next bin
+    p.ne_part_pas("Autre")
+    e = p.scan("A11")                               # the photo was not good: back to A11
+    assert e["mode"] == "correction" and e["commande"]["e1"] == "453615"
+    assert p.coche(0)["commande"]["coches"] == [True, True]      # the list is read-only
+    e = p.pedale(JPEG)
+    assert e["commande"]["photo"] == "/photos/453615_2.jpg"
+    assert p.valider()["mode"] == "scan"
+    row = p._row("453615")
+    assert row["corrige"] == 0 and row["prio"] == 0 and row["e8"] is None   # back in her queue
+    shots = p.conn.execute("SELECT fichier FROM poste_photos WHERE validee=1").fetchall()
+    assert [s["fichier"] for s in shots] == ["453615_2.jpg"]
+
+
+def test_a_retake_opened_by_mistake_is_left_by_scanning_the_next_bin(setup):
+    p, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    assert p.scan("A11")["mode"] == "correction"
+    e = p.scan("A12")
+    assert e["mode"] == "ouverte" and e["commande"]["e4"] == "A12"
+    assert p._photo_validee("453615")["fichier"] == "453615_1.jpg"          # untouched
+
+
+def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
+    """Lukas's spec, phase B: the click takes the export, pastes it with the first bin; a
+    second click on the same export makes nothing twice; a failed click marks nothing."""
+    pytest.importorskip("fastapi")
+    import os
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+
+    class Sheet:
+        titles = list(button.TABS.values())
+
+        def get(self, tab, cells):
+            return [["A11"], ["A12"], ["A13"]]
+
+        def get_many(self, ranges):
+            return [self.get(*r) for r in ranges]
+
+    export = [["Order Number"] + [""] * 43, ["453615"] + [""] * 43, ["453614"] + [""] * 43]
+    runs, problems = [], []
+
+    def run(sheet, rows, first, suffixes=None):
+        runs.append((first, sorted(button.orders_in(rows))))
+        return {"orders": button.orders_in(rows), "header": ["x"], "labels": [["A11"]],
+                "problems": list(problems), "bins": {"453615": "A11", "453614": "A12🎁"},
+                "active": ["A11", "A12", "A13"]}
+
+    cfg = {"downloads": str(tmp_path), "etiquettes_dir": str(tmp_path / "out")}
+    monkeypatch.setenv("CBDOO_DB", str(tmp_path / "api.db"))
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, cfg, Sheet(), True))
+    monkeypatch.setattr(button, "find_export", lambda folder: tmp_path / "export.xlsx")
+    monkeypatch.setattr(button, "read_export", lambda path: export)
+    monkeypatch.setattr(button, "run", run)
+    monkeypatch.setattr(os, "startfile", lambda p: None, raising=False)
+    (tmp_path / "export.xlsx").write_bytes(b"")
+    with TestClient(api.app) as c:
+        problems.append("Commande 453615 : pas de batch")
+        assert c.post("/etiquettes", json={"premier_bac": "a11"}).json()["ok"] is False
+        assert not (tmp_path / "etiquettes_imprimees.json").exists()   # failed click: nothing marked
+        problems.clear()
+        assert c.post("/etiquettes", json={"premier_bac": "a11"}).json()["ok"] is True
+        assert runs[-1] == ("A11", ["453614", "453615"])
+        again = c.post("/etiquettes", json={"premier_bac": "A13"}).json()
+        assert again["ok"] is False and "déjà" in again["problems"][0] and len(runs) == 2
+        info = c.get("/etiquettes/export").json()
+        assert (info["version"], info["deja"], info["premier_bac"]) == ("A", 2, "A13")

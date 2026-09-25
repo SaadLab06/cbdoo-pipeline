@@ -87,6 +87,7 @@
 <div class="check" id="c-cam">
   <div class="title">4. Caméra <span class="badge">…</span></div>
   <div class="note" id="n-cam"></div>
+  <div style="margin:.4rem 0">Caméra du poste : <select id="cam-choix"></select></div>
   <video id="cam" autoplay muted playsinline hidden></video>
   <div class="fix" id="f-cam" hidden></div>
 </div>
@@ -205,15 +206,50 @@ addEventListener("keydown", e => {
 
 // 4. Camera. Resolution is printed because docs/EXPEDITION_TABLE.md sizes the framing
 // off a 1080p sensor at 650 mm above the bench.
-navigator.mediaDevices?.getUserMedia({video:{width:1920, height:1080}})
+// Same request as the bench (poste.html), and the still size its pedal photo will have.
+// The camera picked here is remembered (same Chrome profile and origin as the bench): with the
+// USB camera unplugged at start, Chrome's default fell back to the laptop's webcam without a
+// word (2026-09-24). The bench now asks for this camera by id and says so when it is missing.
+const CAM = "cbdoo.camera";
+function camGardee() { try { return localStorage.getItem(CAM) || ""; } catch (e) { return ""; } }
+async function listerCameras(actuelle) {
+  const sel = $("#cam-choix"), cams = (await navigator.mediaDevices.enumerateDevices())
+    .filter(d => d.kind === "videoinput");
+  sel.textContent = "";
+  cams.forEach((d, i) => {
+    const o = document.createElement("option");
+    o.value = d.deviceId; o.textContent = d.label || "Caméra " + (i + 1);
+    o.selected = d.deviceId === actuelle;
+    sel.append(o);
+  });
+}
+$("#cam-choix").onchange = e => {
+  try { localStorage.setItem(CAM, e.target.value); } catch (err) { /* private window */ }
+  location.reload();
+};
+const idCam = camGardee();
+navigator.mediaDevices?.getUserMedia({video:{...(idCam ? {deviceId:{exact:idCam}} : {}),
+                                             width:{ideal:3840}, height:{ideal:2160}}})
   .then(s => {
     const v = $("#cam");
     v.srcObject = s; v.hidden = false;
-    v.onloadedmetadata = () => mark("cam", "ok",
-      "Flux actif : " + v.videoWidth + " × " + v.videoHeight + " px. "
-      + "Cadrez le tapis, objectif à 650 mm au-dessus du plan de travail.");
+    const id = s.getVideoTracks()[0].getSettings().deviceId;
+    try { localStorage.setItem(CAM, id); } catch (e) { /* private window */ }
+    listerCameras(id);
+    v.onloadedmetadata = async () => {
+      let photo = "photo = image vidéo";
+      try {
+        const cap = await new ImageCapture(s.getVideoTracks()[0]).getPhotoCapabilities();
+        photo = "photo : " + cap.imageWidth.max + " × " + cap.imageHeight.max + " px";
+      } catch (e) { /* no stills on this camera: the pedal sends the video frame */ }
+      mark("cam", "ok", "Flux actif : " + v.videoWidth + " × " + v.videoHeight + " px, " + photo + ". "
+        + "Cadrez le tapis, objectif à 650 mm au-dessus du plan de travail.");
+    };
   })
-  .catch(err => mark("cam", "bad", "Caméra refusée : " + err.name,
+  .catch(err => err.name === "OverconstrainedError"
+    ? (listerCameras(""), mark("cam", "bad", "La caméra du poste n'est pas branchée.",
+        "Branchez la caméra USB, puis rechargez la page, ou choisissez une autre caméra ci-dessus."))
+    : mark("cam", "bad", "Caméra refusée : " + err.name,
     window.isSecureContext
       ? "Autorisez la caméra dans le navigateur, et vérifiez qu'aucune autre "
         + "application ne l'utilise."

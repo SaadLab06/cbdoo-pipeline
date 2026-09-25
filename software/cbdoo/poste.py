@@ -40,7 +40,8 @@ OK, ERREUR = "OK", "Erreur"
 CTRL_VIDE = {"e1": None, "etape": 0, "erreur": False, "sel": [], "note": ""}
 FLASH_S = 3.0
 RECHARGE_S = 10.0      # an unknown bin re-reads the sheet at most this often
-MAX_PHOTO = 10_000_000
+RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets calls a minute of 60
+MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS poste_commandes (
@@ -58,7 +59,9 @@ CREATE TABLE IF NOT EXISTS poste_commandes (
     e8_a TEXT,             -- when she answered
     file_t TEXT,           -- entered her queue at: the queue is oldest first
     prio INTEGER NOT NULL DEFAULT 0,      -- 1 = corrected, goes back to the front
-    corrige INTEGER NOT NULL DEFAULT 0    -- came back after an error, shown as "Corrigé"
+    corrige INTEGER NOT NULL DEFAULT 0,   -- came back after an error, shown as "Corrigé"
+    lu INTEGER,            -- number of the last reading of the sheet that listed this order
+    attendu INTEGER        -- bags the packer should count in the bin: a box is one, a gift is one
 );
 CREATE TABLE IF NOT EXISTS poste_photos (
     id INTEGER PRIMARY KEY,
@@ -72,12 +75,13 @@ CREATE TABLE IF NOT EXISTS poste_photos (
 
 COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t", "TEXT"),
                      ("prio", "INTEGER NOT NULL DEFAULT 0"),
-                     ("corrige", "INTEGER NOT NULL DEFAULT 0")]
+                     ("corrige", "INTEGER NOT NULL DEFAULT 0"), ("lu", "INTEGER"),
+                     ("attendu", "INTEGER")]
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
     """CREATE TABLE IF NOT EXISTS leaves an existing table alone, so the control station's
-    columns are added here. Runs every start-up, does nothing once they are there."""
+    columns (and `lu`) are added here. Runs every start-up, does nothing once they are there."""
     a = {r["name"] for r in conn.execute("PRAGMA table_info(poste_commandes)")}
     for nom, decl in COLONNES_CONTROLE:
         if nom not in a:
@@ -141,13 +145,17 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     snap = button.read_results(sheet, tabs)
     _, labels, _ = button.build_labels(snap["report"], snap["kdo"],
                                        button.parse_boxes(snap["boxes"]), box_suffixes)
-    par_bac = defaultdict(list)
+    par_bac, attendu = defaultdict(list), Counter()
     for lab in labels:
-        bac = lab[0].replace(button.GIFT, "").split(".")[0]   # A12🎁 and A13.p are A12, A13
+        bac, _, code = lab[0].replace(button.GIFT, "").partition(".")   # A12🎁, A13.BSD, A14.nt
         n = int(lab[2]) if str(lab[2]).isdigit() else 1
         poids = lab[8] or ""
         var = f"{poids} g" if re.fullmatch(r"\d+(?:[.,]\d+)?", poids) else ""
         par_bac[bac] += [[lab[7] or lab[1], var, button.GIFT in lab[0]] for _ in range(n)]
+        # what the packer counts in the bin: a box is one thing (its own label has no batch,
+        # the bags inside it do), a gift note is one more bag (Lukas, 2026-09-24)
+        if not (code and code != "nt" and lab[3]):
+            attendu[bac] += n
 
     export = sheet.get(tabs["paste"], "A1:AR")
     head = export[0] if export else []
@@ -160,7 +168,7 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         if len(r) > 1 and r[0]:
             e1, e4 = button.cell_text(r[0]), r[1].replace(button.GIFT, "")
             out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
-                        "lignes": par_bac.get(e4, [])})
+                        "lignes": par_bac.get(e4, []), "attendu": attendu.get(e4, 0)})
     return out
 
 
@@ -200,47 +208,99 @@ class Poste:
         # bin again and finds the ticks and photos where he left them (they are in the DB)
         self.lock = threading.RLock()
         self.mode, self.cur, self.flash = "scan", None, None
+        # "Nombre de produit ?" for the open parcel, in memory like the parcel itself
+        self.compte = None
         # ponytail: Catherine's cursor is in memory like the packer's open parcel. A restart
         # restarts her checklist on the same parcel; nothing is committed before she answers.
         self.ctrl = dict(CTRL_VIDE)
         self.chargement = {"commandes": None, "a": None,
                            "erreur": None if source else "feuille non configurée"}
         self._essai = float("-inf")
+        self._lecture = threading.Lock()
 
     # -- the sheet --------------------------------------------------------------------
 
     def charger(self) -> dict:
-        """Read the sheet: at start-up, and when a scanned bin is unknown."""
-        self._essai = self.now()
-        if self.source is None:
-            return self.etat()
+        """Read the sheet: at start-up, every RELIRE_S (suivre), and when a scanned bin is
+        unknown. One reading at a time: an older answer landing after a newer one would hand
+        the bins back to the paste before."""
+        if not self._lecture.acquire(blocking=False):
+            with self._lecture:                         # one is under way: its answer will do
+                return self.etat()
         try:
-            commandes = self.source()                  # the network, outside the lock
-        except Exception as e:                          # noqa: BLE001  the bench keeps running
+            self._essai = self.now()
+            if self.source is None:
+                return self.etat()
+            try:
+                commandes = self.source()              # the network, outside the lock
+            except Exception as e:                      # noqa: BLE001  the bench keeps running
+                with self.lock:                         # on what it read last
+                    self.chargement["erreur"] = f"{type(e).__name__}: {e}"
+                return self._change()
             with self.lock:
-                self.chargement["erreur"] = f"{type(e).__name__}: {e}"
+                lot = self._lot()
+                n = self.conn.execute("SELECT COALESCE(MAX(lu), 0) + 1 FROM poste_commandes").fetchone()[0]
+                for c in commandes:
+                    lignes = json.dumps(c["lignes"], ensure_ascii=False)
+                    vide = json.dumps([False] * len(c["lignes"]))
+                    row = self._row(c["e1"])
+                    if row is None:
+                        self.conn.execute(
+                            "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu)"
+                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu")))
+                    elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
+                        self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?"
+                                          " WHERE e1=?", (c["e2"], c["e4"], lot, n, c.get("attendu"), c["e1"]))
+                    else:   # new lines for this order (a new export): old ticks no longer apply
+                        self.conn.execute(
+                            "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=?, lu=?,"
+                            " attendu=? WHERE e1=?",
+                            (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c["e1"]))
+                self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
+                self.conn.commit()
+                self.chargement = {"commandes": len(commandes), "erreur": None,
+                                   "a": datetime.fromtimestamp(self.now()).strftime("%H:%M")}
             return self._change()
-        with self.lock:
-            lot = self._lot()
-            for c in commandes:
-                lignes = json.dumps(c["lignes"], ensure_ascii=False)
-                vide = json.dumps([False] * len(c["lignes"]))
-                row = self._row(c["e1"])
-                if row is None:
-                    self.conn.execute(
-                        "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot)"
-                        " VALUES (?, ?, ?, ?, ?, ?)", (c["e1"], c["e2"], c["e4"], lignes, vide, lot))
-                elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
-                    self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=? WHERE e1=?",
-                                      (c["e2"], c["e4"], lot, c["e1"]))
-                else:   # new lines for this order (a new export): old ticks no longer apply
-                    self.conn.execute(
-                        "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=? WHERE e1=?",
-                        (c["e2"], c["e4"], lignes, vide, lot, c["e1"]))
-            self.conn.commit()
-            self.chargement = {"commandes": len(commandes), "erreur": None,
-                               "a": datetime.fromtimestamp(self.now()).strftime("%H:%M")}
-        return self._change()
+        finally:
+            self._lecture.release()
+
+    def _remplacer(self, nouveaux: dict, lot: int) -> None:
+        """A paste that starts again on bins an earlier paste still holds (2026-09-24: 36 orders
+        in A11..A46, packed by hand, then 7 new ones in A11..A17, and A11 opened a morning order).
+        The team never pastes while bins of an earlier paste still wait (Saad, 2026-09-15), so a
+        paste taking a bin from an order still waiting in it means that whole earlier paste is
+        gone: its unfinished orders leave the day (lot 0). An earlier paste whose bins were not
+        reused stays (Lukas, 2026-09-18). Finished parcels, photos and journal rows: untouched."""
+        bacs = set(nouveaux.values())
+        restes = [r for r in self.conn.execute(
+            "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NULL", (lot,)) if r["e1"] not in nouveaux]
+        vieux = {r["lu"] for r in restes if r["e4"] in bacs
+                 and not (r["e10"] and r["e10_jour"] == self._jour())}   # set aside: bin freed
+        for r in restes:
+            if r["lu"] not in vieux:
+                continue
+            if r["e1"] == self.cur:
+                if self.mode != "ouverte" or any(json.loads(r["coches"])) or self._photo(r["e1"]):
+                    continue              # ticks or a photo on it: the packer finishes what he started
+                self.mode, self.cur, self.label = "scan", None, None
+                self._flasher(f"Nouvelle commande dans le bac {r['e4']} : scannez-le à nouveau")
+            self.conn.execute("UPDATE poste_commandes SET lot=0 WHERE e1=?", (r["e1"],))
+
+    def suivre(self, dormir: Callable[[float], None] = time.sleep) -> None:
+        """The background reading, for as long as the station runs (a daemon thread, api.py).
+        A new paste reuses bins the bench already knows, and a known bin never asks for a
+        reading: without this, A11 kept opening the order of the paste before (2026-09-24).
+        A failed reading keeps the last good one and the next try comes RELIRE_S later."""
+        while True:
+            attente = self._essai + RELIRE_S - self.now()
+            if attente > 0:
+                dormir(attente)
+            else:
+                try:
+                    self.charger()
+                except Exception as e:                  # noqa: BLE001  a dead thread reads no more
+                    self.chargement["erreur"] = f"{type(e).__name__}: {e}"
 
     # -- the packer's actions ---------------------------------------------------------
 
@@ -260,9 +320,20 @@ class Poste:
             if refus is not None:
                 return refus
             row = self._par_bac(code)
-            if row is None:                  # unknown or finished bin: ignored, as in the mockup
-                return self.etat()
+            if row is None:
+                fini = self._fini_par_bac(code)
+                if fini is None:             # unknown bin: ignored, as in the mockup
+                    return self.etat()
+                # a bin packed today, scanned again: the photo was not good enough (Saad,
+                # 2026-09-24). It reopens for a new photo only, like Catherine's red band; scanning
+                # another bin before a new photo leaves it as it was.
+                self.mode, self.cur, self.label = "correction", fini["e1"], None
+                self.compte = {"essais": 0, "fait": True, "ecart": None}
+                return self._change()
             self.mode, self.cur, self.label = "ouverte", row["e1"], None
+            # counted already if the parcel was started before (ticks or a photo): no recount
+            deja = any(json.loads(row["coches"])) or self._photo(row["e1"]) is not None
+            self.compte = {"essais": 0, "fait": deja, "ecart": None}
             etat = self._change()            # the tablet shows the order before the shop answers
         if self.etiquette is None:
             return etat
@@ -319,7 +390,8 @@ class Poste:
     def _lot(self) -> int:
         """The day, as one number. The team exports only the orders that are new since the last
         run (Lukas, 2026-09-18) and moves the starting bin, so a reading is never the whole day:
-        an order stays scannable until it is finished or the day turns, not until the next export.
+        an order stays scannable until it is finished, the day turns or a later paste takes its
+        bin (_remplacer, lot 0), not merely until the next export.
         Yesterday's orders carry yesterday's day and drop out by themselves."""
         return datetime.fromtimestamp(self.now()).toordinal()
 
@@ -327,10 +399,32 @@ class Poste:
         return self.conn.execute("SELECT 1 FROM poste_commandes WHERE e4=? AND lot=?",
                                  (code, self._lot())).fetchone() is not None
 
+    def compter(self, n: int) -> dict:
+        """"Nombre de produit ?" (Lukas, 2026-09-24): the packer counts the bags in the bin
+        before he sees the list, a box being one and a gift one. Wrong: recount. Wrong twice:
+        the list opens anyway with the gap in red, since a bag is then really missing or extra
+        and the list is how he finds which."""
+        with self.lock:
+            row = self._ouverte()
+            if row is None or self.mode != "ouverte" or self._compte_fait(row):
+                return self.etat()
+            self.compte["essais"] += 1
+            if n == row["attendu"]:
+                self.compte["fait"] = True
+            elif self.compte["essais"] >= 2:
+                self.compte.update(fait=True, ecart={"compte": n, "attendu": row["attendu"]})
+            else:
+                self._flasher(f"{n} ne correspond pas : recomptez les produits du bac")
+            return self._change()
+
+    def _compte_fait(self, row) -> bool:
+        # an order read before this version has no count: it goes straight to the list
+        return row["attendu"] is None or not self.compte or self.compte["fait"]
+
     def coche(self, i: int) -> dict:
         with self.lock:
             row = self._ouverte()
-            if row is None or self.mode != "ouverte":
+            if row is None or self.mode != "ouverte" or not self._compte_fait(row):
                 return self.etat()   # in correction the list is read-only, as in the mockup
             coches = json.loads(row["coches"])
             if not 0 <= i < len(coches):
@@ -375,11 +469,13 @@ class Poste:
             self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
                               (photo["id"], row["e1"]))
             correction = self.mode == "correction"
+            # "Corrigé" and the front of Catherine's queue only for a parcel she sent back; a
+            # packer's own retake just goes back into her queue with its new photo
+            renvoye = 1 if correction and row["e8"] == ERREUR else 0
             self.conn.execute(
                 "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL,"
                 " file_t = ?, prio = ?, corrige = ? WHERE e1=?",
-                (self._heure(), self._heure(), 1 if correction else 0,
-                 1 if correction else 0, row["e1"]))
+                (self._heure(), self._heure(), renvoye, renvoye, row["e1"]))
             self.conn.commit()
             self._journal(self._row(row["e1"]), EXPEDIE, photo["fichier"])
             if correction:                 # the bin is already freed: back to scanning
@@ -557,6 +653,9 @@ class Poste:
                     "correction": self.mode == "correction",
                     "e9": row["e9"] if self.mode == "correction" else None,
                     "etiquette": self.label,
+                    # a correction reopens a parcel already counted: no question then
+                    "compte": {"fait": self.mode != "ouverte" or self._compte_fait(row),
+                               "ecart": (self.compte or {}).get("ecart")},
                 }
             reste = self.flash[1] - self.now() if self.flash else 0
             # the red bands: what Catherine sent back, waiting for the packer to touch one
@@ -604,6 +703,12 @@ class Poste:
     def _photo(self, e1: str):
         return self.conn.execute("SELECT * FROM poste_photos WHERE e1=? ORDER BY id DESC LIMIT 1",
                                  (e1,)).fetchone()
+
+    def _fini_par_bac(self, code: str):
+        """The parcel packed last today from this bin, for a retake of its photo."""
+        return self.conn.execute(
+            "SELECT * FROM poste_commandes WHERE e4=? AND lot=? AND e7 IS NOT NULL"
+            " ORDER BY e7 DESC LIMIT 1", (code, self._lot())).fetchone()
 
     def _par_bac(self, code: str):
         # ponytail: the oldest unfinished parcel wins, so a bin freed this morning and given to
