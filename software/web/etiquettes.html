@@ -5,7 +5,8 @@
 <!--
   The label button, one click. The team pastes the export and sets the first bin in the
   sheet as today; this reads the result, adds boxes and gifts, checks, and writes
-  EXPORT ETIQUETTE.xlsx for ZDesigner (POST /etiquettes). It never writes to the sheet.
+  EXPORT ETIQUETTE.xlsx (POST /etiquettes), then previews it and prints it straight to the Zebra
+  (/etiquettes/apercu, /etiquettes/imprimer): ZDesigner is no longer needed (2026-09-26).
 -->
 <style>
   :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --go:#15803d; --go-bg:#dcfce7;
@@ -25,12 +26,42 @@
   #res ul { margin:.4rem 0 0; padding-left:1.2rem; }
   #bac { font-size:1.3rem; }
   #bac input { font:inherit; font-weight:700; width:5ch; padding:.2rem .4rem; text-transform:uppercase; }
+
+  /* the preview: every label of the file, drawn in the roll's own proportions (2026-09-26) */
+  #apercu { width:100%; max-width:1100px; display:flex; flex-direction:column; gap:.8rem; }
+  #apercu[hidden] { display:none; }
+  .barre { display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; position:sticky; top:0; z-index:2;
+           background:var(--bg); padding:.5rem 0; }
+  .barre .info { color:var(--dim); font-size:.95rem; flex:1 1 280px; }
+  .barre button { font-size:1.1rem; padding:.8rem 1.4rem; border-radius:12px; }
+  #imprimer { background:var(--go); }
+  #selection, #aucune { background:#fff; color:var(--fg); border:2px solid #cbd5e1; }
+  #grille { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:.7rem; }
+  .etq { position:relative; container-type:size; background:#fff; border:2px solid #d1d5db; border-radius:6px;
+         cursor:pointer; font-family:"Arial Narrow", Arial, sans-serif; font-weight:700; color:#111; user-select:none; }
+  .etq.on { border-color:var(--accent); box-shadow:0 0 0 3px #bfd0fb; }
+  .etq .b { position:absolute; top:6cqh; right:6cqw; font-size:17cqh; line-height:1; }
+  .etq .n { position:absolute; top:30cqh; left:6cqw; right:6cqw; text-align:center; font-size:15cqh;
+            line-height:1.05; max-height:32cqh; overflow:hidden; }
+  .etq .c { position:absolute; top:66cqh; left:0; right:0; text-align:center; font-size:10cqh; font-weight:400; }
+  .etq .l, .etq .p { position:absolute; bottom:6cqh; font-size:16cqh; line-height:1; }
+  .etq .l { left:6cqw; } .etq .p { right:6cqw; }
+  .etq .num { position:absolute; top:3cqh; left:4cqw; font:400 9cqh system-ui, sans-serif; color:#9ca3af; }
 </style>
 <h1>Étiquettes du jour</h1>
 <p class="aide" id="aide">Lecture de l'export…</p>
 <label id="bac" hidden>Premier bac : <input id="premier" size="5" autocomplete="off"></label>
 <button id="go" disabled>Étiquettes du jour</button>
 <div id="res"></div>
+<section id="apercu" hidden>
+  <div class="barre">
+    <span class="info" id="info"></span>
+    <button id="aucune" hidden>Tout désélectionner</button>
+    <button id="selection" hidden></button>
+    <button id="imprimer"></button>
+  </div>
+  <div id="grille"></div>
+</section>
 <script>
   const go = document.getElementById("go"), res = document.getElementById("res"),
         aide = document.getElementById("aide"), bac = document.getElementById("bac"),
@@ -87,7 +118,7 @@
         body: JSON.stringify({premier_bac: versionA ? premier.value : ""})})).json();
       const avert = (r.avertissements || []).map((a) => "⚠ " + a);
       if (r.ok) montrer("ok", `${r.etiquettes} étiquettes pour ${r.commandes} commandes.`,
-                        [`Fichier : ${r.fichier}`, "Imprimer ce fichier avec ZDesigner, comme aujourd'hui."]
+                        ["Vérifiez l'aperçu ci-dessous, puis « Imprimer ». Plus besoin de ZDesigner."]
                         .concat(versionA ? ["La table d'expédition lit ces bacs dans la feuille (30 s).",
                                             `Vérification du site : ${r.site}.`] : [], avert));
       else montrer("bad", "Rien n'est produit. À corriger, puis recliquer :", r.problems.concat(avert));
@@ -95,7 +126,80 @@
       montrer("bad", "Le poste ne répond pas.", [String(e)]);
     }
     go.disabled = false;
+    if (res.className === "ok") apercu(true);          // the new file, not yet printed
     if (versionA && res.className === "ok") charger();   // "déjà faites" now counts this run
   };
+
+  // -- the preview and the print (Saad, 2026-09-26): no ZDesigner, no settings to get right.
+  // The page shows the labels of EXPORT ETIQUETTE.xlsx as they will come out; « Imprimer »
+  // sends them all to the Zebra; tapping labels picks a few for a reprint (a jam, a torn one).
+  const $ = (id) => document.getElementById(id);
+  let etiquettes = [], choisies = new Set(), imprime = false;
+  async function apercu(neuf) {
+    try {
+      const a = await (await fetch("/etiquettes/apercu")).json();
+      etiquettes = a.etiquettes; choisies.clear();
+      if (neuf) imprime = false;
+      $("apercu").hidden = !etiquettes.length;
+      if (!etiquettes.length) return;
+      const s = a.stock;
+      $("info").textContent = `${etiquettes.length} étiquettes (fichier du ${a.cree}) · Zebra : ` +
+        `${a.imprimante || "introuvable"} · rouleau ${s.largeur} × ${s.hauteur} mm, ${s.dpi} dpi` +
+        (s.source === "pilote" ? "" : ` (${s.source})`);
+      const g = $("grille");
+      g.textContent = "";
+      etiquettes.forEach((e, i) => {
+        const d = document.createElement("div");
+        d.className = "etq";
+        d.style.aspectRatio = `${s.largeur} / ${s.hauteur}`;
+        d.dataset.i = i;
+        for (const [cls, v] of [["num", i + 1], ["b", e.bac], ["n", e.nom], ["c", e.categorie],
+                                ["l", e.batch], ["p", e.poids]]) {
+          const x = document.createElement("span");
+          x.className = cls;
+          x.textContent = String(v ?? "").replace(/[\u{1F000}-\u{1FFFF}]/gu, "");   // as printed
+          d.append(x);
+        }
+        g.append(d);
+      });
+      boutons();
+    } catch (e) { /* no file yet: nothing to preview */ }
+  }
+  function boutons() {
+    $("imprimer").textContent = (imprime ? "Réimprimer les " : "🖨 Imprimer les ") + etiquettes.length + " étiquettes";
+    $("selection").hidden = $("aucune").hidden = !choisies.size;
+    $("selection").textContent = `Imprimer la sélection (${choisies.size})`;
+    document.querySelectorAll(".etq").forEach((d) => d.classList.toggle("on", choisies.has(+d.dataset.i)));
+  }
+  $("grille").onclick = (ev) => {
+    const d = ev.target.closest(".etq");
+    if (!d) return;
+    const i = +d.dataset.i;
+    choisies.has(i) ? choisies.delete(i) : choisies.add(i);
+    boutons();
+  };
+  $("aucune").onclick = () => { choisies.clear(); boutons(); };
+  async function imprimer(lignes) {
+    const n = lignes ? lignes.length : etiquettes.length;
+    if (!lignes && imprime && !confirm(`Ces ${n} étiquettes ont déjà été imprimées. Les réimprimer toutes ?`)) return;
+    for (const b of ["imprimer", "selection"]) $(b).disabled = true;
+    montrer("", `Envoi de ${n} étiquette(s) à la Zebra…`, []);
+    try {
+      const r = await (await fetch("/etiquettes/imprimer", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({lignes})})).json();
+      if (r.ok) {
+        if (!lignes) imprime = true;
+        choisies.clear();
+        montrer("ok", `${r.imprimees} étiquette(s) envoyée(s) à la Zebra.`,
+                ["Une étiquette ratée ou un bourrage : touchez-la dans l'aperçu, puis « Imprimer la sélection »."]);
+      } else montrer("bad", "Rien n'est imprimé :", r.problems);
+    } catch (e) { montrer("bad", "Le poste ne répond pas.", [String(e)]); }
+    for (const b of ["imprimer", "selection"]) $(b).disabled = false;
+    boutons();
+  }
+  $("imprimer").onclick = () => imprimer(null);
+  $("selection").onclick = () => imprimer([...choisies].sort((a, b) => a - b));
+
   charger();
+  apercu(false);
 </script>

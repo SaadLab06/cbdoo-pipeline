@@ -539,6 +539,42 @@ def test_a_retake_opened_by_mistake_is_left_by_scanning_the_next_bin(setup):
     assert p._photo_validee("453615")["fichier"] == "453615_1.jpg"          # untouched
 
 
+def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):
+    """No ZDesigner (Saad, 2026-09-26): the page previews the file the click wrote and prints
+    exactly it, all of it or the labels picked for a reprint."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api, zpl
+
+    entete = ["Emplacement", "Produit report", "Quantité", "Batch", "Catégorie de produit", "VT",
+              "Catégorie de produit", "Nom produit", "Poids", "DDM"]
+    button.write_label_file(entete, [
+        ["A13🎁", "OLIVETTE AMNESIA - 10 grammes", "1", "2113", "Résine", "1", "CBD", "OLIVETTE AMNESIA", "10", ""],
+        ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "CBD", "LIFTER USA", "2", ""]], tmp_path / "out")
+    zebra = tmp_path / "zebra.zpl"
+    cfg = {"etiquettes_dir": str(tmp_path / "out"), "etiquettes_imprimante": f"file:{zebra}",
+           "etiquettes_mm": [57, 44], "etiquettes_dpi": 203}
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    with TestClient(api.app) as c:
+        a = c.get("/etiquettes/apercu").json()
+        assert [(e["bac"], e["nom"], e["categorie"], e["batch"], e["poids"]) for e in a["etiquettes"]] == [
+            ("A13🎁", "OLIVETTE AMNESIA", "CBD", 2113, 10), ("A25.nt", "LIFTER USA", "CBD", 4475, 2)]
+        assert a["stock"] == {"largeur": 57, "hauteur": 44, "dpi": 203, "source": "config"}
+        assert c.post("/etiquettes/imprimer", json={"lignes": None}).json() == {
+            "ok": True, "imprimees": 2, "imprimante": f"file:{zebra}"}
+        job = zebra.read_text(encoding="utf-8")
+        assert job.count("^XA") == 2 and "^PW456" in job and "^LL352" in job      # 57 x 44 mm at 203 dpi
+        assert "^FDA13^FS" in job and "🎁" not in job and "^FDA25.nt^FS" in job   # as ZDesigner shows it
+        assert "^PR3" in job and "~SD30" in job                                   # the team's speed, contrast
+        assert c.post("/etiquettes/imprimer", json={"lignes": [1, 7]}).json()["imprimees"] == 1   # a reprint
+        assert zebra.read_text(encoding="utf-8").count("^XA") == 3
+        cfg["etiquettes_imprimante"] = ""
+        monkeypatch.setattr(zpl, "windows_printers", lambda: ["Microsoft Print to PDF", "ZDesigner ZD421"])
+        assert "introuvable" in c.post("/etiquettes/imprimer").json()["problems"][0]   # never the wrong Zebra
+        monkeypatch.setattr(zpl, "windows_printers", lambda: ["ZDesigner Étiquettes CBDOO"])
+        assert zpl.imprimante_equipe() == "windows:ZDesigner Étiquettes CBDOO"
+
+
 def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
     """Lukas's spec, phase B: the click takes the export, pastes it with the first bin; a
     second click on the same export makes nothing twice; a failed click marks nothing."""

@@ -309,6 +309,82 @@ def windows_printers() -> list[str]:
         win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS)]
 
 
+# --------------------------------------------------------------------------------------
+# The team's doypack label, printed from "Étiquettes du jour" (Saad, 2026-09-26)
+# --------------------------------------------------------------------------------------
+#
+# Replaces the ZDesigner step: the team opened EXPORT ETIQUETTE AUTOMATIQUE, set speed and
+# contrast, then printed. Same fields in the same places (their preview, 2026-09-26): the bin
+# top right, the name big in the middle, "CBD" under it, the batch bottom left, the weight
+# bottom right. Their name font is a script face we do not have (the .nlbl is encrypted), so
+# the name prints in the printer's own bold font.
+
+EQUIPE_IMPRIMANTE = ("etiquette", "cbdoo")   # "ZDesigner ETIQUETTE CBDOO", with or without É/s
+EQUIPE_STOCK = (57.0, 44.0, 203)            # ponytail: a guess from their preview's shape; the
+                                            # driver's own size wins, see stock_du_pilote
+
+
+def _plat(s: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+
+
+def imprimante_equipe(voulue: str = "") -> str | None:
+    """The team's label printer as a send_to target: the config's, else the Windows queue whose
+    name has both words, which is how the team named it on every PC so far."""
+    if voulue:
+        return voulue if ":" in voulue else f"windows:{voulue}"
+    for n in windows_printers():
+        if all(m in _plat(n) for m in EQUIPE_IMPRIMANTE):
+            return f"windows:{n}"
+    return None
+
+
+def stock_du_pilote(cible: str | None) -> tuple[float, float, int, str]:
+    """(width mm, height mm, dpi, where it came from). The Windows driver knows the roll ZDesigner
+    prints on: its paper size is the label, its resolution the printer's. Read, never set."""
+    if cible and cible.startswith("windows:"):
+        try:
+            import win32print
+            h = win32print.OpenPrinter(cible[8:])
+            try:
+                dm = win32print.GetPrinter(h, 2)["pDevMode"]
+            finally:
+                win32print.ClosePrinter(h)
+            if dm and dm.PaperWidth > 0 and dm.PaperLength > 0:
+                dpi = dm.YResolution if dm.YResolution in (152, 203, 300, 600) else EQUIPE_STOCK[2]
+                return dm.PaperWidth / 10, dm.PaperLength / 10, dpi, "pilote"
+        except Exception:  # noqa: BLE001  no pywin32, no queue, a driver without a paper size
+            pass
+    return (*EQUIPE_STOCK, "par défaut")
+
+
+def _imprimable(s) -> str:
+    """What the printer can draw: "A13🎁" prints "A13", as it does in ZDesigner today."""
+    return _esc("".join(c for c in str(s if s is not None else "") if ord(c) < 0x2000)).strip()
+
+
+def build_etiquette_sachet(bac, nom, categorie, batch, poids, largeur_mm: float = EQUIPE_STOCK[0],
+                           hauteur_mm: float = EQUIPE_STOCK[1], dpi: int = EQUIPE_STOCK[2],
+                           vitesse: int = 3, contraste: int = 30) -> str:
+    """One doypack label. Speed 3 and contrast 30 are the team's ZDesigner settings."""
+    d = dpi / 25.4
+    w, h, m = round(largeur_mm * d), round(hauteur_mm * d), round(2.5 * d)
+    t = lambda frac: round(hauteur_mm * frac * d)   # noqa: E731  text heights follow the label
+    cadre = w - 2 * m
+    return "\n".join([
+        f"~SD{max(0, min(30, contraste))}",
+        "^XA", f"^PW{w}", f"^LL{h}", "^LH0,0", f"^PR{vitesse}", "^CI28",
+        f"^FO{m},{m}^A0N,{t(.17)},{t(.17)}^FB{cadre},1,0,R,0^FD{_imprimable(bac)}^FS",
+        # ^FB: the printer wraps and centres the name itself, measured in its own font
+        f"^FO{m},{t(.30)}^A0N,{t(.16)},{t(.15)}^FB{cadre},2,0,C,0^FD{_imprimable(nom)}^FS",
+        f"^FO{m},{t(.66)}^A0N,{t(.10)},{t(.10)}^FB{cadre},1,0,C,0^FD{_imprimable(categorie)}^FS",
+        f"^FO{m},{h - m - t(.16)}^A0N,{t(.16)},{t(.16)}^FB{cadre},1,0,L,0^FD{_imprimable(batch)}^FS",
+        f"^FO{m},{h - m - t(.16)}^A0N,{t(.16)},{t(.16)}^FB{cadre},1,0,R,0^FD{_imprimable(poids)}^FS",
+        "^XZ",
+    ])
+
+
 # Printed from the devices page, so on the bench roll, not the pouch stock.
 TEST_LABEL = build_label("CB-TEST-1", "TEST", 10, "0000", location="A-1",
                          stock=CARRIER_STOCK)

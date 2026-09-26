@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import carrier, db, woo
+from . import carrier, db, woo, zpl
 from .journal import journal_depuis_config
 from .poste import Poste, source_depuis_config
 from .service import Config, LineService, StationError
@@ -721,7 +721,6 @@ def etiquettes(body: EtiquettesIn | None = None):
     leaves its lines in journal.csv (Lukas, 2026-09-25: tracking + double check with the site).
     Version B (no first bin, or the real sheet without allow_live_sheet): only reads what the
     team's own paste calculated."""
-    import os
     import shutil
     from datetime import datetime
     from .poste import button
@@ -789,8 +788,7 @@ def etiquettes(body: EtiquettesIn | None = None):
                 return fin(False, [
                     f"Étiquettes écrites dans {fichier}, mais le poste n'a pas pu noter ces commandes "
                     f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."], r)
-        if hasattr(os, "startfile"):
-            os.startfile(out)   # the folder pops up on the laptop, ready for ZDesigner
+        # no folder popping up any more: the page previews the file and prints it (2026-09-26)
         return fin(True, [], r, etiquettes=len(r["labels"]), commandes=len(r["orders"]),
                    fichier=str(fichier), site=trace["site"] if trace else "")
     finally:
@@ -799,6 +797,88 @@ def etiquettes(body: EtiquettesIn | None = None):
 
 def _etiquettes_out(cfg) -> Path:
     return Path(cfg.get("etiquettes_dir") or Path.home() / "Desktop" / "Étiquettes du jour")
+
+
+# -- the labels straight to the Zebra: preview, then one click (Saad, 2026-09-26). No more
+# ZDesigner: the page reads back the file the click wrote, and prints exactly that file.
+
+def _cfg_etiquettes() -> dict:
+    """label_button/config.json without opening the sheet: printing needs no Google."""
+    import json
+    path = _config_feuille()
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _etiquettes_du_fichier(cfg) -> tuple[Path, list[dict]]:
+    """The labels of EXPORT ETIQUETTE.xlsx, by the team's own column names. Two columns are
+    both called "Catégorie de produit": the label prints the second one ("CBD")."""
+    from openpyxl import load_workbook
+    from .poste import button
+
+    fichier = _etiquettes_out(cfg) / button.LABEL_FILE
+    if not fichier.exists():
+        return fichier, []
+    ws = load_workbook(fichier, read_only=True, data_only=True).active
+    lignes = ws.iter_rows(values_only=True)
+    entete = [str(v or "").strip() for v in next(lignes, [])]
+    col = {n: i for i, n in enumerate(entete) if n}   # a repeated name keeps its LAST column
+    pris = lambda r, n: r[col[n]] if n in col and col[n] < len(r) else None   # noqa: E731
+    return fichier, [{"bac": pris(r, "Emplacement"), "nom": pris(r, "Nom produit"),
+                      "categorie": pris(r, "Catégorie de produit"), "batch": pris(r, "Batch"),
+                      "poids": pris(r, "Poids")}
+                     for r in lignes if pris(r, "Emplacement")]
+
+
+def _stock_equipe(cfg):
+    """(printer target, (width, height, dpi, source)): the config wins over the driver."""
+    cible = zpl.imprimante_equipe(cfg.get("etiquettes_imprimante", ""))
+    w, h, dpi, source = zpl.stock_du_pilote(cible)
+    if cfg.get("etiquettes_mm"):
+        (w, h), source = cfg["etiquettes_mm"], "config"
+    return cible, (w, h, int(cfg.get("etiquettes_dpi") or dpi), source)
+
+
+@app.get("/etiquettes/apercu")
+def etiquettes_apercu():
+    """What the page draws before anyone prints: every label of the file, and the roll."""
+    from datetime import datetime
+    cfg = _cfg_etiquettes()
+    fichier, etiquettes = _etiquettes_du_fichier(cfg)
+    cible, (w, h, dpi, source) = _stock_equipe(cfg)
+    return {"etiquettes": etiquettes, "fichier": str(fichier),
+            "cree": datetime.fromtimestamp(fichier.stat().st_mtime).strftime("%d/%m %H:%M")
+                    if fichier.exists() else None,
+            "imprimante": cible[8:] if cible and cible.startswith("windows:") else cible,
+            "stock": {"largeur": w, "hauteur": h, "dpi": dpi, "source": source}}
+
+
+class ImprimerIn(BaseModel):
+    lignes: list[int] | None = None   # None = the whole file; else the chosen labels (reprint)
+
+
+@app.post("/etiquettes/imprimer")
+def etiquettes_imprimer(body: ImprimerIn | None = None):
+    """One print job for the chosen labels, raw ZPL to the Zebra (zpl.send_to), in file order."""
+    cfg = _cfg_etiquettes()
+    _, etiquettes = _etiquettes_du_fichier(cfg)
+    choix = etiquettes if body is None or body.lignes is None else \
+        [etiquettes[i] for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
+    if not choix:
+        return {"ok": False, "problems": ["Aucune étiquette à imprimer : cliquez d'abord sur « Étiquettes du jour »."]}
+    cible, (w, h, dpi, _) = _stock_equipe(cfg)
+    if cible is None:
+        return {"ok": False, "problems": [
+            "Imprimante Zebra introuvable sur ce PC (un nom avec « ETIQUETTE » et « CBDOO »). "
+            "Ajoutez \"etiquettes_imprimante\": \"<nom exact>\" dans label_button\\config.json."]}
+    job = "\n".join(zpl.build_etiquette_sachet(e["bac"], e["nom"], e["categorie"], e["batch"], e["poids"],
+                                               w, h, dpi, int(cfg.get("etiquettes_vitesse", 3)),
+                                               int(cfg.get("etiquettes_contraste", 30)))
+                    for e in choix)
+    try:
+        zpl.send_to(cible, job)
+    except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
+        return {"ok": False, "problems": [f"L'imprimante n'a pas pris le travail ({err})."]}
+    return {"ok": True, "imprimees": len(choix), "imprimante": cible}
 
 
 # -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle
