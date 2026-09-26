@@ -189,14 +189,14 @@ def main():
         check("Reimprimer prints again", labels().count("^XA") == n + 1)
 
         a12 = e.get("commande") or {}
-        # "Nombre de produit ?" comes first; a box makes the count differ from the lines, and two
-        # answers always open the list (the second with the gap in red)
-        check("count asked before the list", (a12.get("compte") or {}).get("fait") is False, str(a12.get("compte")))
+        # "Nombre de produit ?" comes last, after the ticks; a box makes the count differ from the
+        # lines, and two answers always let the photo through (the second with the gap in red)
+        check("count not done at the scan", (a12.get("compte") or {}).get("fait") is False, str(a12.get("compte")))
+        for i in range(len(a12.get("lignes", []))):
+            post(f"/poste/coche/{i}")
         for _ in range(2):
             if (post(f"/poste/compte/{len(a12.get('lignes', []))}")["commande"]["compte"]["fait"]):
                 break
-        for i in range(len(a12.get("lignes", []))):
-            post(f"/poste/coche/{i}")
         photo = urllib.request.Request(BASE + "/poste/pedale", data=b"\xff\xd8\xff\xe0 smoke", method="POST",
                                        headers={"Content-Type": "image/jpeg"})
         urllib.request.urlopen(photo, timeout=30).read()

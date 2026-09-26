@@ -581,6 +581,18 @@ async def poste_pedale(request: Request, apercu: int = 0):
     return _poste().pedale(corps[n:], corps[:n] or None)
 
 
+@app.post("/poste/quitter")
+def poste_quitter():
+    """"Retour au scan": the open parcel closes, nothing recorded."""
+    return _poste().quitter()
+
+
+@app.post("/poste/basculer")
+def poste_basculer(body: dict):
+    """The answer to "Passer au bac X ?": {"oui": true} opens X, anything else stays."""
+    return _poste().basculer(body.get("oui") is True)
+
+
 @app.post("/poste/valider")
 def poste_valider():
     return _poste().valider()

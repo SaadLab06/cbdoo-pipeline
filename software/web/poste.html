@@ -83,6 +83,16 @@
   .btn.choix { background:var(--white); border-color:var(--gris-line); color:var(--fg); }
   .btn.choix.on { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); }
 
+  /* where he is: Produits > Nombre > Photo > Valider (Saad, 2026-09-26) */
+  .etapes { flex:none; display:flex; align-items:center; gap:10px; padding:6px 32px; border-bottom:2px solid var(--line); font-size:20px; font-weight:700; color:var(--gris-line); }
+  .etapes .fl { font-weight:400; }
+  .etapes .fait { color:var(--vert); }
+  .etapes .ici { color:var(--orange); background:var(--orange-bg); border:2px solid var(--orange-line); border-radius:8px; padding:2px 12px; }
+  .astuce { font-size:17px; font-weight:600; color:var(--gris); text-align:center; }
+  /* "Passer au bac X ?": two targets as big as the count's */
+  .bascule { flex:1; display:flex; gap:24px; align-items:center; padding-bottom:24px; }
+  .bascule .btn { height:160px; font-size:40px; }
+  .btn.petit.retour { margin-left:0; }
   .pied-actions { flex:none; min-height:70px; padding:6px 32px 8px; display:flex; align-items:center; gap:16px; }
   .raisons { flex:1; display:flex; align-items:center; gap:10px; }
   .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
@@ -205,8 +215,35 @@
     return [s, bouton("btn petit reimp", "Réimprimer", {id: "b-reimprimer"})];
   }
 
+  function barre(c, tout) {
+    const fait = [tout, tout && c.compte.fait, !!c.photo, false];
+    const ici = fait.indexOf(false), d = el("div", "etapes");
+    ["Produits", "Nombre", "Photo", "Valider"].forEach((t, i) => {
+      if (i) d.append(el("span", "fl", "›"));
+      d.append(el("span", fait[i] ? "fait" : i === ici ? "ici" : null, (fait[i] ? "✓ " : "") + t));
+    });
+    return d;
+  }
+
+  function pied(extra) {
+    const p = el("div", "pied-actions");
+    p.append(bouton("btn petit retour", "← Retour au scan", {id: "b-retour"}), ...extra);
+    return p;
+  }
+
   function ouverte(c, fl) {
     const reste = c.lignes.length - c.coches.filter(Boolean).length, tout = reste === 0;
+
+    // another bin was scanned: ask, the parcel on screen stays as it is either way
+    if (E.bascule && !c.correction) {
+      const choix = el("div", "bascule"), corpsB = el("div", "corps");
+      choix.append(bouton("btn", "Oui, bac " + E.bascule, {id: "b-bascule-oui"}),
+                   bouton("btn choix", "Non, je reste", {id: "b-bascule-non"}));
+      corpsB.append(choix);
+      return [bandeau("orange", "Passer au bac " + E.bascule + " ?",
+                      "Le colis " + c.e1 + " (bac " + c.e4 + ") reste tel quel, vous le reprendrez en scannant son bac"),
+              corpsB, footer()];
+    }
 
     const sous = el("div", "sous"), pill = el("div");
     pill.append(el("span", "pill", c.e2));
@@ -214,20 +251,20 @@
     sous.append(el("div", "cmd", "Commande " + c.e1), pill);
     if (c.correction) sous.append(el("span", "adef", "en correction (bac libéré)"));
 
-    // "Nombre de produit ?" first, blind: the list stays hidden until he has counted
-    if (!c.compte.fait) {
+    // "Nombre de produit ?" last (Saad, 2026-09-26): once every line is ticked, before the photo
+    if (tout && !c.compte.fait) {
       const grille = el("div", "grille-compte");
       for (let n = 1; n <= 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
       const corpsN = el("div", "corps");
       corpsN.append(grille);
-      return [sous, bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?",
-                            fl ? "" : "Comptez les produits dans le bac"), corpsN, footer()];
+      return [sous, barre(c, tout), bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?",
+                            fl ? "" : "Tout est coché : comptez les produits dans le bac"), corpsN, pied([]), footer()];
     }
     const ecart = c.compte.ecart;
 
     let t, s = "";
     if (fl) t = fl;
-    else if (ecart && !tout) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Vérifiez chaque produit : il en manque un ou il y en a un de trop"; }
+    else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Il en manque un ou il y en a un de trop : vérifiez, puis appuyez sur la pédale"; }
     else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
     else if (!tout) t = reste + " produit(s) à valider";
     else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
@@ -250,23 +287,25 @@
       if (c.photo_hd) cadre.dataset.hd = c.photo_hd;
       cadre.append(img, el("span", "loupe", "🔍 Agrandir"));
       carte.append(el("h3", null, "PHOTO COLIS"), cadre);
-      bas.append(carte, bouton("btn" + (tout ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
+      bas.append(carte, bouton("btn" + (tout ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}),
+                 el("div", "astuce", "Photo floue ? Appuyez de nouveau sur la pédale"));
       corps.append(bas);
     }
 
-    const pied = el("div", "pied-actions");
+    let actions;
     if (raisons) {
+      actions = el("div", "pied-actions");
       const r = el("div", "raisons");
       r.append(el("span", "q", "Ne part pas aujourd'hui :"),
                ...RAISONS.map(x => bouton("btn choix" + (raison === x ? " on" : ""), x, {raison: x})),
                bouton("btn" + (raison ? "" : " pale"), "Confirmer", {id: "b-confirmer", disabled: !raison}),
                bouton("btn choix", "Annuler", {id: "b-annuler"}));
-      pied.append(r);
+      actions.append(r);
     } else {
-      if (c.etiquette) pied.append(...etiquette(c.etiquette));
-      if (!c.termine) pied.append(bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"}));
+      actions = pied((c.etiquette ? etiquette(c.etiquette) : [])
+        .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]));
     }
-    return [sous, bandeau(fl || (ecart && !tout) ? "rouge" : "orange", t, s), corps, pied, footer()];
+    return [sous].concat(c.correction ? [] : [barre(c, tout)], [bandeau(fl || (ecart && !c.photo) ? "rouge" : "orange", t, s), corps, actions, footer()]);
   }
 
   // ce que Catherine a renvoyé : une bande rouge par commande, touchable entre deux colis
@@ -318,6 +357,9 @@
     if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte);
     else if (b.dataset.coche != null) envoyer("/poste/coche/" + b.dataset.coche);
     else if (b.id === "b-valider") envoyer("/poste/valider");
+    else if (b.id === "b-retour") envoyer("/poste/quitter");
+    else if (b.id === "b-bascule-oui") envoyer("/poste/basculer", {oui: true});
+    else if (b.id === "b-bascule-non") envoyer("/poste/basculer", {oui: false});
     else if (b.id === "b-reimprimer") envoyer("/poste/etiquette");
     else if (b.id === "b-nepart") { raisons = true; raison = null; render(); }
     else if (b.dataset.raison) { raison = b.dataset.raison; render(); }

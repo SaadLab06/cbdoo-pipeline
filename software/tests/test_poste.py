@@ -72,7 +72,7 @@ def test_a_us_scanner_on_a_french_azerty_pc_still_opens_the_bin(setup):
     assert e["mode"] == "ouverte" and e["commande"]["e4"] == "A11"
     assert p.scan("Q", alt="A11")["flash"] is None           # its own bin again: no refusal
     # Typed by hand on the AZERTY keyboard the text is the bin and the keys are not ("Q12").
-    assert p.scan("A12", alt="Q12")["flash"]["texte"] == "Terminez le colis en cours"
+    assert p.scan("A12", alt="Q12")["bascule"] == "A12"
 
 
 def test_a_second_touch_unticks(setup):
@@ -84,14 +84,41 @@ def test_a_second_touch_unticks(setup):
         p.coche(5)
 
 
-def test_another_bin_while_a_parcel_is_open_is_refused_for_3_seconds(setup):
+def test_another_bin_while_a_parcel_is_open_asks_to_switch(setup):
     p, clock, *_ = setup
     p.scan("A11")
     e = p.scan("A12")
-    assert e["commande"]["e4"] == "A11" and e["flash"]["texte"] == "Terminez le colis en cours"
-    assert p.scan("A11")["commande"]["e4"] == "A11"   # the same bin again: nothing
-    clock.t += 3.1
-    assert p.etat()["flash"] is None
+    assert e["commande"]["e4"] == "A11" and e["bascule"] == "A12" and e["flash"] is None
+    e = p.basculer(False)                                     # "Non, je reste"
+    assert e["commande"]["e4"] == "A11" and e["bascule"] is None
+    p.coche(0)
+    p.scan("A12")
+    e = p.basculer(True)                                      # "Oui": A12 opens, A11 kept as it was
+    assert e["mode"] == "ouverte" and e["commande"]["e4"] == "A12" and e["bascule"] is None
+    assert p.quitter()["mode"] == "scan"
+    assert p.scan("A11")["commande"]["coches"][0] is True
+
+
+def test_its_own_bin_again_drops_the_question(setup):
+    p, *_ = setup
+    p.scan("A11")
+    p.scan("A12")
+    assert p.scan("A11")["bascule"] is None
+
+
+def test_an_unknown_bin_is_still_refused(setup):
+    p, *_ = setup
+    p.scan("A11")
+    e = p.scan("Z99")
+    assert e["bascule"] is None and e["flash"]["texte"] == "Terminez le colis en cours"
+
+
+def test_retour_au_scan_records_nothing(setup):
+    p, *_ = setup
+    p.scan("A11")
+    e = p.quitter()
+    assert e["mode"] == "scan" and e["commande"] is None and e["compteur"]["fait"] == 0
+    assert p.scan("A11")["commande"]["e4"] == "A11"   # its bin again: the parcel reopens
 
 
 def test_the_pedal_on_the_green_screen_retakes_and_keeps_the_first_time(setup):
@@ -159,7 +186,7 @@ def test_a_parcel_opened_while_the_sheet_is_read_still_blocks_the_other_bin(setu
         return base + [order("453672", "B31", [("GRINDER CBDOO 420", "")])]
     p.source = slow_reading
     e = p.scan("B31")
-    assert e["commande"]["e4"] == "A12" and e["flash"]["texte"] == "Terminez le colis en cours"
+    assert e["commande"]["e4"] == "A12" and e["bascule"] == "B31"
 
 
 def test_a_new_export_resets_ticks_but_never_under_the_open_parcel(setup):
@@ -379,19 +406,27 @@ def _compte(tmp_path, attendu=3):
     return p
 
 
-def test_nombre_de_produit_before_the_list_right_count_opens_it(tmp_path):
+def test_nombre_de_produit_comes_last_after_the_ticks(tmp_path):
     p = _compte(tmp_path)
     e = p.scan("A20")
     assert e["commande"]["compte"] == {"fait": False, "ecart": None}
-    assert p.coche(0)["commande"]["coches"] == [False] * 3        # no ticking before the count
+    assert p.compter(3)["commande"]["compte"]["fait"] is False    # no count before the ticks
+    for i in range(3):
+        e = p.coche(i)
+    assert e["commande"]["coches"] == [True] * 3 and e["commande"]["compte"]["fait"] is False
+    e = p.pedale(b"\xff\xd8\xff photo")                          # no photo before the count
+    assert e["flash"]["texte"] == "Comptez les produits du bac d'abord !"
+    assert e["commande"]["photo"] is None
     e = p.compter(3)
-    assert e["commande"]["compte"] == {"fait": True, "ecart": None} and e["flash"] is None
-    assert p.coche(0)["commande"]["coches"][0] is True
+    assert e["commande"]["compte"] == {"fait": True, "ecart": None}
+    assert p.pedale(b"\xff\xd8\xff photo")["commande"]["photo"]
 
 
-def test_a_wrong_count_asks_again_then_opens_the_list_with_the_gap(tmp_path):
+def test_a_wrong_count_asks_again_then_lets_the_photo_through_with_the_gap(tmp_path):
     p = _compte(tmp_path)
     p.scan("A20")
+    for i in range(3):
+        p.coche(i)
     e = p.compter(2)
     assert e["flash"]["texte"] == "2 ne correspond pas : recomptez les produits du bac"
     assert e["commande"]["compte"]["fait"] is False
@@ -399,13 +434,23 @@ def test_a_wrong_count_asks_again_then_opens_the_list_with_the_gap(tmp_path):
     assert e["commande"]["compte"] == {"fait": True, "ecart": {"compte": 4, "attendu": 3}}
 
 
-def test_a_parcel_already_started_is_not_counted_again(tmp_path):
+def test_a_parcel_already_photographed_is_not_counted_again(tmp_path):
     p = _compte(tmp_path)
     p.scan("A20")
+    for i in range(3):
+        p.coche(i)
     p.compter(3)
-    p.coche(0)
+    p.pedale(b"\xff\xd8\xff photo")
     p.cur, p.mode = None, "scan"                                  # a restart: parcel in memory lost
     assert p.scan("A20")["commande"]["compte"]["fait"] is True
+
+
+def test_ticks_alone_do_not_skip_the_count_after_a_restart(tmp_path):
+    p = _compte(tmp_path)
+    p.scan("A20")
+    p.coche(0)
+    p.cur, p.mode = None, "scan"
+    assert p.scan("A20")["commande"]["compte"]["fait"] is False
 
 
 def test_an_order_read_before_the_count_existed_goes_straight_to_the_list(tmp_path):

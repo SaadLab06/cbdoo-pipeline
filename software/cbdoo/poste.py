@@ -215,6 +215,7 @@ class Poste:
         self.mode, self.cur, self.flash = "scan", None, None
         # "Nombre de produit ?" for the open parcel, in memory like the parcel itself
         self.compte = None
+        self.bascule = None    # another bin scanned while a parcel is open: "Passer au bac X ?"
         # ponytail: Catherine's cursor is in memory like the packer's open parcel. A restart
         # restarts her checklist on the same parcel; nothing is committed before she answers.
         self.ctrl = dict(CTRL_VIDE)
@@ -335,9 +336,9 @@ class Poste:
                 self.mode, self.cur, self.label = "correction", fini["e1"], None
                 self.compte = {"essais": 0, "fait": True, "ecart": None}
                 return self._change()
-            self.mode, self.cur, self.label = "ouverte", row["e1"], None
-            # counted already if the parcel was started before (ticks or a photo): no recount
-            deja = any(json.loads(row["coches"])) or self._photo(row["e1"]) is not None
+            self.mode, self.cur, self.label, self.bascule = "ouverte", row["e1"], None, None
+            # counted already if the parcel has a photo: the count comes before it, no recount
+            deja = self._photo(row["e1"]) is not None
             self.compte = {"essais": 0, "fait": deja, "ecart": None}
             etat = self._change()            # the tablet shows the order before the shop answers
         if self.etiquette is None:
@@ -380,9 +381,35 @@ class Poste:
         if self.mode != "ouverte" or ouverte is None:
             return None
         if ouverte["e4"] == code:
-            return self.etat()
-        self._flasher("Terminez le colis en cours")
+            if self.bascule is None:
+                return self.etat()
+            self.bascule = None        # his own bin again: he stays, the question goes
+            return self._change()
+        if self._connu(code):          # a real bin: ask rather than refuse (Saad, 2026-09-26)
+            self.bascule = code
+        else:
+            self._flasher("Terminez le colis en cours")
         return self._change()
+
+    def _fermer(self) -> None:
+        self.mode, self.cur, self.label, self.compte, self.bascule = "scan", None, None, None, None
+
+    def quitter(self) -> dict:
+        """"Retour au scan": the open parcel closes and nothing is recorded. Its ticks and photo
+        are in the database, so scanning its bin again picks it up where it was."""
+        with self.lock:
+            if self.mode in ("ouverte", "correction"):
+                self._fermer()
+            return self._change()
+
+    def basculer(self, oui: bool) -> dict:
+        """The answer to "Passer au bac X ?". Yes: this parcel is left as it is, X opens."""
+        with self.lock:
+            code, self.bascule = self.bascule, None
+            if not (oui and code and self.mode == "ouverte"):
+                return self._change()
+            self._fermer()
+        return self.scan(code)          # outside the lock: scan takes it, and may print
 
     def _choisir(self, code: str, alt: str) -> str:
         """A scanner in its factory US layout on a French AZERTY PC types "Qà&" for A01 (the
@@ -405,13 +432,14 @@ class Poste:
                                  (code, self._lot())).fetchone() is not None
 
     def compter(self, n: int) -> dict:
-        """"Nombre de produit ?" (Lukas, 2026-09-24): the packer counts the bags in the bin
-        before he sees the list, a box being one and a gift one. Wrong: recount. Wrong twice:
-        the list opens anyway with the gap in red, since a bag is then really missing or extra
-        and the list is how he finds which."""
+        """"Nombre de produit ?" (Lukas, 2026-09-24), asked LAST (Saad, 2026-09-26): once every
+        line is ticked, the packer counts the bags in the bin, a box being one and a gift one.
+        Wrong: recount. Wrong twice: the photo is allowed anyway with the gap in red, since a
+        bag is then really missing or extra and Catherine sees it on the photo."""
         with self.lock:
             row = self._ouverte()
-            if row is None or self.mode != "ouverte" or self._compte_fait(row):
+            if (row is None or self.mode != "ouverte" or self._compte_fait(row)
+                    or not all(json.loads(row["coches"]))):
                 return self.etat()
             self.compte["essais"] += 1
             if n == row["attendu"]:
@@ -429,7 +457,7 @@ class Poste:
     def coche(self, i: int) -> dict:
         with self.lock:
             row = self._ouverte()
-            if row is None or self.mode != "ouverte" or not self._compte_fait(row):
+            if row is None or self.mode != "ouverte":
                 return self.etat()   # in correction the list is read-only, as in the mockup
             coches = json.loads(row["coches"])
             if not 0 <= i < len(coches):
@@ -448,6 +476,9 @@ class Poste:
                 return self.etat()
             if not all(json.loads(row["coches"])):
                 self._flasher("Validez les produits de la commande d'abord !")
+                return self._change()
+            if self.mode == "ouverte" and not self._compte_fait(row):
+                self._flasher("Comptez les produits du bac d'abord !")
                 return self._change()
             if jpeg[:3] != b"\xff\xd8\xff":
                 raise StationError("Ce n'est pas une photo JPEG : la caméra tourne-t-elle ?")
@@ -679,6 +710,7 @@ class Poste:
                     "bandes": bandes,
                     "flash": {"texte": self.flash[0], "ms": int(reste * 1000)} if reste > 0 else None,
                     "commande": commande, "compteur": self._compteur(),
+                    "bascule": self.bascule if self.mode == "ouverte" and row is not None else None,
                     "chargement": dict(self.chargement),
                     "journal": self.journal.statut() if self.journal else None}
 
