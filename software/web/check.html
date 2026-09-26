@@ -68,7 +68,7 @@
 
   <div id="job" class="wrap" hidden>
     <div class="card">
-      <a id="photolink" target="_blank" rel="noopener"><img id="photo" alt="photo du colis ouvert" hidden></a>
+      <a id="photolink" style="cursor:zoom-in"><img id="photo" alt="photo du colis ouvert" hidden></a>
       <div id="loading" hidden>Chargement de la photo…</div>
       <div id="nophoto" hidden>Photo introuvable sur le portable</div>
     </div>
@@ -92,9 +92,16 @@
   </section>
 </main>
 
+<script src="/zoom.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 let current = null, busy = false, seq = 0, lastErrors = "", unlockTimer = null;
+
+// the photo opens in the shared viewer (zoom.js), no longer in a new tab
+$("#photolink").addEventListener("click", e => {
+  e.preventDefault();
+  if ($("#photolink").href) zoomPhoto($("#photolink").href);
+});
 
 function err(m) { $("#err").textContent = m; $("#err").hidden = !m; }
 

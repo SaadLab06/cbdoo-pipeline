@@ -574,9 +574,11 @@ def poste_coche(i: int):
 
 
 @app.post("/poste/pedale")
-async def poste_pedale(request: Request):
-    """Raw JPEG body from the laptop's camera, like /ship/photo."""
-    return _poste().pedale(await request.body())
+async def poste_pedale(request: Request, apercu: int = 0):
+    """Raw JPEG body from the laptop's camera, like /ship/photo. With ?apercu=N the body starts
+    with the N-byte light copy for the screens, then the original: one request, no multipart."""
+    corps, n = await request.body(), max(apercu, 0)
+    return _poste().pedale(corps[n:], corps[:n] or None)
 
 
 @app.post("/poste/valider")
@@ -679,13 +681,46 @@ def etiquettes_export():
             "premier_bac": button.next_bin(active, last, max(neuves, 1))}
 
 
+def _boutique():
+    """The shop, read only, from label_button/private/woo.json; None when not set up."""
+    import json
+    from .woo import WooClient
+
+    path = _config_feuille().parent / "private" / "woo.json"
+    if not path.exists():
+        return None
+    c = json.loads(path.read_text(encoding="utf-8"))
+    return WooClient(c["url"], c["key"], c["secret"])
+
+
+def _verifier_site(button, todo, export, done):
+    """(problems, warnings, what the journal says) of the export against the shop. A shop that
+    does not answer only warns: the team must never be stuck because the site is slow."""
+    from datetime import datetime
+
+    shop = _boutique()
+    if shop is None:
+        return [], [], "non configuré"
+    try:
+        mine = shop._get("orders", include=",".join(sorted(button.orders_in(todo))), per_page=100)
+        # ponytail: first 100 open orders only; enough for a day's export
+        open_ = [o for o in shop._get("orders", status="processing", per_page=100)
+                 if o["date_created"] <= f"{datetime.fromtimestamp(export.stat().st_mtime):%Y-%m-%dT%H:%M:%S}"]
+    except Exception as err:  # noqa: BLE001  URLError, timeout, a 401 from a revoked key
+        return [], [f"Site non vérifié ({err}) : les étiquettes suivent l'export seul."], "non vérifié"
+    problems, warnings = button.check_website(todo, mine, open_, done)
+    return problems, warnings, ("différent" if problems else "à vérifier" if warnings else "OK")
+
+
 @app.post("/etiquettes")
 def etiquettes(body: EtiquettesIn | None = None):
     """Version A (spec html/table-export-etiquettes-lumecav-v1.html, phase B): takes the newest
-    export in Downloads, drops the orders already produced, pastes it into the sheet with the
-    first bin, waits for the sheet, adds boxes and gifts, checks, writes the team's EXPORT
-    ETIQUETTE.xlsx for ZDesigner and remembers the orders. Version B (no first bin, or the real
-    sheet without allow_live_sheet): only reads what the team's own paste calculated."""
+    export in Downloads, drops the orders already produced, checks it against the shop, pastes
+    it into the sheet with the first bin, waits for the sheet, adds boxes and gifts, checks,
+    writes the team's EXPORT ETIQUETTE.xlsx for ZDesigner and remembers the orders. Every click
+    leaves its lines in journal.csv (Lukas, 2026-09-25: tracking + double check with the site).
+    Version B (no first bin, or the real sheet without allow_live_sheet): only reads what the
+    team's own paste calculated."""
     import os
     import shutil
     from datetime import datetime
@@ -694,6 +729,24 @@ def etiquettes(body: EtiquettesIn | None = None):
     if not _etiquettes_lock.acquire(blocking=False):
         return {"ok": False, "problems": ["Déjà en cours, patientez."]}
     try:
+        now = datetime.now()
+        cfg, trace, warnings = {}, None, []
+
+        def fin(ok, problems=(), r=None, **extra):
+            """The page's answer, and the journal's lines for a version A click."""
+            if trace is not None:
+                out_ = _etiquettes_out(cfg)
+                result = "fichier écrit" if ok else "bloqué : " + " | ".join(problems)[:300]
+                rows = button.journal_rows(f"{now:%Y-%m-%d %H:%M}", trace["export"],
+                                           r["orders"] if r else trace["orders"],
+                                           r["bins"] if r else {}, r["labels"] if r else [],
+                                           trace["site"], result)
+                try:
+                    button.write_journal(out_ / "journal.csv", rows)
+                except OSError:
+                    warnings.append("journal.csv est ouvert dans Excel : cette ligne n'y est pas.")
+            return {"ok": ok, "problems": list(problems), "avertissements": warnings, **extra}
+
         try:
             _, cfg, sheet, colle = _etiquettes_setup()
             premier = (body.premier_bac if body else "").strip().upper()
@@ -701,26 +754,30 @@ def etiquettes(body: EtiquettesIn | None = None):
                 memo_path = _memo_etiquettes()
                 export = button.find_export(_downloads(cfg))
                 rows = button.read_export(export)
-                todo = button.drop_printed(rows, button.load_printed(memo_path)["commandes"])
+                done = button.load_printed(memo_path)["commandes"]
+                todo = button.drop_printed(rows, done)
                 if not button.orders_in(todo):
                     return {"ok": False, "problems": [
                         f"Les {len(button.orders_in(rows))} commandes de {export.name} ont déjà leurs "
                         "étiquettes : faire d'abord un nouvel export dans WooCommerce."]}
+                trace = {"export": export.name, "orders": button.orders_in(todo), "site": ""}
+                problems, warnings[:], trace["site"] = _verifier_site(button, todo, export, done)
+                if problems:   # nothing pasted: the sheet keeps what it had
+                    return fin(False, ["Le site ne correspond pas à l'export :"] + problems)
                 r = button.run(sheet, todo, premier, cfg.get("box_suffixes"))
             else:
                 memo_path = None
                 r = button.from_sheet(sheet, cfg.get("box_suffixes"))
         except button.LabelError as err:
-            return {"ok": False, "problems": [str(err)]}
+            return fin(False, [str(err)])
         if r["problems"]:
-            return {"ok": False, "problems": r["problems"]}
-        out = Path(cfg.get("etiquettes_dir") or Path.home() / "Desktop" / "Étiquettes du jour")
+            return fin(False, r["problems"], r)
+        out = _etiquettes_out(cfg)
         try:
             fichier = button.write_label_file(r["header"], r["labels"], out)
         except PermissionError:
-            return {"ok": False, "problems": [f"{out / button.LABEL_FILE} est ouvert (Excel ou "
-                                              "ZDesigner) : fermez-le, puis recliquez."]}
-        now = datetime.now()
+            return fin(False, [f"{out / button.LABEL_FILE} est ouvert (Excel ou ZDesigner) : "
+                               "fermez-le, puis recliquez."], r)
         # the single file is replaced at each click: a dated copy keeps every run printable
         shutil.copy2(fichier, (out / "historique").mkdir(exist_ok=True) or
                      out / "historique" / f"{now:%Y-%m-%d %H%M} {button.LABEL_FILE}")
@@ -729,15 +786,19 @@ def etiquettes(body: EtiquettesIn | None = None):
                 button.mark_printed(memo_path, r["orders"], button.last_bin(r["active"], r["bins"].values()),
                                     f"{now:%Y-%m-%d %H:%M}")
             except OSError as err:
-                return {"ok": False, "problems": [
+                return fin(False, [
                     f"Étiquettes écrites dans {fichier}, mais le poste n'a pas pu noter ces commandes "
-                    f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."]}
+                    f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."], r)
         if hasattr(os, "startfile"):
             os.startfile(out)   # the folder pops up on the laptop, ready for ZDesigner
-        return {"ok": True, "etiquettes": len(r["labels"]), "commandes": len(r["orders"]),
-                "fichier": str(fichier)}
+        return fin(True, [], r, etiquettes=len(r["labels"]), commandes=len(r["orders"]),
+                   fichier=str(fichier), site=trace["site"] if trace else "")
     finally:
         _etiquettes_lock.release()
+
+
+def _etiquettes_out(cfg) -> Path:
+    return Path(cfg.get("etiquettes_dir") or Path.home() / "Desktop" / "Étiquettes du jour")
 
 
 # -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle
@@ -760,6 +821,12 @@ def version():
 @app.get("/controle")
 def controle_page():
     return FileResponse(WEB / "controle.html")
+
+
+@app.get("/zoom.js")
+def zoom_js():
+    """The photo viewer the tablet, the laptop and both control pages share."""
+    return FileResponse(WEB / "zoom.js", media_type="text/javascript")
 
 
 @app.get("/controle/etat")

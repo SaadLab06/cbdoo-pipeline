@@ -416,3 +416,24 @@ def test_first_bin_proposed_after_the_last_one_used():
     assert lb.next_bin(active, "") == "A11" and lb.next_bin([], "A11") == ""
     assert lb.next_bin(active, "A11", 2) == "A12"
     assert lb.next_bin(active, "A11", 3) == "A11"   # 3 orders do not fit from A12: start over
+
+
+def test_the_export_is_checked_against_the_website():
+    def line(order, sku, qty, name="X"):
+        row = pad44([order])
+        row[lb.SKU], row[lb.ITEM], row[lb.QTY] = sku, name, qty
+        return row
+
+    export = [pad44(["Order Number"]), line("1", "EP5", 1), line("1", "", 1, "&#x1f381; - GIFT"),
+              line("2", "WZ3", 2), line("3", "AB1", 1)]
+    site = [{"number": "1", "status": "processing", "line_items": [
+                {"sku": "EP5", "name": "a", "quantity": 1}, {"sku": "", "name": "🎁 - GIFT", "quantity": 1}]},
+            {"number": "2", "status": "processing", "line_items": [{"sku": "WZ3", "name": "b", "quantity": 1}]},
+            {"number": "3", "status": "cancelled", "line_items": []}]
+    problems, warnings = lb.check_website(export, site, [{"number": "4"}, {"number": "1"}], done={"5"})
+    assert problems == ["commande 2 : le site dit 1 x WZ3, l'export dit 2 x WZ3.",
+                        "commande 3 est « annulée » sur le site : la retirer de l'export, puis refaire l'export."]
+    assert warnings == ["1 commande(s) « En cours » sur le site ne sont pas dans cet export : 4."]
+    site[1]["refunds"] = [{"id": 9}]   # a partial refund only warns
+    problems, warnings = lb.check_website(export[:4], site[:2])
+    assert problems == [] and "commande 2" in warnings[0]

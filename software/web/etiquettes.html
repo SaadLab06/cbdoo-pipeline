@@ -85,10 +85,12 @@
       const r = await (await fetch("/etiquettes", {method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({premier_bac: versionA ? premier.value : ""})})).json();
+      const avert = (r.avertissements || []).map((a) => "⚠ " + a);
       if (r.ok) montrer("ok", `${r.etiquettes} étiquettes pour ${r.commandes} commandes.`,
                         [`Fichier : ${r.fichier}`, "Imprimer ce fichier avec ZDesigner, comme aujourd'hui."]
-                        .concat(versionA ? ["La table d'expédition lit ces bacs dans la feuille (30 s)."] : []));
-      else montrer("bad", "Rien n'est produit. À corriger dans la feuille, puis recliquer :", r.problems);
+                        .concat(versionA ? ["La table d'expédition lit ces bacs dans la feuille (30 s).",
+                                            `Vérification du site : ${r.site}.`] : [], avert));
+      else montrer("bad", "Rien n'est produit. À corriger, puis recliquer :", r.problems.concat(avert));
     } catch (e) {
       montrer("bad", "Le poste ne répond pas.", [String(e)]);
     }

@@ -17,11 +17,13 @@ Setup and the test plan: label_button/PLAN.md.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
 import time
 import unicodedata
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -562,6 +564,94 @@ def last_bin(active: list[str], used) -> str:
     """The furthest active bin among `used`: a run's bins follow each other from the first bin."""
     at = [active.index(b) for b in {cell_text(u).replace(GIFT, "").strip() for u in used} if b in active]
     return active[max(at)] if at else ""
+
+
+# --------------------------------------------------------------------------------------
+# Lukas, 2026-09-25: "there should be a data tracking, and double check with website"
+# --------------------------------------------------------------------------------------
+
+SKU, ITEM, QTY = 29, 31, 32   # export columns: SKU, Item Name, Quantity (- Refund)
+# shop statuses that must never get labels, in the shop's own French words
+REFUSED = {"cancelled": "annulée", "refunded": "remboursée", "failed": "échouée",
+           "pending": "en attente de paiement", "on-hold": "en attente", "trash": "supprimée"}
+
+
+def _qty(v) -> int:
+    try:
+        return int(float(str(v).replace(",", ".")))
+    except ValueError:
+        return 0
+
+
+def _items(pairs) -> Counter:
+    """{sku or name: quantity}; the name only when a line has no SKU."""
+    out = Counter()
+    for key, q in pairs:
+        out[key] += q
+    return +out   # drops lines at 0 (fully refunded in the export)
+
+
+def check_website(export_rows, site_orders, open_orders=(), done=()) -> tuple[list, list]:
+    """The export against the shop, BEFORE anything is pasted: (problems, warnings).
+    site_orders: the shop's copy of the export's orders; open_orders: every « En cours »
+    order on the shop created before the export; done: orders the button already made."""
+    ours: dict[str, list] = {}
+    for r in export_rows[1:]:
+        if cell_text(r[0]):
+            key = cell_text(r[SKU]) or html.unescape(cell_text(r[ITEM]))
+            ours.setdefault(cell_text(r[0]), []).append((key, _qty(r[QTY])))
+    site = {str(o.get("number") or o["id"]): o for o in site_orders}
+    problems, warnings = [], []
+    for num, lines in sorted(ours.items()):
+        o = site.get(num)
+        if o is None:
+            problems.append(f"commande {num} introuvable sur le site.")
+            continue
+        if o["status"] in REFUSED:
+            problems.append(f"commande {num} est « {REFUSED[o['status']]} » sur le site : "
+                            "la retirer de l'export, puis refaire l'export.")
+            continue
+        if o["status"] != "processing":
+            warnings.append(f"commande {num} est déjà « {o['status']} » sur le site.")
+        theirs = _items((li.get("sku") or html.unescape(li["name"]), li["quantity"])
+                        for li in o["line_items"])
+        if theirs != _items(lines):
+            show = lambda c: ", ".join(f"{q} x {k}" for k, q in sorted(c.items()))  # noqa: E731
+            msg = f"commande {num} : le site dit {show(theirs)}, l'export dit {show(_items(lines))}."
+            # a partial refund lowers the export's quantity, not the shop's line: warn only
+            (warnings if o.get("refunds") else problems).append(msg)
+    missing = sorted({str(o.get("number") or o["id"]) for o in open_orders} - set(ours) - set(done))
+    if missing:
+        warnings.append(f"{len(missing)} commande(s) « En cours » sur le site ne sont pas dans cet "
+                        f"export : {', '.join(missing)}.")
+    return problems, warnings
+
+
+JOURNAL_HEAD = ["date", "export", "commande", "bac", "étiquettes", "site", "résultat"]
+
+
+def journal_rows(when: str, export: str, orders, bins: dict, labels, site: str, result: str) -> list:
+    """One line per order of a click; the labels counted on the order's bin."""
+    per_bin = Counter(cell_text(lab[0]).replace(GIFT, "").split(".")[0] for lab in labels)
+    rows = []
+    for o in sorted(orders):
+        b = cell_text(bins.get(o, "")).replace(GIFT, "")
+        rows.append([when, export, o, b, per_bin.get(b, 0) if b else "", site, result])
+    return rows or [[when, export, "", "", "", site, result]]
+
+
+def write_journal(path: Path, rows) -> None:
+    """Appends to journal.csv (";" so a French Excel opens it in columns)."""
+    import csv
+
+    new = not path.exists()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # the BOM only at the start of the file: Excel then reads the accents right
+    with path.open("a", newline="", encoding="utf-8-sig" if new else "utf-8") as f:
+        w = csv.writer(f, delimiter=";")
+        if new:
+            w.writerow(JOURNAL_HEAD)
+        w.writerows(rows)
 
 
 def next_bin(active: list[str], last: str, n_orders: int = 1) -> str:

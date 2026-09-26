@@ -43,6 +43,11 @@ RECHARGE_S = 10.0      # an unknown bin re-reads the sheet at most this often
 RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets calls a minute of 60
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 
+
+def _apercu(fichier: str) -> str:
+    """453615_1.jpg -> 453615_1.apercu.jpg: the light copy the laptop makes of the same still."""
+    return fichier[:-4] + ".apercu.jpg"
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS poste_commandes (
     e1 TEXT PRIMARY KEY,   -- N° commande
@@ -435,7 +440,8 @@ class Poste:
             self.conn.commit()
             return self._change()
 
-    def pedale(self, jpeg: bytes) -> dict:
+    def pedale(self, jpeg: bytes, apercu: bytes | None = None) -> dict:
+        """`apercu` is the laptop's light copy (~300 KB) of the same still, for the screens."""
         with self.lock:
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
@@ -452,6 +458,8 @@ class Poste:
             fichier = f"{re.sub(r'[^A-Za-z0-9_-]', '', row['e1'])}_{n}.jpg"
             self.photos.mkdir(parents=True, exist_ok=True)
             (self.photos / fichier).write_bytes(jpeg)
+            if apercu and apercu[:3] == b"\xff\xd8\xff" and len(apercu) <= MAX_PHOTO:
+                (self.photos / _apercu(fichier)).write_bytes(apercu)   # a bad copy never costs the photo
             self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES (?, ?, ?)",
                               (row["e1"], fichier, self._heure()))
             self.conn.commit()
@@ -520,13 +528,15 @@ class Poste:
 
     def controle_etat(self) -> dict:
         with self.lock:
-            row = self._tete()
+            file = self._file()
+            row = file[0] if file else None
             self._ctrl_suivant(row)
             colis = None
             if row is not None:
                 photo = self._photo_validee(row["e1"])
                 colis = {"e1": row["e1"], "e2": row["e2"], "corrige": bool(row["corrige"]),
-                         "photo": f"/photos/{photo['fichier']}" if photo else None,
+                         "photo": self._url(photo),   # the light copy; the original for her zoom
+                         "photo_hd": f"/photos/{photo['fichier']}" if photo else None,
                          "lignes": [{"nom": n, "var": v, "cadeau": g}
                                     for n, v, g in json.loads(row["lignes"])],
                          "etapes": _etapes(row)}
@@ -538,7 +548,9 @@ class Poste:
                      for r in self.conn.execute(
                          "SELECT * FROM poste_commandes WHERE lot=? AND e8 IS NOT NULL"
                          " ORDER BY e8_a DESC", (self._lot(),))]
-            return {"attente": len(self._file()), "colis": colis, "etape": self.ctrl["etape"],
+            # the next parcel's photo, loaded by her page before she gets there
+            suivante = self._url(self._photo_validee(file[1]["e1"])) if len(file) > 1 else None
+            return {"attente": len(file), "colis": colis, "suivante": suivante, "etape": self.ctrl["etape"],
                     "erreur": self.ctrl["erreur"], "sel": list(self.ctrl["sel"]),
                     "note": self.ctrl["note"], "en_erreur": erreurs, "journal": faits}
 
@@ -648,7 +660,8 @@ class Poste:
                     "lignes": [{"nom": n, "var": v, "cadeau": g}
                                for n, v, g in json.loads(row["lignes"])],
                     "coches": json.loads(row["coches"]),
-                    "photo": f"/photos/{photo['fichier']}" if photo else None,
+                    "photo": self._url(photo),
+                    "photo_hd": f"/photos/{photo['fichier']}" if photo else None,   # for the zoom
                     "termine": row["e7"] is not None,
                     "correction": self.mode == "correction",
                     "e9": row["e9"] if self.mode == "correction" else None,
@@ -703,6 +716,15 @@ class Poste:
     def _photo(self, e1: str):
         return self.conn.execute("SELECT * FROM poste_photos WHERE e1=? ORDER BY id DESC LIMIT 1",
                                  (e1,)).fetchone()
+
+    def _url(self, photo) -> str | None:
+        """The screens get the light copy: the tablet was pulling the 3-12 MB original over Wi-Fi
+        at every pedal press (Saad, 2026-09-26). The original stays on disk for the control's
+        zoom and the journal. A photo taken before the copies existed shows as it is."""
+        if photo is None:
+            return None
+        a = _apercu(photo["fichier"])
+        return f"/photos/{a if (self.photos / a).exists() else photo['fichier']}"
 
     def _fini_par_bac(self, code: str):
         """The parcel packed last today from this bin, for a retake of its photo."""

@@ -50,6 +50,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "dist\cbdoo-station\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Config}"; DestDir: "{app}\label_button"; DestName: "config.json"; Flags: ignoreversion
 Source: "..\label_button\private\service_account.json"; DestDir: "{app}\label_button\private"; Flags: ignoreversion
+; the shop's read-only key for the website check (Lukas, 2026-09-25); absent = no check
+Source: "..\label_button\private\woo.json"; DestDir: "{app}\label_button\private"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autodesktop}\Poste d'expédition"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app"

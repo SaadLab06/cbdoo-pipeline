@@ -55,9 +55,12 @@
   .cpill { padding:4px 14px; border-radius:999px; background:var(--gris-bg); font-size:18px; font-weight:700; }
   .corrige { padding:4px 12px; border-radius:6px; background:var(--orange-bg); color:var(--orange);
              border:1px solid #fdba74; font-size:16px; font-weight:800; }
-  .cbig { width:100%; height:460px; border-radius:10px; background:#eceff3; display:flex;
+  .cbig { position:relative; width:100%; height:460px; border-radius:10px; background:#eceff3; display:flex;
           align-items:center; justify-content:center; color:var(--muted); font-size:20px;
           overflow:hidden; cursor:zoom-in; flex:none; }
+  /* elle s'ouvre en grand (zoom.js) : le dire, sinon personne ne clique */
+  .loupe { position:absolute; right:10px; bottom:10px; padding:6px 12px; border-radius:8px;
+           background:rgba(17,24,39,.72); color:#fff; font-size:16px; font-weight:700; pointer-events:none; }
   .cbig img { width:100%; height:100%; object-fit:contain; display:block; }
   .cbig.petit { height:250px; }
 
@@ -113,11 +116,6 @@
   .apercu { font-size:14px; color:var(--muted); }
   .apercu b { color:var(--ink); }
 
-  .lightbox { position:fixed; inset:0; background:rgba(17,24,39,.94); z-index:20; display:flex;
-              align-items:center; justify-content:center; cursor:zoom-out; overflow:hidden; }
-  .lightbox img { max-width:96%; max-height:92%; transform-origin:center center; transition:transform .08s; }
-  .lightbox .aide { position:absolute; bottom:14px; left:0; right:0; text-align:center;
-                    color:#d1d5db; font-size:14px; }
   .voile { position:fixed; inset:0; background:rgba(17,24,39,.35); z-index:15; }
   .tiroir { position:fixed; top:0; right:0; bottom:0; width:560px; background:#fff; z-index:16;
             box-shadow:-8px 0 30px rgba(0,0,0,.25); display:flex; flex-direction:column; }
@@ -199,14 +197,10 @@
   </div>
 </div>
 
-<div class="lightbox" id="lightbox" data-lb="1" hidden>
-  <img id="lightbox-img" alt="photo du colis en grand">
-  <div class="aide">molette : zoom · clic ou Échap : retour</div>
-</div>
-
+<script src="/zoom.js"></script>
 <script>
 "use strict";
-var S = null, zoom = 0, occupe = false, relie = false;
+var S = null, occupe = false, relie = false;
 
 var $ = function (id) { return document.getElementById(id); };
 function vider(n) { while (n.firstChild) n.removeChild(n.firstChild); }
@@ -274,18 +268,26 @@ function rendreEntete() {
   $("b-faits").textContent = "Contrôlés aujourd'hui : " + S.journal.length;
 }
 
+var photoAffichee = "", gardees = [];
 function rendrePhoto(c, petit) {
   var cadre = $("photo");
-  vider(cadre);
   cadre.classList.toggle("petit", petit);
-  if (c.photo) {
-    var img = document.createElement("img");
-    img.src = c.photo;                  // /photos/<fichier>, servi par le poste
-    img.alt = "photo du colis";
-    cadre.appendChild(img);
-  } else {
-    cadre.appendChild(bout("span", null, "pas de photo"));
-  }
+  if ((c.photo || "") === photoAffichee) return;   // la même : ne pas la recharger toutes les 5 s
+  photoAffichee = c.photo || "";
+  vider(cadre);
+  if (!c.photo) { cadre.appendChild(bout("span", null, "pas de photo")); return; }
+  var img = document.createElement("img");
+  img.alt = "photo du colis";
+  // la copie légère d'abord ; une fois affichée, l'original (le zoom) et la photo du colis
+  // suivant se chargent en fond, pour qu'aucun des deux ne la fasse attendre (2026-09-26)
+  img.onload = function () {
+    gardees = [c.photo_hd, S && S.suivante].filter(Boolean).map(function (u) {
+      var i = new Image(); i.src = u; return i;
+    });
+  };
+  img.src = c.photo;                    // /photos/<fichier>, servi par le poste
+  cadre.appendChild(img);
+  cadre.appendChild(bout("span", "loupe", "🔍 Agrandir"));
 }
 
 function rendreFaites(list, e, fini) {
@@ -368,7 +370,8 @@ function rendre() {
   var c = S.colis;
   $("vide").hidden = !!c;
   $("plein").hidden = !c;
-  if (!c) { $("lightbox").hidden = true; return; }
+  zoomPhoto.garder(c ? c.photo : null);   // le colis suivant ferme la photo du précédent
+  if (!c) return;
 
   var list = c.etapes, e = S.etape, fini = e >= list.length;
   $("titre-cmd").textContent = "Commande " + c.e1;
@@ -401,17 +404,17 @@ function rendre() {
     $("apercu").textContent = apercuNote();
     document.querySelector("[data-a=envoyer]").disabled = !peutEnvoyer();
   }
-  if (zoom && c.photo) { $("lightbox-img").src = c.photo; $("lightbox").hidden = false; }
-  else $("lightbox").hidden = true;
 }
 
 function tiroir(ouvert) { $("tiroir").hidden = !ouvert; $("voile").hidden = !ouvert; }
 
 document.addEventListener("click", function (ev) {
-  if (ev.target.closest("[data-lb]")) { zoom = 0; rendre(); return; }
   if (ev.target.closest("[data-fermer]")) { tiroir(false); return; }
   if (ev.target.closest("[data-tiroir]")) { tiroir(true); return; }
-  if (ev.target.closest("[data-zoom]") && S && S.colis && S.colis.photo) { zoom = 1; rendre(); return; }
+  if (ev.target.closest("[data-zoom]") && S && S.colis && S.colis.photo) {
+    zoomPhoto(S.colis.photo, S.colis.photo_hd);   // l'original est déjà préchargé : net tout de suite
+    return;
+  }
   var b = ev.target.closest("button");
   if (!b || b.disabled) return;
   if (b.dataset.sel != null) return agir("/controle/choisir/" + encodeURIComponent(b.dataset.sel));
@@ -436,16 +439,8 @@ document.addEventListener("input", function (ev) {
                               body: JSON.stringify({ note: S.note }) }).catch(function () {});
   }, 400);
 });
-document.addEventListener("wheel", function (ev) {
-  if (!zoom) return;
-  ev.preventDefault();
-  zoom = Math.min(4, Math.max(1, zoom + (ev.deltaY < 0 ? 0.25 : -0.25)));
-  $("lightbox-img").style.transform = "scale(" + zoom + ")";
-}, { passive: false });
 document.addEventListener("keydown", function (ev) {
-  if (ev.key !== "Escape") return;
-  if (zoom) { zoom = 0; rendre(); }
-  tiroir(false);
+  if (ev.key === "Escape") tiroir(false);
 });
 
 // un colis validé au poste arrive ici sans que personne ne recharge la page

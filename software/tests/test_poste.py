@@ -232,6 +232,46 @@ def test_the_station_over_http(tmp_path):
         api.poste = None
 
 
+def test_the_screens_get_the_light_copy_and_the_original_stays_whole(tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    from cbdoo.gantry import FakeGantry
+    from cbdoo.service import Config, LineService
+
+    original, petit = JPEG + b"4K" * 1000, JPEG + b"1600px"
+    api.line = LineService(Config(db_path=str(tmp_path / "api.db"), photos_dir=str(tmp_path / "photos"),
+                                  dry_run=True), printer=lambda z: None, motion=FakeGantry())
+    api.poste = p = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos",
+                          source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")]),
+                                          order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
+    p.charger()
+    try:
+        with TestClient(api.app) as c:
+            for bac in ("A11", "A12"):
+                c.post("/poste/scan", json={"code": bac})
+                c.post("/poste/coche/0")
+                cmd = c.post(f"/poste/pedale?apercu={len(petit)}", content=petit + original,
+                             headers={"content-type": "image/jpeg"}).json()["commande"]
+                shot = cmd["photo"]
+                assert shot.endswith(".apercu.jpg") and c.get(shot).content == petit   # the tablet
+                assert c.get(cmd["photo_hd"]).content == original                     # its zoom
+                c.post("/poste/valider")
+            assert (tmp_path / "photos" / "453615_1.jpg").read_bytes() == original   # zoom + journal
+            e = p.controle_etat()
+            assert e["colis"]["photo"] == "/photos/453615_1.apercu.jpg"
+            assert c.get(e["colis"]["photo_hd"]).content == original                 # her zoom
+            assert e["suivante"] == "/photos/453614_1.apercu.jpg"                    # preloaded
+            viewer = c.get("/zoom.js")                    # the viewer all the photo screens load
+            assert viewer.status_code == 200 and "zoomPhoto" in viewer.text
+            assert all('src="/zoom.js"' in c.get(p).text for p in ("/poste", "/controle", "/check"))
+            # an old laptop page sends no copy: the screens fall back to the original
+            c.post("/poste/scan", json={"code": "A11"})
+            assert c.post("/poste/pedale", content=original).json()["commande"]["photo"] == "/photos/453615_2.jpg"
+    finally:
+        api.poste = None
+
+
 def poste_imprimante(tmp_path, etiquette, imprimer=None):
     printed = []
     p = Poste(db.connect(tmp_path / "e.db"), tmp_path / "photos", now=Clock(),
@@ -532,15 +572,33 @@ def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
     monkeypatch.setattr(button, "read_export", lambda path: export)
     monkeypatch.setattr(button, "run", run)
     monkeypatch.setattr(os, "startfile", lambda p: None, raising=False)
+    shop = {"statut": "processing"}
+
+    class Shop:   # the website, read only: never the real one in a test
+        def _get(self, path, **q):
+            if "include" in q:
+                return [{"number": n, "status": shop["statut"], "line_items": []}
+                        for n in q["include"].split(",")]
+            return [{"number": "453999", "date_created": "2000-01-01T00:00:00"}]
+
+    monkeypatch.setattr(api, "_boutique", Shop)
     (tmp_path / "export.xlsx").write_bytes(b"")
     with TestClient(api.app) as c:
+        shop["statut"] = "cancelled"   # the site says cancelled: nothing pasted, nothing marked
+        refus = c.post("/etiquettes", json={"premier_bac": "a11"}).json()
+        assert refus["ok"] is False and "annulée" in " ".join(refus["problems"]) and runs == []
+        shop["statut"] = "processing"
         problems.append("Commande 453615 : pas de batch")
         assert c.post("/etiquettes", json={"premier_bac": "a11"}).json()["ok"] is False
         assert not (tmp_path / "etiquettes_imprimees.json").exists()   # failed click: nothing marked
         problems.clear()
-        assert c.post("/etiquettes", json={"premier_bac": "a11"}).json()["ok"] is True
+        ok = c.post("/etiquettes", json={"premier_bac": "a11"}).json()
+        assert ok["ok"] is True and ok["site"] == "à vérifier" and "453999" in ok["avertissements"][0]
         assert runs[-1] == ("A11", ["453614", "453615"])
         again = c.post("/etiquettes", json={"premier_bac": "A13"}).json()
         assert again["ok"] is False and "déjà" in again["problems"][0] and len(runs) == 2
         info = c.get("/etiquettes/export").json()
         assert (info["version"], info["deja"], info["premier_bac"]) == ("A", 2, "A13")
+    journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert journal[0].startswith("date;export;commande") and len(journal) == 1 + 2 + 2 + 2
+    assert "annulée" in journal[1] and journal[-1].endswith(";à vérifier;fichier écrit")

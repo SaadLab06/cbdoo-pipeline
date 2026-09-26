@@ -37,6 +37,15 @@ bin, pedal takes a full 4K still). A new Setup installs over the old one: no uni
 - [x] **Remember the camera.** (done: picker on the check page card 4, bench asks by id, says when it is unplugged) The pages take Chrome's default camera: with the USB camera unplugged
       at start, the bench silently used the laptop's webcam (fixed today by disabling the built-in
       webcam in Device Manager). Store the chosen deviceId and ask for it by id.
+- [x] **Photo shows slowly** (Saad, 2026-09-26): the tablet and the control page downloaded the
+      3-12 MB 4K original to fill a small box. The laptop now makes a 1600 px copy of the same
+      still in a Web Worker (~0.2 s, even with its screen asleep) and sends both in one request
+      (`/poste/pedale?apercu=N`); screens show the copy (~150-300 KB), the control's zoom and the
+      Drive journal keep the original. Control page preloads the original and the next parcel.
+- [x] **Easy zoom on every photo** (Saad, 2026-09-26): `web/zoom.js`, one viewer for the tablet,
+      the laptop, `/controle` and `/check`. Tap the photo: full screen, pinch / double-tap /
+      wheel zoom where the finger or pointer is, drag to move, big + / − / Ajuster buttons, ✕,
+      Échap or the phone's back button closes it. Opens on the light copy, swaps in the original.
 - [x] Fix the stale smoke check "control page sends Catherine to the right address" in
       `tests/e2e_poste_exe.py` (card 6 builds the link from /lien since 2026-09-20).
 - [ ] Commit today's work when Saad asks (never keys, config.json, private/, out/).

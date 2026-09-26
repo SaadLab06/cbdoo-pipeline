@@ -179,7 +179,7 @@ const lignes = (sh) => sh.rows.length - 1;
 {
   const {api} = harnais();
   const g = lu(api.doGet());
-  assert.strictEqual(g.version, 2);
+  assert.strictEqual(g.version, 3);
   assert.strictEqual(g.feuille, 0);
   assert.strictEqual(g.pret, true);
   // et si le fichier colle est celui du depot, le secret manque : la page le dit

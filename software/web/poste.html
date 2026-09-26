@@ -72,8 +72,10 @@
   .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; }
   .carte { border:2px solid var(--line); border-radius:12px; padding:10px 14px; }
   .carte h3 { margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
-  .photo { width:340px; height:160px; border-radius:8px; background:var(--bg); overflow:hidden; }
+  .photo { position:relative; width:340px; height:160px; border-radius:8px; background:var(--bg); overflow:hidden; cursor:zoom-in; }
   .photo img { width:100%; height:100%; object-fit:cover; display:block; }
+  /* the photo opens full screen (zoom.js): say so, or nobody taps a small picture */
+  .loupe { position:absolute; right:6px; bottom:6px; padding:4px 10px; border-radius:8px; background:rgba(17,24,39,.72); color:#fff; font-size:17px; font-weight:700; pointer-events:none; }
 
   .btn { display:inline-flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid var(--vert-line); background:var(--vert-bg); color:var(--vert); font-size:28px; font-weight:800; padding:0 26px; height:60px; width:100%; white-space:nowrap; }
   .btn.pale { opacity:.42; }
@@ -109,6 +111,7 @@
 <div class="cadre"><div class="screen" id="screen"></div></div>
 <video id="cam" autoplay muted playsinline></video>
 <button id="pedale-test" class="test" hidden>Pédale (test)</button>
+<script src="/zoom.js"></script>
 
 <script>
 (function () {
@@ -243,7 +246,9 @@
       const bas = el("div", "bas"), carte = el("div", "carte"), cadre = el("div", "photo"), img = el("img");
       img.src = c.photo;
       img.alt = "photo du colis";
-      cadre.append(img);
+      cadre.dataset.photo = c.photo;
+      if (c.photo_hd) cadre.dataset.hd = c.photo_hd;
+      cadre.append(img, el("span", "loupe", "🔍 Agrandir"));
       carte.append(el("h3", null, "PHOTO COLIS"), cadre);
       bas.append(carte, bouton("btn" + (tout ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
       corps.append(bas);
@@ -298,10 +303,13 @@
       nodes = [bandeau(fl ? "rouge" : "blanc", fl || "Scannez un bac"), el("div", "corps"), footer()];
     }
     $("#screen").replaceChildren(...bandes().concat(nodes));
+    zoomPhoto.garder(E && E.commande ? E.commande.photo : null);   // a new shot closes the old one
   }
 
   // -- the finger -------------------------------------------------------------------
   $("#screen").addEventListener("click", e => {
+    const ph = e.target.closest("[data-photo]");
+    if (ph) { zoomPhoto(ph.dataset.photo, ph.dataset.hd); return; }
     const bande = e.target.closest("[data-bande]");
     if (bande) { envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
     const b = e.target.closest("button");
@@ -358,7 +366,7 @@
     try { idCam = localStorage.getItem("cbdoo.camera") || ""; } catch (e) { /* private window */ }
     navigator.mediaDevices?.getUserMedia({video: {...(idCam ? {deviceId: {exact: idCam}} : {}),
                                                   width: {ideal: 3840}, height: {ideal: 2160}}})
-      .then(s => { $("#cam").srcObject = s; })
+      .then(s => { $("#cam").srcObject = s; preparer(s.getVideoTracks()[0]); })
       .catch(e => {
         montrer(e.name === "OverconstrainedError"
           ? "Caméra du poste débranchée : branchez-la, puis rouvrez le poste"
@@ -374,23 +382,33 @@
       if (!v.videoWidth) { montrer("Caméra indisponible", 3000); render(); return; }
       occupe = true;
       try {
-        await envoyer("/poste/pedale", await cliche(v));
+        const jpeg = await cliche(v), petit = await apercu(jpeg);
+        await envoyer(petit ? "/poste/pedale?apercu=" + petit.size : "/poste/pedale",
+                      petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg);
       } finally { occupe = false; }
     };
+
+    // The camera's still settings, asked once when it starts instead of at every press.
+    let ic = null, taille = null;
+    async function preparer(piste) {
+      if (!piste || !("ImageCapture" in window)) return;
+      try {
+        const i = new ImageCapture(piste), cap = await i.getPhotoCapabilities();
+        taille = {imageWidth: cap.imageWidth.max, imageHeight: cap.imageHeight.max};
+        ic = i;
+      } catch (e) { console.warn("takePhoto indisponible, image vidéo", e); }
+    }
 
     // A real still, not a video frame: takePhoto() shoots at the sensor's full photo resolution
     // and hands over the camera's own JPEG, sent untouched (the server and the journal keep the
     // bytes as they are), so the shipping label stays readable for the control (2026-09-24).
     // A camera or driver without stills falls back to the video frame at maximum JPEG quality.
     async function cliche(v) {
-      const piste = v.srcObject?.getVideoTracks()[0];
-      if (piste && "ImageCapture" in window) {
+      if (ic && ic.track.readyState === "live") {
         try {
-          const ic = new ImageCapture(piste);
-          const cap = await ic.getPhotoCapabilities();
-          const jpeg = await ic.takePhoto({imageWidth: cap.imageWidth.max, imageHeight: cap.imageHeight.max});
+          const jpeg = await ic.takePhoto(taille);
           if (jpeg.type === "image/jpeg") return jpeg;   // the server only takes JPEG
-        } catch (e) { console.warn("takePhoto indisponible, image vidéo", e); }
+        } catch (e) { console.warn("takePhoto a échoué, image vidéo", e); }
       }
       const c = document.createElement("canvas");
       c.width = v.videoWidth;
@@ -398,6 +416,31 @@
       c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
       return await new Promise(r => c.toBlob(r, "image/jpeg", 1.0));
     }
+
+    // The light copy the screens show (1600 px, ~150-300 KB), made here from the same still, so
+    // the packer checks what is archived: the tablet used to pull the 3-12 MB original over
+    // Wi-Fi to fill a 340 px box (2026-09-26). The original goes with it, untouched, for the
+    // control's zoom and the journal. In a worker: a page's canvas encodes only when the page is
+    // idle, and a hidden one (the laptop's screen asleep) never is, which cost 1 s; the worker
+    // took ~0.2 s either way. No answer in 3 s: sent without a copy, the screens load the original.
+    const reducteur = new Worker(URL.createObjectURL(new Blob([`
+      onmessage = async ({data: {n, jpeg}}) => {
+        try {
+          const bmp = await createImageBitmap(jpeg), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+          const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k)), g = c.getContext("2d");
+          g.imageSmoothingQuality = "high";
+          g.drawImage(bmp, 0, 0, c.width, c.height);
+          bmp.close();
+          postMessage({n, petit: await c.convertToBlob({type: "image/jpeg", quality: 0.85})});
+        } catch (err) { postMessage({n, petit: null}); }
+      };`], {type: "text/javascript"})));
+    let numero = 0;   // a copy that comes back after its 3 s must not pass for the next photo's
+    const apercu = jpeg => new Promise(r => {
+      const n = ++numero;
+      reducteur.onmessage = e => { if (e.data.n === n) r(e.data.petit); };
+      reducteur.postMessage({n, jpeg});
+      setTimeout(() => r(null), 3000);
+    });
 
     // The scanner types the bin code then Enter; the pedal (PCsensor, mapped to F13) is a key.
     // A scanner left in its factory US layout on a French AZERTY PC types "Qà&" for "A01" (seen
