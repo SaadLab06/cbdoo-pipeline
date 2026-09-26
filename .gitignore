@@ -47,5 +47,6 @@ desktop.ini
 # and the command in software/README.md, then re-zip; see that section)
 software/CBDOO-Station.zip
 software/CBDOO-Station-Setup.exe
+software/CBDOO-Station-Setup.zip
 software/dist_package/
 software/cbdoo-station.exe
