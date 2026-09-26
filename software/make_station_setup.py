@@ -21,11 +21,19 @@ ISCC = Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe")
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Build the bench installer.")
     ap.add_argument("--config", type=Path, default=SW.parent / "label_button" / "config.json")
+    # version A pastes into the REAL sheet: never shipped by accident, only when asked for by name.
+    # The installer overwrites config.json, so a switch set by hand on the laptop dies at the next
+    # Setup unless the Setup carries it too (Saad, 2026-09-26).
+    ap.add_argument("--version-a", action="store_true",
+                    help="the config has allow_live_sheet: the button pastes into the real sheet")
     args = ap.parse_args(argv)
     cfg = json.loads(args.config.read_text(encoding="utf-8"))
-    if cfg.get("credentials", KEY) != KEY or not cfg.get("spreadsheet_id") or cfg.get("allow_live_sheet"):
-        raise SystemExit(f"{args.config}: needs a spreadsheet_id, credentials {KEY} "
-                         "(read from label_button\\ once installed) and no allow_live_sheet")
+    if cfg.get("credentials", KEY) != KEY or not cfg.get("spreadsheet_id"):
+        raise SystemExit(f"{args.config}: needs a spreadsheet_id and credentials {KEY} "
+                         "(read from label_button\\ once installed)")
+    if bool(cfg.get("allow_live_sheet")) != args.version_a:
+        raise SystemExit(f"{args.config}: allow_live_sheet is {bool(cfg.get('allow_live_sheet'))}, "
+                         f"--version-a is {args.version_a}: they must agree")
     if not (SW / "dist" / "cbdoo-station" / "cbdoo-station.exe").exists():
         raise SystemExit("no dist/cbdoo-station/cbdoo-station.exe: build it first "
                          "(cd software; python -m PyInstaller cbdoo-station.spec --noconfirm --clean). "
@@ -34,7 +42,8 @@ def main(argv=None) -> int:
     subprocess.run([str(ISCC), "/Q", f"/DConfig={args.config.resolve()}", f"/DVersion={version}",
                     str(SW / "cbdoo-station.iss")], check=True)
     out = SW / "CBDOO-Station-Setup.exe"
-    print(f"setup OK, {out.stat().st_size / 1e6:.1f} MB, version {version}, sheet {cfg['spreadsheet_id']}")
+    print(f"setup OK, {out.stat().st_size / 1e6:.1f} MB, version {version}, sheet {cfg['spreadsheet_id']}, "
+          + ("VERSION A (pastes into the sheet)" if args.version_a else "version B (reads only)"))
     return 0
 
 

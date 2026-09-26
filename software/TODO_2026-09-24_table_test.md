@@ -9,7 +9,7 @@ bin, pedal takes a full 4K still). A new Setup installs over the old one: no uni
 - [x] **Fill the whole tablet screen.** (done 2026-09-24, build after 13:13) `web/poste.html` `fit()` scales a fixed 1024 x 768 layout, so
       the 16:10 tablet shows white bands on the sides. Stretch `#screen` to the window's shape
       (width = innerWidth / k, height = innerHeight / k) so the list and buttons use all the space.
-- [ ] **Full screen, free (option B chosen by Saad):** Fully Kiosk Browser, FREE version: start URL
+- [x] **Full screen, free (option B chosen by Saad):** (done, Saad, 2026-09-26) Fully Kiosk Browser, FREE version: start URL
       `http://192.168.1.11:8000/poste`, fullscreen mode, keep screen on, start on boot; leave every
       PLUS option off (watermark). Lock = Android "Épingler l'application" with PIN, not Fully PLUS.
       A PWA "add to home screen" does not work: Chrome wants HTTPS, the tablet is on plain http.
@@ -69,7 +69,10 @@ bin, pedal takes a full 4K still). A new Setup installs over the old one: no uni
 - [x] Station page "Étiquettes du jour" does Lukas's phase B (export from Downloads, first bin
       proposed, paste, checks, file, printed orders remembered). Tests + live run on the copy pass.
 - [ ] Lukas: OK to paste into the REAL sheet (he said on 09-15 "never paste into the real sheet").
-      Then: robot Viewer > Editor on the real sheet, `"allow_live_sheet": true` in
+      Robot is already EDITOR on the real sheet (Saad, 2026-09-26): the `allow_live_sheet` switch
+      is now the only thing stopping a paste there. Saad had turned it on by hand on the laptop;
+      Setup 2026.09.26.1603 carries it (`make_station_setup.py --version-a`) so installing no
+      longer switches it off. Was: `"allow_live_sheet": true` in
       `label_button/private/config_live.json`, rebuild the Setup. Until then the laptop stays on version B.
 - [ ] Lukas: is the production PC (export) the same PC as the bench laptop? The button reads the
       Downloads folder of the PC the station runs on.
