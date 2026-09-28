@@ -325,7 +325,7 @@ DOYPACK = (74.0, 58.0)                       # ZebraDesigner > Propriétés de l
 EQUIPE_DPI = 203
 # Each field as ZebraDesigner has it: font file (C:\Windows\Fonts), variation, size in pt,
 # "Gras", "Adaptation de la police" (width), anchor point, X and Y in mm of that anchor.
-# MV Boli has no bold face: Windows thickens it, drawn here as an outline of 1/25 of the size.
+# MV Boli has no bold face: Windows thickens it, drawn here as a 1-dot outline.
 CHAMPS = {
     "bac":       dict(police="bahnschrift.ttf", variation="Bold SemiCondensed", pt=10,
                       largeur=1.38, ancre="droite", x=69.62, y=5.01),
@@ -413,7 +413,7 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI):
         if not txt:
             continue
         f = _police(c["police"], c["pt"], dpi, c.get("variation"))
-        epais = max(1, round(c["pt"] * dpi / 72 / 25)) if c.get("gras") else 0
+        epais = 1 if c.get("gras") else 0   # 2 dots printed too bold (Saad, 2026-09-28)
         haut, bas = f.getmetrics()
         champ = Image.new("L", (round(f.getlength(txt)) + 2 * epais + 1, haut + bas + 2 * epais), 0)
         ImageDraw.Draw(champ).text((epais, epais), txt, font=f, fill=255,

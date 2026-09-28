@@ -376,7 +376,7 @@ def test_doypack_fields_match_the_team_zebradesigner_file():
     for n, (texte, largeur) in zd.items():
         c = zpl.CHAMPS[n]
         f = zpl._police(c["police"], c["pt"], zpl.EQUIPE_DPI, c.get("variation"))
-        gras = 2 * max(1, round(c["pt"] * zpl.EQUIPE_DPI / 72 / 25)) if c.get("gras") else 0
+        gras = 2 if c.get("gras") else 0                               # 1-dot outline each side
         assert abs((f.getlength(texte) + gras) * c["largeur"] / d - largeur) < 0.3, n
         box = zpl.image_sachet({n: texte}).point(lambda v: 255 - v).getbbox()
         cx = (box[2] / d) if c["ancre"] == "droite" else (box[0] + box[2]) / 2 / d
