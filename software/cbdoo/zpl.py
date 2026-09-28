@@ -327,9 +327,9 @@ EQUIPE_DPI = 203
 # "Gras", "Adaptation de la police" (width), anchor point, X and Y in mm of that anchor.
 # MV Boli has no bold face: Windows thickens it, drawn here as a 1-dot outline.
 # batch and poids are moved from ZebraDesigner's 16.55 / 62.63, 47.80 so the digits sit centred
-# in the pre-printed boxes, same gap above and below (Lukas, 2026-09-28). Y measured on the
-# print test photo: box edges vs digit ink, digits (3.21 mm) as the ruler. Batch: our print said
-# 48.17, the team's own label 48.20. The BATCH box is only ~3.65 mm tall: 0.2 mm each side.
+# in the pre-printed boxes, same gap above and below (Lukas, 2026-09-28). Y is the middle of two
+# print tests: batch too high at 47.20, on the bottom line at 48.18; grams high at 47.80, a hair
+# low at 48.08 (flat photo, box edges vs digit ink). The boxes leave ~0.5 mm each side.
 CHAMPS = {
     "bac":       dict(police="bahnschrift.ttf", variation="Bold SemiCondensed", pt=10,
                       largeur=1.38, ancre="droite", x=69.62, y=5.01),
@@ -338,8 +338,8 @@ CHAMPS = {
     "nom":       dict(police="mvboli.ttf", pt=14.8, gras=True, largeur=1.0, ancre="centre",
                       x=36.01, y=25.93),
     "categorie": dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.06, y=32.18),
-    "batch":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=15.35, y=48.18),
-    "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=61.53, y=48.08),
+    "batch":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=15.35, y=47.45),
+    "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=61.53, y=47.95),
     "ddm":       dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
 # QR payload: "<order>-<bag>/<bags in the order>", e.g. "453640-2/3". Uppercase, digits, "-" and
