@@ -326,6 +326,8 @@ EQUIPE_DPI = 203
 # Each field as ZebraDesigner has it: font file (C:\Windows\Fonts), variation, size in pt,
 # "Gras", "Adaptation de la police" (width), anchor point, X and Y in mm of that anchor.
 # MV Boli has no bold face: Windows thickens it, drawn here as a 1-dot outline.
+# batch and poids sit 0.4 and 1.1 mm left of ZebraDesigner's 16.55 and 62.63: where the
+# numbers land in their printed boxes on the team's own label (Saad's photos, 2026-09-28).
 CHAMPS = {
     "bac":       dict(police="bahnschrift.ttf", variation="Bold SemiCondensed", pt=10,
                       largeur=1.38, ancre="droite", x=69.62, y=5.01),
@@ -334,8 +336,8 @@ CHAMPS = {
     "nom":       dict(police="mvboli.ttf", pt=14.8, gras=True, largeur=1.0, ancre="centre",
                       x=36.01, y=25.93),
     "categorie": dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.06, y=32.18),
-    "batch":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=16.55, y=47.80),
-    "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=62.63, y=47.80),
+    "batch":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=16.15, y=47.80),
+    "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=61.53, y=47.80),
     "ddm":       dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
 # QR payload: "<order>-<bag>/<bags in the order>", e.g. "453640-2/3". Uppercase, digits, "-" and
