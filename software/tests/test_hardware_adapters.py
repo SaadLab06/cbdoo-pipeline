@@ -1,5 +1,7 @@
 """Label and gantry output — string checks, because that is genuinely all these do."""
 
+import os
+
 import pytest
 
 from cbdoo import zpl
@@ -364,30 +366,29 @@ def test_bins_command_refuses_an_empty_list(monkeypatch, capsys):
     assert "No bin ids" in capsys.readouterr().out
 
 
-def _chevauche(a, b):
-    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+@pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\mvboli.ttf"), reason="Windows fonts")
+def test_doypack_fields_match_the_team_zebradesigner_file():
+    """ZebraDesigner's sample label (2026-09-28): each field's text width in mm as its
+    properties showed it, and its anchor. Drawn here, each must land within 0.3 mm."""
+    zd = {"bac": ("F68", 6.76), "nom": ("DRY SIFT", 24.90), "categorie": ("10-OH-HHC + Muscimol", 37.79),
+          "batch": ("4121", 10.01), "poids": ("2", 2.50), "ddm": ("DDM : 12/26", 19.90)}
+    d = zpl.EQUIPE_DPI / 25.4
+    for n, (texte, largeur) in zd.items():
+        c = zpl.CHAMPS[n]
+        f = zpl._police(c["police"], c["pt"], zpl.EQUIPE_DPI, c.get("variation"))
+        gras = 2 * max(1, round(c["pt"] * zpl.EQUIPE_DPI / 72 / 25)) if c.get("gras") else 0
+        assert abs((f.getlength(texte) + gras) * c["largeur"] / d - largeur) < 0.3, n
+        box = zpl.image_sachet({n: texte}).point(lambda v: 255 - v).getbbox()
+        cx = (box[2] / d) if c["ancre"] == "droite" else (box[0] + box[2]) / 2 / d
+        assert abs(cx - c["x"]) < 0.8 and abs((box[1] + box[3]) / 2 / d - c["y"]) < 0.6, n
 
 
-def _dedans(a, b):
-    return b[0] <= a[0] and a[0] + a[2] <= b[0] + b[2] and b[1] <= a[1] and a[1] + a[3] <= b[1] + b[3]
-
-
-def test_doypack_fields_only_print_in_the_free_space_of_the_preprinted_label():
-    w, h = zpl.DOYPACK
-    sa_boite = {"batch": "batch_box", "poids": "g_box"}
-    for n, c in zpl.CHAMPS.items():
-        assert 0 <= c[0] and c[0] + c[2] <= w and 0 <= c[1] and c[1] + c[3] <= h, n
-        for m, p in zpl.PREIMPRIME.items():
-            assert _dedans(c, p) if sa_boite.get(n) == m else not _chevauche(c, p), (n, m)
-    assert zpl.CHAMPS["batch"][0] > 13                                  # after "BATCH:"
-    assert sum(zpl.CHAMPS["poids"][::2]) < 90                           # before the "g"
-
-
-def test_doypacks_print_two_per_sticker_with_the_qr():
-    job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 98 x 150
-    assert job.count("^XA") == job.count("^XZ") == 2                    # 3 labels = 2 stickers
-    assert job.count("^LH0,0") == 2 and job.count("^LH0,599") == 1      # 75 mm down = bottom half
-    assert "^BQN,2,8^FDQA,T00001-1/2^FS" in job                         # 21 x 8 dots = 21 mm
+def test_doypacks_print_one_label_per_sticker_with_the_qr():
+    job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 74 x 58
+    assert job.count("^XA") == job.count("^XZ") == job.count("^GFA,") == 3
+    assert job.count("^PW591") == 3 and job.count("^LL464") == 3
+    assert "^BQN,2,4^FDQA,T00001-1/2^FS" in job                         # 21 x 4 dots = 10 mm
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"bac": "A11", "nom": "X"}])
+    assert "^LS-16\n^LT8" in zpl.build_etiquettes_sachets([{"nom": "X"}], decalage_mm=(2, 1))
     with pytest.raises(ValueError):
         zpl.build_etiquettes_sachets([{"nom": "X", "qr": "12345678901-10/10"}])

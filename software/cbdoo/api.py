@@ -873,17 +873,16 @@ def _etiquettes_du_fichier(cfg) -> tuple[Path, list[dict]]:
     pris = lambda r, n: r[col[n]] if n in col and col[n] < len(r) else None   # noqa: E731
     return fichier, [{"bac": pris(r, "Emplacement"), "nom": pris(r, "Nom produit"),
                       "categorie": pris(r, "Catégorie de produit"), "batch": pris(r, "Batch"),
-                      "poids": pris(r, "Poids")}
+                      "poids": pris(r, "Poids"), "ddm": pris(r, "DDM")}
                      for r in lignes if pris(r, "Emplacement")]
 
 
 def _stock_equipe(cfg):
-    """(printer target, (width, height, dpi, source)): the config wins over the driver."""
+    """(printer target, (width, height, dpi, source)): the label is the team's ZebraDesigner
+    one (zpl.DOYPACK); only the resolution comes from the driver, the config wins over it."""
     cible = zpl.imprimante_equipe(cfg.get("etiquettes_imprimante", ""))
-    w, h, dpi, source = zpl.stock_du_pilote(cible)
-    if cfg.get("etiquettes_mm"):
-        (w, h), source = cfg["etiquettes_mm"], "config"
-    return cible, (w, h, int(cfg.get("etiquettes_dpi") or dpi), source)
+    dpi = int(cfg.get("etiquettes_dpi") or zpl.dpi_du_pilote(cible))
+    return cible, (*zpl.DOYPACK, dpi, "ZebraDesigner")
 
 
 @app.get("/etiquettes/apercu")
@@ -918,8 +917,13 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
         return {"ok": False, "problems": [
             "Imprimante Zebra introuvable sur ce PC (un nom avec « ETIQUETTE » et « CBDOO »). "
             "Ajoutez \"etiquettes_imprimante\": \"<nom exact>\" dans label_button\\config.json."]}
-    job = zpl.build_etiquettes_sachets(choix, w, h, dpi, int(cfg.get("etiquettes_vitesse", 3)),
-                                       int(cfg.get("etiquettes_contraste", 30)))
+    try:
+        # etiquettes_decalage_mm [right, down]: the knob if the print sits off the pre-printed stock
+        job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
+                                           int(cfg.get("etiquettes_contraste", 30)),
+                                           tuple(cfg.get("etiquettes_decalage_mm") or (0, 0)))
+    except ValueError as err:   # a font missing on this PC
+        return {"ok": False, "problems": [str(err)]}
     try:
         zpl.send_to(cible, job)
     except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500

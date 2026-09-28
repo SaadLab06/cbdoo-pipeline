@@ -598,21 +598,21 @@ def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):
         ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "CBD", "LIFTER USA", "2", ""]], tmp_path / "out")
     zebra = tmp_path / "zebra.zpl"
     cfg = {"etiquettes_dir": str(tmp_path / "out"), "etiquettes_imprimante": f"file:{zebra}",
-           "etiquettes_mm": [98, 150], "etiquettes_dpi": 203}
+           "etiquettes_dpi": 203}
     monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
     with TestClient(api.app) as c:
         a = c.get("/etiquettes/apercu").json()
         assert [(e["bac"], e["nom"], e["categorie"], e["batch"], e["poids"]) for e in a["etiquettes"]] == [
             ("A13🎁", "OLIVETTE AMNESIA", "CBD", 2113, 10), ("A25.nt", "LIFTER USA", "CBD", 4475, 2)]
-        assert a["stock"] == {"largeur": 98, "hauteur": 150, "dpi": 203, "source": "config"}
+        assert a["stock"] == {"largeur": 74, "hauteur": 58, "dpi": 203, "source": "ZebraDesigner"}
         assert c.post("/etiquettes/imprimer", json={"lignes": None}).json() == {
             "ok": True, "imprimees": 2, "imprimante": f"file:{zebra}"}
         job = zebra.read_text(encoding="utf-8")
-        assert job.count("^XA") == 1 and "^PW783" in job and "^LL1199" in job     # 2 labels, 1 sticker 98 x 150
-        assert "^FDA13^FS" in job and "🎁" not in job and "^FDA25.nt^FS" in job   # as ZDesigner shows it
+        assert job.count("^XA") == 2 and job.count("^PW591") == 2                 # 1 label per 74 x 58 sticker
+        assert zpl._texte("A13🎁") == "A13" and "🎁" not in job                    # as ZDesigner shows it
         assert "^PR3" in job and "~SD30" in job                                   # the team's speed, contrast
         assert c.post("/etiquettes/imprimer", json={"lignes": [1, 7]}).json()["imprimees"] == 1   # a reprint
-        assert zebra.read_text(encoding="utf-8").count("^XA") == 2
+        assert zebra.read_text(encoding="utf-8").count("^XA") == 3   # 2, then 1 reprinted
         cfg["etiquettes_imprimante"] = ""
         monkeypatch.setattr(zpl, "windows_printers", lambda: ["Microsoft Print to PDF", "ZDesigner ZD421"])
         assert "introuvable" in c.post("/etiquettes/imprimer").json()["problems"][0]   # never the wrong Zebra

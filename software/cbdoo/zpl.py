@@ -313,40 +313,39 @@ def windows_printers() -> list[str]:
 # The team's doypack label, printed from "Étiquettes du jour" (Saad, 2026-09-26)
 # --------------------------------------------------------------------------------------
 #
-# Replaces the ZDesigner step: the team opened EXPORT ETIQUETTE AUTOMATIQUE, set speed and
-# contrast, then printed. The Zebra overprints the PRE-PRINTED doypack label (green CBDOO logo,
-# "THC < 0,2%", a BATCH box and a "g" box). One roll sticker is 98 x 150 mm and carries TWO of
-# them, 98 x 75 each, so every ^XA holds a top half and a bottom half. Their name font is a
-# script face we do not have (the .nlbl is encrypted), so the name prints in the printer's own
-# bold font.
+# Replaces the ZDesigner step. The layout is the team's own file, EXPORT ETIQUETTE AUTOMATIQUE,
+# read field by field in ZebraDesigner's properties on the production laptop (2026-09-28): a
+# 74 x 58 mm label, one per sticker, no margins. The Zebra overprints the PRE-PRINTED doypack
+# (CBDOO logo, "THC < 0,2%", a BATCH box and a "g" box), so only these fields are printed.
+# ZebraDesigner draws Windows fonts (MV Boli, Arial, Bahnschrift) as a picture; so does this:
+# the label is drawn with the same font files and sent as one ^GF graphic.
 
 EQUIPE_IMPRIMANTE = ("etiquette", "cbdoo")   # "ZDesigner ETIQUETTE CBDOO", with or without É/s
-EQUIPE_STOCK = (98.0, 150.0, 203)            # the sticker; the driver's own size wins, see stock_du_pilote
-DOYPACK = (98.0, 75.0)                       # one label = half a sticker
-
-# The pre-printed stock, in mm (x, y, w, h) from the label's top-left corner, measured on Saad's
-# photo of a blank label (2026-09-27, about +-1 mm). Only the free space between them is printed on.
-PREIMPRIME = {
-    "feuille": (9.0, 2.5, 11.0, 17.0),       # the leaf
-    "logo": (20.0, 9.0, 67.5, 14.5),         # CBDOO + "100% SATISFAIT" and its rule
-    "thc": (36.0, 43.5, 24.0, 4.5),          # "THC < 0,2%"
-    "batch_box": (0.0, 56.5, 28.5, 7.5),     # "BATCH:" printed in it up to x 13
-    "g_box": (66.5, 57.0, 29.5, 7.5),        # "g" printed in it from x 90
-}
-# What the Zebra prints, same units. batch and poids go INSIDE their boxes; the rest stays clear.
+DOYPACK = (74.0, 58.0)                       # ZebraDesigner > Propriétés de l'étiquette
+EQUIPE_DPI = 203
+# Each field as ZebraDesigner has it: font file (C:\Windows\Fonts), variation, size in pt,
+# "Gras", "Adaptation de la police" (width), anchor point, X and Y in mm of that anchor.
+# MV Boli has no bold face: Windows thickens it, drawn here as an outline of 1/25 of the size.
 CHAMPS = {
-    "bac": (50.0, 2.5, 45.5, 5.5),           # top right, above the "OO"
-    "nom": (2.5, 24.0, 93.0, 15.0),          # 2 lines of 7.5 mm
-    "categorie": (2.5, 39.5, 93.0, 3.5),
-    "batch": (14.0, 58.0, 13.5, 4.5),        # after "BATCH:"
-    "poids": (68.0, 58.3, 19.0, 5.0),        # right-aligned, before the "g"
-    "qr": (36.0, 48.5, 23.0, 23.0),          # the free square between the two boxes, as big as it goes
-    "qr_texte": (2.5, 66.0, 25.5, 3.5),      # the same code for a human, under the BATCH box
+    "bac":       dict(police="bahnschrift.ttf", variation="Bold SemiCondensed", pt=10,
+                      largeur=1.38, ancre="droite", x=69.62, y=5.01),
+    # ZebraDesigner says 18 pt at 74 %, but its box for "DRY SIFT" (24.90 x 8.51 mm) is plain
+    # MV Boli shrunk evenly to 0.83 in width AND height: 14.8 pt matches both (25.02 x 8.51).
+    "nom":       dict(police="mvboli.ttf", pt=14.8, gras=True, largeur=1.0, ancre="centre",
+                      x=36.01, y=25.93),
+    "categorie": dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.06, y=32.18),
+    "batch":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=16.55, y=47.80),
+    "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=62.63, y=47.80),
+    "ddm":       dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
 # QR payload: "<order>-<bag>/<bags in the order>", e.g. "453640-2/3". Uppercase, digits, "-" and
 # "/" are all QR alphanumerics, so up to 16 characters stay a version 1 code (21 x 21) at error
-# level Q: the biggest squares that fit, which is what a camera a metre up needs.
+# level Q. It goes in the free middle between the BATCH and "g" boxes (ponytail: that spot is
+# not measured on the stock yet; only the camera test labels carry a QR today).
 QR_MAX = 16
+QR_CENTRE = (37.0, 47.5)
+
+
 def _plat(s: str) -> str:
     import unicodedata
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
@@ -363,9 +362,9 @@ def imprimante_equipe(voulue: str = "") -> str | None:
     return None
 
 
-def stock_du_pilote(cible: str | None) -> tuple[float, float, int, str]:
-    """(width mm, height mm, dpi, where it came from). The Windows driver knows the roll ZDesigner
-    prints on: its paper size is the label, its resolution the printer's. Read, never set."""
+def dpi_du_pilote(cible: str | None) -> int:
+    """The printer's resolution from its Windows driver. Only that: the driver's paper size is
+    not the label (it said 104 x 76.2 on the laptop, ZebraDesigner sets 74 x 58 itself)."""
     if cible and cible.startswith("windows:"):
         try:
             import win32print
@@ -374,57 +373,87 @@ def stock_du_pilote(cible: str | None) -> tuple[float, float, int, str]:
                 dm = win32print.GetPrinter(h, 2)["pDevMode"]
             finally:
                 win32print.ClosePrinter(h)
-            if dm and dm.PaperWidth > 0 and dm.PaperLength > 0:
-                dpi = dm.YResolution if dm.YResolution in (152, 203, 300, 600) else EQUIPE_STOCK[2]
-                return dm.PaperWidth / 10, dm.PaperLength / 10, dpi, "pilote"
-        except Exception:  # noqa: BLE001  no pywin32, no queue, a driver without a paper size
+            if dm and dm.YResolution in (152, 203, 300, 600):
+                return dm.YResolution
+        except Exception:  # noqa: BLE001  no pywin32, no queue, a driver without a resolution
             pass
-    return (*EQUIPE_STOCK, "par défaut")
+    return EQUIPE_DPI
 
 
-def _imprimable(s) -> str:
-    """What the printer can draw: "A13🎁" prints "A13", as it does in ZDesigner today."""
-    return _esc("".join(c for c in str(s if s is not None else "") if ord(c) < 0x2000)).strip()
+def _texte(s) -> str:
+    """What gets printed: "A13🎁" prints "A13", as it does in ZDesigner today."""
+    return "".join(c for c in str(s if s is not None else "") if ord(c) < 0x2000).strip()
 
 
-def _champs_sachet(e: dict, d: float) -> list[str]:
-    """The fields of one doypack label, relative to its own top-left (^LH sets that)."""
-    mm = lambda v: round(v * d)   # noqa: E731
-
-    def texte(nom, v, align, lignes=1):
-        x, y, w, h = CHAMPS[nom]
-        h /= lignes
-        return (f"^FO{mm(x)},{mm(y)}^A0N,{mm(h)},{mm(h)}^FB{mm(w)},{lignes},0,{align},0"
-                f"^FD{_imprimable(v)}^FS")
-
-    f = [texte("bac", e.get("bac"), "R"), texte("nom", e.get("nom"), "C", 2),
-         texte("categorie", e.get("categorie"), "C"), texte("batch", e.get("batch"), "L"),
-         texte("poids", e.get("poids"), "R")]
-    qr = str(e.get("qr") or "").upper()
-    if qr:
-        if len(qr) > QR_MAX:
-            raise ValueError(f"QR {qr!r} is over {QR_MAX} characters: the code would shrink")
-        x, y, w, _ = CHAMPS["qr"]
-        mag = max(1, min(10, int(w / 21 * d)))      # dots per square, 21 squares must fit in w
-        f += [f"^FO{mm(x + w / 2) - 21 * mag // 2},{mm(y)}^BQN,2,{mag}^FDQA,{_imprimable(qr)}^FS",
-              texte("qr_texte", qr, "L")]
+def _police(nom: str, pt: float, dpi: int, variation: str | None = None):
+    import os
+    from pathlib import Path
+    from PIL import ImageFont
+    chemin = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / nom
+    if not chemin.exists():
+        raise ValueError(f"police {nom} absente de ce PC ({chemin})")
+    f = ImageFont.truetype(str(chemin), round(pt * dpi / 72))   # pt = em height, as in Windows
+    if variation:
+        f.set_variation_by_name(variation)
     return f
 
 
-def build_etiquettes_sachets(etiquettes: list[dict], largeur_mm: float = EQUIPE_STOCK[0],
-                             hauteur_mm: float = EQUIPE_STOCK[1], dpi: int = EQUIPE_STOCK[2],
-                             vitesse: int = 3, contraste: int = 30) -> str:
-    """Doypack labels two per sticker, top half then bottom half; an odd count leaves the last
-    bottom half blank. Each label is a dict: bac, nom, categorie, batch, poids, and optionally
-    qr. Speed 3 and contrast 30 are the team's ZDesigner settings."""
+def image_sachet(e: dict, dpi: int = EQUIPE_DPI):
+    """One doypack label as a 1-bit PIL image, black = printed. Each field is drawn on its own
+    line box (ascent + descent, which is ZebraDesigner's box height), squeezed to its width,
+    then placed by its anchor. A field wider than the label is narrowed to fit, never cut."""
+    from PIL import Image, ImageDraw
     d = dpi / 25.4
-    demi = round(hauteur_mm / 2 * d)
+    W, H = round(DOYPACK[0] * d), round(DOYPACK[1] * d)
+    img = Image.new("L", (W, H), 0)                        # 0 = blank, 255 = ink
+    for nom, c in CHAMPS.items():
+        txt = _texte(e.get(nom))
+        if nom == "ddm" and txt and not txt.upper().startswith("DDM"):
+            txt = f"DDM : {txt}"
+        if not txt:
+            continue
+        f = _police(c["police"], c["pt"], dpi, c.get("variation"))
+        epais = max(1, round(c["pt"] * dpi / 72 / 25)) if c.get("gras") else 0
+        haut, bas = f.getmetrics()
+        champ = Image.new("L", (round(f.getlength(txt)) + 2 * epais + 1, haut + bas + 2 * epais), 0)
+        ImageDraw.Draw(champ).text((epais, epais), txt, font=f, fill=255,
+                                   stroke_width=epais, stroke_fill=255)
+        large = min(max(1, round(champ.width * c["largeur"])), W)
+        champ = champ.resize((large, champ.height))
+        x = c["x"] * d - (large if c["ancre"] == "droite" else large / 2)
+        x = min(max(0, round(x)), W - large)
+        encre = champ.point(lambda v: 255 if v >= 128 else 0)
+        img.paste(255, (x, round(c["y"] * d - champ.height / 2)), encre)
+    return img.point(lambda v: 0 if v else 255).convert("1")
+
+
+def _graphique(img) -> str:
+    """^GFA of a 1-bit image: 1 bits are printed dots."""
+    from PIL import ImageOps
+    octets = ImageOps.invert(img.convert("L")).convert("1").tobytes()
+    ligne = (img.width + 7) // 8
+    return f"^FO0,0^GFA,{len(octets)},{len(octets)},{ligne},{octets.hex().upper()}^FS"
+
+
+def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
+                             vitesse: int = 3, contraste: int = 30,
+                             decalage_mm: tuple[float, float] = (0.0, 0.0)) -> str:
+    """One ^XA per label (one label per sticker). Each label is a dict: bac, nom, categorie,
+    batch, poids, ddm, and optionally qr. Speed 3 and contrast 30 are the team's ZDesigner
+    settings; decalage_mm (right, down) is the calibration knob if the stock sits off."""
+    d = dpi / 25.4
     job = [f"~SD{max(0, min(30, contraste))}"]
-    for i in range(0, len(etiquettes), 2):
-        job += ["^XA", f"^PW{round(largeur_mm * d)}", f"^LL{round(hauteur_mm * d)}", f"^PR{vitesse}",
-                "^CI28"]
-        for j, e in enumerate(etiquettes[i:i + 2]):
-            job += [f"^LH0,{j * demi}", *_champs_sachet(e, d)]
+    for e in etiquettes:
+        qr = str(e.get("qr") or "").upper()
+        if len(qr) > QR_MAX:
+            raise ValueError(f"QR {qr!r} is over {QR_MAX} characters: the code would shrink")
+        job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
+                f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
+                f"^PR{vitesse}", _graphique(image_sachet(e, dpi))]
+        if qr:
+            mag = max(1, round(10 * d / 21))                 # a 10 mm code
+            x, y = (round(v * d - 21 * mag / 2) for v in QR_CENTRE)
+            job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQA,{_texte(qr)}^FS")
         job.append("^XZ")
     return "\n".join(job)
 
@@ -465,7 +494,7 @@ def _main(argv: list[str] | None = None) -> int:
     b.add_argument("--to", metavar="TARGET",
                    help="print them now instead of writing the ZPL to stdout")
 
-    q = sub.add_parser("qrtest", help="print the 4 test doypack labels with QR (2 stickers)")
+    q = sub.add_parser("qrtest", help="print the 4 test doypack labels with QR")
     q.add_argument("--to", metavar="TARGET",
                    help="default: the team's Zebra (ETIQUETTE + CBDOO); file:<path> to only save the ZPL")
 
@@ -475,14 +504,14 @@ def _main(argv: list[str] | None = None) -> int:
         if not cible:
             print("No printer named with ETIQUETTE and CBDOO found. Pass --to windows:<name>.")
             return 1
-        w, h, dpi, source = stock_du_pilote(cible)
+        dpi = dpi_du_pilote(cible)
         try:
-            send_to(cible, build_etiquettes_sachets(TEST_DOYPACKS, w, h, dpi))
+            send_to(cible, build_etiquettes_sachets(TEST_DOYPACKS, dpi))
         except (ValueError, RuntimeError, OSError) as e:
             print(f"Could not print: {e}")
             return 1
         print(f"Sent {len(TEST_DOYPACKS)} test doypack labels to {cible} "
-              f"({w:g} x {h:g} mm, {dpi} dpi, {source}).")
+              f"({DOYPACK[0]:g} x {DOYPACK[1]:g} mm, {dpi} dpi).")
         return 0
     if a.cmd == "printers":
         names = windows_printers()
