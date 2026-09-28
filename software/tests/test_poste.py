@@ -598,21 +598,21 @@ def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):
         ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "CBD", "LIFTER USA", "2", ""]], tmp_path / "out")
     zebra = tmp_path / "zebra.zpl"
     cfg = {"etiquettes_dir": str(tmp_path / "out"), "etiquettes_imprimante": f"file:{zebra}",
-           "etiquettes_mm": [57, 44], "etiquettes_dpi": 203}
+           "etiquettes_mm": [98, 150], "etiquettes_dpi": 203}
     monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
     with TestClient(api.app) as c:
         a = c.get("/etiquettes/apercu").json()
         assert [(e["bac"], e["nom"], e["categorie"], e["batch"], e["poids"]) for e in a["etiquettes"]] == [
             ("A13🎁", "OLIVETTE AMNESIA", "CBD", 2113, 10), ("A25.nt", "LIFTER USA", "CBD", 4475, 2)]
-        assert a["stock"] == {"largeur": 57, "hauteur": 44, "dpi": 203, "source": "config"}
+        assert a["stock"] == {"largeur": 98, "hauteur": 150, "dpi": 203, "source": "config"}
         assert c.post("/etiquettes/imprimer", json={"lignes": None}).json() == {
             "ok": True, "imprimees": 2, "imprimante": f"file:{zebra}"}
         job = zebra.read_text(encoding="utf-8")
-        assert job.count("^XA") == 2 and "^PW456" in job and "^LL352" in job      # 57 x 44 mm at 203 dpi
+        assert job.count("^XA") == 1 and "^PW783" in job and "^LL1199" in job     # 2 labels, 1 sticker 98 x 150
         assert "^FDA13^FS" in job and "🎁" not in job and "^FDA25.nt^FS" in job   # as ZDesigner shows it
         assert "^PR3" in job and "~SD30" in job                                   # the team's speed, contrast
         assert c.post("/etiquettes/imprimer", json={"lignes": [1, 7]}).json()["imprimees"] == 1   # a reprint
-        assert zebra.read_text(encoding="utf-8").count("^XA") == 3
+        assert zebra.read_text(encoding="utf-8").count("^XA") == 2
         cfg["etiquettes_imprimante"] = ""
         monkeypatch.setattr(zpl, "windows_printers", lambda: ["Microsoft Print to PDF", "ZDesigner ZD421"])
         assert "introuvable" in c.post("/etiquettes/imprimer").json()["problems"][0]   # never the wrong Zebra
@@ -683,3 +683,28 @@ def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
     journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
     assert journal[0].startswith("date;export;commande") and len(journal) == 1 + 2 + 2 + 2
     assert "annulée" in journal[1] and journal[-1].endswith(";à vérifier;fichier écrit")
+
+
+def test_the_camera_ticks_the_parcel_once_every_bag_is_seen(tmp_path):
+    from cbdoo.qrcam import bilan
+    a11 = {**order("453615", "A11", [("SEED WEED", "10 g"), ("SEED WEED", "10 g")]), "attendu": 2}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(),
+              source=lambda: [a11, order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
+    p.charger()
+    p.scan("A11")
+    assert p.camera(bilan([])) is None                                # nothing read, no push
+    e = p.camera(bilan(["453615-1/2", "453614-1/1"]))                 # bag 1, and a stranger
+    assert e["commande"]["camera"] == {"vus": [1], "n": 2} and not any(e["commande"]["coches"])
+    assert "453614" in e["flash"]["texte"]
+    assert p.camera(bilan(["453615-1/2"])) is None                    # nothing new: no push
+    e = p.camera(bilan(["453615-2/2"]))                               # bag 1 now covered, still counted
+    assert all(e["commande"]["coches"]) and e["commande"]["compte"]["fait"]
+    assert p.pedale(JPEG)["commande"]["photo"]                        # straight to the photo
+
+
+def test_labels_that_disagree_with_the_order_tick_nothing(setup):
+    from cbdoo.qrcam import bilan
+    p, *_ = setup
+    p.scan("A11")                                                     # 2 lines
+    e = p.camera(bilan(["453615-1/3", "453615-2/3", "453615-3/3"]))
+    assert "3 sachets" in e["flash"]["texte"] and not all(e["commande"]["coches"])

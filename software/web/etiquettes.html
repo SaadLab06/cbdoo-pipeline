@@ -49,6 +49,7 @@
   .etq .num { position:absolute; top:3cqh; left:4cqw; font:400 9cqh system-ui, sans-serif; color:#9ca3af; }
 </style>
 <h1>Étiquettes du jour</h1>
+<p><a href="/listing" target="_blank">Listing de commandes par poste (à imprimer)</a></p>
 <p class="aide" id="aide">Lecture de l'export…</p>
 <label id="bac" hidden>Premier bac : <input id="premier" size="5" autocomplete="off"></label>
 <button id="go" disabled>Étiquettes du jour</button>
@@ -151,7 +152,7 @@
       etiquettes.forEach((e, i) => {
         const d = document.createElement("div");
         d.className = "etq";
-        d.style.aspectRatio = `${s.largeur} / ${s.hauteur}`;
+        d.style.aspectRatio = `${s.largeur} / ${s.hauteur / 2}`;   // two labels per sticker
         d.dataset.i = i;
         for (const [cls, v] of [["num", i + 1], ["b", e.bac], ["n", e.nom], ["c", e.categorie],
                                 ["l", e.batch], ["p", e.poids]]) {

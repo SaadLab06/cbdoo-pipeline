@@ -437,3 +437,18 @@ def test_the_export_is_checked_against_the_website():
     site[1]["refunds"] = [{"id": 9}]   # a partial refund only warns
     problems, warnings = lb.check_website(export[:4], site[:2])
     assert problems == [] and "commande 2" in warnings[0]
+
+
+def test_picking_list_splits_postes_and_drops_bad_carriers():
+    rows = [["Titre", "N°", "", "Q", "Emplacement", "N° order", "Nom"],
+            ["Total", "", "", "", "", "", "", "", "", "", "", "", "0"],
+            ["Chronopost", "1", "A11-1", "1", "A11", "1", "X"],
+            ["GLS", "2", "B03-2", "1", "B03", "2", "Y"],
+            ["#REF!", "3", "", "1", "A12", "3", "Z"],
+            ["Shipping Method Title", "", "", "", "A13", "", ""],
+            ["Colissimo", "4", "", "1", "", "4", "no bin"]]
+    postes = lb.picking_list(rows)
+    assert list(postes) == ["A", "B"]
+    assert [r[1] for r in postes["A"]] == ["1"] and len(postes["A"][0]) == 13
+    page = lb.listing_html(rows[0], postes, "12<")
+    assert page.count("<section>") == 2 and "Poste B" in page and "12&lt;" in page

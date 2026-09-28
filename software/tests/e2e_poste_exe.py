@@ -210,6 +210,18 @@ def main():
         x = rows.get(f"{a12.get('e1')}-expedie", {})
         check("journal row: A12 with its photo and the secret", x.get("statut") == "Expédié"
               and x.get("jeton") == "j" and base64.b64decode(x.get("photo") or "").startswith(b"\xff\xd8\xff"))
+
+        # the camera's doypack QRs: zxing-cpp is a compiled module, so the frozen exe must carry it
+        import sys
+        sys.path.insert(0, str(ROOT / "software"))   # test_qrcam imports cbdoo
+        from test_qrcam import _gris
+        g, w, h = _gris(["T00001-1/2", "T00001-2/2", "T00002-1/1"])
+        req = urllib.request.Request(f"{BASE}/poste/qr?w={w}&h={h}", data=g, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            lu = json.loads(r.read())
+        check("camera reads 3 doypack QRs in one frame",
+              sorted(q["texte"] for q in lu["codes"]) == ["T00001-1/2", "T00001-2/2", "T00002-1/1"],
+              f"{lu.get('ms')} ms")
     finally:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
         srv.shutdown()

@@ -702,6 +702,60 @@ def write_label_file(header, labels, out_dir: Path) -> Path:
     return path
 
 
+# PROCESS CBDOO section 10, étape 1: the picking list, one A4 landscape page set per poste.
+# The tab is the team's pivot table; its carrier filter is redone here, not trusted.
+LISTING_TAB = "Report - Résumé (aide Preparation commande) - V3"
+LISTING_WIDTH = 13  # A:M, what the team selects before Ctrl+P
+NOT_A_CARRIER = MISSING | {"Total", "Shipping Method Title", "(vides)"}
+
+
+def picking_list(rows) -> dict[str, list[list[str]]]:
+    """{poste letter: rows}, the poste being the bin's letter (A11 is poste A). Row 1 of the
+    pivot is its header, row 2 its "Total"; rows without a valid carrier or bin are dropped,
+    as the doc's filter says."""
+    postes: dict[str, list[list[str]]] = {}
+    for r in rows[1:]:
+        r = pad(r, LISTING_WIDTH)[:LISTING_WIDTH]
+        if r[0] in NOT_A_CARRIER or r[4] in MISSING:
+            continue
+        postes.setdefault(r[4][0].upper(), []).append(r)
+    return dict(sorted(postes.items()))
+
+
+def listing_html(header, postes, export: str) -> str:
+    """One printable page: Ctrl+P once prints every poste (A4 landscape, a new page per poste,
+    "Export <n> - Poste X" on top). The export number is typed once at the top of the screen."""
+    e = html.escape
+    head = "".join(f"<th>{e(h)}</th>" for h in header)
+    parts = []
+    for poste, rows in postes.items():
+        body = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in rows)
+        orders = len({r[5] for r in rows})
+        parts.append(f'<section><h1>Export <span class="exp">{e(export)}</span> - Poste {e(poste)}'
+                     f'<small>{orders} commande(s)</small></h1>'
+                     f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></section>")
+    if not parts:
+        parts.append("<p>Aucune commande dans le listing.</p>")
+    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Listing de commandes</title>
+<style>
+@page {{ size: A4 landscape; margin: 12mm; }}
+body {{ font: 10px Arial, sans-serif; margin: 0; }}
+.bar {{ padding: 10px; background: #eee; font-size: 14px; }}
+.bar input {{ font-size: 14px; width: 12em; }}
+section {{ break-after: page; }} section:last-child {{ break-after: auto; }}
+h1 {{ font-size: 15px; margin: 6px 0; }} h1 small {{ font-weight: normal; margin-left: 12px; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ border: 1px solid #999; padding: 2px 4px; text-align: left; vertical-align: top; }}
+thead {{ display: table-header-group; }} tr {{ break-inside: avoid; }}
+@media print {{ .bar {{ display: none; }} }}
+</style></head><body>
+<div class="bar">N° de l'export : <input value="{e(export)}"
+ oninput="document.querySelectorAll('.exp').forEach(s => s.textContent = this.value)">
+ <button onclick="print()">Imprimer (Imprimante Logistique)</button></div>
+{''.join(parts)}
+</body></html>"""
+
+
 def ask_first_bin(sheet, tab: str) -> str:
     rows = sheet.get(tab, "B3")
     default = rows[0][0] if rows and rows[0] else ""
@@ -721,6 +775,8 @@ def main(argv=None) -> int:
                          "(sans chemin : la plus récente des Téléchargements)")
     ap.add_argument("--who", action="store_true",
                     help="affiche l'adresse Google du bouton : c'est avec elle qu'on partage la copie")
+    ap.add_argument("--listing", action="store_true",
+                    help="listing de commandes par poste (section 10, étape 1), à imprimer")
     ap.add_argument("--config", type=Path, default=HERE / "config.json")
     ap.add_argument("--out", type=Path, help="dossier du fichier produit (défaut : label_button/out)")
     args = ap.parse_args(argv)
@@ -730,6 +786,16 @@ def main(argv=None) -> int:
         credentials = HERE / cfg.get("credentials", "private/service_account.json")
         if args.who:
             print(robot_email(credentials))
+            return 0
+        if args.listing:
+            # read only: works on the real sheet without allow_live_sheet
+            sheet = GoogleSheet(cfg["spreadsheet_id"], credentials)
+            rows = sheet.get(resolve_tab(sheet.titles, LISTING_TAB), "A1:M")
+            path = (args.out or HERE / cfg.get("out_dir", "out")) / "listing.html"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(listing_html(rows[0], picking_list(rows), datetime.now().strftime("%d/%m")),
+                            encoding="utf-8")
+            print(f"Listing : {path}")
             return 0
         if args.offline:
             path = find_sheet_copy(downloads) if args.offline is AUTO else args.offline

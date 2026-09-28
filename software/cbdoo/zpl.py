@@ -314,16 +314,39 @@ def windows_printers() -> list[str]:
 # --------------------------------------------------------------------------------------
 #
 # Replaces the ZDesigner step: the team opened EXPORT ETIQUETTE AUTOMATIQUE, set speed and
-# contrast, then printed. Same fields in the same places (their preview, 2026-09-26): the bin
-# top right, the name big in the middle, "CBD" under it, the batch bottom left, the weight
-# bottom right. Their name font is a script face we do not have (the .nlbl is encrypted), so
-# the name prints in the printer's own bold font.
+# contrast, then printed. The Zebra overprints the PRE-PRINTED doypack label (green CBDOO logo,
+# "THC < 0,2%", a BATCH box and a "g" box). One roll sticker is 98 x 150 mm and carries TWO of
+# them, 98 x 75 each, so every ^XA holds a top half and a bottom half. Their name font is a
+# script face we do not have (the .nlbl is encrypted), so the name prints in the printer's own
+# bold font.
 
 EQUIPE_IMPRIMANTE = ("etiquette", "cbdoo")   # "ZDesigner ETIQUETTE CBDOO", with or without É/s
-EQUIPE_STOCK = (57.0, 44.0, 203)            # ponytail: a guess from their preview's shape; the
-                                            # driver's own size wins, see stock_du_pilote
+EQUIPE_STOCK = (98.0, 150.0, 203)            # the sticker; the driver's own size wins, see stock_du_pilote
+DOYPACK = (98.0, 75.0)                       # one label = half a sticker
 
-
+# The pre-printed stock, in mm (x, y, w, h) from the label's top-left corner, measured on Saad's
+# photo of a blank label (2026-09-27, about +-1 mm). Only the free space between them is printed on.
+PREIMPRIME = {
+    "feuille": (9.0, 2.5, 11.0, 17.0),       # the leaf
+    "logo": (20.0, 9.0, 67.5, 14.5),         # CBDOO + "100% SATISFAIT" and its rule
+    "thc": (36.0, 43.5, 24.0, 4.5),          # "THC < 0,2%"
+    "batch_box": (0.0, 56.5, 28.5, 7.5),     # "BATCH:" printed in it up to x 13
+    "g_box": (66.5, 57.0, 29.5, 7.5),        # "g" printed in it from x 90
+}
+# What the Zebra prints, same units. batch and poids go INSIDE their boxes; the rest stays clear.
+CHAMPS = {
+    "bac": (50.0, 2.5, 45.5, 5.5),           # top right, above the "OO"
+    "nom": (2.5, 24.0, 93.0, 15.0),          # 2 lines of 7.5 mm
+    "categorie": (2.5, 39.5, 93.0, 3.5),
+    "batch": (14.0, 58.0, 13.5, 4.5),        # after "BATCH:"
+    "poids": (68.0, 58.3, 19.0, 5.0),        # right-aligned, before the "g"
+    "qr": (36.0, 48.5, 23.0, 23.0),          # the free square between the two boxes, as big as it goes
+    "qr_texte": (2.5, 66.0, 25.5, 3.5),      # the same code for a human, under the BATCH box
+}
+# QR payload: "<order>-<bag>/<bags in the order>", e.g. "453640-2/3". Uppercase, digits, "-" and
+# "/" are all QR alphanumerics, so up to 16 characters stay a version 1 code (21 x 21) at error
+# level Q: the biggest squares that fit, which is what a camera a metre up needs.
+QR_MAX = 16
 def _plat(s: str) -> str:
     import unicodedata
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
@@ -364,25 +387,59 @@ def _imprimable(s) -> str:
     return _esc("".join(c for c in str(s if s is not None else "") if ord(c) < 0x2000)).strip()
 
 
-def build_etiquette_sachet(bac, nom, categorie, batch, poids, largeur_mm: float = EQUIPE_STOCK[0],
-                           hauteur_mm: float = EQUIPE_STOCK[1], dpi: int = EQUIPE_STOCK[2],
-                           vitesse: int = 3, contraste: int = 30) -> str:
-    """One doypack label. Speed 3 and contrast 30 are the team's ZDesigner settings."""
+def _champs_sachet(e: dict, d: float) -> list[str]:
+    """The fields of one doypack label, relative to its own top-left (^LH sets that)."""
+    mm = lambda v: round(v * d)   # noqa: E731
+
+    def texte(nom, v, align, lignes=1):
+        x, y, w, h = CHAMPS[nom]
+        h /= lignes
+        return (f"^FO{mm(x)},{mm(y)}^A0N,{mm(h)},{mm(h)}^FB{mm(w)},{lignes},0,{align},0"
+                f"^FD{_imprimable(v)}^FS")
+
+    f = [texte("bac", e.get("bac"), "R"), texte("nom", e.get("nom"), "C", 2),
+         texte("categorie", e.get("categorie"), "C"), texte("batch", e.get("batch"), "L"),
+         texte("poids", e.get("poids"), "R")]
+    qr = str(e.get("qr") or "").upper()
+    if qr:
+        if len(qr) > QR_MAX:
+            raise ValueError(f"QR {qr!r} is over {QR_MAX} characters: the code would shrink")
+        x, y, w, _ = CHAMPS["qr"]
+        mag = max(1, min(10, int(w / 21 * d)))      # dots per square, 21 squares must fit in w
+        f += [f"^FO{mm(x + w / 2) - 21 * mag // 2},{mm(y)}^BQN,2,{mag}^FDQA,{_imprimable(qr)}^FS",
+              texte("qr_texte", qr, "L")]
+    return f
+
+
+def build_etiquettes_sachets(etiquettes: list[dict], largeur_mm: float = EQUIPE_STOCK[0],
+                             hauteur_mm: float = EQUIPE_STOCK[1], dpi: int = EQUIPE_STOCK[2],
+                             vitesse: int = 3, contraste: int = 30) -> str:
+    """Doypack labels two per sticker, top half then bottom half; an odd count leaves the last
+    bottom half blank. Each label is a dict: bac, nom, categorie, batch, poids, and optionally
+    qr. Speed 3 and contrast 30 are the team's ZDesigner settings."""
     d = dpi / 25.4
-    w, h, m = round(largeur_mm * d), round(hauteur_mm * d), round(2.5 * d)
-    t = lambda frac: round(hauteur_mm * frac * d)   # noqa: E731  text heights follow the label
-    cadre = w - 2 * m
-    return "\n".join([
-        f"~SD{max(0, min(30, contraste))}",
-        "^XA", f"^PW{w}", f"^LL{h}", "^LH0,0", f"^PR{vitesse}", "^CI28",
-        f"^FO{m},{m}^A0N,{t(.17)},{t(.17)}^FB{cadre},1,0,R,0^FD{_imprimable(bac)}^FS",
-        # ^FB: the printer wraps and centres the name itself, measured in its own font
-        f"^FO{m},{t(.30)}^A0N,{t(.16)},{t(.15)}^FB{cadre},2,0,C,0^FD{_imprimable(nom)}^FS",
-        f"^FO{m},{t(.66)}^A0N,{t(.10)},{t(.10)}^FB{cadre},1,0,C,0^FD{_imprimable(categorie)}^FS",
-        f"^FO{m},{h - m - t(.16)}^A0N,{t(.16)},{t(.16)}^FB{cadre},1,0,L,0^FD{_imprimable(batch)}^FS",
-        f"^FO{m},{h - m - t(.16)}^A0N,{t(.16)},{t(.16)}^FB{cadre},1,0,R,0^FD{_imprimable(poids)}^FS",
-        "^XZ",
-    ])
+    demi = round(hauteur_mm / 2 * d)
+    job = [f"~SD{max(0, min(30, contraste))}"]
+    for i in range(0, len(etiquettes), 2):
+        job += ["^XA", f"^PW{round(largeur_mm * d)}", f"^LL{round(hauteur_mm * d)}", f"^PR{vitesse}",
+                "^CI28"]
+        for j, e in enumerate(etiquettes[i:i + 2]):
+            job += [f"^LH0,{j * demi}", *_champs_sachet(e, d)]
+        job.append("^XZ")
+    return "\n".join(job)
+
+
+# Four labels, three orders, one of them with two bags: the camera test before any live order.
+TEST_DOYPACKS = [
+    {"bac": "A11", "nom": "WHITE WIDOW", "categorie": "CBD", "batch": "4399", "poids": "4",
+     "qr": "T00001-1/2"},
+    {"bac": "A11", "nom": "AMNESIA HAZE", "categorie": "CBD", "batch": "4402", "poids": "10",
+     "qr": "T00001-2/2"},
+    {"bac": "A12", "nom": "ICEROCK CBN", "categorie": "CBN-CBD", "batch": "4453", "poids": "4",
+     "qr": "T00002-1/1"},
+    {"bac": "A13", "nom": "BELDIA CBN 0% THC", "categorie": "CBN-CBD", "batch": "4489", "poids": "10",
+     "qr": "T00003-1/1"},
+]
 
 
 # Printed from the devices page, so on the bench roll, not the pouch stock.
@@ -408,7 +465,25 @@ def _main(argv: list[str] | None = None) -> int:
     b.add_argument("--to", metavar="TARGET",
                    help="print them now instead of writing the ZPL to stdout")
 
+    q = sub.add_parser("qrtest", help="print the 4 test doypack labels with QR (2 stickers)")
+    q.add_argument("--to", metavar="TARGET",
+                   help="default: the team's Zebra (ETIQUETTE + CBDOO); file:<path> to only save the ZPL")
+
     a = ap.parse_args(argv)
+    if a.cmd == "qrtest":
+        cible = a.to or imprimante_equipe()
+        if not cible:
+            print("No printer named with ETIQUETTE and CBDOO found. Pass --to windows:<name>.")
+            return 1
+        w, h, dpi, source = stock_du_pilote(cible)
+        try:
+            send_to(cible, build_etiquettes_sachets(TEST_DOYPACKS, w, h, dpi))
+        except (ValueError, RuntimeError, OSError) as e:
+            print(f"Could not print: {e}")
+            return 1
+        print(f"Sent {len(TEST_DOYPACKS)} test doypack labels to {cible} "
+              f"({w:g} x {h:g} mm, {dpi} dpi, {source}).")
+        return 0
     if a.cmd == "printers":
         names = windows_printers()
         if not names:

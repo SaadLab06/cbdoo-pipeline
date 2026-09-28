@@ -215,6 +215,7 @@ class Poste:
         self.mode, self.cur, self.flash = "scan", None, None
         # "Nombre de produit ?" for the open parcel, in memory like the parcel itself
         self.compte = None
+        self.qr = None         # the camera's bags seen for the open parcel, see camera()
         self.bascule = None    # another bin scanned while a parcel is open: "Passer au bac X ?"
         # ponytail: Catherine's cursor is in memory like the packer's open parcel. A restart
         # restarts her checklist on the same parcel; nothing is committed before she answers.
@@ -468,6 +469,40 @@ class Poste:
             self.conn.commit()
             return self._change()
 
+    def camera(self, b: dict) -> dict | None:
+        """What the laptop camera read on the bench (qrcam.bilan of one frame). Bags seen add up
+        over the frames, so one the packer covers later still counts. Every bag of the open
+        order seen, and its labels agree with the order's line count: all lines ticked and the
+        count done, the packer goes straight to the photo. Returns the state only when something
+        changed: the laptop sends several frames a second and the tablet must not flicker."""
+        with self.lock:
+            row = self._ouverte()
+            if row is None or self.mode != "ouverte" or all(json.loads(row["coches"])):
+                return None
+            e1, n = row["e1"].upper(), len(json.loads(row["lignes"]))
+            if self.qr is None or self.qr["e1"] != e1:
+                self.qr = {"e1": e1, "vus": set(), "autres": set(), "total": None}
+            q, avant = self.qr, (len(self.qr["vus"]), len(self.qr["autres"]))
+            mien = b["commandes"].get(e1)
+            if mien:
+                q["vus"] |= set(mien["vus"])
+                q["total"] = mien["n"]
+            for autre in sorted(set(b["commandes"]) - {e1} - q["autres"]):
+                q["autres"].add(autre)
+                self._flasher(f"Sachet de la commande {autre} : il n'est pas de ce colis !")
+            if (len(q["vus"]), len(q["autres"])) == avant:
+                return None
+            if q["total"] is not None and q["total"] != n:
+                self._flasher(f"Les étiquettes disent {q['total']} sachets, la commande en a {n} :"
+                              " vérifiez à la main")
+            elif q["vus"] >= set(range(1, n + 1)):
+                self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
+                                  (json.dumps([True] * n), row["e1"]))
+                self.conn.commit()
+                if self.compte is not None:
+                    self.compte.update(fait=True, ecart=None)
+            return self._change()
+
     def pedale(self, jpeg: bytes, apercu: bytes | None = None) -> dict:
         """`apercu` is the laptop's light copy (~300 KB) of the same still, for the screens."""
         with self.lock:
@@ -698,6 +733,9 @@ class Poste:
                     "e9": row["e9"] if self.mode == "correction" else None,
                     "etiquette": self.label,
                     # a correction reopens a parcel already counted: no question then
+                    "camera": ({"vus": sorted(self.qr["vus"]), "n": len(json.loads(row["lignes"]))}
+                               if self.qr and self.qr["e1"] == row["e1"].upper() and self.qr["vus"]
+                               else None),
                     "compte": {"fait": self.mode != "ouverte" or self._compte_fait(row),
                                "ecart": (self.compte or {}).get("ecart")},
                 }

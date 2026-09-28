@@ -1,0 +1,151 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBDOO : test caméra QR</title>
+<!--
+  CAMERA TEST for the doypack QRs, before any live order. Open http://localhost:8000/camera on the
+  laptop (the camera needs localhost), with no parcel open on the bench. Lay the test labels
+  (zpl.TEST_DOYPACKS: T00001 x2, T00002, T00003) under the camera: every code read gets a green
+  outline on the picture, and each order says which bags are there.
+
+  The frames go to /poste/qr as raw grey pixels, the exact path the bench uses. "Largeur envoyée"
+  trades speed for reach: pick the smallest that still reads every label from the real height,
+  then "Garder pour le poste" and the bench sends that width too.
+-->
+<style>
+  :root { --bg:#f7f8fa; --fg:#1a1d29; --muted:#6b7280; --line:#e2e5ea; --white:#fff;
+          --vert:#14532d; --vert-bg:#dcfce7; --orange:#9a3412; --orange-bg:#fff4ec;
+          --rouge:#b91c1c; --rouge-bg:#fee2e2; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--fg); background:var(--bg); }
+  main { display:grid; grid-template-columns:minmax(0, 2fr) minmax(280px, 1fr); gap:16px; padding:16px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .vue { position:relative; background:#000; border-radius:8px; overflow:hidden; }
+  video, #calque { display:block; width:100%; }
+  #calque { position:absolute; inset:0; height:100%; }
+  h1 { font-size:20px; margin:0 0 8px; }
+  .panneau { background:var(--white); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .etat { font-size:22px; font-weight:700; padding:12px; border-radius:6px; margin-bottom:12px; background:var(--line); }
+  .etat.ok { background:var(--vert-bg); color:var(--vert); }
+  .etat.part { background:var(--orange-bg); color:var(--orange); }
+  .etat.ko { background:var(--rouge-bg); color:var(--rouge); }
+  .cmd { border-top:1px solid var(--line); padding:8px 0; }
+  .cmd b { font-size:17px; }
+  .sac { display:inline-block; min-width:44px; margin:4px 4px 0 0; padding:4px 8px; border-radius:4px; text-align:center;
+         background:var(--rouge-bg); color:var(--rouge); font-weight:600; }
+  .sac.vu { background:var(--vert-bg); color:var(--vert); }
+  .mesures { color:var(--muted); font-variant-numeric:tabular-nums; margin-top:10px; }
+  label, button, select { font:inherit; }
+  .ligne { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  button { padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:var(--white); cursor:pointer; }
+</style>
+<main>
+  <div class="vue"><video id="cam" autoplay muted playsinline></video><canvas id="calque"></canvas></div>
+  <div class="panneau">
+    <h1>Test caméra QR</h1>
+    <div class="etat" id="etat">Caméra en attente…</div>
+    <div id="cumul"></div>
+    <div class="ligne">
+      <label>Largeur envoyée
+        <select id="largeur"><option>3840</option><option>2560</option><option>1920</option><option>1280</option></select></label>
+      <button id="garder">Garder pour le poste</button>
+      <button id="zero">Remettre à zéro</button>
+    </div>
+    <div class="mesures" id="mesures"></div>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const v = $("cam"), calque = $("calque"), cc = calque.getContext("2d");
+  const lecteur = document.createElement("canvas"), gl = lecteur.getContext("2d", {willReadFrequently: true});
+  let cumul = {};   // order -> {n, vus:Set}: what the page has seen since the last reset
+
+  let largeur = 1920;
+  try { largeur = +localStorage.getItem("cbdoo.qr_largeur") || 1920; } catch (e) { /* private window */ }
+  $("largeur").value = String(largeur);
+  $("largeur").onchange = () => { largeur = +$("largeur").value; };
+  $("garder").onclick = () => {
+    try { localStorage.setItem("cbdoo.qr_largeur", String(largeur)); $("garder").textContent = "Gardé : " + largeur; }
+    catch (e) { $("garder").textContent = "Impossible (fenêtre privée)"; }
+  };
+  $("zero").onclick = () => { cumul = {}; dessinerCumul(); };
+
+  // The bench camera, chosen on "Vérifier les appareils" (same key as the bench page).
+  let idCam = "";
+  try { idCam = localStorage.getItem("cbdoo.camera") || ""; } catch (e) { /* private window */ }
+  navigator.mediaDevices?.getUserMedia({video: {...(idCam ? {deviceId: {exact: idCam}} : {}),
+                                                width: {ideal: 3840}, height: {ideal: 2160}}})
+    .then((s) => { v.srcObject = s; boucle(); })
+    .catch((e) => { $("etat").textContent = "Caméra indisponible (" + e.name + ") : ouvrez http://localhost:8000/camera"; $("etat").className = "etat ko"; });
+
+  function gris() {
+    const k = Math.min(1, largeur / v.videoWidth), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+    lecteur.width = w; lecteur.height = h;
+    gl.drawImage(v, 0, 0, w, h);
+    const px = gl.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+    for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+    return {g, w, h};
+  }
+
+  async function boucle() {
+    const t0 = performance.now();
+    try {
+      if (v.videoWidth) {
+        const {g, w, h} = gris(), t1 = performance.now();
+        const r = await (await fetch("/poste/qr?w=" + w + "&h=" + h, {method: "POST", body: g})).json();
+        const t2 = performance.now();
+        if (r.detail) throw new Error(r.detail);
+        dessiner(r, w, h);
+        $("mesures").textContent = `caméra ${v.videoWidth}×${v.videoHeight}, envoyé ${w}×${h} · ` +
+          `lecture serveur ${r.ms} ms · image→réponse ${Math.round(t2 - t0)} ms (dont gris ${Math.round(t1 - t0)} ms)`;
+      }
+    } catch (e) { $("etat").textContent = "Erreur : " + e.message; $("etat").className = "etat ko"; }
+    setTimeout(boucle, Math.max(0, 150 - (performance.now() - t0)));
+  }
+
+  function dessiner(r, w, h) {
+    // outlines, in the displayed picture's pixels
+    calque.width = calque.clientWidth; calque.height = calque.clientHeight;
+    const k = calque.width / w, b = r.bilan;
+    cc.lineWidth = 4; cc.font = "bold 16px system-ui"; cc.textBaseline = "bottom";
+    for (const c of r.codes) {
+      const m = c.texte.toUpperCase().match(/^([A-Z0-9]+)-/), cmd = m && b.commandes[m[1]];
+      cc.strokeStyle = cc.fillStyle = !cmd ? "#dc2626" : cmd.complet ? "#16a34a" : "#ea580c";
+      cc.beginPath();
+      c.coins.forEach(([x, y], i) => (i ? cc.lineTo : cc.moveTo).call(cc, x * k, y * k));
+      cc.closePath(); cc.stroke();
+      cc.fillText(c.texte, c.coins[0][0] * k, c.coins[0][1] * k - 4);
+    }
+    // this frame
+    const cmds = Object.entries(b.commandes), et = $("etat");
+    if (!r.codes.length) { et.textContent = "Aucun QR lu"; et.className = "etat"; }
+    else if (b.etrangers.length) { et.textContent = "Code inconnu : " + b.etrangers.join(", "); et.className = "etat ko"; }
+    else if (cmds.every(([, c]) => c.complet)) { et.textContent = `✓ ${r.codes.length} sachet(s), ${cmds.length} commande(s) complète(s)`; et.className = "etat ok"; }
+    else { et.textContent = `${r.codes.length} sachet(s) lus, il en manque`; et.className = "etat part"; }
+    // since the last reset
+    for (const [cmd, c] of cmds) {
+      const s = cumul[cmd] ||= {n: c.n, vus: new Set()};
+      s.n = Math.max(s.n, c.n);
+      c.vus.forEach((x) => s.vus.add(x));
+    }
+    dessinerCumul();
+  }
+
+  function dessinerCumul() {
+    const d = $("cumul");
+    d.textContent = "";
+    for (const [cmd, c] of Object.entries(cumul).sort()) {
+      const bloc = document.createElement("div"), titre = document.createElement("b");
+      bloc.className = "cmd";
+      titre.textContent = `Commande ${cmd} : ${c.vus.size} / ${c.n}` + (c.vus.size >= c.n ? " ✓" : "");
+      bloc.append(titre, document.createElement("br"));
+      for (let k = 1; k <= c.n; k++) {
+        const s = document.createElement("span");
+        s.className = "sac" + (c.vus.has(k) ? " vu" : "");
+        s.textContent = `${k}/${c.n}`;
+        bloc.append(s);
+      }
+      d.append(bloc);
+    }
+  }
+</script>

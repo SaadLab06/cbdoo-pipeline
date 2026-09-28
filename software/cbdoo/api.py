@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from . import carrier, db, woo, zpl
@@ -581,6 +581,26 @@ async def poste_pedale(request: Request, apercu: int = 0):
     return _poste().pedale(corps[n:], corps[:n] or None)
 
 
+@app.post("/poste/qr")
+async def poste_qr(request: Request, w: int, h: int):
+    """One camera frame from the laptop as raw grey pixels (w x h bytes): every doypack QR in
+    it, and the open parcel ticked when all its bags are seen (Poste.camera)."""
+    from . import qrcam
+    try:
+        lu = qrcam.lire(await request.body(), w, h)
+    except ValueError as e:
+        raise StationError(f"Image caméra illisible : {e}") from e
+    b = qrcam.bilan([c["texte"] for c in lu["codes"]])
+    _poste().camera(b)
+    return {**lu, "bilan": b}
+
+
+@app.get("/camera")
+def camera_page():
+    """The camera test: what the bench camera reads, live, with no order open. Laptop only."""
+    return FileResponse(WEB / "camera.html")
+
+
 @app.post("/poste/quitter")
 def poste_quitter():
     """"Retour au scan": the open parcel closes, nothing recorded."""
@@ -648,6 +668,22 @@ def _etiquettes_setup():
     except button.LabelError:
         colle = False   # the real sheet without Lukas's OK: version B, the team pastes by hand
     return button, cfg, sheet, colle
+
+
+@app.get("/listing")
+def listing():
+    """PROCESS CBDOO section 10 étape 1: the picking list per poste, read from the sheet's
+    pivot (read only), ready for one Ctrl+P on "Imprimante Logistique"."""
+    from datetime import datetime
+    from .poste import button
+
+    try:
+        _, _, sheet, _ = _etiquettes_setup()
+        rows = sheet.get(button.resolve_tab(sheet.titles, button.LISTING_TAB), "A1:M")
+    except button.LabelError as err:
+        return HTMLResponse(f"<p>Listing impossible : {err}</p>", status_code=503)
+    return HTMLResponse(button.listing_html(rows[0] if rows else [], button.picking_list(rows),
+                                            datetime.now().strftime("%d/%m")))
 
 
 def _memo_etiquettes() -> Path:
@@ -882,10 +918,8 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
         return {"ok": False, "problems": [
             "Imprimante Zebra introuvable sur ce PC (un nom avec « ETIQUETTE » et « CBDOO »). "
             "Ajoutez \"etiquettes_imprimante\": \"<nom exact>\" dans label_button\\config.json."]}
-    job = "\n".join(zpl.build_etiquette_sachet(e["bac"], e["nom"], e["categorie"], e["batch"], e["poids"],
-                                               w, h, dpi, int(cfg.get("etiquettes_vitesse", 3)),
-                                               int(cfg.get("etiquettes_contraste", 30)))
-                    for e in choix)
+    job = zpl.build_etiquettes_sachets(choix, w, h, dpi, int(cfg.get("etiquettes_vitesse", 3)),
+                                       int(cfg.get("etiquettes_contraste", 30)))
     try:
         zpl.send_to(cible, job)
     except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500

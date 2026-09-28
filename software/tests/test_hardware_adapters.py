@@ -362,3 +362,32 @@ def test_bins_command_refuses_an_empty_list(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     assert zpl._main(["bins"]) == 1
     assert "No bin ids" in capsys.readouterr().out
+
+
+def _chevauche(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def _dedans(a, b):
+    return b[0] <= a[0] and a[0] + a[2] <= b[0] + b[2] and b[1] <= a[1] and a[1] + a[3] <= b[1] + b[3]
+
+
+def test_doypack_fields_only_print_in_the_free_space_of_the_preprinted_label():
+    w, h = zpl.DOYPACK
+    sa_boite = {"batch": "batch_box", "poids": "g_box"}
+    for n, c in zpl.CHAMPS.items():
+        assert 0 <= c[0] and c[0] + c[2] <= w and 0 <= c[1] and c[1] + c[3] <= h, n
+        for m, p in zpl.PREIMPRIME.items():
+            assert _dedans(c, p) if sa_boite.get(n) == m else not _chevauche(c, p), (n, m)
+    assert zpl.CHAMPS["batch"][0] > 13                                  # after "BATCH:"
+    assert sum(zpl.CHAMPS["poids"][::2]) < 90                           # before the "g"
+
+
+def test_doypacks_print_two_per_sticker_with_the_qr():
+    job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 98 x 150
+    assert job.count("^XA") == job.count("^XZ") == 2                    # 3 labels = 2 stickers
+    assert job.count("^LH0,0") == 2 and job.count("^LH0,599") == 1      # 75 mm down = bottom half
+    assert "^BQN,2,8^FDQA,T00001-1/2^FS" in job                         # 21 x 8 dots = 21 mm
+    assert "^BQ" not in zpl.build_etiquettes_sachets([{"bac": "A11", "nom": "X"}])
+    with pytest.raises(ValueError):
+        zpl.build_etiquettes_sachets([{"nom": "X", "qr": "12345678901-10/10"}])

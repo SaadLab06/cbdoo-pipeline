@@ -266,7 +266,10 @@
     if (fl) t = fl;
     else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Il en manque un ou il y en a un de trop : vérifiez, puis appuyez sur la pédale"; }
     else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
-    else if (!tout) t = reste + " produit(s) à valider";
+    else if (!tout) {
+      t = reste + " produit(s) à valider";
+      if (c.camera) s = "📷 Caméra : " + c.camera.vus.length + " / " + c.camera.n + " sachets lus";
+    }
     else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
     else t = "Vérifiez la photo, puis validez";
 
@@ -415,6 +418,29 @@
           : "Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1", 10000);
         render();
       });
+
+    // The doypack QRs (cbdoo/qrcam.py): while the open parcel still has lines to tick, a frame
+    // goes to the server every 250 ms as raw grey pixels (no JPEG to encode or decode), and the
+    // server ticks every line itself once all the bags are seen (Poste.camera). The width sent
+    // is the one chosen on /camera, 1920 until then. A hidden page is throttled to about 1/s.
+    const lecteur = document.createElement("canvas"), gl = lecteur.getContext("2d", {willReadFrequently: true});
+    let qrLargeur = 1920;
+    try { qrLargeur = +localStorage.getItem("cbdoo.qr_largeur") || 1920; } catch (e) { /* private window */ }
+    async function boucleQR() {
+      try {
+        const v = $("#cam"), c = E && E.commande;
+        if (c && E.mode === "ouverte" && !c.correction && c.coches.some(x => !x) && v.videoWidth) {
+          const k = Math.min(1, qrLargeur / v.videoWidth), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+          lecteur.width = w; lecteur.height = h;
+          gl.drawImage(v, 0, 0, w, h);
+          const px = gl.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+          for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+          await fetch("/poste/qr?w=" + w + "&h=" + h, {method: "POST", body: g});
+        }
+      } catch (e) { console.warn("lecture QR", e); }
+      setTimeout(boucleQR, 250);
+    }
+    boucleQR();
 
     let occupe = false;
     const photo = async () => {
