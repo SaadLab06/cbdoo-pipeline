@@ -338,7 +338,9 @@ CHAMPS = {
     "nom":       dict(police="mvboli.ttf", pt=14.8, gras=True, largeur=1.0, ancre="centre",
                       x=36.01, y=25.93),
     "categorie": dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.06, y=32.18),
-    "batch":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=15.35, y=47.45),
+    # Regular Arial, not ZebraDesigner's bold: the batch read too heavy on the doypack (2026-09-29).
+    # x 16.0: at 15.35 the "4" sat on the colon of "BATCH:" (Saad's photo, 2026-09-29).
+    "batch":     dict(police="arial.ttf", pt=12.7, largeur=1.0, ancre="centre", x=16.0, y=47.45),
     "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=61.53, y=47.95),
     "ddm":       dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
