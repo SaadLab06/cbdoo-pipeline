@@ -5,6 +5,9 @@ r"""Entry point PyInstaller builds into cbdoo-station.exe.
     cbdoo-station.exe --app           what the installer's shortcuts run: data in
                                       %LOCALAPPDATA%\CBDOO Station, serve, open the bench window
     cbdoo-station.exe --app /devices  the same, opening the install check page instead
+    cbdoo-station.exe --service       what Windows starts at log-on (the installer's Startup
+                                      shortcut): no window, keeps a server running and starts
+                                      it again if it stops or stops answering (D-v13 col 2)
 
 --app on a station that already answers only opens the window: the server keeps serving the
 tablet whether the laptop's window is open or not. Built with console=False (no black window),
@@ -77,9 +80,53 @@ def porte_distante(uvicorn, api) -> None:
     threading.Thread(target=servir, daemon=True).start()
 
 
+PANNE_S = 60   # a server that has not answered for this long is stopped and started again
+
+
+def veiller(port: int, log: Path) -> None:
+    """The watchdog behind --service. One per log-on (a named mutex), so a second one quits.
+    It never serves: the server is a child, `cbdoo-station.exe` with no argument, so a crash
+    of the server is a restart, never the end of the station."""
+    if not ctypes.windll.kernel32.CreateMutexW(None, False, "CBDOO-Station-Veille") or             ctypes.windll.kernel32.GetLastError() == 183:   # ERROR_ALREADY_EXISTS
+        return
+    cmd = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, __file__]
+    enfant, muet_depuis = None, None
+    while True:
+        if answering(port):
+            muet_depuis = None
+            if enfant is None:
+                enfant = "autre"   # an --app started by hand serves already: leave it be
+                try:   # build the bench now, so the sheet readings and the 18h recap run
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/poste/etat", timeout=30).close()
+                except OSError:
+                    pass
+        elif enfant is None or enfant == "autre" or enfant.poll() is not None:
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} veille : démarrage du poste", flush=True)
+            sortie = open(log, "a", encoding="utf-8", buffering=1)
+            enfant = subprocess.Popen(cmd, stdout=sortie, stderr=sortie,
+                                      creationflags=0x08000000)   # CREATE_NO_WINDOW
+            muet_depuis = time.monotonic()
+            for _ in range(120):   # up to a minute to come up, then build the bench
+                if answering(port):
+                    try:
+                        urllib.request.urlopen(f"http://127.0.0.1:{port}/poste/etat", timeout=30).close()
+                    except OSError:
+                        pass
+                    break
+                time.sleep(0.5)
+        else:   # our server runs but does not answer: hung
+            muet_depuis = muet_depuis or time.monotonic()
+            if time.monotonic() - muet_depuis > PANNE_S:
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} veille : poste bloqué, redémarrage", flush=True)
+                subprocess.run(["taskkill", "/PID", str(enfant.pid), "/T", "/F"],
+                               capture_output=True, creationflags=0x08000000)
+                enfant, muet_depuis = None, None
+        time.sleep(5)
+
+
 def main() -> None:
     port = int(os.environ.get("CBDOO_PORT", "8000"))
-    app = "--app" in sys.argv
+    app = "--app" in sys.argv or "--service" in sys.argv
     if app:   # an update or an uninstall replaces Program Files, never this folder
         data = Path(os.path.expandvars(r"%LOCALAPPDATA%\CBDOO Station"))
         os.environ.setdefault("CBDOO_DB", str(data / "cbdoo.db"))
@@ -88,6 +135,10 @@ def main() -> None:
     if sys.stdout is None:   # no console: uvicorn's log formatter calls sys.stdout.isatty()
         log.parent.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+
+    if "--service" in sys.argv:
+        veiller(port, log)
+        return
 
     if app:
         page = next((a for a in sys.argv[1:] if a.startswith("/")), "/poste?appareils=1")

@@ -610,7 +610,8 @@ class Poste:
                        for r in self.conn.execute(
                            "SELECT * FROM poste_commandes WHERE lot=? AND e8='Erreur' ORDER BY e8_a",
                            (self._lot(),))]
-            faits = [{"h": r["e8_a"], "e1": r["e1"], "e2": r["e2"], "r": r["e8"], "note": r["e9"] or ""}
+            faits = [{"h": r["e8_a"], "e1": r["e1"], "e2": r["e2"], "r": r["e8"],
+                      "note": (r["e9"] or "") if r["e8"] == ERREUR else ""}
                      for r in self.conn.execute(
                          "SELECT * FROM poste_commandes WHERE lot=? AND e8 IS NOT NULL"
                          " ORDER BY e8_a DESC", (self._lot(),))]
@@ -677,8 +678,9 @@ class Poste:
             if verdict == ERREUR and not note:
                 self._flasher("Dites ce qui ne va pas")
                 return self._change_ctrl()
+            # an OK keeps the last error note: the 18h recap lists the parcels corrected today
             self.conn.execute(
-                "UPDATE poste_commandes SET e8=?, e9=?, e8_a=?, corrige=? WHERE e1=?",
+                "UPDATE poste_commandes SET e8=?, e9=COALESCE(?, e9), e8_a=?, corrige=? WHERE e1=?",
                 (verdict, note, self._heure(), 0, row["e1"]))
             self.conn.commit()
             self._journal(self._row(row["e1"]), EXPEDIE, self._nom_photo(row["e1"]))

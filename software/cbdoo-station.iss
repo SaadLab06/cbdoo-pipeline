@@ -59,11 +59,14 @@ Name: "{autoprograms}\CBDOO Station\Poste d'expédition"; Filename: "{app}\cbdoo
 Name: "{autodesktop}\Étiquettes du jour"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /etiquettes"
 Name: "{autoprograms}\CBDOO Station\Étiquettes du jour"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /etiquettes"
 Name: "{autoprograms}\CBDOO Station\Vérifier les appareils"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /devices"
+; starts with Windows, no window, and starts the station again if it stops (D-v13 col 2)
+Name: "{commonstartup}\CBDOO Station"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--service"
 
 [Run]
 ; the tablet reaches the laptop on port 8000; private networks only, never a public Wi-Fi
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""CBDOO Station"""; Flags: runhidden; Check: IsAdminInstallMode
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""CBDOO Station"" dir=in action=allow protocol=TCP localport=8000 profile=private"; Flags: runhidden; Check: IsAdminInstallMode
+Filename: "{app}\cbdoo-station.exe"; Parameters: "--service"; Flags: nowait runhidden runasoriginaluser
 Filename: "{app}\cbdoo-station.exe"; Parameters: "--app"; Description: "Ouvrir le poste d'expédition"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]

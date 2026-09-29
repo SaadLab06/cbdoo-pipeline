@@ -543,6 +543,12 @@ def _poste() -> Poste:
                 threading.Thread(target=poste.suivre, daemon=True).start()
             if journal is not None:
                 threading.Thread(target=journal.run, daemon=True).start()
+            # the 18h recap to Lukasz (D col 33): Slack when "recap_slack" is set, else a file
+            from .recap import Recap
+            memo = Path(line.cfg.db_path).parent / "recap_envoye.txt"
+            threading.Thread(target=Recap(poste.conn, poste.lock, _cfg_etiquettes, memo,
+                                          _etiquettes_out(_cfg_etiquettes())).run,
+                             daemon=True).start()
     return poste
 
 
