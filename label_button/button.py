@@ -402,31 +402,42 @@ def _batch_key(batch: str):
     return (1, batch)
 
 
-def _family(row) -> int:
-    """Lukas, 2026-09-30: product labels come out résine, then hydro, then fleur. The sheet puts
-    hydro in the middle of the fleurs (after TRIM, CBN, CBG, Small), so it is moved up here.
-    Anything else (AAAA+, oils...) stays after the fleurs, where the sheet already has it."""
-    if norm(row[4]).startswith("RESINE"):
-        return 0
-    if "HYDRO" in norm(row[6]) or "HYDRO" in norm(row[4]):
-        return 1
-    return 2 if norm(row[4]).startswith("FLEUR") else 3
+def _category(row) -> tuple:
+    """Lukas, 2026-09-30 ("Export 2"): Résines, then fleur CBD, then Hydro, then Small bud.
+    Categories he did not list (TRIM, CBN-CBD, CBG, AAAA+...) follow, one block each."""
+    type1, type2 = norm(row[4]), norm(row[6])
+    if type1.startswith("RESINE"):
+        return (0, "")
+    if type1.startswith("FLEUR"):
+        if type2 == "CBD":
+            return (1, "")
+        if "HYDRO" in type2:
+            return (2, "")
+        if "SMALL" in type2:
+            return (3, "")
+    return (4, f"{type1}|{type2}")
 
 
-def _order(a, b) -> int:
-    """Résine, hydro, fleur first (_family), then the report's own QUERY order: type 1 and
-    type 2 descending, then batch, then product. Google compares text without case or
-    accents: "CBD Small" comes before "CBD hydro"."""
-    if _family(a) != _family(b):
-        return -1 if _family(a) < _family(b) else 1
-    for i in (4, 6):
-        x, y = norm(a[i]), norm(b[i])
-        if x != y:
-            return -1 if x > y else 1
-    for x, y in ((_batch_key(a[3]), _batch_key(b[3])), (norm(a[1]), norm(b[1]))):
-        if x != y:
-            return -1 if x < y else 1
-    return 0
+def _grams(weight) -> float:
+    try:
+        return float(str(weight).replace(",", "."))
+    except ValueError:
+        return float("inf")
+
+
+def _sort_bags(labels: list) -> None:
+    """Category, then variety, then grammage, so LUMECAV sees at once which labels to set up
+    (Lukas: "Hash 1 : 1g x4, Hash 2 : 10g x2, Fleur CBD 1 : 1g x1, 4g x10"). A gift bag's row
+    often has no type 2: it takes the category of the same product in the order."""
+    known = {norm(r[7]): _category(r) for r in labels if _category(r)[0] < 4}
+
+    def key(row):
+        cat = _category(row)
+        if cat[0] == 4:
+            cat = known.get(norm(row[7]), cat)
+        return (*cat, norm(row[7]), _grams(row[8]), _batch_key(row[3]))
+
+    labels.sort(key=key)
 
 
 def _missing(labels, checked) -> list[str]:
@@ -440,10 +451,9 @@ def _missing(labels, checked) -> list[str]:
 
 def build_labels(report, kdo, boxes, box_suffixes=None):
     """The list the team builds by hand in EXPORT ÉTIQUETTE, as read off their file of
-    2026-09-14: the report in the sheet's order, résine, hydro, fleur first (Lukas 2026-09-30,
-    see _family); each gift note next to its product, ".nt"
-    after the bin; then every box at the end, its own label then its bags, "bin.CODE", in
-    ContenuBox order. Then the final check.
+    2026-09-14: every bag of the report plus the gift bags (".nt" after the bin), sorted
+    category, variety, grammage (Lukas 2026-09-30, _sort_bags); then every box at the end, its
+    own label then its bags, "bin.CODE", in ContenuBox order. Then the final check.
 
     Returns (header, labels, problems). Any problem stops the print."""
     header = pad(report[0], HEADER_WIDTH) if report else [""] * HEADER_WIDTH
@@ -464,19 +474,14 @@ def build_labels(report, kdo, boxes, box_suffixes=None):
         code = f"{row[0].replace(GIFT, '')}.{box_suffix(box['title'], box_suffixes)}"
         blocks.append((box["pos"], n, [[code, r[1], row[2], r[3], r[4], "", r[5], r[6], r[7], ""]
                                        for r in [box["row"]] + box["bags"]]))
-    labels.sort(key=_family)  # stable: the sheet's order is kept inside each family
     for row in kdo:
         row = pad(row, LABEL_WIDTH)
         if not row[1] and row[0] in MISSING:
             continue  # "#N/A" alone: no gift note in these orders
         if row[0] not in MISSING:
             row[0] = f"{row[0].replace(GIFT, '')}.nt"
-        # Next to the same product, like the team. A product not in the report is slotted into
-        # the sheet's order rather than re-sorting it and risking a disagreement with Google.
-        at = next((i for i, lab in enumerate(labels) if row[7] and norm(lab[7]) == norm(row[7])), None)
-        if at is None:
-            at = next((i for i, lab in enumerate(labels) if _order(row, lab) < 0), len(labels))
-        labels.insert(at, row)
+        labels.append(row)
+    _sort_bags(labels)
     problems += _missing(labels, CHECKED)
     for _, _, (title, *bags) in sorted(blocks, key=lambda b: b[:2]):
         problems += _missing([title], CHECKED_BOX) + _missing(bags, CHECKED)

@@ -39,13 +39,13 @@ ACTIVE = [["A11"], ["A12"], ["A13"]]
 ORDER_BINS = [["453615", "A11"], ["453614", "A12"], ["453613", "A13"]]
 
 
-def test_boxes_go_last_with_their_bags_gifts_are_added_and_the_sheet_order_is_kept():
+def test_boxes_go_last_with_their_bags_and_gifts_are_sorted_with_the_bags():
     header, labels, problems = lb.build_labels(REPORT, KDO, lb.parse_boxes(BOXES))
     assert header[:10] == HEADER and problems == []
     assert [(l[0], l[7], l[2], l[3]) for l in labels] == [
-        ("A12🎁", "OLIVETTE AMNESIA", "1", "2113"),   # Résine, CBD, lowest batch
-        ("A11", "SMALL BUD SHIVA HAZE", "1", "4430"),  # Fleur, "CBD Small" before "CBD"
-        ("A11.nt", "BIG BUDDHA CHEESE", "1", "4401"),  # the gift note, in the sheet's order
+        ("A12🎁", "OLIVETTE AMNESIA", "1", "2113"),   # Résines first
+        ("A11.nt", "BIG BUDDHA CHEESE", "1", "4401"),  # the gift bag: fleur CBD
+        ("A11", "SMALL BUD SHIVA HAZE", "1", "4430"),  # Small bud after CBD
         ("A13.BP", "BOX PARTAGE", "2", ""),            # the box's own label, at the end
         ("A13.BP", "SUPREME 50%", "2", "2125"),        # its bags in ContenuBox order, box quantity
         ("A13.BP", "CHEESY ICEOLATOR", "2", "2124"),
@@ -53,10 +53,11 @@ def test_boxes_go_last_with_their_bags_gifts_are_added_and_the_sheet_order_is_ke
 
 
 def test_the_teams_own_export_etiquette_is_rebuilt():
-    # Rows copied from the team's EXPORT ÉTIQUETTE of 2026-09-14 (products and bins only): the
-    # gift note sits right before its product, boxes come last in ContenuBox order (not the
-    # report's), a box's own label keeps its catalogue row, and "BOX DECOUVERTE WENEED 20G" is
-    # the catalogue's column B name for "BOX WENEED 20g".
+    # Rows copied from the team's EXPORT ÉTIQUETTE of 2026-09-14 (products and bins only): boxes
+    # come last in ContenuBox order (not the report's), a box's own label keeps its catalogue
+    # row, and "BOX DECOUVERTE WENEED 20G" is the catalogue's column B name for "BOX WENEED 20g".
+    # The bags are in Lukas's 2026-09-30 order: the gift (no type 2) takes LIFTER USA's hydro
+    # and sorts after its 1 g by grammage; LIFTER before SOLERO by variety.
     report = [
         HEADER,
         ["C38", "WeNeed | SOLERO CREAM - 4 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
@@ -79,10 +80,10 @@ def test_the_teams_own_export_etiquette_is_rebuilt():
     _, labels, problems = lb.build_labels(report, kdo, lb.parse_boxes(catalogue))
     assert problems == []
     assert labels == [
+        ["B37", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1", ""],
+        ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "", "LIFTER USA", "2", ""],
         ["C38", "WeNeed | SOLERO CREAM - 4 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
          "WeNeed | SOLERO CREAM", "4", ""],
-        ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "", "LIFTER USA", "2", ""],
-        ["B37", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1", ""],
         ["A17.BWN", "BOX WENEED 5G", "1", "", "", "", "", "BOX WENEED", "5", ""],
         ["A17.BWN", "1 grammes de WENEED - TOAD VENOM", "1", "4470", "WENEED - BANGKOK BLAZE", "",
          "AAAA+", "WENEED - TOAD VENOM", "1", ""],
@@ -109,15 +110,33 @@ SHEET_ORDER = [
 ]
 
 
-def test_resine_then_hydro_then_fleur_and_the_sheets_order_inside_each():
-    # Lukas 2026-09-30: "résine hydro fleur". The sheet has hydro after "CBD Small"; it moves up,
-    # the rest keeps the sheet's order, AAAA+ stays last as the sheet has it.
+def test_resines_then_cbd_then_hydro_then_small_bud_then_the_rest():
+    # Lukas 2026-09-30 ("Export 2"): Résines, CBD, Hydro, Small bud. AAAA+ was not in his list:
+    # it comes after, in its own block.
     gift = ["A12", "2g LEMON OG", "1", "4450", "Fleur", "1", "CBD hydro", "LEMON OG", "2"]
     _, labels, problems = lb.build_labels(SHEET_ORDER, [gift], {})
     assert problems == []
     assert [l[7] for l in labels] == [
-        "OLIVETTE AMNESIA", "LEMON OG", "WeNeed | SOLERO CREAM", "SMALL BUD SHIVA HAZE",
-        "BIG BUDDHA CHEESE", "SEED WEED", "WeNeed | TOAD VENOM"]
+        "OLIVETTE AMNESIA", "BIG BUDDHA CHEESE", "SEED WEED", "LEMON OG", "WeNeed | SOLERO CREAM",
+        "SMALL BUD SHIVA HAZE", "WeNeed | TOAD VENOM"]
+
+
+def test_inside_a_category_variety_then_grammage_as_numbers():
+    # Lukas's own example: Hash 1 : 1g x4, Hash 2 : 10g x2, Fleur CBD 1 : 1g x1, 4g x10,
+    # Fleur CBD 2 : 20g x1. As text "10" would sort before "4": grammage is a number.
+    row = lambda b, name, grams, t1, t2: [b, f"{name} - {grams} g", "1", "4400", t1, "1", t2, name, grams]
+    report = [HEADER,
+              row("A11", "FLEUR CBD 2", "20", "Fleur", "CBD"),
+              row("A12", "HASH 2", "10", "Résine", "CBD"),
+              row("A13", "FLEUR CBD 1", "4", "Fleur", "CBD"),
+              row("A14", "HASH 1", "1", "Résine", "CBD"),
+              row("A15", "FLEUR CBD 1", "10", "Fleur", "CBD"),
+              row("A16", "FLEUR CBD 1", "1", "Fleur", "CBD")]
+    _, labels, problems = lb.build_labels(report, [], {})
+    assert problems == []
+    assert [(l[7], l[8]) for l in labels] == [
+        ("HASH 1", "1"), ("HASH 2", "10"), ("FLEUR CBD 1", "1"), ("FLEUR CBD 1", "4"),
+        ("FLEUR CBD 1", "10"), ("FLEUR CBD 2", "20")]
 
 
 def test_a_missing_batch_or_category_blocks_and_names_the_bag():
