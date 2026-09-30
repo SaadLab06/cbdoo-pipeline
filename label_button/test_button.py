@@ -474,3 +474,84 @@ def test_picking_list_splits_postes_and_drops_bad_carriers():
     assert [r[1] for r in postes["A"]] == ["1"] and len(postes["A"][0]) == 13
     page = lb.listing_html(rows[0], postes, "12<")
     assert page.count("<section>") == 2 and "Poste B" in page and "12&lt;" in page
+
+
+# -- Jay's SAV notes (CRM "Modifier" since 2026-09-27: the note only, never the order's lines) --
+
+def test_jays_note_is_read_in_the_crms_own_grammar():
+    # the CRM's own checks (crm-cbdoo outils/verifier-composition.mjs, 29/09)
+    assert [l[:4] for l in lb.sav_lines(
+        "Ajouter 10 g WHITE WIDOW V3 ; échantillon 2 × 1 g GORILLA GLUE ; retirer 20 g AMNESIA HAZE.")] == [
+        ("ajouter", 1, 10, "WHITE WIDOW V3"), ("ajouter", 2, 1, "GORILLA GLUE"),
+        ("retirer", 1, 20, "AMNESIA HAZE")]
+    assert [l[:4] for l in lb.sav_lines("Échange 4 g LIFTER USA.")] == [("ajouter", 1, 4, "LIFTER USA")]
+    assert [l[:4] for l in lb.sav_lines("Retirer Grinder.")] == [("retirer", 1, None, "Grinder")]
+    # appended after the customer's own words, with Jay's comment after the dash
+    assert [l[:4] for l in lb.sav_lines("Merci ! Ajouter 10 g WHITE WIDOW V3 \u2014 pour l anniversaire.")] == [
+        ("ajouter", 1, 10, "WHITE WIDOW V3")]
+    assert lb.sav_lines("Ajouter KDO1: 2g Lifter USA;") == []            # the team's gifts: the sheet's
+    assert lb.sav_lines("pouvez-vous ajouter un petit mot svp") == []    # mid-sentence: the customer
+    assert lb.sav_lines(None) == [] and lb.sav_lines("") == []
+    assert lb.product_key("WeNeed | TARMAC") == lb.product_key("WENEED - TARMAC") == lb.product_key("weneed – Tarmac")
+
+
+def _bag(bin_, name, grams, qty="1", batch="4400", t1="Fleur", t2="CBD"):
+    return [bin_, f"{name} - {grams} grammes", qty, batch, t1, "1", t2, name, grams, ""]
+
+
+BASE = {lb.product_key("WHITE WIDOW V3"): ["4471", "2", "Fleur", "CBD", "WHITE WIDOW V3", "DDM: 03/2028"]}
+
+
+def test_a_note_before_the_export_adds_and_removes_bags_on_its_order_bin():
+    labels = [_bag("A11", "AMNESIA HAZE", "20"), _bag("A11", "SEED WEED", "10", qty="2"),
+              _bag("A12", "AMNESIA HAZE", "20"),
+              ["A13.BP", "BOX PARTAGE", "1", "", "#N/A", "", "", "BOX PARTAGE", "10", ""],
+              ["A13.BP", "SUPREME 50%", "1", "2125", "Résine", "", "CBD", "SUPREME 50%", "2", ""]]
+    notes = {"453615": "Ajouter 10 g WHITE WIDOW V3 ; retirer 20 g AMNESIA HAZE ; retirer 10 g SEED WEED.",
+             "453613": "Retirer BOX PARTAGE."}
+    bins = {"453615": "A11", "453614": "A12", "453613": "A13🎁"}
+    out, problems, warnings = lb.apply_sav(labels, notes, bins, lambda: BASE)
+    assert problems == [] and warnings == []
+    # sorted like every label (category, variety, grams); the box of A13 is gone whole
+    assert [(l[0], l[7], l[2], l[3], l[8]) for l in out] == [
+        ("A12", "AMNESIA HAZE", "1", "4400", "20"),     # another order's bag: untouched
+        ("A11", "SEED WEED", "1", "4400", "10"),        # 2, then one removed
+        ("A11", "WHITE WIDOW V3", "1", "4471", "10")]   # added, from the product base
+    added = out[2]
+    assert added[1] == "WHITE WIDOW V3 - 10 grammes" and added[4:7] == ["Fleur", "2", "CBD"] and added[9] == ""
+
+
+def test_what_the_note_cannot_do_is_said_and_prints_nothing_extra():
+    labels = [_bag("A11", "SEED WEED", "10")]
+    calls = []
+
+    def base():
+        calls.append(1)
+        return BASE
+
+    notes = {"1": "Retirer 20 g AMNESIA HAZE.", "2": "Retirer Grinder.", "3": "Echantillon resine weneed."}
+    out, problems, warnings = lb.apply_sav(labels, notes, {"1": "A11", "2": "A11", "3": "A11"}, base)
+    assert out == labels and problems == [] and calls == []   # nothing added: the base is not read
+    assert warnings == ["commande 1 : la note dit « Retirer 20 g AMNESIA HAZE », mais ce sachet "
+                        "n'est pas dans la commande.",
+                        # a hand-written note seen on the shop (457770): said, never guessed
+                        "commande 3 : la note dit « Echantillon resine weneed », sans grammage : "
+                        "pas d'étiquette, à faire à la main."]
+    out, problems, warnings = lb.apply_sav(labels, {"1": "Ajouter 4 g INCONNUE KUSH."}, {"1": "A11"}, base)
+    assert out == labels and "absent de la base produit" in warnings[0] and calls == [1]
+    # a product in the base without its batch: blocks, like any label with a hole in it
+    trou = {lb.product_key("WHITE WIDOW V3"): ["", "2", "Fleur", "CBD", "WHITE WIDOW V3", ""]}
+    _, problems, _ = lb.apply_sav(labels, {"1": "Ajouter 10 g WHITE WIDOW V3."}, {"1": "A11"}, lambda: trou)
+    assert problems and "batch" in problems[0]
+    # an order with no bin (not in this paste) is left alone
+    assert lb.apply_sav(labels, {"9": "Ajouter 10 g WHITE WIDOW V3."}, {}, base)[0] == labels
+    _, problems, _ = lb.apply_sav(labels, {"1": "Ajouter 10 g WHITE WIDOW V3."}, {"1": "A11"},
+                                  lambda: (_ for _ in ()).throw(lb.LabelError("onglet absent")))
+    assert "base produit est illisible" in problems[0]
+
+
+def test_the_notes_come_from_the_exports_customer_note_column():
+    export = [["Order Number", "Order Status", "Order Date", "Customer Note"],
+              ["453615", "processing", "", "Ajouter 10 g WHITE WIDOW V3."],
+              ["453615", "processing", "", ""], ["453614", "processing", "", ""]]
+    assert lb.order_notes(export) == {"453615": "Ajouter 10 g WHITE WIDOW V3."}

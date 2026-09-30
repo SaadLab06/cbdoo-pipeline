@@ -708,3 +708,87 @@ def test_labels_that_disagree_with_the_order_tick_nothing(setup):
     p.scan("A11")                                                     # 2 lines
     e = p.camera(bilan(["453615-1/3", "453615-2/3", "453615-3/3"]))
     assert "3 sachets" in e["flash"]["texte"] and not all(e["commande"]["coches"])
+
+
+# -- Jay's SAV notes: before the export the bench's list follows them, after it a red band --
+
+def test_the_benchs_list_follows_jays_note_in_the_export():
+    T = button.TABS
+    feuille = Feuille({
+        T["paste"]: [["Order Number", "Order Status", "Order Date", "Customer Note", "Shipping Method Title"],
+                     ["453615", "processing", "", "Ajouter 10 g WHITE WIDOW V3 ; retirer 10 g SEED WEED.",
+                      "GLS Domicile"]],
+        T["first_bin"]: [], T["active_bins"]: [], T["kdo"]: [], T["boxes"]: [],
+        T["report"]: [["Emplacement"], ["", "", "sum"],
+                      ["A11", "SEED WEED - 10 grammes", "2", "4429", "Fleur", "2", "CBD", "SEED WEED", "10"]],
+        T["order_bins"]: [["453615", "A11"]],
+        button.PRODUCT_DB_TAB: [["", "", "Type principal", "Type secondaire", "Nom produit", "DDM"],
+                                ["4471", "2", "Fleur", "CBD", "WHITE WIDOW V3", "DDM: 03/2028"]],
+    })
+    [c] = commandes_de_la_feuille(feuille)
+    assert sorted(map(tuple, c["lignes"])) == [("SEED WEED", "10 g", False), ("WHITE WIDOW V3", "10 g", False)]
+    assert c["attendu"] == 2 and c["note"].startswith("Ajouter 10 g WHITE WIDOW V3")
+
+
+def test_a_note_written_after_the_export_is_a_red_band_and_the_count_follows(tmp_path, monkeypatch):
+    import types
+    from cbdoo import poste as module
+    # the shop is read beside the scan (a thread, the band reaches the tablet by the push); here at once
+    monkeypatch.setattr(module.threading, "Thread",
+                        lambda target, args, daemon: types.SimpleNamespace(start=lambda: target(*args)))
+    site = {"453615": "Ajouter 10 g WHITE WIDOW V3.",
+            "453614": "Ajouter 10 g WHITE WIDOW V3. Retirer 6 g OLIVETTE AMNESIA ; ajouter Grinder."}
+    commandes = [dict(order("453615", "A11", [("SEED WEED", "10 g")]), attendu=1,
+                      note="Ajouter 10 g WHITE WIDOW V3."),                     # already in the export
+                 dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), attendu=1, note="")]
+    published = []
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes,
+              publish=published.append, note_site=site.__getitem__)
+    p.charger()
+    p.scan("A11")
+    assert p.etat()["commande"]["sav"] is None                    # the export had it: nothing new
+    p.quitter()
+    p.scan("A12")
+    sav = {"lignes": ["Ajouter 10 g WHITE WIDOW V3", "Retirer 6 g OLIVETTE AMNESIA", "ajouter Grinder"],
+           "delta": 1}                                            # +1 bag, -1 bag, +1 grinder (counted too)
+    assert p.etat()["commande"]["sav"] == sav and published[-1]["commande"]["sav"] == sav
+    p.coche(0)
+    assert p.compter(2)["commande"]["compte"]["fait"] is True
+
+    p.quitter()
+    site["453614"] = "Ajouter 2 × 1 g GORILLA GLUE."
+    p.scan("A12")                                                 # still ticked from before
+    assert p.etat()["commande"]["sav"]["delta"] == 2
+    assert p.compter(1)["commande"]["compte"]["fait"] is False    # the export's 1 bag is no longer right
+    assert p.compter(3)["commande"]["compte"]["fait"] is True
+
+    # a box removed after the export: one thing less in the bin; a thing the order never had: nothing
+    site["453614"] = "Retirer BOX PARTAGE ; retirer Grinder."
+    commandes[1]["lignes"] += [["BOX PARTAGE", "10 g", False]]
+    p.quitter()
+    p.charger()
+    p.scan("A12")
+    assert p.etat()["commande"]["sav"]["delta"] == -1
+
+    p.quitter()
+    p.note_site = lambda e1: (_ for _ in ()).throw(OSError("timeout"))
+    p.scan("A12")
+    assert p.etat()["commande"]["sav"] is None                    # a shop that does not answer: as exported
+
+
+def test_the_zebra_prints_one_label_per_bag(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+
+    entete = ["Emplacement", "Produit report", "Quantité", "Batch", "Catégorie de produit", "VT",
+              "Catégorie de produit", "Nom produit", "Poids", "DDM"]
+    button.write_label_file(entete, [
+        ["A11", "SEED WEED - 10 grammes", "2", "4429", "Fleur", "2", "CBD", "SEED WEED", "10", ""],
+        ["A12", "OLIVETTE AMNESIA - 6 grammes", "1", "2113", "Résine", "1", "CBD", "OLIVETTE AMNESIA", "6", ""]],
+        tmp_path / "out")
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: {"etiquettes_dir": str(tmp_path / "out")})
+    with TestClient(api.app) as c:
+        a = c.get("/etiquettes/apercu").json()["etiquettes"]
+    assert [(e["bac"], e["nom"]) for e in a] == [("A11", "SEED WEED"), ("A11", "SEED WEED"),
+                                                 ("A12", "OLIVETTE AMNESIA")]

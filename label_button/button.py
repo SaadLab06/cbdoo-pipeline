@@ -495,6 +495,111 @@ def build_labels(report, kdo, boxes, box_suffixes=None):
     return header, labels, problems
 
 
+# --------------------------------------------------------------------------------------
+# Jay's SAV changes. Since 2026-09-27 the CRM never touches an order's lines in WooCommerce
+# (github SaadLab06/crm-cbdoo 7fd0383, a line rewrite once changed a paid total): "Modifier"
+# only appends a sentence to the customer note, redigerNoteModification's grammar, e.g.
+# "Ajouter 10 g WHITE WIDOW V3 ; échantillon 2 × 1 g GORILLA GLUE ; retirer 20 g AMNESIA HAZE."
+# So the export's lines are what was PAID and the note says what to SEND. A note already in the
+# export changes the labels (Lukasz, 2026-09-30); one written after it is the bench's to show.
+# --------------------------------------------------------------------------------------
+
+NOTE_COL = 3                # "Customer Note" in the export
+PRODUCT_DB_TAB = "Sheet70"  # the sheet's IMPORTRANGE of the product base: batch, VT, types, name, DDM
+SAV = re.compile(r"(?:^|[;.!?|\n])\s*(ajouter|[ée]chantillon|[ée]change|retirer)\s+"
+                 r"(?:(\d+)\s*[×x]\s*)?(?:(\d+)\s*g\s+)?([^;.!?|\n\u2014]+)", re.IGNORECASE)
+
+
+def sav_lines(note) -> list[tuple]:
+    """Jay's lines in a customer note: (verb, count, grams or None, name, text as written),
+    verb "ajouter" (ajouter, échantillon, échange) or "retirer". Only the CRM's own grammar at
+    the start of a sentence; the team's gift lines ("Ajouter KDO1: 2g ...") are the sheet's."""
+    out = []
+    for m in SAV.finditer(str(note or "")):
+        verbe, n, g, nom = m.group(1).lower(), m.group(2), m.group(3), m.group(4).strip()
+        if nom and not nom.upper().startswith("KDO"):
+            out.append(("retirer" if verbe == "retirer" else "ajouter", int(n or 1),
+                        int(g) if g else None, nom, m.group(0).strip(" ;.!?|\n")))
+    return out
+
+
+def product_key(nom) -> str:
+    """One product however it is spelt: the CRM's "WENEED - TARMAC", the sheet's
+    "WeNeed | TARMAC" and the shop's "WeNeed – Tarmac" are the same bag."""
+    return re.sub(r"[^A-Z0-9]", "", norm(html.unescape(str(nom))))
+
+
+def order_notes(export_rows) -> dict[str, str]:
+    """{order: its customer note} from the export (the note is on the order's first line)."""
+    notes = {}
+    for r in export_rows[1:]:
+        if r and cell_text(r[0]) and len(r) > NOTE_COL and cell_text(r[NOTE_COL]).strip():
+            notes.setdefault(cell_text(r[0]), cell_text(r[NOTE_COL]))
+    return notes
+
+
+def read_products(sheet) -> dict:
+    """{product key: [batch, VT, type 1, type 2, name, DDM]}, the first row of each product."""
+    out = {}
+    for r in sheet.get(resolve_tab(sheet.titles, PRODUCT_DB_TAB), "A2:F"):
+        r = [cell_text(v) for v in pad(r, 6)]
+        if r[4]:
+            out.setdefault(product_key(r[4]), r)
+    return out
+
+
+def apply_sav(labels, notes, bins, products) -> tuple[list, list, list]:
+    """(labels, problems, warnings) with each order's note applied to its bags: a bag added
+    gets its label from the product base, a bag removed loses one. `products` is called once,
+    and only if a note adds a bag (it reads the sheet). A line that matches nothing (a product
+    unknown to the base, a bag the order does not have) is a warning: a customer can write
+    "ajouter ..." too, and printing nothing for it is what happens today."""
+    bins = {cell_text(k): cell_text(v).replace(GIFT, "") for k, v in bins.items()}
+    bac = lambda lab: lab[0].replace(GIFT, "").partition(".")[0]          # noqa: E731
+    boite = lambda lab: lab[0].replace(GIFT, "").partition(".")[2] not in ("", "nt")  # noqa: E731
+    bags = [lab for lab in labels if not boite(lab)]
+    boxes = [lab for lab in labels if boite(lab)]
+    db, problems, warnings, added = None, [], [], []
+    for order, note in sorted(notes.items()):
+        b = bins.get(order)
+        for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
+            dit = f"commande {order} : la note dit « {texte} »"
+            if verbe == "retirer" and g is None:   # a box goes whole; an accessory has no label
+                titre = next((lab[0] for lab in boxes if bac(lab) == b and not lab[3]
+                              and product_key(lab[7] or lab[1]) == product_key(nom)), None)
+                boxes = [lab for lab in boxes if lab[0] != titre]
+            elif verbe == "retirer":
+                for _ in range(n):
+                    i = next((i for i, lab in enumerate(bags) if bac(lab) == b and _grams(lab[8]) == g
+                              and product_key(lab[7] or lab[1]) == product_key(nom)), None)
+                    if i is None:
+                        warnings.append(f"{dit}, mais ce sachet n'est pas dans la commande.")
+                        break
+                    q = _qty(bags[i][2])
+                    bags[i:i + 1] = [bags[i][:2] + [str(q - 1)] + bags[i][3:]] if q > 1 else []
+            elif g is None:   # an accessory, or a sample without its weight: done by hand
+                warnings.append(f"{dit}, sans grammage : pas d'étiquette, à faire à la main.")
+            else:
+                if db is None:
+                    try:
+                        db = products()
+                    except LabelError as err:
+                        problems.append(f"{dit}, mais la base produit est illisible : {err}")
+                        db = {}
+                p = db.get(product_key(nom))
+                if p is None:
+                    warnings.append(f"{dit}, produit absent de la base produit : pas d'étiquette.")
+                    continue
+                batch, vt, t1, t2, name, _ = p
+                # no DDM: the report leaves it empty on every label today (2026-09-15 sheet)
+                added.append([b, f"{name} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
+                              t2, name, str(g), ""])
+    problems += _missing(added, CHECKED)
+    bags += added
+    _sort_bags(bags)
+    return bags + boxes, problems, warnings
+
+
 def check_first_bin(active_rows, first_bin: str, n_orders: int) -> None:
     active = [cell_text(r[0]) for r in active_rows if r and cell_text(r[0])]
     if first_bin not in active:
@@ -528,8 +633,11 @@ def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_she
     no_bin = sorted(orders - set(bins))
     if no_bin:
         problems.append(f"commande(s) sans bac dans la feuille : {', '.join(no_bin)}.")
+    labels, sav_problems, warnings = apply_sav(labels, order_notes(export_rows), bins,
+                                               lambda: read_products(sheet))
     return {"orders": orders, "header": header, "labels": labels,
-            "problems": problems, "bins": bins, "active": active_bins(active_rows)}
+            "problems": problems + sav_problems, "warnings": warnings,
+            "bins": bins, "active": active_bins(active_rows)}
 
 
 def from_sheet(sheet, box_suffixes=None) -> dict:

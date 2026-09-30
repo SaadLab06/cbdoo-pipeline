@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS poste_photos (
 COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t", "TEXT"),
                      ("prio", "INTEGER NOT NULL DEFAULT 0"),
                      ("corrige", "INTEGER NOT NULL DEFAULT 0"), ("lu", "INTEGER"),
-                     ("attendu", "INTEGER")]
+                     ("attendu", "INTEGER"),
+                     ("note_export", "TEXT")]   # Jay's customer note as the export carried it
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -150,6 +151,12 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     snap = button.read_results(sheet, tabs)
     _, labels, _ = button.build_labels(snap["report"], snap["kdo"],
                                        button.parse_boxes(snap["boxes"]), box_suffixes)
+    export = sheet.get(tabs["paste"], "A1:AR")
+    # Jay's note, as the export carried it: the same bags as the labels the button printed
+    notes = button.order_notes(export)
+    labels, _, _ = button.apply_sav(labels, notes, {r[0]: r[1] for r in snap["order_bins"]
+                                                    if len(r) > 1 and r[0]},
+                                    lambda: button.read_products(sheet))
     par_bac, attendu = defaultdict(list), Counter()
     for lab in labels:
         bac, _, code = lab[0].replace(button.GIFT, "").partition(".")   # A12🎁, A13.BSD, A14.nt
@@ -162,7 +169,6 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         if not (code and code != "nt" and lab[3]):
             attendu[bac] += n
 
-    export = sheet.get(tabs["paste"], "A1:AR")
     head = export[0] if export else []
     col = head.index("Shipping Method Title") if "Shipping Method Title" in head else -1
     titres = {button.cell_text(r[0]): r[col] for r in export[1:]
@@ -173,7 +179,8 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         if len(r) > 1 and r[0]:
             e1, e4 = button.cell_text(r[0]), r[1].replace(button.GIFT, "")
             out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
-                        "lignes": par_bac.get(e4, []), "attendu": attendu.get(e4, 0)})
+                        "lignes": par_bac.get(e4, []), "attendu": attendu.get(e4, 0),
+                        "note": notes.get(e1, "")})
     return out
 
 
@@ -197,7 +204,8 @@ class Poste:
                  now: Callable[[], float] = time.time,
                  etiquette: Callable[[str], str] | None = None,
                  imprimer: Callable[[str], None] = lambda z: None,
-                 journal=None):
+                 journal=None,
+                 note_site: Callable[[str], str] | None = None):
         self.conn, self.photos = conn, Path(photos_dir)
         self.source, self.publish, self.now = source, publish, now
         # v2 of Lukas's table: the carrier label prints on the bin scan. `etiquette` reads the
@@ -207,6 +215,9 @@ class Poste:
         # cbdoo/journal.py: each finished parcel's row and photo for CBDOO's sheet. None = off.
         self.journal = journal
         self.label = None      # the open parcel's label: {kind, raison}; None = nothing tried
+        # Jay's changes AFTER the export (Lukasz, 2026-09-30: today a Signal message): note_site
+        # reads the shop's customer note for an order, sav is what it added for the open parcel
+        self.note_site, self.sav = note_site, None
         conn.executescript(SCHEMA)
         _ajouter_colonnes(conn)   # a bench installed before the control station
         # ponytail: the open parcel is kept in memory; after a restart the packer scans the
@@ -253,17 +264,21 @@ class Poste:
                     row = self._row(c["e1"])
                     if row is None:
                         self.conn.execute(
-                            "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu)"
-                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu")))
+                            "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu,"
+                            " note_export) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
+                             c.get("note", "")))
                     elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
-                        self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?"
-                                          " WHERE e1=?", (c["e2"], c["e4"], lot, n, c.get("attendu"), c["e1"]))
+                        self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?,"
+                                          " note_export=? WHERE e1=?",
+                                          (c["e2"], c["e4"], lot, n, c.get("attendu"), c.get("note", ""),
+                                           c["e1"]))
                     else:   # new lines for this order (a new export): old ticks no longer apply
                         self.conn.execute(
                             "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=?, lu=?,"
-                            " attendu=? WHERE e1=?",
-                            (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c["e1"]))
+                            " attendu=?, note_export=? WHERE e1=?",
+                            (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c.get("note", ""),
+                             c["e1"]))
                 self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
                 self.conn.commit()
                 self.chargement = {"commandes": len(commandes), "erreur": None,
@@ -334,14 +349,17 @@ class Poste:
                 # a bin packed today, scanned again: the photo was not good enough (Saad,
                 # 2026-09-24). It reopens for a new photo only, like Catherine's red band; scanning
                 # another bin before a new photo leaves it as it was.
-                self.mode, self.cur, self.label = "correction", fini["e1"], None
+                self.mode, self.cur, self.label, self.sav = "correction", fini["e1"], None, None
                 self.compte = {"essais": 0, "fait": True, "ecart": None}
                 return self._change()
-            self.mode, self.cur, self.label, self.bascule = "ouverte", row["e1"], None, None
+            self.mode, self.cur, self.label, self.bascule, self.sav = "ouverte", row["e1"], None, None, None
             # counted already if the parcel has a photo: the count comes before it, no recount
             deja = self._photo(row["e1"]) is not None
             self.compte = {"essais": 0, "fait": deja, "ecart": None}
             etat = self._change()            # the tablet shows the order before the shop answers
+        if self.note_site is not None:       # the shop answers on its own time, never the scan's
+            threading.Thread(target=self._verifier_sav,
+                             args=(row["e1"], row["note_export"] or "", row["lignes"]), daemon=True).start()
         if self.etiquette is None:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
@@ -374,6 +392,46 @@ class Poste:
             if self.cur == e1:
                 self.label = {"kind": kind, "raison": raison}
             return self._change()
+
+    def _verifier_sav(self, e1: str, avant: str, lignes: str = "[]") -> None:
+        """Jay's lines in the shop's note NOW that the export did not carry: a red band on the
+        tablet, and the bag count follows them. Never raises: a shop that does not answer
+        leaves the parcel as the export made it."""
+        try:
+            maintenant = self.note_site(e1)
+        except Exception:                               # noqa: BLE001
+            return
+        cle = lambda l: (l[0], l[1], l[2], button.product_key(l[3]))   # noqa: E731
+        deja = Counter(cle(l) for l in button.sav_lines(avant))
+        nouvelles = []
+        for l in button.sav_lines(maintenant):
+            if deja[cle(l)] > 0:
+                deja[cle(l)] -= 1
+            else:
+                nouvelles.append(l)
+        if not nouvelles:
+            return
+        # the packer counts everything in the bin, a box as one and a grinder as one (attendu):
+        # what is added counts, what is removed counts only if the order really has it
+        present = Counter(button.product_key(n) for n, _, _ in json.loads(lignes))
+        delta = 0
+        for verbe, n, _, nom, _ in nouvelles:
+            if verbe == "ajouter":
+                delta += n
+            else:
+                pris = min(n, present[button.product_key(nom)])
+                present[button.product_key(nom)] -= pris
+                delta -= pris
+        with self.lock:
+            if self.cur == e1:
+                self.sav = {"lignes": [l[4] for l in nouvelles], "delta": delta}
+                self._change()
+
+    def _attendu(self, row) -> int | None:
+        """Bags to count in the bin: the export's, plus what Jay changed after it."""
+        if row["attendu"] is None:
+            return None
+        return row["attendu"] + (self.sav["delta"] if self.sav and self.cur == row["e1"] else 0)
 
     def _autre_bac(self, code: str) -> dict | None:
         """One parcel at a time: with a parcel open, its own bin changes nothing and any
@@ -443,10 +501,10 @@ class Poste:
                     or not all(json.loads(row["coches"]))):
                 return self.etat()
             self.compte["essais"] += 1
-            if n == row["attendu"]:
+            if n == self._attendu(row):
                 self.compte["fait"] = True
             elif self.compte["essais"] >= 2:
-                self.compte.update(fait=True, ecart={"compte": n, "attendu": row["attendu"]})
+                self.compte.update(fait=True, ecart={"compte": n, "attendu": self._attendu(row)})
             else:
                 self._flasher(f"{n} ne correspond pas : recomptez les produits du bac")
             return self._change()
@@ -734,6 +792,7 @@ class Poste:
                     "correction": self.mode == "correction",
                     "e9": row["e9"] if self.mode == "correction" else None,
                     "etiquette": self.label,
+                    "sav": self.sav if self.cur == row["e1"] else None,
                     # a correction reopens a parcel already counted: no question then
                     "camera": ({"vus": sorted(self.qr["vus"]), "n": len(json.loads(row["lignes"]))}
                                if self.qr and self.qr["e1"] == row["e1"].upper() and self.qr["vus"]

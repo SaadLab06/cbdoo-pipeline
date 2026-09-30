@@ -323,6 +323,13 @@
     });
   }
 
+  // Jay's changes made AFTER the export (the CRM writes them in the shop's note only): the
+  // packer does them by hand, no label was printed for them (Lukasz, 2026-09-30)
+  function sav(c) {
+    if (!c || !c.sav || !c.sav.lignes.length) return [];
+    return [el("div", "bande", "SAV après l'export, à faire à la main : " + c.sav.lignes.join(" ; "))];
+  }
+
   function render() {
     const fl = Date.now() < flashJusqua ? flash : null;
     let nodes;
@@ -340,7 +347,7 @@
       }
       nodes = (fl ? [bandeau("rouge", fl)] : []).concat([vert, footer()]);
     } else if ((E.mode === "ouverte" || E.mode === "correction") && E.commande) {
-      nodes = ouverte(E.commande, fl);
+      nodes = sav(E.commande).concat(ouverte(E.commande, fl));
     } else {
       nodes = [bandeau(fl ? "rouge" : "blanc", fl || "Scannez un bac"), el("div", "corps"), footer()];
     }

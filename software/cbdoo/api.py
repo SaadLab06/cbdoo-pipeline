@@ -538,7 +538,8 @@ def _poste() -> Poste:
                           publish=lambda etat: _fanout({"topic": "poste", "etat": etat}),
                           etiquette=labels.zpl_for if labels is not None else None,
                           imprimer=lambda z: line.printer(z),  # the devices page's printer
-                          journal=journal)
+                          journal=journal,
+                          note_site=_note_site())
             if poste.source is not None:
                 threading.Thread(target=poste.suivre, daemon=True).start()
             if journal is not None:
@@ -769,7 +770,16 @@ def etiquettes_export():
             "premier_bac": button.next_bin(active, last, max(neuves, 1))}
 
 
-def _boutique():
+def _note_site():
+    """Reads an order's customer note on the shop, for Jay's changes made after the export.
+    4 s like the carrier label: it runs beside the scan, never in front of it."""
+    shop = _boutique(timeout=4.0)
+    if shop is None:
+        return None
+    return lambda e1: str(shop._get(f"orders/{e1}").get("customer_note") or "")
+
+
+def _boutique(timeout: float = 20.0):
     """The shop, read only, from label_button/private/woo.json; None when not set up."""
     import json
     from .woo import WooClient
@@ -778,7 +788,7 @@ def _boutique():
     if not path.exists():
         return None
     c = json.loads(path.read_text(encoding="utf-8"))
-    return WooClient(c["url"], c["key"], c["secret"])
+    return WooClient(c["url"], c["key"], c["secret"], timeout=timeout)
 
 
 def _verifier_site(button, todo, export, done):
@@ -859,6 +869,7 @@ def etiquettes(body: EtiquettesIn | None = None):
             return fin(False, [str(err)])
         if r["problems"]:
             return fin(False, r["problems"], r)
+        warnings.extend(r.get("warnings", []))   # Jay's note lines that changed nothing
         out = _etiquettes_out(cfg)
         try:
             fichier = button.write_label_file(r["header"], r["labels"], out)
@@ -911,10 +922,13 @@ def _etiquettes_du_fichier(cfg) -> tuple[Path, list[dict]]:
     entete = [str(v or "").strip() for v in next(lignes, [])]
     col = {n: i for i, n in enumerate(entete) if n}   # a repeated name keeps its LAST column
     pris = lambda r, n: r[col[n]] if n in col and col[n] < len(r) else None   # noqa: E731
+    # one label per BAG: a row says "Quantité 2" when an order has two of the same bag (6 rows
+    # in the team's 14/09 file), and the bench already counts it as two (2026-09-30)
     return fichier, [{"bac": pris(r, "Emplacement"), "nom": pris(r, "Nom produit"),
                       "categorie": pris(r, "Catégorie de produit"), "batch": pris(r, "Batch"),
                       "poids": pris(r, "Poids"), "ddm": pris(r, "DDM")}
-                     for r in lignes if pris(r, "Emplacement")]
+                     for r in lignes if pris(r, "Emplacement")
+                     for _ in range(max(1, button._qty(pris(r, "Quantité") or 1)))]
 
 
 def _stock_equipe(cfg):
