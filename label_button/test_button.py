@@ -109,12 +109,14 @@ SHEET_ORDER = [
 ]
 
 
-def test_the_sheets_own_order_is_kept_and_added_rows_follow_it():
+def test_resine_then_hydro_then_fleur_and_the_sheets_order_inside_each():
+    # Lukas 2026-09-30: "résine hydro fleur". The sheet has hydro after "CBD Small"; it moves up,
+    # the rest keeps the sheet's order, AAAA+ stays last as the sheet has it.
     gift = ["A12", "2g LEMON OG", "1", "4450", "Fleur", "1", "CBD hydro", "LEMON OG", "2"]
     _, labels, problems = lb.build_labels(SHEET_ORDER, [gift], {})
     assert problems == []
     assert [l[7] for l in labels] == [
-        "OLIVETTE AMNESIA", "SMALL BUD SHIVA HAZE", "LEMON OG", "WeNeed | SOLERO CREAM",
+        "OLIVETTE AMNESIA", "LEMON OG", "WeNeed | SOLERO CREAM", "SMALL BUD SHIVA HAZE",
         "BIG BUDDHA CHEESE", "SEED WEED", "WeNeed | TOAD VENOM"]
 
 

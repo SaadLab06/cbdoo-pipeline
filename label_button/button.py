@@ -402,9 +402,23 @@ def _batch_key(batch: str):
     return (1, batch)
 
 
+def _family(row) -> int:
+    """Lukas, 2026-09-30: product labels come out résine, then hydro, then fleur. The sheet puts
+    hydro in the middle of the fleurs (after TRIM, CBN, CBG, Small), so it is moved up here.
+    Anything else (AAAA+, oils...) stays after the fleurs, where the sheet already has it."""
+    if norm(row[4]).startswith("RESINE"):
+        return 0
+    if "HYDRO" in norm(row[6]) or "HYDRO" in norm(row[4]):
+        return 1
+    return 2 if norm(row[4]).startswith("FLEUR") else 3
+
+
 def _order(a, b) -> int:
-    """The report's own QUERY order: type 1 and type 2 descending, then batch, then product.
-    Google compares text without case or accents: "CBD Small" comes before "CBD hydro"."""
+    """Résine, hydro, fleur first (_family), then the report's own QUERY order: type 1 and
+    type 2 descending, then batch, then product. Google compares text without case or
+    accents: "CBD Small" comes before "CBD hydro"."""
+    if _family(a) != _family(b):
+        return -1 if _family(a) < _family(b) else 1
     for i in (4, 6):
         x, y = norm(a[i]), norm(b[i])
         if x != y:
@@ -426,7 +440,8 @@ def _missing(labels, checked) -> list[str]:
 
 def build_labels(report, kdo, boxes, box_suffixes=None):
     """The list the team builds by hand in EXPORT ÉTIQUETTE, as read off their file of
-    2026-09-14: the report in the sheet's order; each gift note next to its product, ".nt"
+    2026-09-14: the report in the sheet's order, résine, hydro, fleur first (Lukas 2026-09-30,
+    see _family); each gift note next to its product, ".nt"
     after the bin; then every box at the end, its own label then its bags, "bin.CODE", in
     ContenuBox order. Then the final check.
 
@@ -449,6 +464,7 @@ def build_labels(report, kdo, boxes, box_suffixes=None):
         code = f"{row[0].replace(GIFT, '')}.{box_suffix(box['title'], box_suffixes)}"
         blocks.append((box["pos"], n, [[code, r[1], row[2], r[3], r[4], "", r[5], r[6], r[7], ""]
                                        for r in [box["row"]] + box["bags"]]))
+    labels.sort(key=_family)  # stable: the sheet's order is kept inside each family
     for row in kdo:
         row = pad(row, LABEL_WIDTH)
         if not row[1] and row[0] in MISSING:
