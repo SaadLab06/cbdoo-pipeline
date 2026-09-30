@@ -402,20 +402,26 @@ def _batch_key(batch: str):
     return (1, batch)
 
 
+UNPLACED = 5   # a category Lukas did not place: after all the others
+
+
 def _category(row) -> tuple:
-    """Lukas, 2026-09-30 ("Export 2"): Résines, then fleur CBD, then Hydro, then Small bud.
-    Categories he did not list (TRIM, CBN-CBD, CBG, AAAA+...) follow, one block each."""
+    """Lukas, 2026-09-30 ("Export 2"): Résines, then fleur CBD, then Hydro, then AAAA+ ("aaaa+
+    go after hydro"), then Small bud. Categories he did not place (TRIM, CBN-CBD, CBG...)
+    follow, one block each."""
     type1, type2 = norm(row[4]), norm(row[6])
     if type1.startswith("RESINE"):
         return (0, "")
+    if "AAAA" in type1 or "AAAA" in type2:
+        return (3, "")
     if type1.startswith("FLEUR"):
         if type2 == "CBD":
             return (1, "")
         if "HYDRO" in type2:
             return (2, "")
         if "SMALL" in type2:
-            return (3, "")
-    return (4, f"{type1}|{type2}")
+            return (4, "")
+    return (UNPLACED, f"{type1}|{type2}")
 
 
 def _grams(weight) -> float:
@@ -429,11 +435,11 @@ def _sort_bags(labels: list) -> None:
     """Category, then variety, then grammage, so LUMECAV sees at once which labels to set up
     (Lukas: "Hash 1 : 1g x4, Hash 2 : 10g x2, Fleur CBD 1 : 1g x1, 4g x10"). A gift bag's row
     often has no type 2: it takes the category of the same product in the order."""
-    known = {norm(r[7]): _category(r) for r in labels if _category(r)[0] < 4}
+    known = {norm(r[7]): _category(r) for r in labels if _category(r)[0] < UNPLACED}
 
     def key(row):
         cat = _category(row)
-        if cat[0] == 4:
+        if cat[0] == UNPLACED:
             cat = known.get(norm(row[7]), cat)
         return (*cat, norm(row[7]), _grams(row[8]), _batch_key(row[3]))
 

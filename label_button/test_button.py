@@ -110,15 +110,16 @@ SHEET_ORDER = [
 ]
 
 
-def test_resines_then_cbd_then_hydro_then_small_bud_then_the_rest():
-    # Lukas 2026-09-30 ("Export 2"): Résines, CBD, Hydro, Small bud. AAAA+ was not in his list:
-    # it comes after, in its own block.
+def test_resines_cbd_hydro_aaaa_small_bud_then_the_rest():
+    # Lukas 2026-09-30 ("Export 2"): Résines, CBD, Hydro, Small bud, and "aaaa+ go after hydro".
+    # TRIM (not placed by him yet) comes last, in its own block.
     gift = ["A12", "2g LEMON OG", "1", "4450", "Fleur", "1", "CBD hydro", "LEMON OG", "2"]
-    _, labels, problems = lb.build_labels(SHEET_ORDER, [gift], {})
+    trim = ["A13", "TRIM MIX - 10 grammes", "1", "4480", "Fleur", "2", "TRIM", "TRIM MIX", "10"]
+    _, labels, problems = lb.build_labels(SHEET_ORDER + [trim], [gift], {})
     assert problems == []
     assert [l[7] for l in labels] == [
         "OLIVETTE AMNESIA", "BIG BUDDHA CHEESE", "SEED WEED", "LEMON OG", "WeNeed | SOLERO CREAM",
-        "SMALL BUD SHIVA HAZE", "WeNeed | TOAD VENOM"]
+        "WeNeed | TOAD VENOM", "SMALL BUD SHIVA HAZE", "TRIM MIX"]
 
 
 def test_inside_a_category_variety_then_grammage_as_numbers():
