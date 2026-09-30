@@ -56,8 +56,8 @@ def image(path, width_mm, legende):
 
 
 line("Export 2 : le process tel que je l'ai compris", 18, True, 2)
-line("À confirmer par Lukasz. D'après la vidéo du 30/09 et le bouton « Étiquettes du jour ». "
-     "Corrigez directement ce qui est faux.", 10, colour=GREY, after=10)
+line("D'après la vidéo du 30/09 et le bouton « Étiquettes du jour ». Si quelque chose est faux, "
+     "dites-le moi.", 10, colour=GREY, after=10)
 
 head("1. Aujourd'hui, à la main (la vidéo)")
 table([["#", "Étape", "Outil"],
@@ -96,7 +96,8 @@ puce("Il écrit EXPORT ETIQUETTE.xlsx dans « Étiquettes du jour » sur le bure
      "historique) et une ligne dans journal.csv.")
 
 head("4. Les étiquettes doypack qui sortent")
-puce("Ordre : Résines, CBD, Hydro, AAAA+, Small bud, puis par variété, puis par grammage (1g, 4g, 10g).")
+puce("Ordre : Résines, CBD, Hydro, AAAA+, Small bud (TRIM, CBN, CBG ensuite), puis par variété, "
+     "puis par grammage (1g, 4g, 10g).")
 puce("Sachet cadeau : « CADEAU A24 » à gauche du bac.")
 puce("Quantité 2 sur une ligne = 2 étiquettes.")
 puce("Une ligne sans batch ou sans catégorie bloque tout : rien ne part à moitié.")
@@ -108,16 +109,14 @@ head("5. Le planning des commandes (listing par poste)")
 image("png/Export2_planning_page1.png", 178,
       "Exemple réel : la page du poste A, telle qu'elle sort sur l'Imprimante Logistique (A4 paysage).")
 
-head("6. À confirmer")
-table([["#", "Question", "Réponse"],
-       ["1", "Le « planning des commandes » est bien ce listing, une page par poste ?", ""],
-       ["2", "TRIM, CBN, CBG : après Small bud ?", ""],
-       ["3", "Quantité 2 = 2 étiquettes : c'est bien ce qu'il faut ?", ""],
-       ["4", "Aujourd'hui la commande du bac A18 bloque : sa note « Ajouter KDO1: 2g Gorilla Glue » est "
-             "suivie de « cadeau manuel » à la ligne, et le sheet lit « Gorilla Glue cadeau manuel » "
-             "comme produit. Mettre un « ; » après le produit ?", ""],
-       ["5", "ZDesigner n'est plus utilisé pour les doypacks (le bouton imprime directement) ?", ""]],
-      [8, 130, 40])
+head("6. Deux choses à faire de votre côté")
+table([["#", "À faire", "Pourquoi"],
+       ["1", "Imprimer les doypacks avec le bouton « Imprimer » de la page, plus avec ZDesigner",
+        "L'ordre, le mot CADEAU et 2 étiquettes pour une quantité 2 ne viennent que du bouton"],
+       ["2", "Corriger la note de la commande du bac A18 : un « ; » après « 2g Gorilla Glue », "
+             "« cadeau manuel » après",
+        "Aujourd'hui le sheet lit « Gorilla Glue cadeau manuel » comme produit, ne trouve pas "
+        "le batch, et le bouton bloque l'impression"]], [8, 90, 80])
 
 out = ROOT / "docs/Export2_process_a_confirmer.docx"
 d.save(out)
