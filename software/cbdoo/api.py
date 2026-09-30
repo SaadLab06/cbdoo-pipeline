@@ -692,6 +692,40 @@ def listing():
                                             datetime.now().strftime("%d/%m")))
 
 
+class PlanningIn(BaseModel):
+    export: str = ""   # the export number on top of each page; empty = today's date, as /listing
+
+
+@app.post("/listing/imprimer")
+def listing_imprimer(body: PlanningIn | None = None):
+    """Le planning des commandes straight to "Imprimante Logistique": one click, no print
+    window (Lukas, Export 2, 2026-09-30). Same rows as /listing."""
+    from datetime import datetime
+    from . import planning
+    from .poste import button
+
+    try:
+        _, cfg, sheet, _ = _etiquettes_setup()
+        rows = sheet.get(button.resolve_tab(sheet.titles, button.LISTING_TAB), "A1:M")
+    except button.LabelError as err:
+        return {"ok": False, "problems": [f"Planning impossible : {err}"]}
+    postes = button.picking_list(rows)
+    if not postes:
+        return {"ok": False, "problems": ["Aucune commande dans le listing : rien n'est imprimé."]}
+    nom = planning.imprimante_logistique(cfg.get("planning_imprimante", ""))
+    if nom is None:
+        return {"ok": False, "problems": [
+            "Imprimante Logistique introuvable sur ce PC (un nom avec « Logistique »). "
+            "Ajoutez \"planning_imprimante\": \"<nom exact>\" dans label_button\\config.json."]}
+    export = ((body.export if body else "") or "").strip() or datetime.now().strftime("%d/%m")
+    header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
+    try:
+        pages = planning.imprimer(nom, header, postes, export)
+    except Exception as err:  # noqa: BLE001  printer off, queue gone: said, never a 500
+        return {"ok": False, "problems": [f"L'imprimante n'a pas pris le travail ({err})."]}
+    return {"ok": True, "imprimante": nom, "pages": pages, "postes": list(postes)}
+
+
 def _memo_etiquettes() -> Path:
     """Commandes imprimées (B4): next to the station's database, which an update keeps."""
     import os

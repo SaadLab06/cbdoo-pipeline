@@ -47,9 +47,19 @@
   .etq .l, .etq .p { position:absolute; bottom:6cqh; font-size:16cqh; line-height:1; }
   .etq .l { left:6cqw; } .etq .p { right:6cqw; }
   .etq .num { position:absolute; top:3cqh; left:4cqw; font:400 9cqh system-ui, sans-serif; color:#9ca3af; }
+
+  /* le planning des commandes, straight to "Imprimante Logistique" (Lukas, Export 2, 2026-09-30) */
+  .planning { margin:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.5rem; }
+  .planning input { font:inherit; width:6ch; padding:.2rem .4rem; }
+  .planning button { font-size:1rem; padding:.55rem 1.1rem; border-radius:10px; background:#fff;
+                     color:var(--fg); border:2px solid #cbd5e1; }
+  #planres { margin:0; font-size:.95rem; text-align:center; }
 </style>
 <h1>Étiquettes du jour</h1>
-<p><a href="/listing" target="_blank">Listing de commandes par poste (à imprimer)</a></p>
+<p class="planning">Planning des commandes, export n° <input id="exp" autocomplete="off">
+  <button id="plan">Imprimer sur l'Imprimante Logistique</button>
+  <a href="/listing" target="_blank">voir</a></p>
+<p id="planres"></p>
 <p class="aide" id="aide">Lecture de l'export…</p>
 <label id="bac" hidden>Premier bac : <input id="premier" size="5" autocomplete="off"></label>
 <button id="go" disabled>Étiquettes du jour</button>
@@ -154,7 +164,7 @@
         d.className = "etq";
         d.style.aspectRatio = `${s.largeur} / ${s.hauteur / 2}`;   // two labels per sticker
         d.dataset.i = i;
-        for (const [cls, v] of [["num", i + 1], ["b", e.bac], ["n", e.nom], ["c", e.categorie],
+        for (const [cls, v] of [["num", i + 1], ["b", (e.bac || "").includes("🎁") ? "CADEAU " + e.bac.replace("🎁", "").trim() : e.bac], ["n", e.nom], ["c", e.categorie],
                                 ["l", e.batch], ["p", e.poids]]) {
           const x = document.createElement("span");
           x.className = cls;
@@ -203,4 +213,19 @@
 
   charger();
   apercu(false);
+
+  // Le planning des commandes: POST /listing/imprimer prints it on "Imprimante Logistique".
+  const exp = $("exp"), planres = $("planres");
+  exp.value = new Date().toLocaleDateString("fr-FR", {day: "2-digit", month: "2-digit"});
+  $("plan").onclick = async () => {
+    $("plan").disabled = true; planres.style.color = ""; planres.textContent = "Impression du planning…";
+    try {
+      const r = await (await fetch("/listing/imprimer", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value})})).json();
+      planres.style.color = r.ok ? "var(--go)" : "var(--bad)";
+      planres.textContent = r.ok ? `Planning imprimé sur ${r.imprimante} : ${r.pages} page(s), poste(s) ${r.postes.join(", ")}.`
+                                 : "Rien n'est imprimé : " + r.problems.join(" ");
+    } catch (e) { planres.style.color = "var(--bad)"; planres.textContent = "Le poste ne répond pas. " + e; }
+    $("plan").disabled = false;
+  };
 </script>

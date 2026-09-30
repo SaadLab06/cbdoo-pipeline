@@ -772,8 +772,24 @@ thead {{ display: table-header-group; }} tr {{ break-inside: avoid; }}
 </style></head><body>
 <div class="bar">N° de l'export : <input value="{e(export)}"
  oninput="document.querySelectorAll('.exp').forEach(s => s.textContent = this.value)">
- <button onclick="print()">Imprimer (Imprimante Logistique)</button></div>
+ <button onclick="imprimer(this)">Imprimer sur l'Imprimante Logistique</button> <span id="imp"></span></div>
 {''.join(parts)}
+<script>
+// Straight to "Imprimante Logistique" through the station (POST /listing/imprimer): no print window.
+// Opened from a file (--listing --out), there is no station: the browser's own print window then.
+async function imprimer(b) {{
+  const out = document.getElementById("imp"), exp = document.querySelector(".bar input").value;
+  b.disabled = true; out.textContent = "Impression…"; out.style.color = "";
+  try {{
+    const r = await (await fetch("/listing/imprimer", {{method: "POST",
+      headers: {{"Content-Type": "application/json"}}, body: JSON.stringify({{export: exp}})}})).json();
+    out.textContent = r.ok ? `Imprimé sur ${{r.imprimante}} : ${{r.pages}} page(s), poste(s) ${{r.postes.join(", ")}}.`
+                           : r.problems.join(" ");
+    out.style.color = r.ok ? "#15803d" : "#b91c1c";
+  }} catch (e) {{ out.textContent = ""; print(); }}
+  b.disabled = false;
+}}
+</script>
 </body></html>"""
 
 

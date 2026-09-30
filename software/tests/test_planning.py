@@ -1,0 +1,112 @@
+"""Le planning des commandes printed straight to "Imprimante Logistique" (cbdoo/planning.py,
+POST /listing/imprimer). The layout is checked with a fake ruler (10 units per character); the
+Windows print itself needs a real printer and is not run here."""
+from fastapi.testclient import TestClient
+
+from cbdoo import api, planning
+
+HEADER = ["Titre", "N°", "Réf", "Qté", "Emplacement", "N° order", "Produit", "", "", "", "", "", ""]
+
+
+def mesure(s):
+    return 10 * len(s)
+
+
+def row(bin_, order, produit="AMNESIA 10g"):
+    return ["Chronopost", "1", f"{bin_}-1", "1", bin_, order, produit, "", "", "", "", "", ""]
+
+
+def textes(page):
+    return [op[3] for op in page if op[0] == "texte"]
+
+
+def test_one_page_per_poste_with_its_title_and_every_cell():
+    postes = {"A": [row("A11", "453640"), row("A12", "453641")], "B": [row("B11", "453650")]}
+    pages = planning.mise_en_page(HEADER, postes, "2", mesure, 2000, 1000, 20)
+    assert [p[0][3] for p in pages] == ["Export 2 - Poste A      2 commande(s)",
+                                        "Export 2 - Poste B      1 commande(s)"]
+    assert "453641" in textes(pages[0]) and "453650" in textes(pages[1])
+    assert "453650" not in textes(pages[0])
+
+
+def test_a_long_poste_goes_over_pages_with_the_header_on_each():
+    rows = [row(f"A{n}", str(453600 + n)) for n in range(11, 41)]
+    pages = planning.mise_en_page(HEADER, {"A": rows}, "3", mesure, 2000, 300, 20)
+    assert len(pages) > 1
+    assert all("Emplacement" in textes(p) for p in pages)
+    orders = [t for p in pages for t in textes(p) if t.isdigit() and len(t) == 6]
+    assert orders == [r[5] for r in rows]   # every order once, in order, none split or lost
+    for p in pages:
+        assert max(op[2] for op in p if op[0] == "texte") < 300
+
+
+def test_a_long_name_wraps_instead_of_being_cut():
+    long = "WeNeed | SOLERO CREAM EDITION TRES LONGUE - 20 grammes"
+    pages = planning.mise_en_page(HEADER, {"A": [row("A11", "1", long)]}, "1", mesure, 700, 1000, 20)
+    cols = planning._colonnes(planning.largeurs_naturelles(HEADER, {"A": [row("A11", "1", long)]},
+                                                           mesure, 4), 700)
+    assert sum(cols) <= 700
+    ops = [op for op in pages[0] if op[0] == "texte"]
+    bits = [op[3] for op in ops if op[3] in long and len(op[3]) > 1 and op[3] != "1"]
+    assert "".join(bits).replace(" ", "") == long.replace(" ", "")
+    xs = sorted({op[1] for op in ops})
+    for op in ops:   # nothing drawn past the next column's start
+        nxt = next((x for x in xs if x > op[1]), 700)
+        assert op[1] + mesure(op[3]) <= nxt
+
+
+def test_narrow_columns_keep_their_width_when_the_table_is_too_wide():
+    cols = planning._colonnes([30, 30, 900, 900], 1000)
+    assert cols[:2] == [30, 30] and sum(cols) <= 1000
+    assert planning._colonnes([100, 300], 800) == [200, 600]   # room to spare: filled in proportion
+
+
+def test_the_printer_is_found_by_its_name_or_the_config(monkeypatch):
+    monkeypatch.setattr(planning.zpl, "windows_printers",
+                        lambda: ["ZDesigner ETIQUETTE CBDOO", "Imprimante Logistique", "PDF"])
+    assert planning.imprimante_logistique() == "Imprimante Logistique"
+    assert planning.imprimante_logistique("HP bureau") == "HP bureau"
+    monkeypatch.setattr(planning.zpl, "windows_printers", lambda: ["PDF"])
+    assert planning.imprimante_logistique() is None
+
+
+def test_the_route_prints_the_sheets_listing_and_says_why_when_it_cannot(monkeypatch):
+    from cbdoo.poste import button
+
+    listing = [HEADER[:7], ["Total"] + [""] * 12, row("A11", "453640"), row("B11", "453650")]
+
+    class Sheet:
+        titles = [button.LISTING_TAB]
+
+        def get(self, tab, cells):
+            return listing
+
+    cfg = {}
+    jobs = []
+    printer = {"nom": "Imprimante Logistique"}
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, cfg, Sheet(), True))
+    monkeypatch.setattr(planning, "imprimante_logistique", lambda voulue="": voulue or printer["nom"])
+
+    def imprimer(nom, header, postes, export):
+        if nom == "en panne":
+            raise RuntimeError("file d'attente hors ligne")
+        jobs.append((nom, len(header), sorted(postes), export))
+        return len(postes)
+
+    monkeypatch.setattr(planning, "imprimer", imprimer)
+    with TestClient(api.app) as c:
+        ok = c.post("/listing/imprimer", json={"export": " 3 "}).json()
+        assert ok == {"ok": True, "imprimante": "Imprimante Logistique", "pages": 2, "postes": ["A", "B"]}
+        assert jobs[-1] == ("Imprimante Logistique", 13, ["A", "B"], "3")
+        assert c.post("/listing/imprimer").json()["ok"] is True
+        assert "/" in jobs[-1][3]                      # no number typed: today's date, as /listing
+        cfg["planning_imprimante"] = "en panne"
+        panne = c.post("/listing/imprimer", json={}).json()
+        assert panne["ok"] is False and "hors ligne" in panne["problems"][0]
+        cfg.clear()
+        printer["nom"] = None
+        absente = c.post("/listing/imprimer", json={}).json()
+        assert absente["ok"] is False and "planning_imprimante" in absente["problems"][0]
+        listing[2:] = []
+        vide = c.post("/listing/imprimer", json={}).json()
+        assert vide["ok"] is False and "Aucune commande" in vide["problems"][0]
