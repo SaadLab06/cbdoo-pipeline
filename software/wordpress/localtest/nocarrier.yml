@@ -1,0 +1,12 @@
+# Throwaway label test: the containers' network has NO way out (internal), so no request can reach
+# Colissimo, Chronopost or GLS, whatever credentials the June dump holds. A hostname blocklist missed
+# any host it did not name; this cannot. Requests to the site go from wpcli to http://wordpress.
+#   docker compose -p cbdoolabeltest -f docker-compose.yml -f <this file> up -d
+networks:
+  default:
+    internal: true
+services:   # images with soap + ftp, built by run.sh from ./Dockerfile
+  wordpress:
+    image: cbdoolabeltest-wp
+  wpcli:
+    image: cbdoolabeltest-cli

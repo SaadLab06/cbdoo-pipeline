@@ -1,213 +1,363 @@
 <?php
 /**
- * CBDOO: expose the carrier label WordPress already has, so the packing bench can
- * print it.
+ * CBDOO: make each order's carrier label ONCE through the shop's own shipping plugin, and hand
+ * the PDF to the label button, which prints it on "ZDesigner EXPÉDITION".
  *
- * WHY THIS EXISTS
- * The shop already books every parcel. Colissimo (the La Poste "lpc" plugin) and
- * Chronopost both call their carrier at checkout and store the result: 13 of 14
- * completed orders sampled on 2026-09-11 already carried a parcel number issued by
- * the carrier (CB585212228FR, 763088781744320547466, and so on).
+ * WHY THROUGH THE PLUGINS
+ * The team makes these labels by hand in wp-admin (Chronopost > Expédition, WooCommerce >
+ * Colissimo, WooCommerce > GLS Étiquettes). This runs the very code those screens run, so the
+ * tracking number, the customer's tracking email and the "Terminée" status land exactly where
+ * they land today. Nothing here talks to a carrier itself.
  *
- * What is missing is only a way to READ that label from outside WordPress. The
- * WooCommerce REST API does not expose it, so the bench cannot print it.
- *
- * THIS MUST NEVER CREATE A SHIPMENT. The parcel is already booked and already billed.
- * Asking a carrier for a label again would book a second one: two tracking numbers,
- * two shipments charged, for one order. Everything below only reads.
+ * NEVER TWICE
+ * None of the three plugins checks whether an order already has a label: a second click books
+ * and bills a second parcel (54 GLS orders were booked 2 or 3 times between March and June
+ * 2026). So this checks first, holds a lock while it books, re-checks under the lock, and only
+ * books an order that is "En cours" with no label yet. Asking again returns the same label.
  *
  * INSTALL
- *   Code Snippets plugin (already installed on cbdoo.fr) > Add New > paste > activate,
- *   "Run snippet everywhere". Then set a long random CBDOO_LABEL_TOKEN in wp-config.php:
+ *   Code Snippets > Add New > paste this file WITHOUT its first line (<?php: Code Snippets adds
+ *   its own) > "Run snippet everywhere" > Activate.
+ *   wp-config.php:  define('CBDOO_LABEL_TOKEN', '<long random string, 20+ characters>');
+ *   The label button sends the same string in the X-Cbdoo-Token header.
  *
- *       define('CBDOO_LABEL_TOKEN', 'paste-a-long-random-string-here');
+ * CALLS: POST https://cbdoo.fr/wp-admin/admin-post.php with header X-Cbdoo-Token
+ *   action=cbdoo_label&do=status&order=453640,453641   JSON per order, changes nothing
+ *   action=cbdoo_label&do=pdf&order=453640             the label already made, never books
+ *   action=cbdoo_label&do=make&order=453640            books once if needed, then the label
+ * A label comes back as raw PDF with X-Cbdoo-Carrier, X-Cbdoo-Tracking and X-Cbdoo-New (1 when
+ * this very call booked it). Anything else is JSON {error, message} with an HTTP error code.
  *
- *   and give the same string to the packing PC as CBDOO_LABEL_TOKEN.
- *
- * CHECK IT
- *   https://cbdoo.fr/wp-json/cbdoo/v1/label?order=453451&token=THE_TOKEN
- *   A label comes back, or a JSON error saying which order and why.
- *
- * IF NOTHING COMES BACK, ADD &probe=1
- *   https://cbdoo.fr/wp-json/cbdoo/v1/label?order=453451&token=THE_TOKEN&probe=1
- *   That returns JSON describing WHERE it looked and what it found: which tables
- *   exist, which meta keys the order carries, how big the stored label is and whether
- *   it is ZPL or PDF. It returns no label bytes and changes nothing.
- *
- *   This exists because the places these plugins keep a label are read off their
- *   source, not off this installation. If a guess below is wrong, the probe says so in
- *   one request instead of costing another round trip through whoever has WP admin.
- *
- * >>> SET THE PLUGIN'S LABEL FORMAT TO ZPL <<<
- * Colissimo's plugin can emit PDF or ZPL. ZPL prints on the Zebra as-is. A PDF has to
- * be rasterised into a picture of a barcode, which scans badly at the depot, and that
- * is the kind of fault nobody notices until parcels start coming back.
+ * admin-post.php and not the REST API: Chronopost only books from an admin request (is_admin()),
+ * and its shipment class only exists after admin_init, which admin-post.php runs first.
  */
 
-add_action('rest_api_init', function () {
-    register_rest_route('cbdoo/v1', '/label', [
-        'methods'             => 'GET',
-        'callback'            => 'cbdoo_get_existing_label',
-        // The token below is the check. Returning true here only means "no WordPress
-        // login required", which is the point: the bench PC is not a logged-in user.
-        'permission_callback' => '__return_true',
-    ]);
-});
+add_action('admin_post_nopriv_cbdoo_label', 'cbdoo_label_route');
+add_action('admin_post_cbdoo_label', 'cbdoo_label_route');
 
-function cbdoo_get_existing_label(WP_REST_Request $req) {
-    $token = defined('CBDOO_LABEL_TOKEN') ? CBDOO_LABEL_TOKEN : '';
-    if (!$token || !hash_equals($token, (string) $req->get_param('token'))) {
-        return new WP_Error('forbidden', 'Bad or missing token', ['status' => 403]);
+class CbdooLabelDie extends Exception {}
+
+function cbdoo_label_route() {
+    try {
+        $token = defined('CBDOO_LABEL_TOKEN') ? (string) CBDOO_LABEL_TOKEN : '';
+        $sent  = isset($_SERVER['HTTP_X_CBDOO_TOKEN']) ? (string) $_SERVER['HTTP_X_CBDOO_TOKEN'] : '';
+        if (strlen($token) < 20 || !hash_equals($token, $sent)) {
+            cbdoo_label_json(403, 'forbidden', 'Bad or missing token.');
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            cbdoo_label_json(405, 'post_only', 'POST only: a link preview or a prefetch must never book a parcel.');
+        }
+
+        $do  = sanitize_key($_POST['do'] ?? '');
+        $ids = array_values(array_filter(array_map('absint', explode(',', (string) ($_POST['order'] ?? '')))));
+        if (!$ids) {
+            cbdoo_label_json(400, 'no_order', 'No order given.');
+        }
+        if ($do === 'status') {
+            cbdoo_label_send_json(200, array_map('cbdoo_label_status', $ids));
+        }
+        if (!in_array($do, ['pdf', 'make'], true) || count($ids) !== 1) {
+            cbdoo_label_json(400, 'bad_request', 'do=status (several orders), do=pdf or do=make (one order).');
+        }
+
+        $order = wc_get_order($ids[0]);
+        if (!$order) {
+            cbdoo_label_json(404, 'no_order', "Unknown order {$ids[0]}.");
+        }
+        $carrier = cbdoo_label_carrier($order);
+        if ($carrier === '') {
+            cbdoo_label_json(422, 'no_carrier', "Order {$ids[0]} does not ship with Chronopost, Colissimo or GLS.");
+        }
+
+        $new = false;
+        if ($do === 'make' && !cbdoo_label_booked($order, $carrier)) {
+            $new   = cbdoo_label_make($order, $carrier);
+            $order = wc_get_order($order->get_id());
+        }
+
+        $bytes = cbdoo_label_bytes($order, $carrier);
+        if ($bytes === null) {
+            if (cbdoo_label_booked($order, $carrier)) {
+                $screen = ['colissimo' => 'WooCommerce > Colissimo', 'chronopost' => 'Chronopost > Expédition',
+                           'gls' => 'WooCommerce > GLS Étiquettes'][$carrier];
+                cbdoo_label_json(409, 'no_stored_label', "Order {$ids[0]} is booked with $carrier but its label "
+                    . "could not be read back: reprint it from $screen.");
+            }
+            cbdoo_label_json(404, 'not_booked', "Order {$ids[0]} has no $carrier label yet.");
+        }
+
+        status_header(200);
+        nocache_headers();
+        header('Content-Type: ' . (strncmp($bytes, '%PDF-', 5) === 0 ? 'application/pdf' : 'text/plain; charset=utf-8'));
+        header('X-Cbdoo-Carrier: ' . $carrier);
+        header('X-Cbdoo-Tracking: ' . cbdoo_label_tracking($order, $carrier));
+        header('X-Cbdoo-New: ' . ($new ? '1' : '0'));
+        header('Content-Length: ' . strlen($bytes));
+        echo $bytes;
+        exit;
+    } catch (Throwable $e) {
+        cbdoo_label_json(500, 'crash', get_class($e) . ': ' . $e->getMessage());
     }
-
-    $probe    = (bool) $req->get_param('probe');
-    $order_no = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $req->get_param('order'));
-    if ($order_no === '') {
-        return new WP_Error('bad_order', 'No order given', ['status' => 400]);
-    }
-
-    $order = wc_get_order($order_no);
-    if (!$order) {
-        return new WP_Error('no_order', "Unknown order $order_no", ['status' => 404]);
-    }
-
-    if ($probe) {
-        return rest_ensure_response(cbdoo_probe($order));
-    }
-
-    $label = cbdoo_find_label_bytes($order);
-    if ($label === null) {
-        // Explicit, and NOT an attempt to make one. If no label exists the parcel was
-        // never booked, and that is a question for whoever handles shipping, not
-        // something to paper over by booking it twice from here.
-        return new WP_Error(
-            'no_label',
-            "No label stored for order $order_no. It has not been booked with a carrier.",
-            ['status' => 404]
-        );
-    }
-
-    // Raw bytes, no JSON wrapper: the bench spools these straight at the printer.
-    header('Content-Type: ' . $label['type']);
-    header('Content-Length: ' . strlen($label['bytes']));
-    echo $label['bytes'];
-    exit;
 }
 
-/**
- * Look for a label the shipping plugins have already stored.
- *
- * Each plugin keeps it somewhere different, so this tries the known places and gives
- * up honestly rather than inventing anything. Add a branch here if a carrier is added.
- */
-function cbdoo_find_label_bytes(WC_Order $order) {
-    $id = $order->get_id();
+function cbdoo_label_carrier(WC_Order $order) {
+    foreach ($order->get_shipping_methods() as $item) {
+        $method = $item->get_method_id();
+        if (strpos($method, 'chrono') === 0) {
+            return 'chronopost';
+        }
+        if (strpos($method, 'lpc_') === 0) {
+            return 'colissimo';
+        }
+        if (strpos($method, 'gls_') === 0) {
+            return 'gls';
+        }
+    }
+    return '';
+}
 
-    // --- Colissimo (La Poste "lpc" plugin) -------------------------------------
-    // It keeps outward labels in its own table, keyed by order.
+/** Where each plugin leaves its trace once an order is booked. */
+function cbdoo_label_booked(WC_Order $order, $carrier) {
     global $wpdb;
-    $table = $wpdb->prefix . 'lpc_outward_labels';
-    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table)) === $table) {
-        $row = $wpdb->get_row($wpdb->prepare(
-            "SELECT label, label_format FROM $table WHERE order_id = %d ORDER BY id DESC LIMIT 1",
-            $id
-        ));
-        if ($row && $row->label) {
-            $fmt = strtolower((string) $row->label_format);
-            return [
-                'bytes' => $row->label,
-                'type'  => ($fmt === 'pdf') ? 'application/pdf' : 'text/plain',
-            ];
-        }
+    switch ($carrier) {
+        case 'colissimo':
+            return (string) $order->get_meta('lpc_outward_parcel_number') !== '';
+        case 'chronopost':
+            return !empty($order->get_meta('_shipment_datas'));
+        case 'gls':
+            return (bool) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->prefix}woocommerce_gls_label WHERE order_id = %d", $order->get_id()));
+    }
+    return false;
+}
+
+function cbdoo_label_tracking(WC_Order $order, $carrier) {
+    global $wpdb;
+    switch ($carrier) {
+        case 'colissimo':
+            return (string) $order->get_meta('lpc_outward_parcel_number');
+        case 'chronopost':
+            $last = cbdoo_label_last_chrono($order);
+            return (string) ($last['_parcels'][0]['_skybill_number'] ?? ($last['_reservation_number'] ?? ''));
+        case 'gls':
+            return (string) $wpdb->get_var($wpdb->prepare(
+                "SELECT shipping_number FROM {$wpdb->prefix}woocommerce_gls_label WHERE order_id = %d ORDER BY id DESC LIMIT 1",
+                $order->get_id()));
+    }
+    return '';
+}
+
+/** The newest Chronopost shipment: an order booked twice by hand keeps both, the last one wins. */
+function cbdoo_label_last_chrono(WC_Order $order) {
+    $datas = $order->get_meta('_shipment_datas');
+    return is_array($datas) && $datas ? end($datas) : [];
+}
+
+function cbdoo_label_status($id) {
+    $order = wc_get_order($id);
+    if (!$order) {
+        return ['id' => $id, 'error' => 'no_order'];
+    }
+    $carrier = cbdoo_label_carrier($order);
+    $created = $order->get_date_created();
+    return [
+        'id'       => $order->get_id(),
+        'number'   => $order->get_order_number(),
+        'status'   => $order->get_status(),
+        'carrier'  => $carrier,
+        'created'  => $created ? $created->date('c') : '',
+        'booked'   => $carrier !== '' && cbdoo_label_booked($order, $carrier),
+        'tracking' => $carrier !== '' ? cbdoo_label_tracking($order, $carrier) : '',
+    ];
+}
+
+/** Book one order, once. Returns true when this call booked it; exits with an error otherwise. */
+function cbdoo_label_make(WC_Order $order, $carrier) {
+    if (!$order->has_status('processing')) {
+        cbdoo_label_json(409, 'not_en_cours', "Order {$order->get_id()} is \"{$order->get_status()}\": only "
+            . '"En cours" orders are booked.');
     }
 
-    // --- Chronopost -------------------------------------------------------------
-    // Its plugin stores shipment data on the order; the label is usually a file.
-    $shipments = $order->get_meta('_shipment_datas');
-    if (is_array($shipments)) {
-        foreach ($shipments as $s) {
-            foreach (['_label_path', '_label_file', '_pdf_path'] as $k) {
-                if (!empty($s[$k]) && file_exists($s[$k])) {
-                    $bytes = file_get_contents($s[$k]);
-                    $isPdf = substr($bytes, 0, 5) === '%PDF-';
-                    return ['bytes' => $bytes,
-                            'type'  => $isPdf ? 'application/pdf' : 'text/plain'];
-                }
+    $lock = 'cbdoo_label_lock_' . $order->get_id();
+    if (!add_option($lock, time(), '', false)) {
+        if (time() - (int) get_option($lock) < 300) {
+            cbdoo_label_json(409, 'busy', "Order {$order->get_id()} is being booked by another request.");
+        }
+        update_option($lock, time(), false);  // a request that died holding it, 5 minutes ago
+    }
+    try {
+        // Under the lock, from the database: a request that just finished must not be booked again.
+        $order = wc_get_order($order->get_id());
+        if (cbdoo_label_booked($order, $carrier)) {
+            return false;
+        }
+        $error = call_user_func('cbdoo_label_make_' . $carrier, $order);
+    } catch (Throwable $e) {
+        $error = get_class($e) . ': ' . $e->getMessage();
+    } finally {
+        delete_option($lock);
+    }
+    if ($error !== '') {
+        cbdoo_label_json(502, $carrier, $error);
+    }
+    return true;
+}
+
+/** WooCommerce > Colissimo, bulk "Generate outward labels": the same call, one order. */
+function cbdoo_label_make_colissimo(WC_Order $order) {
+    if (!class_exists('LpcRegister')) {
+        return 'The Colissimo plugin is not active.';
+    }
+    if (LpcRegister::get('labelGenerationOutward')->generate($order, ['items' => $order->get_items()], true)) {
+        return '';
+    }
+    $failed = get_option('lpc_orders_outward_parcel_failed', []);
+    return (string) ($failed[$order->get_order_number()]['message'] ?? 'Colissimo refused the label.');
+}
+
+/** Chronopost > Expédition, "Générer l'étiquette" with 0.1 kg, as the team does it. */
+function cbdoo_label_make_chronopost(WC_Order $order) {
+    if (!class_exists('Chronopost_Webservice')) {
+        return 'The Chronopost plugin is not active.';
+    }
+    $item   = current($order->get_shipping_methods());
+    $method = $item->get_method_id();
+
+    // The weight typed on the screen. The other sizes are the plugin's own defaults.
+    $order->update_meta_data('_parcels_dimensions', wp_json_encode(
+        ['1' => ['weight' => '0.1', 'length' => '1', 'height' => '1', 'width' => '1']]));
+
+    // Saturday: what the team's NON then OUI does. In the plugin's Saturday window the screen
+    // shows "Oui", but the plugin only reads a value somebody saved, so without the toggle it
+    // would not ask for Saturday delivery. Outside the window nobody touches it: neither do we.
+    if ($order->get_meta('_ship_on_saturday') === ''
+        && $order->get_meta('_ship_on_saturday_user_defined') !== 'yes'
+        && chrono_get_method_settings($method, $item->get_instance_id(), 'deliver_on_saturday') === 'yes'
+        && !chrono_is_shipping_methods_without_saturday($method)
+        && chrono_is_sending_day()) {
+        $order->update_meta_data('_ship_on_saturday', 'yes');
+    }
+    $order->save();
+
+    $ws    = new Chronopost_Webservice();
+    $datas = $ws->saveAndCreateShipmentLabel($order);
+    if (!$datas || isset($datas['error'])) {
+        $why = trim(wp_strip_all_tags((string) $ws->admin_notice));
+        return $why !== '' ? $why : 'Chronopost refused the label.';
+    }
+
+    // The shop's Chronopost button then marks the order Terminée (a local patch in the plugin).
+    $order = wc_get_order($order->get_id());
+    if (!$order->has_status('completed')) {
+        $order->update_status('completed', 'Chronopost label printed');
+    }
+    return '';
+}
+
+/** WooCommerce > GLS Étiquettes, one order, with what that screen posts for it. */
+function cbdoo_label_make_gls(WC_Order $order) {
+    // The plugin's own $gls_admin_order_label is a local of its init method, never a global: make
+    // one. Its constructor only reads settings on the GLS page; generate_label() loads its own.
+    if (!class_exists('WC_Gls_Admin_Order_Label')) {
+        return 'The GLS plugin is not active.';
+    }
+    $gls_admin_order_label = new WC_Gls_Admin_Order_Label();
+    $item = current($order->get_shipping_methods());
+    $post = [   // views/templates/admin/order-label-step3.php
+        'order'                 => (string) $order->get_id(),
+        'local_print'           => '0',
+        'weight'                => ['0.1'],
+        'gls_service'           => $item->get_method_id(),
+        'delivery_date'         => date('Y-m-d'),
+        'mobile'                => '',   // the plugin then takes the relay mobile or the billing phone
+        'reference1'            => (string) $order->get_id(),
+        'reference2'            => '',
+        'gls_label_single_type' => '',
+        '_wpnonce'              => wp_create_nonce('gls-admin-ajax-request'),
+    ];
+
+    // The plugin answers with wp_die(json): catch it instead of letting it end the request.
+    $handler  = function () {
+        return function ($message) {
+            throw new CbdooLabelDie(is_scalar($message) ? (string) $message : '');
+        };
+    };
+    $handlers = ['wp_die_handler', 'wp_die_ajax_handler', 'wp_die_json_handler', 'wp_die_xml_handler'];
+    $saved    = [$_POST, $_REQUEST];
+    $_POST    = $post;
+    $_REQUEST = $post;
+    foreach ($handlers as $h) {
+        add_filter($h, $handler, 999);
+    }
+    $raw = '';
+    try {
+        $gls_admin_order_label->generate_label();
+    } catch (CbdooLabelDie $e) {
+        $raw = $e->getMessage();
+    } finally {
+        foreach ($handlers as $h) {
+            remove_filter($h, $handler, 999);
+        }
+        [$_POST, $_REQUEST] = $saved;
+    }
+
+    $res = json_decode($raw);
+    if (!is_object($res)) {
+        return 'GLS gave no answer (see the GLS log in the plugin folder).';
+    }
+    if (!empty($res->hasError)) {
+        $why = trim(wp_strip_all_tags((string) $res->errors));
+        return $why !== '' ? $why : 'GLS refused the label.';
+    }
+    $pdf = $res->data->labels[0] ?? '';
+    if ($pdf === '') {
+        return 'GLS booked the parcel but sent no label: reprint it from WooCommerce > GLS Étiquettes.';
+    }
+    // GLS never keeps the label. Keep it here, so a reprint never books a second parcel.
+    $order = wc_get_order($order->get_id());
+    $order->update_meta_data('_cbdoo_gls_label', $pdf);
+    $order->save();
+    return '';
+}
+
+/** The label bytes, only ever read: never books. */
+function cbdoo_label_bytes(WC_Order $order, $carrier) {
+    switch ($carrier) {
+        case 'colissimo':
+            $tracking = (string) $order->get_meta('lpc_outward_parcel_number');
+            if ($tracking === '' || !class_exists('LpcRegister')) {
+                return null;
             }
-        }
+            $label = LpcRegister::get('outwardLabelDb')->getLabelFor($tracking);
+            return !empty($label['label']) ? $label['label'] : null;
+        case 'chronopost':
+            $last = cbdoo_label_last_chrono($order);
+            $ref  = (string) ($last['_reservation_number'] ?? ($last['_parcels'][0]['_skybill_number'] ?? ''));
+            if ($ref === '' || !class_exists('Chronopost_Shipment')) {
+                return null;
+            }
+            // The plugin's own reprint: its cached PDF, or the existing reservation read back.
+            try {
+                $file = (new Chronopost_Shipment())->getShipmentLabel($ref);
+            } catch (Throwable $e) {
+                return null;   // Chronopost unreachable: "reprint it by hand", never a new booking
+            }
+            return is_file($file) ? file_get_contents($file) : null;
+        case 'gls':
+            $b64 = (string) $order->get_meta('_cbdoo_gls_label');
+            return $b64 !== '' ? base64_decode($b64) : null;
     }
-
-    // --- anything stored plainly on the order ----------------------------------
-    foreach (['_cbdoo_label_zpl', '_label_zpl', '_wc_shipping_label'] as $k) {
-        $v = $order->get_meta($k);
-        if (!empty($v)) {
-            return ['bytes' => $v, 'type' => 'text/plain'];
-        }
-    }
-
     return null;
 }
 
-/**
- * Say where a label would have been found, without returning one.
- *
- * Read-only and deliberately chatty: the point is to answer "is the guess in
- * cbdoo_find_label_bytes() right on THIS installation" in a single request.
- */
-function cbdoo_probe(WC_Order $order) {
-    global $wpdb;
-    $id  = $order->get_id();
-    $out = [
-        'order_id'   => $id,
-        'status'     => $order->get_status(),
-        'shipping'   => $order->get_shipping_method(),
-        'tables'     => [],
-        'meta_keys'  => [],
-        'found'      => false,
-    ];
+function cbdoo_label_json($code, $error, $message) {
+    cbdoo_label_send_json($code, ['error' => $error, 'message' => $message]);
+}
 
-    // Which of the shipping plugins' tables actually exist here.
-    foreach ([$wpdb->prefix . 'lpc_outward_labels',
-              $wpdb->prefix . 'lpc_inward_labels'] as $t) {
-        $exists = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $t)) === $t);
-        $out['tables'][$t] = $exists ? 'exists' : 'missing';
-        if (!$exists) {
-            continue;
-        }
-        $out['tables'][$t . ' :columns'] = $wpdb->get_col("DESC $t", 0);
-        $row = $wpdb->get_row($wpdb->prepare(
-            "SELECT * FROM $t WHERE order_id = %d ORDER BY id DESC LIMIT 1", $id
-        ), ARRAY_A);
-        if ($row) {
-            foreach ($row as $k => $v) {
-                // Never echo the label itself: describe it.
-                $out['tables'][$t . " :row.$k"] = is_string($v) && strlen($v) > 60
-                    ? strlen($v) . ' bytes, starts ' . substr($v, 0, 12)
-                    : $v;
-            }
-        } else {
-            $out['tables'][$t . ' :row'] = "no row for order $id";
-        }
-    }
-
-    // Every meta key on the order, so a label kept somewhere unexpected still shows up.
-    foreach ($order->get_meta_data() as $m) {
-        $d = $m->get_data();
-        $v = $d['value'];
-        $out['meta_keys'][$d['key']] = is_scalar($v)
-            ? (strlen((string) $v) > 60 ? strlen((string) $v) . ' bytes' : $v)
-            : gettype($v);
-    }
-
-    $label = cbdoo_find_label_bytes($order);
-    if ($label !== null) {
-        $out['found']  = true;
-        $out['bytes']  = strlen($label['bytes']);
-        $out['type']   = $label['type'];
-        // The one thing the bench needs to know before it prints anything.
-        $out['format'] = (substr($label['bytes'], 0, 5) === '%PDF-') ? 'PDF (set the '
-            . 'plugin to ZPL)' : (strpos(substr($label['bytes'], 0, 400), '^XA') !== false
-            ? 'ZPL (ready to print)' : 'unrecognised');
-    }
-    return $out;
+function cbdoo_label_send_json($code, $data) {
+    status_header($code);
+    nocache_headers();
+    header('Content-Type: application/json; charset=utf-8');
+    echo wp_json_encode($data);
+    exit;
 }
