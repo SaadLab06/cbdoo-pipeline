@@ -387,8 +387,23 @@ def dpi_du_pilote(cible: str | None) -> int:
 
 
 def _texte(s) -> str:
-    """What gets printed: "A13🎁" prints "A13", as it does in ZDesigner today."""
+    """Printable text only: emoji and the like are dropped ("A13🎁" is "A13")."""
     return "".join(c for c in str(s if s is not None else "") if ord(c) < 0x2000).strip()
+
+
+CADEAU = "🎁"   # the 🎁 the sheet puts on a gift bag's bin, "B11🎁"
+
+
+def _champ(nom: str, valeur) -> str:
+    """A field's printed text. A gift bag's 🎁 was only a speck next to the bin (Saad's photo,
+    2026-09-30: "CADEAU must be written somewhere"): it prints as the word, left of the bin,
+    so the bin itself stays where the packer looks for it."""
+    txt = _texte(valeur)
+    if nom == "ddm" and txt and not txt.upper().startswith("DDM"):
+        return f"DDM : {txt}"
+    if nom == "bac" and txt and CADEAU in str(valeur):
+        return f"CADEAU {txt}"
+    return txt
 
 
 def _police(nom: str, pt: float, dpi: int, variation: str | None = None):
@@ -413,9 +428,7 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI):
     W, H = round(DOYPACK[0] * d), round(DOYPACK[1] * d)
     img = Image.new("L", (W, H), 0)                        # 0 = blank, 255 = ink
     for nom, c in CHAMPS.items():
-        txt = _texte(e.get(nom))
-        if nom == "ddm" and txt and not txt.upper().startswith("DDM"):
-            txt = f"DDM : {txt}"
+        txt = _champ(nom, e.get(nom))
         if not txt:
             continue
         f = _police(c["police"], c["pt"], dpi, c.get("variation"))

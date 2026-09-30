@@ -383,6 +383,17 @@ def test_doypack_fields_match_the_team_zebradesigner_file():
         assert abs(cx - c["x"]) < 0.8 and abs((box[1] + box[3]) / 2 / d - c["y"]) < 0.6, n
 
 
+@pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\bahnschrift.ttf"), reason="Windows fonts")
+def test_a_gift_bag_says_cadeau_left_of_its_bin():
+    # Saad's photo, 2026-09-30: the sheet's "B11🎁" printed as a speck, or not at all.
+    assert zpl._champ("bac", "B11🎁") == "CADEAU B11" and zpl._champ("bac", "B11") == "B11"
+    d = zpl.EQUIPE_DPI / 25.4
+    plain = zpl.image_sachet({"bac": "B11"}).point(lambda v: 255 - v).getbbox()
+    gift = zpl.image_sachet({"bac": "B11🎁"}).point(lambda v: 255 - v).getbbox()
+    assert gift[2] == plain[2] and gift[0] < plain[0] - 10 * d   # the bin where it was, the word left of it
+    assert gift[3] / d < 8.0     # clear of the pre-printed CBDOO letters, about 9 mm down
+
+
 def test_doypacks_print_one_label_per_sticker_with_the_qr():
     job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 74 x 58
     assert job.count("^XA") == job.count("^XZ") == job.count("^GFA,") == 3
