@@ -52,7 +52,7 @@ bin, pedal takes a full 4K still). A new Setup installs over the old one: no uni
 
 ## Catherine
 
-- [ ] Tailscale on the laptop (CBDOO account), `"C:\Program Files\Tailscale\tailscale.exe" funnel --bg 8001`,
+- [x] (done, Saad, confirmed 2026-09-30) Tailscale on the laptop (CBDOO account), `"C:\Program Files\Tailscale\tailscale.exe" funnel --bg 8001`,
       "Disable key expiry", copy her link from card 6 (never a screenshot), reboot test.
 
 ## Labels ("Étiquettes du jour", read only on the real sheet)
