@@ -680,6 +680,10 @@ def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
         assert again["ok"] is False and "déjà" in again["problems"][0] and len(runs) == 2
         info = c.get("/etiquettes/export").json()
         assert (info["version"], info["deja"], info["premier_bac"]) == ("A", 2, "A13")
+        assert 0 <= info["age_min"] < 5   # the export was written moments ago: the page does not lock
+        old = os.path.getmtime(tmp_path / "export.xlsx") - 45 * 60
+        os.utime(tmp_path / "export.xlsx", (old, old))
+        assert c.get("/etiquettes/export").json()["age_min"] >= 45   # past 30: the page locks until « Actualiser »
     journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
     assert journal[0].startswith("date;export;commande") and len(journal) == 1 + 2 + 2 + 2
     assert "annulée" in journal[1] and journal[-1].endswith(";à vérifier;fichier écrit")

@@ -24,6 +24,11 @@
   #res.ok { background:var(--go-bg); color:var(--go); }
   #res.bad { background:var(--bad-bg); color:var(--bad); }
   #res ul { margin:.4rem 0 0; padding-left:1.2rem; }
+  #actualiser { font-size:1rem; font-weight:600; padding:.5rem 1.2rem; border-radius:10px; background:#fff;
+                color:var(--fg); border:2px solid #cbd5e1; }
+  #alerte { margin:0; max-width:640px; width:100%; border-radius:12px; padding:.8rem 1.2rem;
+            background:#fff7ed; color:#9a3412; font-weight:600; text-align:center; }
+  #alerte[hidden] { display:none; }
   #bac { font-size:1.3rem; }
   #bac input { font:inherit; font-weight:700; width:5ch; padding:.2rem .4rem; text-transform:uppercase; }
 
@@ -61,6 +66,8 @@
   <a href="/listing" target="_blank">voir</a></p>
 <p id="planres"></p>
 <p class="aide" id="aide">Lecture de l'export…</p>
+<button id="actualiser" type="button">↻ Actualiser</button>
+<p id="alerte" hidden></p>
 <label id="bac" hidden>Premier bac : <input id="premier" size="5" autocomplete="off"></label>
 <button id="go" disabled>Étiquettes du jour</button>
 <div id="res"></div>
@@ -78,9 +85,34 @@
         aide = document.getElementById("aide"), bac = document.getElementById("bac"),
         premier = document.getElementById("premier");
   let versionA = false;
+  // What the page read can go stale: it stays open between exports (Saad, 2026-09-30). A read
+  // older than 10 min, or an export older than 30 min, locks « Étiquettes du jour » until
+  // « Actualiser ». An old export someone refreshed and still sees is allowed (exported a while
+  // ago on purpose), with the warning kept.
+  const EXPORT_VIEUX = 30, PAGE_VIEILLE = 10;   // minutes
+  const alerte = document.getElementById("alerte");
+  let lu = 0, pret = false, occupe = false, cetExport = "", accepte = "", age = 0, heure = "";
+  function verrou() {
+    const depuis = lu ? (Date.now() - lu) / 60000 : 0;
+    const vieux = versionA && cetExport && age + depuis >= EXPORT_VIEUX;
+    let pourquoi = "";
+    if (lu && depuis >= PAGE_VIEILLE) {
+      pourquoi = `Page ouverte depuis plus de ${PAGE_VIEILLE} min : cliquez sur « Actualiser » avant de continuer.`;
+    } else if (vieux && accepte !== cetExport) {
+      pourquoi = `L'export date de ${heure} (il y a ${Math.floor(age + depuis)} min). Nouvelles commandes ? ` +
+                 "Refaites l'export WooCommerce, puis « Actualiser ». Sinon « Actualiser » pour continuer avec celui-ci.";
+    }
+    alerte.textContent = pourquoi || (vieux ? `Export de ${heure} (il y a ${Math.floor(age + depuis)} min) : ` +
+                                              "vérifiez que c'est bien le bon." : "");
+    alerte.hidden = !alerte.textContent;
+    go.disabled = !pret || occupe || !!pourquoi;
+  }
+  setInterval(verrou, 15000);
+  document.addEventListener("visibilitychange", verrou);
   // Version A (Lukas's spec): the export is picked in Downloads and pasted by the button, the
   // first bin is proposed, Entrée accepts it. Version B: the team pastes by hand, as today.
-  async function charger() {
+  async function charger(explicite = false) {
+    pret = false; verrou();
     try {
       const r = await (await fetch("/etiquettes/export")).json();
       versionA = r.version === "A";
@@ -90,7 +122,7 @@
                            "le premier bac. Ensuite, cliquer ici.";
       } else if (!r.export) {
         aide.textContent = "D'abord : WooCommerce > Commandes > cocher les « En cours » non exportées > " +
-                           "Actions groupées > Exporter en XLSX. Puis recharger cette page.";
+                           "Actions groupées > Exporter en XLSX. Puis « Actualiser ».";
         montrer("bad", "Aucun export trouvé.", r.problems);
         return;
       } else {
@@ -100,13 +132,18 @@
         bac.hidden = false;
         premier.value = r.premier_bac;
         premier.focus(); premier.select();
+        cetExport = `${r.export}|${r.heure}`; age = r.age_min || 0; heure = r.heure.split(" ").pop();
+        if (explicite && age >= EXPORT_VIEUX) accepte = cetExport;
       }
-      go.disabled = false;
+      lu = Date.now(); pret = true;
     } catch (e) {
       montrer("bad", "Le poste ne répond pas.", [String(e)]);
-      go.disabled = false;   // a click retries: version A re-reads everything anyway
+      lu = Date.now(); pret = true;   // a click retries: version A re-reads everything anyway
+    } finally {
+      verrou();
     }
   }
+  document.getElementById("actualiser").onclick = () => { charger(true); apercu(false); };
   premier.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
   function montrer(cls, titre, lignes) {
     res.className = cls;
@@ -120,7 +157,9 @@
   }
   go.onclick = async () => {
     if (versionA && !premier.value.trim()) { premier.focus(); return; }
-    go.disabled = true; res.className = "";
+    verrou();
+    if (go.disabled) return;   // Entrée in the bin field on a locked page
+    occupe = true; verrou(); res.className = "";
     res.textContent = versionA ? "Envoi dans la feuille, puis calcul (jusqu'à 2 minutes)…"
                                : "Lecture de la feuille…";
     try {
@@ -136,7 +175,7 @@
     } catch (e) {
       montrer("bad", "Le poste ne répond pas.", [String(e)]);
     }
-    go.disabled = false;
+    occupe = false; verrou();
     if (res.className === "ok") apercu(true);          // the new file, not yet printed
     if (versionA && res.className === "ok") charger();   // "déjà faites" now counts this run
   };

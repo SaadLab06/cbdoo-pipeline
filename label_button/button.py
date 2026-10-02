@@ -424,6 +424,22 @@ def _category(row) -> tuple:
     return (UNPLACED, f"{type1}|{type2}")
 
 
+def type_label(type1, type2) -> str:
+    """The doypack label's middle line, from the two "Catégorie de produit" columns (Lukas,
+    2026-09-30): "AAAA+" without "CBD", "Hydroponique" for hydro, plain "CBD" for fleur, résine
+    and small bud. What he did not list prints the sub-type as ZDesigner did ("TRIM", "CBN-CBD",
+    "CBG"); none, nothing (never "Fleur": a gift row often has no sub-type)."""
+    t1, t2 = norm(type1), norm(type2)
+    if "AAAA" in t1 or "AAAA" in t2:   # a WeNeed box's bags carry it in type 2
+        return "AAAA+"
+    if "HYDRO" in t2:
+        return "Hydroponique"
+    if "SMALL" in t2:
+        return "CBD"
+    t2 = cell_text(type2).strip()
+    return "" if t2 in MISSING else t2
+
+
 def _grams(weight) -> float:
     try:
         return float(str(weight).replace(",", "."))
@@ -505,7 +521,9 @@ def build_labels(report, kdo, boxes, box_suffixes=None):
 # --------------------------------------------------------------------------------------
 
 NOTE_COL = 3                # "Customer Note" in the export
-PRODUCT_DB_TAB = "Sheet70"  # the sheet's IMPORTRANGE of the product base: batch, VT, types, name, DDM
+# The sheet's IMPORTRANGE of the product base: batch, VT, types, name, DDM. It was "Sheet70" until
+# it was renamed on 2026-09-30 (real sheet and copy); the old name is still accepted.
+PRODUCT_DB_TAB = "Report note -Base de donnée produit -"
 SAV = re.compile(r"(?:^|[;.!?|\n])\s*(ajouter|[ée]chantillon|[ée]change|retirer)\s+"
                  r"(?:(\d+)\s*[×x]\s*)?(?:(\d+)\s*g\s+)?([^;.!?|\n\u2014]+)", re.IGNORECASE)
 
@@ -541,7 +559,8 @@ def order_notes(export_rows) -> dict[str, str]:
 def read_products(sheet) -> dict:
     """{product key: [batch, VT, type 1, type 2, name, DDM]}, the first row of each product."""
     out = {}
-    for r in sheet.get(resolve_tab(sheet.titles, PRODUCT_DB_TAB), "A2:F"):
+    tab = "Sheet70" if "Sheet70" in sheet.titles and PRODUCT_DB_TAB not in sheet.titles else PRODUCT_DB_TAB
+    for r in sheet.get(resolve_tab(sheet.titles, tab), "A2:F"):
         r = [cell_text(v) for v in pad(r, 6)]
         if r[4]:
             out.setdefault(product_key(r[4]), r)
@@ -861,10 +880,21 @@ def listing_html(header, postes, export: str) -> str:
     """One printable page: Ctrl+P once prints every poste (A4 landscape, a new page per poste,
     "Export <n> - Poste X" on top). The export number is typed once at the top of the screen."""
     e = html.escape
-    head = "".join(f"<th>{e(h)}</th>" for h in header)
+    vis = [i for i, h in enumerate(header) if cell_text(h).strip()]   # the team's print leaves the "A11-4" column out
+    qty = {i for i in vis if norm(header[i]).startswith("QUANTIT")}
+    head = "".join(f"<th>{e(header[i])}</th>" for i in vis)
+
+    def cell(r, i):
+        big = i in qty and _qty(r[i]) > 1
+        return f'<td class="q2">{e(r[i])}</td>' if big else f"<td>{e(r[i])}</td>"
+
     parts = []
     for poste, rows in postes.items():
-        body = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in rows)
+        body, grey, before = [], False, None   # the first order grey, as on the team's print
+        for r in rows:
+            grey, before = (grey if r[5] == before else not grey), r[5]
+            body.append(f'<tr class="{"g" if grey else ""}">' + "".join(cell(r, i) for i in vis) + "</tr>")
+        body = "".join(body)
         orders = len({r[5] for r in rows})
         parts.append(f'<section><h1>Export <span class="exp">{e(export)}</span> - Poste {e(poste)}'
                      f'<small>{orders} commande(s)</small></h1>'
@@ -874,13 +904,16 @@ def listing_html(header, postes, export: str) -> str:
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Listing de commandes</title>
 <style>
 @page {{ size: A4 landscape; margin: 12mm; }}
-body {{ font: 10px Arial, sans-serif; margin: 0; }}
+body {{ font: 10pt Arial, sans-serif; margin: 0; }}
 .bar {{ padding: 10px; background: #eee; font-size: 14px; }}
 .bar input {{ font-size: 14px; width: 12em; }}
 section {{ break-after: page; }} section:last-child {{ break-after: auto; }}
-h1 {{ font-size: 15px; margin: 6px 0; }} h1 small {{ font-weight: normal; margin-left: 12px; }}
+h1 {{ font-size: 16pt; margin: 6px 0; }} h1 small {{ font-weight: normal; margin-left: 12px; }}
 table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ border: 1px solid #999; padding: 2px 4px; text-align: left; vertical-align: top; }}
+th, td {{ border: 1px solid #666; padding: 3px 5px; text-align: left; vertical-align: top; }}
+th {{ background: #c8c8c8; }} tr.g td {{ background: #f3f3f3; }}
+td.q2 {{ background: #3c3c3c !important; color: #fff; font-weight: bold; }}
+* {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
 thead {{ display: table-header-group; }} tr {{ break-inside: avoid; }}
 @media print {{ .bar {{ display: none; }} }}
 </style></head><body>

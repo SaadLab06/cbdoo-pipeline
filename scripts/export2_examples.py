@@ -28,7 +28,7 @@ def a_imprimer(labels):
     """The label rows as the Zebra gets them (api._etiquettes_du_fichier): one per bag."""
     out = []
     for row in labels:
-        e = {"bac": row[0], "nom": row[7], "categorie": row[6], "batch": row[3],
+        e = {"bac": row[0], "nom": row[7], "categorie": lb.type_label(row[4], row[6]), "batch": row[3],
              "poids": row[8], "ddm": row[9]}
         out += [e] * max(1, lb._qty(row[2] or 1))
     return out

@@ -7,6 +7,7 @@ French, short, tables and pictures (client doc format).
 """
 from pathlib import Path
 
+import fitz   # PyMuPDF: page 1 of the planning PDF becomes the doc's picture
 from docx import Document
 from docx.shared import Mm, Pt, RGBColor
 
@@ -98,6 +99,8 @@ puce("Il écrit EXPORT ETIQUETTE.xlsx dans « Étiquettes du jour » sur le bure
 head("4. Les étiquettes doypack qui sortent")
 puce("Ordre : Résines, CBD, Hydro, AAAA+, Small bud (TRIM, CBN, CBG ensuite), puis par variété, "
      "puis par grammage (1g, 4g, 10g).")
+puce("Ligne du milieu : « AAAA+ », « Hydroponique » pour l'hydro, « CBD » pour fleur, résine et "
+     "small bud ; TRIM, CBN-CBD et CBG comme avant.")
 puce("Sachet cadeau : « CADEAU A24 » à gauche du bac.")
 puce("Quantité 2 sur une ligne = 2 étiquettes.")
 puce("Une ligne sans batch ou sans catégorie bloque tout : rien ne part à moitié.")
@@ -106,8 +109,11 @@ image("png/Export2_etiquettes_page1.png", 178,
       "réelle 74 x 58 mm ; en gris ce qui est déjà imprimé sur le sachet).")
 
 head("5. Le planning des commandes (listing par poste)")
+plan = ROOT / "pdf/Export2_planning_exemple.pdf"
+if plan.exists():   # 110 dpi: the size the page was laid out with on 2026-09-30
+    fitz.open(plan)[0].get_pixmap(dpi=110).save(ROOT / "png/Export2_planning_page1.png")
 image("png/Export2_planning_page1.png", 178,
-      "Exemple réel : la page du poste A, telle qu'elle sort sur l'Imprimante Logistique (A4 paysage).")
+      "Exemple réel : la première page, telle qu'elle sort sur l'Imprimante Logistique (A4 paysage).")
 
 head("6. Deux choses à faire de votre côté")
 table([["#", "À faire", "Pourquoi"],

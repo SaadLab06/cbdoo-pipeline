@@ -55,6 +55,21 @@ def test_a_long_name_wraps_instead_of_being_cut():
         assert op[1] + mesure(op[3]) <= nxt
 
 
+def test_looks_like_the_teams_print_bands_per_order_black_quantity_no_unnamed_column():
+    header = ["Titre", "N°", "", "Quantité -", "Emplacement", "N° order", "Produit", "", "Quantité"]
+    rows = [["Colissimo", "1", "A21-31", "1", "A21", "457883", "GORILLA GLUE", "", "1"],
+            ["Colissimo", "", "A21-32", "2", "A21", "457883", "SMALL BUD", "", "2"],
+            ["Colissimo", "1", "A22-33", "1", "A22", "457945", "ZUSHI", "", "1"]]
+    ops = planning.mise_en_page(header, {"A": rows}, "2", mesure, 2000, 1000, 20)[0]
+    assert "A21-31" not in textes(ops)                      # the unnamed column is left out
+    fonds = [op for op in ops if op[0] == "fond"]
+    ligne = [op[5] for op in fonds if op[1] == 0]           # full-width fills: header, then each row
+    assert ligne == [planning.GRIS_ENTETE, planning.GRIS_BANDE, planning.GRIS_BANDE, 0xFFFFFF]
+    noirs = [op for op in fonds if op[5] == planning.NOIR]
+    assert len(noirs) == 2                                  # both "2" of SMALL BUD, nothing else
+    assert [op[3] for op in ops if op[0] == "texte" and op[4] == "blanc"] == ["2", "2"]
+
+
 def test_narrow_columns_keep_their_width_when_the_table_is_too_wide():
     cols = planning._colonnes([30, 30, 900, 900], 1000)
     assert cols[:2] == [30, 30] and sum(cols) <= 1000

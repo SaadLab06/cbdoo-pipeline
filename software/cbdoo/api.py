@@ -764,8 +764,11 @@ def etiquettes_export():
     last = memo["dernier_bac"] or button.last_bin(active, [r[1] for r in order_bins if len(r) > 1])
     toutes = button.orders_in(rows)
     neuves = len(toutes - set(memo["commandes"]))
+    quand = export.stat().st_mtime
     return {"ok": True, "version": "A", "export": export.name,
-            "heure": datetime.fromtimestamp(export.stat().st_mtime).strftime("%d/%m %H:%M"),
+            "heure": datetime.fromtimestamp(quand).strftime("%d/%m %H:%M"),
+            # minutes, on the same PC as the file: the page locks the button past 30 (Saad, 2026-09-30)
+            "age_min": max(0, int((datetime.now().timestamp() - quand) // 60)),
             "commandes": len(toutes), "deja": len(toutes) - neuves,
             "premier_bac": button.next_bin(active, last, max(neuves, 1))}
 
@@ -910,7 +913,9 @@ def _cfg_etiquettes() -> dict:
 
 def _etiquettes_du_fichier(cfg) -> tuple[Path, list[dict]]:
     """The labels of EXPORT ETIQUETTE.xlsx, by the team's own column names. Two columns are
-    both called "Catégorie de produit": the label prints the second one ("CBD")."""
+    both called "Catégorie de produit", main type then sub-type: ZDesigner printed only the
+    second ("CBD" on hash, flower and AAAA+ alike); the middle line is now Lukas's own wording
+    from both, "AAAA+", "Hydroponique" or "CBD" (button.type_label, 2026-09-30)."""
     from openpyxl import load_workbook
     from .poste import button
 
@@ -922,10 +927,15 @@ def _etiquettes_du_fichier(cfg) -> tuple[Path, list[dict]]:
     entete = [str(v or "").strip() for v in next(lignes, [])]
     col = {n: i for i, n in enumerate(entete) if n}   # a repeated name keeps its LAST column
     pris = lambda r, n: r[col[n]] if n in col and col[n] < len(r) else None   # noqa: E731
+    types = [i for i, n in enumerate(entete) if n == "Catégorie de produit"]
+
+    def categorie(r):
+        t = [r[i] if i < len(r) else None for i in types] + [None, None]
+        return button.type_label(t[0], t[1])
     # one label per BAG: a row says "Quantité 2" when an order has two of the same bag (6 rows
     # in the team's 14/09 file), and the bench already counts it as two (2026-09-30)
     return fichier, [{"bac": pris(r, "Emplacement"), "nom": pris(r, "Nom produit"),
-                      "categorie": pris(r, "Catégorie de produit"), "batch": pris(r, "Batch"),
+                      "categorie": categorie(r), "batch": pris(r, "Batch"),
                       "poids": pris(r, "Poids"), "ddm": pris(r, "DDM")}
                      for r in lignes if pris(r, "Emplacement")
                      for _ in range(max(1, button._qty(pris(r, "Quantité") or 1)))]

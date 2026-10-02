@@ -122,6 +122,19 @@ def test_resines_cbd_hydro_aaaa_small_bud_then_the_rest():
         "WeNeed | TOAD VENOM", "SMALL BUD SHIVA HAZE", "TRIM MIX"]
 
 
+def test_the_label_middle_line_is_lukas_wording():
+    # Lukas 2026-09-30, on the two "Catégorie de produit" pairs of the team's real files
+    assert {pair: lb.type_label(*pair) for pair in [
+        ("AAAA+", "CBD"), ("WENEED - TARMAC", "AAAA+"), ("Fleur", "CBD hydro"), ("Fleur", "CBD"),
+        ("Résine", "CBD"), ("Fleur", "CBD Small"), ("Résine Concentrés", "CBD"),
+        ("Fleur", "TRIM"), ("Résine", "CBN-CBD"), ("Fleur", None), ("#N/A", "#N/A")]} == {
+        ("AAAA+", "CBD"): "AAAA+", ("WENEED - TARMAC", "AAAA+"): "AAAA+",
+        ("Fleur", "CBD hydro"): "Hydroponique", ("Fleur", "CBD"): "CBD", ("Résine", "CBD"): "CBD",
+        ("Fleur", "CBD Small"): "CBD", ("Résine Concentrés", "CBD"): "CBD",
+        ("Fleur", "TRIM"): "TRIM", ("Résine", "CBN-CBD"): "CBN-CBD",   # unlisted: as ZDesigner
+        ("Fleur", None): "", ("#N/A", "#N/A"): ""}
+
+
 def test_inside_a_category_variety_then_grammage_as_numbers():
     # Lukas's own example: Hash 1 : 1g x4, Hash 2 : 10g x2, Fleur CBD 1 : 1g x1, 4g x10,
     # Fleur CBD 2 : 20g x1. As text "10" would sort before "4": grammage is a number.
