@@ -995,6 +995,180 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
     return {"ok": True, "imprimees": len(choix), "imprimante": cible}
 
 
+# -- carrier labels (Export 3): the shop's plugin books each order ONCE through its own carrier
+# plugin, the PDF prints on "ZDesigner EXPÉDITION" in bin order (cbdoo/transporteur.py)
+
+_transporteur_lock = threading.Lock()
+
+
+def _boutique_etiquettes():
+    """The plugin's door, or None. Off unless label_button\\config.json says "transporteur": true:
+    each click books paid parcels, so the Setup only carries it when built with --transporteur."""
+    from . import transporteur
+    if not _cfg_etiquettes().get("transporteur"):
+        return None
+    return transporteur.depuis_woo_json(_config_feuille().parent / "private" / "woo.json")
+
+
+def _commandes_du_jour():
+    """(config, [(order, bin)]) of the export the sheet holds now, in bin order: the sheet gives
+    the bins Chronopost, Colissimo, GLS, oldest first, which is the order Lukas prints in."""
+    button, cfg, sheet, _ = _etiquettes_setup()
+    tabs = {k: button.resolve_tab(sheet.titles, button.TABS[k]) for k in ("active_bins", "order_bins")}
+    active_rows, order_bins = sheet.get_many([(tabs["active_bins"], "A1:A"), (tabs["order_bins"], "A2:B")])
+    active = button.active_bins(active_rows)
+    bins = {button.cell_text(r[0]).strip(): button.cell_text(r[1]).replace(button.GIFT, "").strip()
+            for r in order_bins if len(r) > 1 and button.cell_text(r[0]).strip()}
+    rang = {b: i for i, b in enumerate(active)}
+    return cfg, sorted(bins.items(), key=lambda ob: (rang.get(ob[1], len(rang)), ob[1]))
+
+
+@app.get("/transporteur/etat")
+def transporteur_etat():
+    """The export's orders, each with its carrier and whether its label is made yet: one call to
+    the shop, nothing booked. actif False = the plugin is not set up on this station."""
+    from . import transporteur
+    from .poste import button
+
+    shop = _boutique_etiquettes()
+    if shop is None:
+        return {"ok": True, "actif": False}
+    try:
+        cfg, commandes = _commandes_du_jour()
+        etat = shop.etat([o for o, _ in commandes]) if commandes else {}
+    except button.LabelError as err:
+        return {"ok": False, "actif": True, "problems": [str(err)]}
+    except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
+        return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
+    return {"ok": True, "actif": True,
+            "imprimante": transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", "")),
+            "commandes": [{"commande": o, "bac": b, "transporteur": s.get("carrier", ""),
+                           "creee": bool(s.get("booked")), "suivi": s.get("tracking", ""),
+                           "statut": s.get("status", "")}
+                          for o, b in commandes for s in [etat.get(o, {})]]}
+
+
+class TransporteurIn(BaseModel):
+    commandes: list[str] = []   # exactly the orders the page showed and the user confirmed
+    creer: bool = False         # True books what has no label yet; False only reprints, never books
+
+
+@app.post("/transporteur/imprimer")
+def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
+    """Make the confirmed orders' missing labels (or reprint the chosen ones), then one print job
+    in bin order. Books only what the user saw: an order that left the export since the page was
+    read stops everything, and an empty or partial POST can only reprint. The printer is found
+    BEFORE anything is booked: a parcel paid for and no paper is the one outcome to avoid. A shop
+    that stops answering stops the run; one order refused does not."""
+    from . import transporteur
+    from .poste import button
+
+    # only the station's page, which sends JSON: a form or a beacon from another site cannot
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        return {"ok": False, "rien_reserve": True, "problems": ["Requête refusée : seule la page du poste imprime."]}
+    body = body or TransporteurIn()
+    shop = _boutique_etiquettes()
+    if shop is None:
+        return {"ok": False, "rien_reserve": True, "problems": ["Étiquettes transporteur pas branchées sur ce poste."]}
+    voulues = list(dict.fromkeys(str(o).strip() for o in body.commandes if str(o).strip()))
+    if not voulues:
+        return {"ok": False, "rien_reserve": True, "problems": ["Aucune commande choisie."]}
+    if not _transporteur_lock.acquire(blocking=False):
+        return {"ok": False, "rien_reserve": True, "problems": ["Déjà en cours, patientez."]}
+    try:
+        def avant(probleme):   # refused before anything was booked
+            return {"ok": False, "rien_reserve": True, "problems": [probleme]}
+
+        try:
+            cfg, commandes = _commandes_du_jour()
+        except button.LabelError as err:
+            return avant(str(err))
+        nom = transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", ""))
+        if nom is None:
+            return avant("Imprimante EXPÉDITION introuvable sur ce PC : rien n'est créé. Ajoutez "
+                         "\"transporteur_imprimante\": \"<nom exact>\" dans label_button\\config.json.")
+        bacs = dict(commandes)
+        if body.creer:
+            partie = [o for o in voulues if o not in bacs]
+            if partie:
+                return avant(f"L'export a changé depuis l'affichage ({', '.join(partie)} n'y est plus) : "
+                             "« Actualiser », puis recliquer. Rien n'est créé.")
+            try:
+                etat = shop.etat(voulues)
+            except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
+                return avant(f"La boutique ne répond pas ({err}) : rien n'est créé.")
+            choix = [o for o, _ in commandes if o in voulues
+                     and etat.get(o, {}).get("carrier") and not etat[o].get("booked")]
+        else:   # a reprint reads only: any order, the export's in bin order first
+            choix = [o for o, _ in commandes if o in voulues] + [o for o in voulues if o not in bacs]
+        if not choix:
+            return avant("Aucune étiquette transporteur à créer : déjà faites entre-temps ? « Actualiser ».")
+
+        faites, echecs, incertains = [], [], set()
+        for o in choix:
+            try:
+                e = shop.etiquette(o, creer=body.creer)
+            except transporteur.EtiquetteRefusee as err:
+                echecs.append((o, str(err)))
+                # not the plugin's own answer (a proxy's 504), "busy" or a crash: PHP may still be
+                # booking it, and a status read right now would wrongly say "not booked"
+                if err.error in (None, "busy", "crash"):
+                    incertains.add(o)
+                    if err.error is None and err.code >= 500:
+                        echecs[-1] = (o, f"{err}. Arrêté ici")
+                        break   # the shop is choking: queue nothing more behind it
+                continue
+            except OSError as err:   # timeout, no network: the next 30 would wait just as long
+                echecs.append((o, f"la boutique ne répond plus ({err}). Arrêté ici"))
+                incertains.add(o)
+                break
+            faites.append({"commande": o, "bac": bacs.get(o, ""), "transporteur": e["transporteur"],
+                           "suivi": e["suivi"], "nouvelle": e["nouvelle"], "pdf": e["pdf"]})
+
+        # A failure after the carrier's web service may still be a paid parcel (a timeout while
+        # PHP books on): ask the shop, never guess, before telling the team anything.
+        apres = {}
+        if echecs and body.creer:
+            try:
+                apres = shop.etat([o for o, _ in echecs])
+            except (OSError, ValueError, transporteur.EtiquetteRefusee):
+                apres = None
+
+        def dit(o, why):
+            s = None if apres is None else apres.get(o, {})
+            if not body.creer:
+                fin = ""
+            elif s is not None and s.get("booked"):
+                fin = " → RÉSERVÉE chez le transporteur : NE PAS la recréer"
+            elif o in incertains:
+                fin = (" → PEUT-ÊTRE en cours de réservation : ne rien refaire (ni ici ni dans WordPress), "
+                       "« Actualiser » dans 5 minutes")
+            elif s is None:
+                fin = " → À VÉRIFIER (« Actualiser ») avant de recommencer"
+            else:
+                fin = " → rien de réservé"
+            return f"{bacs.get(o, '?')} · {o} : {why}{fin}"
+        refus = [dit(o, why) for o, why in echecs]
+        rien_reserve = not faites and (not body.creer or (apres is not None and not incertains
+                                                          and not any(s.get("booked") for s in apres.values())))
+        imprimees = 0
+        if faites:
+            try:
+                imprimees = transporteur.imprimer(
+                    nom, [f["pdf"] for f in faites],
+                    float(cfg.get("transporteur_echelle", transporteur.ECHELLE)),
+                    int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
+                    tuple(cfg.get("transporteur_decalage_mm") or (0, 0)))
+            except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
+                refus.insert(0, f"Étiquettes créées mais PAS imprimées ({err}) : rallumez "
+                                f"l'imprimante, puis « Réimprimer » (rien n'est recréé).")
+        return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom,
+                "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
+                "problems": refus}
+    finally:
+        _transporteur_lock.release()
+
+
 # -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle
 
 

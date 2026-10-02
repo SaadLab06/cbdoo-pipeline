@@ -21,12 +21,15 @@ if (is_array($c)) {
 }
 echo "chronopost dummied: " . count($changed) . " fields\n";
 
-// 2. The snippet, installed the way Code Snippets installs a pasted one (its editor holds the code
-//    WITHOUT the opening tag: the validator adds its own). run.sh deletes the old copy in a separate
-//    process first: an old copy loaded in THIS one would fail the new one with "cannot redeclare".
-$name = 'CBDOO label endpoint (test)';
-$code = preg_replace('/^\s*<\?php\s*/', '', file_get_contents('/tmp/cbdoo-label-endpoint.php'));
-$s = new \Code_Snippets\Snippet(['name' => $name, 'code' => $code, 'scope' => 'global', 'active' => true]);
-$saved = \Code_Snippets\save_snippet($s);
-echo "snippet saved: id " . ($saved ? $saved->id : 'NONE') . ", active " . ($saved ? (int) $saved->active : '-')
-    . ", error " . ($saved && $saved->code_error ? json_encode($saved->code_error) : 'none') . "\n";
+// 2. The plugin (run.sh put the baked copy in the plugins folder), switched on in the RAW option the
+//    way wp-admin's Activer writes it. Never activate_plugin()/wp plugin activate here: outside wp-admin
+//    they start from cbdoo-plugin-manager's filtered list and would write that back.
+global $wpdb;
+$plugin = 'cbdoo-etiquettes-transporteur/cbdoo-etiquettes-transporteur.php';
+if (!is_file(WP_PLUGIN_DIR . '/' . $plugin)) { fwrite(STDERR, "plugin file missing\n"); exit(1); }
+$raw = (array) unserialize($wpdb->get_var("SELECT option_value FROM $wpdb->options WHERE option_name = 'active_plugins'"));
+if (!in_array($plugin, $raw, true)) {
+    $raw[] = $plugin;
+    $wpdb->update($wpdb->options, ['option_value' => serialize(array_values($raw))], ['option_name' => 'active_plugins']);
+}
+echo "plugin active: $plugin (" . count($raw) . " plugins in the raw list)\n";

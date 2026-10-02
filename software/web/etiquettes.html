@@ -59,6 +59,22 @@
   .planning button { font-size:1rem; padding:.55rem 1.1rem; border-radius:10px; background:#fff;
                      color:var(--fg); border:2px solid #cbd5e1; }
   #planres { margin:0; font-size:.95rem; text-align:center; }
+
+  /* carrier labels (Export 3): made once by the shop's plugin, printed on ZDesigner EXPÉDITION */
+  #transp { width:100%; max-width:820px; display:flex; flex-direction:column; gap:.8rem; }
+  #transp[hidden] { display:none; }
+  #transp h2 { margin:0; font-size:1.3rem; }
+  #tcreer { font-size:1.2rem; padding:.9rem 1.6rem; border-radius:12px; background:var(--go); }
+  #tres { border-radius:12px; padding:.8rem 1.2rem; }
+  #tres:empty { display:none; }
+  #tres.ok { background:var(--go-bg); color:var(--go); }
+  #tres.bad { background:var(--bad-bg); color:var(--bad); }
+  #tres ul { margin:.4rem 0 0; padding-left:1.2rem; }
+  #tliste { border-collapse:collapse; width:100%; font-size:1rem; background:#fff; }
+  #tliste td { border-top:1px solid #e5e7eb; padding:.4rem .6rem; }
+  #tliste td.fait { color:var(--go); } #tliste td.afaire { color:#9a3412; font-weight:600; }
+  #tliste button { font-size:.9rem; padding:.3rem .8rem; border-radius:8px; background:#fff;
+                   color:var(--fg); border:2px solid #cbd5e1; }
 </style>
 <h1>Étiquettes du jour</h1>
 <p class="planning">Planning des commandes, export n° <input id="exp" autocomplete="off">
@@ -79,6 +95,13 @@
     <button id="imprimer"></button>
   </div>
   <div id="grille"></div>
+</section>
+<section id="transp" hidden>
+  <h2>Étiquettes transporteur</h2>
+  <p class="aide" id="tinfo"></p>
+  <div><button id="tcreer" disabled></button></div>
+  <div id="tres"></div>
+  <table id="tliste"></table>
 </section>
 <script>
   const go = document.getElementById("go"), res = document.getElementById("res"),
@@ -143,16 +166,16 @@
       verrou();
     }
   }
-  document.getElementById("actualiser").onclick = () => { charger(true); apercu(false); };
+  document.getElementById("actualiser").onclick = () => { charger(true); apercu(false); transporteurs(); };
   premier.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
-  function montrer(cls, titre, lignes) {
-    res.className = cls;
-    res.textContent = "";
-    const b = document.createElement("b"); b.textContent = titre; res.append(b);
+  function montrer(cls, titre, lignes, ou = res) {
+    ou.className = cls;
+    ou.textContent = "";
+    const b = document.createElement("b"); b.textContent = titre; ou.append(b);
     if (lignes.length) {
       const ul = document.createElement("ul");
       for (const l of lignes) { const li = document.createElement("li"); li.textContent = l; ul.append(li); }
-      res.append(ul);
+      ou.append(ul);
     }
   }
   go.onclick = async () => {
@@ -176,7 +199,7 @@
       montrer("bad", "Le poste ne répond pas.", [String(e)]);
     }
     occupe = false; verrou();
-    if (res.className === "ok") apercu(true);          // the new file, not yet printed
+    if (res.className === "ok") { apercu(true); transporteurs(); }   // the new file, not yet printed
     if (versionA && res.className === "ok") charger();   // "déjà faites" now counts this run
   };
 
@@ -250,8 +273,66 @@
   $("imprimer").onclick = () => imprimer(null);
   $("selection").onclick = () => imprimer([...choisies].sort((a, b) => a - b));
 
+  // -- carrier labels (Export 3). The shop's plugin makes each order's label ONCE through
+  // Chronopost / Colissimo / GLS's own plugins (a second ask returns the same label, never a
+  // second parcel), the station prints them on ZDesigner EXPÉDITION in bin order. Hidden until
+  // this station has the plugin's key (label_button\private\woo.json).
+  const tres = $("tres");
+  let aCreer = [];   // exactly what the list shows: the button books these and nothing else
+  async function transporteurs() {
+    try {
+      const r = await (await fetch("/transporteur/etat")).json();
+      $("transp").hidden = !r.actif;
+      if (!r.actif) return;
+      const t = $("tliste");
+      t.textContent = "";
+      // in the info line, never over #tres: the last run's per-order lines must stay readable
+      if (!r.ok) { aCreer = []; $("tcreer").disabled = true; $("tinfo").textContent = "⚠ " + r.problems.join(" "); return; }
+      aCreer = r.commandes.filter((c) => c.transporteur && !c.creee).map((c) => c.commande);
+      $("tinfo").textContent = `${r.commandes.length} commandes dans la feuille · ` +
+        `${r.commandes.filter((c) => c.creee).length} étiquettes déjà créées · imprimante : ${r.imprimante || "introuvable"}`;
+      $("tcreer").textContent = `Créer et imprimer les ${aCreer.length} étiquettes manquantes`;
+      $("tcreer").disabled = !aCreer.length || !r.imprimante;
+      for (const c of r.commandes) {
+        const tr = t.insertRow();
+        for (const v of [c.bac, c.commande, c.transporteur || "aucun transporteur"]) tr.insertCell().textContent = v;
+        const etat = tr.insertCell();
+        etat.className = c.creee ? "fait" : c.transporteur ? "afaire" : "";
+        etat.textContent = c.creee ? `créée ${c.suivi}` : c.transporteur ? "à créer" : "";
+        const act = tr.insertCell();
+        if (c.creee) {
+          const b = document.createElement("button");
+          b.textContent = "Réimprimer";
+          b.onclick = () => creer([c.commande], false);
+          act.append(b);
+        }
+      }
+    } catch (e) { /* the station answers the rest of the page; this block waits for « Actualiser » */ }
+  }
+  async function creer(commandes, nouvelles) {
+    if (nouvelles && !confirm(`Créer ${commandes.length} étiquettes transporteur (commandes ${commandes.join(", ")}) ? ` +
+                              "Chaque colis est réservé et payé chez Chronopost, Colissimo ou GLS, comme avec " +
+                              "le bouton dans WordPress.")) return;
+    $("tcreer").disabled = true;
+    montrer("", nouvelles ? `Création chez les transporteurs (environ 5 s par commande)…` : "Réimpression…", [], tres);
+    try {
+      const r = await (await fetch("/transporteur/imprimer", {method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({commandes, creer: nouvelles})})).json();
+      const lignes = (r.faites || []).map((f) => `${f.bac} · ${f.commande} · ${f.transporteur} ${f.suivi}` +
+                                                 (f.nouvelle ? "" : " (déjà créée, réimprimée)"));
+      if (r.ok) montrer("ok", `${r.imprimees} étiquette(s) imprimée(s) sur ${r.imprimante}.`, lignes, tres);
+      // "Rien n'est créé" only when the server checked it: a timeout can still be a paid parcel
+      else montrer("bad", r.rien_reserve ? "Rien n'est créé :" : "Vérifiez la liste ci-dessous avant de recommencer :",
+                   r.problems.concat(lignes), tres);
+    } catch (e) { montrer("bad", "Le poste ne répond pas. Vérifiez la liste avant de recommencer.", [String(e)], tres); }
+    transporteurs();
+  }
+  $("tcreer").onclick = () => creer(aCreer, true);
+
   charger();
   apercu(false);
+  transporteurs();
 
   // Le planning des commandes: POST /listing/imprimer prints it on "Imprimante Logistique".
   const exp = $("exp"), planres = $("planres");

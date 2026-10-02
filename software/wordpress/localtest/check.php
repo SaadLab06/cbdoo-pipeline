@@ -1,5 +1,5 @@
 <?php
-// Label snippet checks. Run by wp eval-file in the throwaway container AFTER setup.php; calls the real
+// Label plugin checks. Run by wp eval-file in the throwaway container AFTER setup.php; calls the real
 // admin-post.php over HTTP. The network has no way out, so any attempt to book fails with 502: a 200
 // on an order with a stored label therefore proves it was read back, never booked a second time.
 if (DB_HOST !== 'db:3306') { fwrite(STDERR, "refusing: not the local test database\n"); exit(1); }
@@ -83,17 +83,25 @@ foreach (['gls_bk' => 'TESTGLS0001', 'gls_hand' => 'TESTGLS0002'] as $k => $num)
         'weight' => 0.1, 'gls_product' => 'test', 'delivery_date' => current_time('mysql'), 'reference1' => '',
         'reference2' => '', 'date_add' => current_time('mysql')]);
 }
-$o = wc_get_order($id['gls_bk']);
-$o->update_meta_data('_cbdoo_gls_label', base64_encode($pdf('gls')));
-$o->save();
+
+// 0. Light: this CLI request is not its own, so WordPress read the loader and nothing else.
+$dir = WP_PLUGIN_DIR . '/cbdoo-etiquettes-transporteur';
+$read = array_map('realpath', get_included_files());
+$ok(in_array(realpath("$dir/cbdoo-etiquettes-transporteur.php"), $read, true), 'plugin loaded by WordPress');
+$ok(!in_array(realpath("$dir/etiquettes.php"), $read, true) && !has_action('admin_post_nopriv_cbdoo_label')
+    && !has_action('admin_post_cbdoo_label'), 'any other request: the label code is not even read, no hook');
+require_once "$dir/etiquettes.php";   // from here on, for cbdoo_label_gls_file() only
+$gls_file = cbdoo_label_gls_file($id['gls_bk']);   // the GLS label kept as a file, never in the order's meta
+wp_mkdir_p(dirname($gls_file));
+file_put_contents($gls_file, $pdf('gls'));
 
 // 1. The door.
 $r = $call(['do' => 'status', 'order' => $id['col']], '');
 $ok($r['code'] === 403, "no token -> 403 (got {$r['code']})");
 $r = $call(['do' => 'status', 'order' => $id['col']], str_repeat('x', 40));
 $ok($r['code'] === 403, "wrong token -> 403 (got {$r['code']})");
-$r = $call([], CBDOO_LABEL_TOKEN, 'GET');
-$ok($r['code'] === 405, "GET -> 405 (got {$r['code']})");
+$r = $call([], CBDOO_LABEL_TOKEN, 'GET');   // the loader only wakes for a POST: WordPress's own 400
+$ok($r['code'] === 400, "GET -> 400, plugin never woken (got {$r['code']})");
 $r = $call(['do' => 'make']);
 $ok($r['code'] === 400, "no order -> 400 (got {$r['code']})");
 $r = $call(['do' => 'nope', 'order' => $id['col']]);
@@ -128,9 +136,9 @@ $ok($r['code'] === 409 && ($r['json']['error'] ?? '') === 'not_en_cours', "make 
 // 5. Booking with the carrier unreachable: a clean 502 with the reason, nothing half-done, lock released.
 foreach (['col' => 'colissimo', 'chrono' => 'chronopost', 'gls' => 'gls'] as $k => $carrier) {
     $r = $call(['do' => 'make', 'order' => $id[$k]]);
-    // "plugin is not active" is also a 502: it would mean the snippet never reached the plugin's code.
+    // "n'est pas active" is also a 502: it would mean our code never reached the carrier plugin's.
     $ok($r['code'] === 502 && ($r['json']['error'] ?? '') === $carrier
-        && strpos((string) ($r['json']['message'] ?? ''), 'plugin is not active') === false,
+        && strpos((string) ($r['json']['message'] ?? ''), "n'est pas active") === false,
         "make $carrier, carrier unreachable -> 502 from the plugin's own code (got {$r['code']}: " . substr((string) ($r['json']['message'] ?? $r['body']), 0, 120) . ')');
     $o = $fresh($id[$k]);
     $ok($o->get_status() === 'processing', "$carrier: order still En cours (got {$o->get_status()})");

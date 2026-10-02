@@ -1,0 +1,465 @@
+"""Carrier labels, Export 3 (cbdoo/transporteur.py, /transporteur/*, the shop plugin's zip).
+
+The client is checked against a fake shop speaking the plugin's protocol over real HTTP; the
+routes with a fake shop and a fake printer. What none of this proves: the real plugin booking a
+real parcel (software/wordpress/localtest/run.sh proves it up to the carrier's door) and the
+real ZDesigner EXPÉDITION print (one test print with the team)."""
+import io
+import json
+import re
+import shutil
+import subprocess
+import threading
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw, ImageOps
+
+from cbdoo import api, transporteur
+
+TOKEN = "t" * 40
+PDF = b"%PDF-1.4 label"
+
+
+@pytest.fixture
+def shop():
+    """A fake WordPress: admin-post.php, the token header, status / pdf / make like the plugin."""
+    calls, booked = [], {"100": "TRK100"}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body, ctype="application/json", headers=()):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            for k, v in headers:
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
+
+        def do_GET(self):
+            self._send(405, {"error": "post_only", "message": "POST only"})
+
+        def do_POST(self):
+            form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
+            calls.append((self.path, form, self.headers.get("X-Cbdoo-Token")))
+            if self.headers.get("X-Cbdoo-Token") != TOKEN:
+                return self._send(403, {"error": "forbidden", "message": "Bad or missing token."})
+            ids, do = form["order"].split(","), form["do"]
+            if do == "status":
+                return self._send(200, [{"id": int(i), "carrier": "gls", "booked": i in booked,
+                                         "tracking": booked.get(i, "")} for i in ids])
+            o = ids[0]
+            if o == "999":
+                return self._send(409, {"error": "not_en_cours", "message": "Order 999 is \"completed\""})
+            if o not in booked and do == "pdf":
+                return self._send(404, {"error": "not_booked", "message": f"Order {o} has no gls label yet."})
+            new = o not in booked
+            booked.setdefault(o, f"TRK{o}")
+            self._send(200, PDF, "application/pdf", [("X-Cbdoo-Carrier", "gls"),
+                       ("X-Cbdoo-Tracking", booked[o]), ("X-Cbdoo-New", "1" if new else "0")])
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}/", calls, booked
+    srv.shutdown()
+
+
+def test_the_client_speaks_the_plugins_protocol(shop):
+    url, calls, booked = shop
+    b = transporteur.Boutique(url, TOKEN, timeout=5)
+    assert b.etat(["100", "101"]) == {"100": {"id": 100, "carrier": "gls", "booked": True, "tracking": "TRK100"},
+                                      "101": {"id": 101, "carrier": "gls", "booked": False, "tracking": ""}}
+    path, form, token = calls[-1]
+    assert path == "/wp-admin/admin-post.php" and token == TOKEN
+    assert form == {"action": "cbdoo_label", "do": "status", "order": "100,101"}
+
+    with pytest.raises(transporteur.EtiquetteRefusee, match="no gls label yet"):
+        b.etiquette("101")                                   # pdf never books
+    assert "101" not in booked
+    e = b.etiquette("101", creer=True)
+    assert e == {"pdf": PDF, "transporteur": "gls", "suivi": "TRK101", "nouvelle": True}
+    assert calls[-1][1]["do"] == "make"
+    assert b.etiquette("101", creer=True)["nouvelle"] is False   # asked again: the same label
+    with pytest.raises(transporteur.EtiquetteRefusee, match="completed") as refus:
+        b.etiquette("999", creer=True)
+    assert (refus.value.code, refus.value.error) == (409, "not_en_cours")
+    with pytest.raises(transporteur.EtiquetteRefusee, match="Bad or missing token"):
+        transporteur.Boutique(url, "x" * 40, timeout=5).etat(["100"])
+
+
+def test_a_dead_shop_is_an_oserror_not_a_refusal():
+    with pytest.raises(OSError):
+        transporteur.Boutique("http://127.0.0.1:1", TOKEN, timeout=2).etat(["1"])
+
+
+def test_woo_json_needs_the_url_and_a_real_token(tmp_path):
+    p = tmp_path / "woo.json"
+    assert transporteur.depuis_woo_json(p) is None
+    p.write_text(json.dumps({"url": "https://cbdoo.fr", "key": "k", "secret": "s"}))
+    assert transporteur.depuis_woo_json(p) is None              # no token yet: block hidden
+    p.write_text(json.dumps({"url": "https://cbdoo.fr/", "etiquettes_token": "__CBDOO_TOKEN__"}))
+    assert transporteur.depuis_woo_json(p) is None              # the placeholder is not a token
+    p.write_text(json.dumps({"url": "https://cbdoo.fr/", "etiquettes_token": TOKEN}))
+    assert transporteur.depuis_woo_json(p).url == "https://cbdoo.fr/wp-admin/admin-post.php"
+
+
+def test_the_printer_is_found_by_its_name_or_the_config(monkeypatch):
+    monkeypatch.setattr(transporteur.zpl, "windows_printers",
+                        lambda: ["ZDesigner ETIQUETTE CBDOO", "ZDesigner EXPÉDITION", "PDF"])
+    assert transporteur.imprimante_expedition() == "ZDesigner EXPÉDITION"
+    assert transporteur.imprimante_expedition("Zebra 2") == "Zebra 2"
+    monkeypatch.setattr(transporteur.zpl, "windows_printers", lambda: ["ZDesigner ETIQUETTE CBDOO"])
+    assert transporteur.imprimante_expedition() is None
+
+
+MM = 72 / 25.4   # points per mm
+ROLL = (round(98 / 25.4 * 203), round(150 / 25.4 * 203))   # 98 x 150 mm at 203 dpi
+
+
+def test_placement_is_92_percent_of_real_size_centred_and_turned_180():
+    deg, (x, y, w, h) = transporteur.placement(ROLL, (203, 203), (100 * MM, 150 * MM))
+    assert deg == 180
+    assert round(w / 203 * 25.4, 1) == 92.0 and round(h / 203 * 25.4, 1) == 138.0
+    assert (x, y) == ((ROLL[0] - w) // 2, (ROLL[1] - h) // 2)
+
+
+def test_placement_turns_a_landscape_label_and_shrinks_one_too_big():
+    deg, (x, y, w, h) = transporteur.placement(ROLL, (203, 203), (150 * MM, 100 * MM))
+    assert deg == 270 and w < h                       # a quarter more, then the 180
+    deg, (x, y, w, h) = transporteur.placement(ROLL, (203, 203), (210 * MM, 297 * MM), rotation=0)
+    assert deg == 0 and w <= ROLL[0] and h <= ROLL[1] and x >= 0 and y >= 0   # A4: fitted, never cut
+    _, (x2, y2, _, _) = transporteur.placement(ROLL, (203, 203), (100 * MM, 150 * MM), decalage_mm=(2, -1))
+    _, (x1, y1, _, _) = transporteur.placement(ROLL, (203, 203), (100 * MM, 150 * MM))
+    assert (x2 - x1, y2 - y1) == (16, -8)             # the knob: mm right, mm down
+
+
+def label_pdf():
+    """A 100 x 150 mm label, black square in its top-left corner."""
+    W, H = round(100 / 25.4 * 200), round(150 / 25.4 * 200)
+    img = Image.new("L", (W, H), 255)
+    ImageDraw.Draw(img).rectangle((0, 0, W // 4, H // 4), fill=0)
+    buf = io.BytesIO()
+    img.save(buf, "PDF", resolution=200)
+    return buf.getvalue()
+
+
+def test_the_pdf_renders_black_and_white_upside_down_at_the_printers_resolution():
+    [(img, (x, y, w, h))] = transporteur.rendre(label_pdf(), ROLL, (203, 203))
+    assert img.mode == "1" and abs(img.size[0] - w) <= 1 and abs(img.size[1] - h) <= 1
+    gris = img.convert("L")
+    assert sum(gris.histogram()[1:255]) == 0                    # no grey pixel
+    left, top, right, bottom = ImageOps.invert(gris).getbbox()
+    assert right >= img.size[0] - 1 and bottom >= img.size[1] - 1 and left > img.size[0] / 2   # bottom-right now
+
+
+# -- the routes, with a fake shop and a fake printer
+
+class FakeShop:
+    def __init__(self, booked=(), refuse=(), dead=(), booked_then_dead=(), proxy=(), busy=(), etat_dies=False):
+        self.booked, self.refuse, self.dead, self.made = set(booked), set(refuse), set(dead), []
+        self.booked_then_dead = set(booked_then_dead)   # PHP books on after the station gave up
+        self.proxy, self.busy, self.etat_dies, self.etats = set(proxy), set(busy), etat_dies, 0
+
+    def etat(self, orders):
+        self.etats += 1
+        if self.etat_dies and self.etats > 1:   # the re-check after the run
+            raise TimeoutError("timed out")
+        return {o: {"id": int(o), "carrier": "" if o == "300" else "chronopost", "booked": o in self.booked,
+                    "tracking": f"XT{o}" if o in self.booked else "", "status": "processing"} for o in orders}
+
+    def etiquette(self, o, creer=False):
+        if creer and o in self.booked_then_dead:
+            self.made.append(o)
+            self.booked.add(o)
+            raise TimeoutError("timed out")
+        if o in self.dead:
+            raise TimeoutError("timed out")
+        if o in self.refuse:
+            raise transporteur.EtiquetteRefusee(f"Order {o} refused", 502, "chronopost")
+        if o in self.proxy:
+            raise transporteur.EtiquetteRefusee("HTTP 504 <html>Gateway Time-out", 504, None)
+        if o in self.busy:
+            raise transporteur.EtiquetteRefusee(f"Order {o} being booked", 409, "busy")
+        if creer and o not in self.booked:
+            self.made.append(o)
+            self.booked.add(o)
+            new = True
+        elif o in self.booked:
+            new = False
+        else:
+            raise transporteur.EtiquetteRefusee("no label yet", 404, "not_booked")
+        return {"pdf": f"%PDF-{o}".encode(), "transporteur": "chronopost", "suivi": f"XT{o}", "nouvelle": new}
+
+
+@pytest.fixture
+def route(monkeypatch):
+    state = {"shop": FakeShop(), "printer": "ZDesigner EXPÉDITION", "jobs": [], "print_fails": False,
+             "orders": [("101", "A11"), ("102", "A12"), ("300", "A13"), ("103", "B11")]}
+    cfg = {}
+    monkeypatch.setattr(api, "_boutique_etiquettes", lambda: state["shop"])
+    monkeypatch.setattr(api, "_commandes_du_jour", lambda: (cfg, state["orders"]))
+    monkeypatch.setattr(transporteur, "imprimante_expedition", lambda voulue="": voulue or state["printer"])
+
+    def imprimer(nom, pdfs, echelle, rotation, decalage):
+        if state["print_fails"]:
+            raise RuntimeError("printer offline")
+        state["jobs"].append((nom, [p.decode() for p in pdfs], echelle, rotation, decalage))
+        return len(pdfs)
+
+    monkeypatch.setattr(transporteur, "imprimer", imprimer)
+    with TestClient(api.app) as c:
+        yield c, state, cfg
+
+
+def test_not_set_up_hides_the_block(route, monkeypatch):
+    c, _, _ = route
+    monkeypatch.setattr(api, "_boutique_etiquettes", lambda: None)
+    assert c.get("/transporteur/etat").json() == {"ok": True, "actif": False}
+    assert c.post("/transporteur/imprimer", json={}).json()["ok"] is False
+
+
+def test_off_unless_the_config_switches_it_on_even_with_the_token(tmp_path, monkeypatch):
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "woo.json").write_text(json.dumps({"url": "https://cbdoo.fr", "etiquettes_token": TOKEN}))
+    cfg = tmp_path / "config.json"
+    monkeypatch.setattr(api, "_config_feuille", lambda: cfg)
+    cfg.write_text(json.dumps({"spreadsheet_id": "x"}))
+    assert api._boutique_etiquettes() is None                   # token alone: still off
+    cfg.write_text(json.dumps({"spreadsheet_id": "x", "transporteur": True}))
+    assert api._boutique_etiquettes().token == TOKEN
+
+
+def test_the_setup_never_ships_the_button_by_accident(tmp_path):
+    import make_station_setup as m
+
+    cfg = tmp_path / "c.json"
+    cfg.write_text(json.dumps({"spreadsheet_id": "x", "transporteur": True}))
+    with pytest.raises(SystemExit, match="transporteur is True, --transporteur is False"):
+        m.main(["--config", str(cfg)])
+
+
+def test_etat_lists_the_export_with_each_label_state(route):
+    c, state, _ = route
+    state["shop"].booked.add("101")
+    r = c.get("/transporteur/etat").json()
+    assert r["ok"] and r["actif"] and r["imprimante"] == "ZDesigner EXPÉDITION"
+    assert [(x["bac"], x["commande"], x["creee"]) for x in r["commandes"]] == \
+           [("A11", "101", True), ("A12", "102", False), ("A13", "300", False), ("B11", "103", False)]
+    assert r["commandes"][0]["suivi"] == "XT101" and r["commandes"][2]["transporteur"] == ""
+
+
+def test_creates_only_the_missing_ones_and_prints_them_in_one_job(route):
+    c, state, cfg = route
+    state["shop"].booked.add("101")
+    cfg.update(transporteur_echelle=0.9, transporteur_decalage_mm=[1, 0])
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
+    assert r["ok"] and r["imprimees"] == 2 and r["problems"] == []
+    assert state["shop"].made == ["102", "103"]          # 101 already made, 300 has no carrier
+    assert state["jobs"] == [("ZDesigner EXPÉDITION", ["%PDF-102", "%PDF-103"], 0.9, 180, (1, 0))]
+    again = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
+    assert again["ok"] is False and again["rien_reserve"] and "Aucune" in again["problems"][0]   # books nothing
+    assert state["shop"].made == ["102", "103"] and len(state["jobs"]) == 1
+
+
+def test_no_printer_means_nothing_is_booked(route):
+    c, state, _ = route
+    state["printer"] = None
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
+    assert r["ok"] is False and r["rien_reserve"] and "rien n'est créé" in r["problems"][0]
+    assert state["shop"].made == []
+
+
+def test_books_only_what_the_page_showed(route):
+    c, state, _ = route
+    r = c.post("/transporteur/imprimer", json={"commandes": ["102", "999"], "creer": True}).json()
+    assert r["ok"] is False and r["rien_reserve"] and "999 n'y est plus" in r["problems"][0]
+    assert state["shop"].made == []                      # the export changed: nothing at all
+    r = c.post("/transporteur/imprimer", json={"commandes": ["103", "102"], "creer": True}).json()
+    assert r["ok"] and state["shop"].made == ["102", "103"]   # those two, in bin order, not 101
+
+
+def test_a_post_without_creer_never_books(route):
+    c, state, _ = route
+    assert c.post("/transporteur/imprimer").json()["rien_reserve"] is True   # no JSON: refused
+    assert c.post("/transporteur/imprimer", json={"creer": True}).json()["rien_reserve"] is True
+    r = c.post("/transporteur/imprimer", json={"commandes": ["102"]}).json()   # creer left out
+    assert r["ok"] is False and state["shop"].made == []
+    form = c.post("/transporteur/imprimer", data={"commandes": "102", "creer": "true"})   # cross-site form
+    assert form.status_code == 422 or "Requête refusée" in form.json()["problems"][0]
+    beacon = c.post("/transporteur/imprimer", content=b'{"commandes": ["102"], "creer": true}',
+                    headers={"Content-Type": ""}).json()                     # a beacon with no type
+    assert "Requête refusée" in beacon["problems"][0]
+    assert state["shop"].made == []
+
+
+def test_one_refusal_goes_on_a_dead_shop_stops(route):
+    c, state, _ = route
+    state["shop"] = FakeShop(refuse={"102"}, dead={"103"})
+    state["orders"].append(("104", "B12"))
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "103", "104"], "creer": True}).json()
+    assert r["ok"] is False and not r["rien_reserve"] and [f["commande"] for f in r["faites"]] == ["101"]
+    assert "102 refused" in r["problems"][0] and "rien de réservé" in r["problems"][0]
+    assert "ne répond plus" in r["problems"][1] and "PEUT-ÊTRE" in r["problems"][1]   # may still be booking
+    assert state["shop"].made == ["101"]                 # 104 never asked after the shop went quiet
+    assert state["jobs"][0][1] == ["%PDF-101"]           # what was made still prints
+
+
+def test_a_timeout_that_still_booked_says_never_book_it_again(route):
+    c, state, _ = route
+    state["shop"] = FakeShop(booked_then_dead={"101"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert r["ok"] is False and r["rien_reserve"] is False and r["faites"] == []
+    assert "RÉSERVÉE" in r["problems"][0] and "NE PAS la recréer" in r["problems"][0]
+    assert state["shop"].made == ["101"]                 # stopped there: 102 never asked
+
+
+def test_a_proxy_504_stops_the_run_and_never_says_nothing_was_booked(route):
+    c, state, _ = route
+    state["shop"] = FakeShop(proxy={"101"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert r["rien_reserve"] is False and len(r["problems"]) == 1
+    assert "PEUT-ÊTRE" in r["problems"][0] and "rien de réservé" not in r["problems"][0]
+    assert state["shop"].made == []                      # 102 never queued behind a choking shop
+
+
+def test_busy_may_be_booking_but_the_others_go_on(route):
+    c, state, _ = route
+    state["shop"] = FakeShop(busy={"101"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert r["rien_reserve"] is False and "PEUT-ÊTRE" in r["problems"][0]
+    assert state["shop"].made == ["102"]
+
+
+def test_a_recheck_that_fails_says_check_before_anything_else(route):
+    c, state, _ = route
+    state["shop"] = FakeShop(refuse={"101"}, etat_dies=True)
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": True}).json()
+    assert r["rien_reserve"] is False and "À VÉRIFIER" in r["problems"][0]
+
+
+def test_rien_n_est_cree_only_when_the_shop_confirms_it(route):
+    c, state, _ = route
+    state["shop"] = FakeShop(refuse={"101", "102"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert r["ok"] is False and r["rien_reserve"] is True
+
+
+def test_a_print_failure_after_booking_says_reprint_never_rebook(route):
+    c, state, _ = route
+    state["print_fails"] = True
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
+    assert r["ok"] is False and "PAS imprimées" in r["problems"][0] and "Réimprimer" in r["problems"][0]
+    assert {f["commande"] for f in r["faites"]} == {"101", "102", "103"}
+
+
+def test_reprint_reads_only_in_bin_order(route):
+    c, state, _ = route
+    state["shop"].booked |= {"101", "103"}
+    r = c.post("/transporteur/imprimer", json={"commandes": ["103", "101"], "creer": False}).json()
+    assert r["ok"] and state["shop"].made == []
+    assert state["jobs"][-1][1] == ["%PDF-101", "%PDF-103"]   # A11 before B11, whatever the click order
+    r = c.post("/transporteur/imprimer", json={"commandes": ["102"], "creer": False}).json()
+    assert r["ok"] is False and state["shop"].made == []     # not made yet: a reprint never books
+
+
+def test_two_clicks_at_once_book_once(route):
+    c, state, _ = route
+    assert api._transporteur_lock.acquire(blocking=False)
+    try:
+        r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
+    finally:
+        api._transporteur_lock.release()
+    assert r["ok"] is False and "Déjà en cours" in r["problems"][0] and state["shop"].made == []
+
+
+def test_orders_come_from_the_sheet_in_active_bin_order(monkeypatch):
+    from cbdoo.poste import button
+
+    class Sheet:
+        titles = list(button.TABS.values())
+
+        def get_many(self, ranges):
+            return [[["A11"], ["A12"], ["B11"]],
+                    [["453641", "B11"], ["453640", "A12" + button.GIFT], ["453639", "A11"], ["", "A13"]]]
+
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, {"x": 1}, Sheet(), False))
+    cfg, commandes = api._commandes_du_jour()
+    assert cfg == {"x": 1}
+    assert commandes == [("453639", "A11"), ("453640", "A12"), ("453641", "B11")]
+
+
+def test_every_id_the_page_reaches_for_exists():
+    src = (Path(api.WEB) / "etiquettes.html").read_text(encoding="utf-8")
+    have = set(re.findall(r'id="([^"]+)"', src))
+    wanted = set(re.findall(r'\$\("([A-Za-z0-9_-]+)"\)', src))
+    assert wanted and not wanted - have, sorted(wanted - have)
+    assert "innerHTML" not in src
+
+
+def test_the_plugin_zip_bakes_one_token_and_keeps_it(tmp_path, monkeypatch):
+    import make_plugin_zip as m
+
+    loader = (m.SRC / f"{m.SLUG}.php").read_text(encoding="utf-8")
+    code = (m.SRC / m.CODE).read_text(encoding="utf-8")
+    assert len(m.PLACEHOLDER) < 20 and "strlen($token) < 20" in code   # unbaked = refuses everything
+    assert "Update URI: false" in loader and "Plugin Name:" in loader
+    # the loader is all a shop request reads: no hook, and the code only behind the action test
+    assert "add_action" not in loader and m.PLACEHOLDER not in loader
+    assert loader.index("=== 'cbdoo_label'") < loader.index("require __DIR__ . '/etiquettes.php'")
+    woo = tmp_path / "woo.json"
+    woo.write_text(json.dumps({"url": "https://cbdoo.fr", "key": "k", "secret": "s"}))
+    monkeypatch.setattr(m, "WOO", woo)
+    assert m.main() == 0
+    token = json.loads(woo.read_text())["etiquettes_token"]
+    assert len(token) >= 40 and json.loads(woo.read_text())["key"] == "k"
+    z = zipfile.ZipFile(tmp_path / "cbdoo-etiquettes-transporteur.zip")
+    assert sorted(z.namelist()) == ["cbdoo-etiquettes-transporteur/cbdoo-etiquettes-transporteur.php",
+                                    "cbdoo-etiquettes-transporteur/etiquettes.php"]
+    php = z.read("cbdoo-etiquettes-transporteur/etiquettes.php").decode()
+    assert f"$token = '{token}';" in php and m.PLACEHOLDER not in php
+    assert z.read("cbdoo-etiquettes-transporteur/cbdoo-etiquettes-transporteur.php").decode() == loader
+    m.main()
+    assert json.loads(woo.read_text())["etiquettes_token"] == token   # rebuilt: same token
+
+
+PHP = shutil.which("php")
+WP = Path(__file__).resolve().parent.parent / "wordpress"
+STUB = r"""<?php
+define('ABSPATH', '/');
+$hooks = [];
+function add_action($h, $f) { global $hooks; $hooks[] = $h; }
+$_POST = ['action' => $argv[1]];
+include $argv[2];
+echo json_encode(['hooks' => $hooks, 'files' => array_map('basename', array_slice(get_included_files(), 1))]);
+"""
+
+
+@pytest.mark.skipif(PHP is None, reason="no php on this PC")
+def test_the_shop_reads_one_tiny_file_and_registers_nothing(tmp_path):
+    """What a customer's page pays for the plugin: the loader, nothing else, no hook."""
+    stub = tmp_path / "stub.php"
+    stub.write_text(STUB)
+    loader = str(WP / "cbdoo-etiquettes-transporteur" / "cbdoo-etiquettes-transporteur.php")
+
+    def run(action):
+        out = subprocess.run([PHP, str(stub), action, loader], capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+
+    for action in ("", "heartbeat", "woocommerce_add_to_cart"):
+        assert run(action) == {"hooks": [], "files": ["cbdoo-etiquettes-transporteur.php"]}
+    awake = run("cbdoo_label")
+    assert awake["hooks"] == ["admin_post_nopriv_cbdoo_label", "admin_post_cbdoo_label"]
+    assert awake["files"] == ["cbdoo-etiquettes-transporteur.php", "etiquettes.php"]
+
+
+@pytest.mark.skipif(PHP is None, reason="no php on this PC")
+def test_a_gls_label_survives_glss_own_catch():
+    """GLS answers by wp_die() inside its own try/catch (Exception): wordpress/localtest/gls_die.php."""
+    r = subprocess.run([PHP, str(WP / "localtest" / "gls_die.php")], capture_output=True, text=True)
+    assert r.returncode == 0 and "ALL PASS" in r.stdout, r.stdout + r.stderr

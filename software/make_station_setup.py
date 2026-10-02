@@ -26,8 +26,14 @@ def main(argv=None) -> int:
     # Setup unless the Setup carries it too (Saad, 2026-09-26).
     ap.add_argument("--version-a", action="store_true",
                     help="the config has allow_live_sheet: the button pastes into the real sheet")
+    # the carrier-label button books real, paid parcels through the shop's plugin: same rule
+    ap.add_argument("--transporteur", action="store_true",
+                    help="the config has \"transporteur\": true: the bench creates carrier labels")
     args = ap.parse_args(argv)
     cfg = json.loads(args.config.read_text(encoding="utf-8"))
+    if bool(cfg.get("transporteur")) != args.transporteur:
+        raise SystemExit(f"{args.config}: transporteur is {bool(cfg.get('transporteur'))}, "
+                         f"--transporteur is {args.transporteur}: they must agree")
     if cfg.get("credentials", KEY) != KEY or not cfg.get("spreadsheet_id"):
         raise SystemExit(f"{args.config}: needs a spreadsheet_id and credentials {KEY} "
                          "(read from label_button\\ once installed)")
