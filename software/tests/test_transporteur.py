@@ -122,21 +122,32 @@ MM = 72 / 25.4   # points per mm
 ROLL = (round(98 / 25.4 * 203), round(150 / 25.4 * 203))   # 98 x 150 mm at 203 dpi
 
 
-def test_placement_is_92_percent_of_real_size_centred_and_turned_180():
+def test_placement_is_92_percent_of_the_page_centred_and_turned_180():
     deg, (x, y, w, h) = transporteur.placement(ROLL, (203, 203), (100 * MM, 150 * MM))
     assert deg == 180
-    assert round(w / 203 * 25.4, 1) == 92.0 and round(h / 203 * 25.4, 1) == 138.0
+    assert abs(w / 203 * 25.4 - 98 * 0.92) < 0.2   # fitted to the 98 mm side, then 92 %
     assert (x, y) == ((ROLL[0] - w) // 2, (ROLL[1] - h) // 2)
 
 
-def test_placement_turns_a_landscape_label_and_shrinks_one_too_big():
+BENCH = (round(150 / 25.4 * 203), round(100 / 25.4 * 203))   # what the EXPÉDITION driver gives
+
+
+def test_the_benchs_landscape_page_every_size_shows_and_the_shift_goes_across_the_roll():
+    """2026-10-03: a 150 x 100 landscape page; an A-size Chronopost PDF was fitted to 100 mm
+    whatever the %, and "right" moved it lengthwise. Now both act across the roll."""
+    a4 = (210 * MM, 297 * MM)
+    sizes = {e: transporteur.placement(BENCH, (203, 203), a4, echelle=e)[1][3] for e in (0.92, 0.95, 1.0)}
+    assert sizes[0.92] < sizes[0.95] < sizes[1.0] == BENCH[1]   # across the roll = the page's height
+    deg, (x0, y0, _, _) = transporteur.placement(BENCH, (203, 203), a4)
+    _, (x1, y1, _, _) = transporteur.placement(BENCH, (203, 203), a4, decalage_mm=(-3, 0))
+    assert deg == 270 and x1 == x0 and y1 - y0 == -24          # 3 mm across, nothing lengthwise
+    _, (x2, y2, _, _) = transporteur.placement(BENCH, (203, 203), a4, decalage_mm=(0, 2))
+    assert y2 == y0 and x2 - x0 == 16                          # the second number runs lengthwise
+
+
+def test_a_label_lying_the_other_way_gets_a_quarter_turn():
     deg, (x, y, w, h) = transporteur.placement(ROLL, (203, 203), (150 * MM, 100 * MM))
-    assert deg == 270 and w < h                       # a quarter more, then the 180
-    deg, (x, y, w, h) = transporteur.placement(ROLL, (203, 203), (210 * MM, 297 * MM), rotation=0)
-    assert deg == 0 and w <= ROLL[0] and h <= ROLL[1] and x >= 0 and y >= 0   # A4: fitted, never cut
-    _, (x2, y2, _, _) = transporteur.placement(ROLL, (203, 203), (100 * MM, 150 * MM), decalage_mm=(2, -1))
-    _, (x1, y1, _, _) = transporteur.placement(ROLL, (203, 203), (100 * MM, 150 * MM))
-    assert (x2 - x1, y2 - y1) == (16, -8)             # the knob: mm right, mm down
+    assert deg == 270 and w < h and w <= ROLL[0] and h <= ROLL[1]
 
 
 def label_pdf():
@@ -198,19 +209,21 @@ class FakeShop:
 
 
 @pytest.fixture
-def route(monkeypatch):
+def route(monkeypatch, tmp_path):
     state = {"shop": FakeShop(), "printer": "ZDesigner EXPÉDITION", "jobs": [], "print_fails": False,
              "orders": [("101", "A11"), ("102", "A12"), ("300", "A13"), ("103", "B11")]}
     cfg = {}
     monkeypatch.setattr(api, "_boutique_etiquettes", lambda: state["shop"])
     monkeypatch.setattr(api, "_commandes_du_jour", lambda: (cfg, state["orders"]))
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    monkeypatch.setattr(api, "_reglages_path", lambda: tmp_path / "transporteur_reglages.json")
     monkeypatch.setattr(transporteur, "imprimante_expedition", lambda voulue="": voulue or state["printer"])
 
     def imprimer(nom, pdfs, echelle, rotation, decalage):
         if state["print_fails"]:
             raise RuntimeError("printer offline")
         state["jobs"].append((nom, [p.decode() for p in pdfs], echelle, rotation, decalage))
-        return len(pdfs)
+        return len(pdfs), "page du pilote 98.0 × 150.0 mm, 203 dpi"
 
     monkeypatch.setattr(transporteur, "imprimer", imprimer)
     with TestClient(api.app) as c:
@@ -463,3 +476,20 @@ def test_a_gls_label_survives_glss_own_catch():
     """GLS answers by wp_die() inside its own try/catch (Exception): wordpress/localtest/gls_die.php."""
     r = subprocess.run([PHP, str(WP / "localtest" / "gls_die.php")], capture_output=True, text=True)
     assert r.returncode == 0 and "ALL PASS" in r.stdout, r.stdout + r.stderr
+
+
+def test_size_and_shift_are_set_on_the_page_and_the_print_uses_them(route):
+    c, state, _ = route
+    assert c.get("/transporteur/reglages").json() == {"taille": 92.0, "droite_mm": 3.0}
+    assert c.get("/transporteur/etat").json()["reglages"] == {"taille": 92.0, "droite_mm": 3.0}
+    r = c.post("/transporteur/reglages", json={"taille": 94, "droite_mm": -4.5}).json()
+    assert r == {"ok": True, "taille": 94.0, "droite_mm": -4.5}
+    state["shop"].booked.add("101")
+    c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": False})
+    nom, pdfs, echelle, rotation, decalage = state["jobs"][-1]
+    assert (round(echelle, 2), rotation, decalage) == (0.94, 180, (-4.5, 0.0))
+    rep = c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": False}).json()["rapport"]
+    assert rep.startswith("Taille 94.0 %, décalage -4.5 mm · page du pilote 98.0")   # shown under the print
+    for bad in ({"taille": 9, "droite_mm": 0}, {"taille": 92, "droite_mm": -80}):
+        assert c.post("/transporteur/reglages", json=bad).json()["ok"] is False
+    assert c.get("/transporteur/reglages").json() == {"taille": 94.0, "droite_mm": -4.5}   # a refusal keeps the last

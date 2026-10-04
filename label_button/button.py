@@ -21,6 +21,7 @@ import html
 import json
 import re
 import sys
+import threading
 import time
 import unicodedata
 from collections import Counter
@@ -212,7 +213,8 @@ def google_call(request, email: str):
     from googleapiclient.errors import HttpError
 
     try:
-        return request.execute()
+        with _sheets_lock:   # the one client is shared by every thread: one request at a time
+            return request.execute()
     except RefreshError as err:
         # Google refuses the key itself: a PC clock a few minutes off (met 2026-09-15, 12 min
         # fast) or a key deleted in Google Cloud
@@ -230,19 +232,42 @@ def google_call(request, email: str):
         raise
 
 
+# One Sheets client for the whole process, and one Sheets request at a time. build() leaves about
+# 25 MB of garbage the frozen station never collects, and it ran on every sheet read (the bench
+# re-reads every 30 s, the étiquettes page on each visit): 72 reads took the server to 1.9 GB,
+# the 2 GB seen on 2026-10-04. Per-thread clients are not enough: uvicorn's worker threads stop
+# after 10 s idle, so most page calls land on a new thread. httplib2 is not thread-safe: the lock
+# serialises execute(), a few calls a minute.
+_sheets: dict = {}
+_sheets_lock = threading.RLock()
+
+
+def sheets_api(credentials: Path):
+    """The Sheets client for this key, built once and reused. A new key file (another mtime)
+    builds a new one."""
+    cle = (str(credentials), credentials.stat().st_mtime)
+    with _sheets_lock:
+        api = _sheets.get(cle)
+        if api is None:
+            from google.oauth2 import service_account
+            from googleapiclient.discovery import build
+
+            creds = service_account.Credentials.from_service_account_file(
+                str(credentials), scopes=["https://www.googleapis.com/auth/spreadsheets"])
+            api = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets()
+            _sheets.clear()
+            _sheets[cle] = api
+        return api
+
+
 class GoogleSheet:
     """The Google Sheet through the Sheets API, signed in as the button's service account."""
 
     writable = True
 
     def __init__(self, spreadsheet_id: str, credentials: Path):
-        from google.oauth2 import service_account
-        from googleapiclient.discovery import build
-
         self.email = robot_email(credentials)
-        creds = service_account.Credentials.from_service_account_file(
-            str(credentials), scopes=["https://www.googleapis.com/auth/spreadsheets"])
-        self.api = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets()
+        self.api = sheets_api(credentials)   # the tab titles below are still read every time
         self.id = spreadsheet_id
         meta = self._run(self.api.get(spreadsheetId=spreadsheet_id,
                                       fields="properties.title,sheets.properties.title"))

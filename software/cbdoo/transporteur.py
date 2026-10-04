@@ -11,7 +11,8 @@ What comes back is the carrier's own PDF. It prints the way the team prints it b
 98 mm roll is the right one. Each knob is in label_button\\config.json, since a real printer
 never sits exactly where the drawing says:
     "transporteur_imprimante": "<exact queue name>"   (default: the queue with EXPÉDITION in it)
-    "transporteur_echelle": 0.92, "transporteur_rotation": 180, "transporteur_decalage_mm": [0, 0]
+    "transporteur_echelle": 0.92, "transporteur_rotation": 180, "transporteur_decalage_mm": [3, 0]
+Size and left/right are also set on the "Étiquettes du jour" page; what is set there wins.
 
     python -m cbdoo.transporteur etat 453640 453641         reads, changes nothing
     python -m cbdoo.transporteur pdf 453640 --save x.pdf    a label already made, never books
@@ -29,6 +30,9 @@ from . import zpl
 
 EXPEDITION = "expedition"   # "ZDesigner EXPÉDITION", with or without the accent
 ECHELLE, ROTATION = 0.92, 180
+# Across the roll. Tuned on the bench 2026-10-03 with Saad: 92 % and +3 mm (label 7 to 99 mm of
+# the driver's 100 mm page) printed the Chronopost label whole. Still changeable on the page.
+DECALAGE_MM = 3.0
 
 
 class EtiquetteRefusee(RuntimeError):
@@ -103,20 +107,24 @@ def imprimante_expedition(voulue: str = "") -> str | None:
 
 def placement(page_px, dpi, label_pt, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0, 0)):
     """(clockwise degrees, (x, y, w, h) in device pixels) for one label on the printer's page.
-    Real size times `echelle`, like the team's print dialog; a quarter turn more when the label
-    lies the other way from the roll; shrunk only if it still does not fit; centred; then moved
-    by the calibration knob (mm right, mm down)."""
+    `echelle` is a share of the largest size that fits the driver's page (1.0 fills it, 0.92 leaves
+    4 % each side), so every change shows: as "92 % of real size" a carrier PDF bigger than the
+    page was shrunk to fill it anyway, and on the bench (2026-10-03) no size change did anything.
+    A quarter turn more when the label lies the other way from the page. decalage_mm = (across
+    the roll, along the roll): across is the page's SHORT side, since the EXPÉDITION driver hands
+    over a landscape 150 x 100 mm page that it turns itself, and "right" moved the label lengthwise."""
     pw, ph = page_px
     dx, dy = dpi
-    w, h = label_pt[0] / 72 * dx * echelle, label_pt[1] / 72 * dy * echelle
+    w, h = label_pt[0] / 72 * dx, label_pt[1] / 72 * dy
     quarts = round(rotation / 90) % 4
     if (w > h) != (pw > ph):
         w, h = h * dx / dy, w * dy / dx
         quarts += 1
-    k = min(1.0, pw / w, ph / h)
+    k = min(pw / w, ph / h) * echelle
     w, h = round(w * k), round(h * k)
-    return quarts % 4 * 90, ((pw - w) // 2 + round(decalage_mm[0] / 25.4 * dx),
-                             (ph - h) // 2 + round(decalage_mm[1] / 25.4 * dy), w, h)
+    travers, long = decalage_mm
+    ox, oy = (travers, long) if pw <= ph else (long, travers)
+    return quarts % 4 * 90, ((pw - w) // 2 + round(ox / 25.4 * dx), (ph - h) // 2 + round(oy / 25.4 * dy), w, h)
 
 
 def rendre(pdf: bytes, page_px, dpi, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0, 0)):
@@ -140,8 +148,10 @@ def rendre(pdf: bytes, page_px, dpi, echelle=ECHELLE, rotation=ROTATION, decalag
 
 
 def imprimer(nom: str, pdfs, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0, 0),
-             fichier: str | None = None) -> int:  # pragma: no cover  needs a Windows printer
-    """One print job, one page per label, in the order given. Returns the label count.
+             fichier: str | None = None) -> tuple[int, str]:  # pragma: no cover  needs a Windows printer
+    """One print job, one page per label, in the order given. Returns the label count and what
+    the driver gave and where the first label went, in mm: the only way to tell from the bench
+    whether a size change was eaten by a driver page smaller than the label.
     fichier: where a file printer ("Microsoft Print to PDF") writes, instead of asking."""
     import win32con
     import win32ui
@@ -163,7 +173,14 @@ def imprimer(nom: str, pdfs, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0,
             dc.AbortDoc()
             raise
         dc.EndDoc()
-        return len(etiquettes)
+        mm = lambda px, d: round(px / d * 25.4, 1)  # noqa: E731
+        rapport = f"page du pilote {mm(page[0], dpi[0])} × {mm(page[1], dpi[1])} mm, {dpi[0]} dpi"
+        if etiquettes:
+            x, y, w, h = etiquettes[0][1]
+            a, l, d = (x, w, dpi[0]) if page[0] <= page[1] else (y, h, dpi[1])   # across the roll
+            rapport += (f" · en travers du rouleau : étiquette de {mm(a, d)} à {mm(a + l, d)} mm "
+                        f"sur {mm(min(page), d)} mm")
+        return len(etiquettes), rapport
     finally:
         dc.DeleteDC()
 

@@ -2,49 +2,132 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Étiquettes du jour</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
 <!--
-  The label button, one click. The team pastes the export and sets the first bin in the
-  sheet as today; this reads the result, adds boxes and gifts, checks, and writes
-  EXPORT ETIQUETTE.xlsx (POST /etiquettes), then previews it and prints it straight to the Zebra
-  (/etiquettes/apercu, /etiquettes/imprimer): ZDesigner is no longer needed (2026-09-26).
+  The label button as a guided screen in the look of the LUMECAV CRM (E:/Saad/Lumecav, src/index.css):
+  same tokens, Archivo, pale yellow = "do this now", light green = "already done", and its Parcours
+  step bar (← title →) with the progress dots (Saad, 2026-10-04: a first-day worker must manage
+  alone, one step at a time, with a « Étape suivante » button). The steps: 1 the WooCommerce export,
+  2 prepare (POST /etiquettes pastes it with the first bin, checks the shop, writes
+  EXPORT ETIQUETTE.xlsx), 3 preview and print to the Zebra (/etiquettes/apercu, /etiquettes/imprimer),
+  4 le planning on the Imprimante Logistique (/listing/imprimer), 5 carrier labels, only on a
+  station that has the shop's plugin (/transporteur/*), then the end screen.
 -->
 <style>
-  :root { --bg:#f7f8fa; --fg:#1a1d29; --dim:#6b7280; --go:#15803d; --go-bg:#dcfce7;
-          --bad:#b91c1c; --bad-bg:#fee2e2; --accent:#3b6df0; }
-  * { box-sizing:border-box; }
-  body { margin:0; padding:2rem 1rem; font:18px/1.5 system-ui,sans-serif; background:var(--bg);
-         color:var(--fg); display:flex; flex-direction:column; align-items:center; gap:1.5rem; }
-  h1 { margin:0; font-size:1.5rem; }
-  p.aide { margin:0; color:var(--dim); max-width:560px; text-align:center; }
-  button { font:inherit; font-size:1.6rem; font-weight:700; padding:1.4rem 3rem; border:0;
-           border-radius:16px; background:var(--accent); color:#fff; cursor:pointer; }
-  button:disabled { opacity:.5; cursor:wait; }
-  #res { max-width:640px; width:100%; border-radius:12px; padding:1rem 1.2rem; }
-  #res:empty { display:none; }
-  #res.ok { background:var(--go-bg); color:var(--go); }
-  #res.bad { background:var(--bad-bg); color:var(--bad); }
-  #res ul { margin:.4rem 0 0; padding-left:1.2rem; }
-  #actualiser { font-size:1rem; font-weight:600; padding:.5rem 1.2rem; border-radius:10px; background:#fff;
-                color:var(--fg); border:2px solid #cbd5e1; }
-  #alerte { margin:0; max-width:640px; width:100%; border-radius:12px; padding:.8rem 1.2rem;
-            background:#fff7ed; color:#9a3412; font-weight:600; text-align:center; }
-  #alerte[hidden] { display:none; }
-  #bac { font-size:1.3rem; }
-  #bac input { font:inherit; font-weight:700; width:5ch; padding:.2rem .4rem; text-transform:uppercase; }
+  /* the CRM's tokens, verbatim */
+  :root { --bg:#f4f6f3; --card:#fff; --ink:#1f2a1e; --muted:#66715f; --line:#dde3d8; --data:#3f7f8c; --auto:#c2452e;
+          --orange:#d9822b; --orange-bg:#fff3e4; --ok:#2e7d4f; --ok-bg:#e8f3ec; --pill:#eef2ea;
+          --btn:#fff3b8; --btn-line:#e0c65a; --btn-hover:#ffec95; --btn-ink:#3d3100;
+          --sel:#cfe8d6; --sel-line:#9fcdb0; --sel-ink:#173d27; --next:#fff6c2; --next-line:#e0c65a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }
+  body { font-family:'Archivo', system-ui, sans-serif; background:var(--bg); color:var(--ink); font-size:15px; line-height:1.45; }
+  b { font-weight:600; }
+  .muted { color:var(--muted); }
+  .small { font-size:13px; }
+  input:focus, button:focus-visible, summary:focus-visible { outline:2px solid var(--data); outline-offset:1px; }
+
+  /* barre du haut */
+  #top { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:10px 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  #top h1 { font-size:15px; font-weight:800; letter-spacing:-.01em; margin-right:6px; }
+  #top h1 span { color:var(--muted); font-weight:500; font-size:12.5px; margin-left:8px; }
+  .ctl { display:flex; align-items:center; gap:6px; font-size:13px; }
+  .ctl label { color:var(--muted); }
+  #top .outils { margin-left:auto; }
+  .tool { font:inherit; font-size:12.5px; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; color:var(--ink); }
+  .tool:hover { background:var(--pill); }
+
+  #main { padding:18px 20px 0; }
+  #screen { max-width:980px; margin:0 auto; }
+  h2 { font-size:21px; font-weight:800; letter-spacing:-.01em; margin-bottom:4px; }
+  h3 { font-size:16px; font-weight:800; margin:0 0 8px; }
+  .hdr { margin-bottom:12px; }
+  .lead { color:var(--muted); font-size:14px; }
+  .jaune, .vert { display:inline-block; border-radius:4px; padding:0 6px; font-weight:600; }
+  .jaune { background:var(--btn); border:1px solid var(--btn-line); color:var(--btn-ink); }
+  .vert { background:var(--sel); border:1px solid var(--sel-line); color:var(--sel-ink); }
+  .block { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .block .bt { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px 12px; margin-bottom:8px; }
+  .block .bt h3 { margin:0; }
+
+  /* boutons du CRM: pale yellow = do this now, light green = done */
+  .btn { font:inherit; font-size:14px; font-weight:600; padding:7px 12px; border:1px solid var(--btn-line); background:var(--btn); color:var(--btn-ink);
+         border-radius:7px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; line-height:1.2; }
+  .btn:hover:not(:disabled) { background:var(--btn-hover); }
+  .btn.big { font-size:17px; padding:12px 22px; }
+  .btn.sec { background:#fff; color:var(--ink); border-color:var(--line); }
+  .btn.sec:hover:not(:disabled) { background:var(--pill); }
+  .btn:disabled { background:#e9ece6; color:#9aa295; border-color:#e9ece6; cursor:not-allowed; }
+  .btn.fait:disabled { background:var(--sel); color:var(--sel-ink); border-color:var(--sel-line); cursor:default; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:12px; }
+  .pile { display:flex; flex-direction:column; align-items:flex-start; }
+  .lnk { font-size:13px; color:#2e5e9e; }
+  .pourquoi { font-size:13px; color:var(--muted); margin-top:5px; max-width:46ch; }
+
+  /* the step bar and its dots, as the CRM's Parcours screen */
+  .ubar { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:0 0 6px; }
+  .uarrow { font:inherit; font-size:22px; line-height:1; padding:8px 16px; border-radius:8px; border:1px solid var(--btn-line); background:var(--btn); color:var(--btn-ink); cursor:pointer; }
+  .uarrow:disabled { background:#eef0ec; border-color:var(--line); color:#b3b9ae; cursor:not-allowed; }
+  .uarrow.sec { background:#fff; border-color:var(--line); color:var(--ink); }
+  .uarrow.sec:disabled { background:#eef0ec; color:#b3b9ae; }
+  .ucenter { flex:1; min-width:0; text-align:center; }
+  .utitle { font-size:19px; font-weight:700; margin:2px 0; }
+  .udots { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:center; margin:0 0 14px; }
+  .ugrp { font:inherit; color:var(--ink); display:flex; flex-direction:column; align-items:center; gap:4px; padding:4px 10px;
+          border-radius:8px; border:1px solid transparent; background:none; cursor:pointer; }
+  .ugrp:hover { background:var(--pill); }
+  /* the step on screen: outlined like the CRM's selected choice, never green (green = done here) */
+  .ugrp.cur { border-color:var(--ink); background:#fff; box-shadow:inset 0 0 0 1px var(--ink); }
+  .ugl { font-size:12.5px; font-weight:600; white-space:nowrap; }
+  .dot { display:inline-block; width:14px; height:14px; border-radius:50%; background:#dfe4dc; border:1.5px solid #c7cdc3; vertical-align:-1px; }
+  .dot.ok { background:#2f8f57; border-color:#2f8f57; }
+  .dot.cur { background:var(--btn); border-color:var(--btn-line); }
+
+  /* what to do, one line per action */
+  ol.faire { list-style:none; counter-reset:f; display:grid; gap:9px; }
+  ol.faire li { counter-increment:f; display:flex; gap:10px; align-items:flex-start; font-size:16px; }
+  ol.faire li::before { content:counter(f); flex:none; display:grid; place-items:center; width:26px; height:26px; margin-top:-1px;
+                        border-radius:50%; background:var(--pill); border:1px solid var(--line); font-size:13px; font-weight:800; }
+  .consigne { font-size:15px; margin:0 0 10px; }
+
+  /* messages, in the CRM's colours: green done, orange careful, red stopped, teal working */
+  .msg { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:0 0 14px; background:#fff; }
+  .msg:empty { display:none; }
+  .msg h3 { font-size:15px; margin:0 0 4px; }
+  .msg ul { margin:4px 0 0 18px; }
+  .msg li { padding:1px 0; }
+  .msg.ok { background:var(--ok-bg); border-color:var(--sel-line); } .msg.ok h3 { color:var(--ok); }
+  .msg.note { background:var(--orange-bg); border-color:var(--orange); } .msg.note h3 { color:var(--orange); }
+  .msg.err { background:#fdecea; border-color:var(--auto); } .msg.err h3 { color:var(--auto); }
+  .msg.info { background:#eef4f5; border-color:#cfe1e4; } .msg.info h3 { color:var(--data); }
+  .msg .aide { margin-top:8px; font-size:13px; font-weight:600; }
+  .block .msg { margin:12px 0 0; }
+
+  .champ { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:12px; font-size:16px; font-weight:600; }
+  .champ input { font:inherit; font-size:22px; font-weight:800; width:6ch; padding:6px 8px; text-align:center; text-transform:uppercase;
+                 border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  .champ small { flex-basis:100%; font-size:13px; font-weight:400; color:var(--muted); }
+  #exp { width:7ch; text-transform:none; }
+
+  /* up to 2 minutes while the sheet calculates: something must move */
+  .encours { margin-top:12px; }
+  .encours .anim { position:relative; height:8px; overflow:hidden; border-radius:4px; background:var(--pill); }
+  .encours .anim::after { content:""; position:absolute; top:0; bottom:0; left:-35%; width:35%; border-radius:4px;
+                          background:var(--btn-line); animation:va 1.4s ease-in-out infinite; }
+  @keyframes va { to { left:100%; } }
+  @media (prefers-reduced-motion: reduce) { .encours .anim::after { animation:none; left:0; width:100%; opacity:.5; } }
+  .encours p { margin-top:6px; font-weight:600; }
 
   /* the preview: every label of the file, drawn in the roll's own proportions (2026-09-26) */
-  #apercu { width:100%; max-width:1100px; display:flex; flex-direction:column; gap:.8rem; }
-  #apercu[hidden] { display:none; }
-  .barre { display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; position:sticky; top:0; z-index:2;
-           background:var(--bg); padding:.5rem 0; }
-  .barre .info { color:var(--dim); font-size:.95rem; flex:1 1 280px; }
-  .barre button { font-size:1.1rem; padding:.8rem 1.4rem; border-radius:12px; }
-  #imprimer { background:var(--go); }
-  #selection, #aucune { background:#fff; color:var(--fg); border:2px solid #cbd5e1; }
-  #grille { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:.7rem; }
+  .apercu .bt { position:sticky; top:0; z-index:2; background:var(--card); padding:6px 0; }
+  .apercu .bt .actions { margin:0; }
+  #tech { margin-top:2px; }
+  #grille { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:.7rem; margin-top:10px; }
   .etq { position:relative; container-type:size; background:#fff; border:2px solid #d1d5db; border-radius:6px;
          cursor:pointer; font-family:"Arial Narrow", Arial, sans-serif; font-weight:700; color:#111; user-select:none; }
-  .etq.on { border-color:var(--accent); box-shadow:0 0 0 3px #bfd0fb; }
+  .etq.on { border-color:var(--btn-line); background:var(--next); box-shadow:0 0 0 3px var(--btn); }
   .etq .b { position:absolute; top:6cqh; right:6cqw; font-size:17cqh; line-height:1; }
   .etq .n { position:absolute; top:30cqh; left:6cqw; right:6cqw; text-align:center; font-size:15cqh;
             line-height:1.05; max-height:32cqh; overflow:hidden; }
@@ -53,172 +136,627 @@
   .etq .l { left:6cqw; } .etq .p { right:6cqw; }
   .etq .num { position:absolute; top:3cqh; left:4cqw; font:400 9cqh system-ui, sans-serif; color:#9ca3af; }
 
-  /* le planning des commandes, straight to "Imprimante Logistique" (Lukas, Export 2, 2026-09-30) */
-  .planning { margin:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.5rem; }
-  .planning input { font:inherit; width:6ch; padding:.2rem .4rem; }
-  .planning button { font-size:1rem; padding:.55rem 1.1rem; border-radius:10px; background:#fff;
-                     color:var(--fg); border:2px solid #cbd5e1; }
-  #planres { margin:0; font-size:.95rem; text-align:center; }
-
   /* carrier labels (Export 3): made once by the shop's plugin, printed on ZDesigner EXPÉDITION */
-  #transp { width:100%; max-width:820px; display:flex; flex-direction:column; gap:.8rem; }
-  #transp[hidden] { display:none; }
-  #transp h2 { margin:0; font-size:1.3rem; }
-  #tcreer { font-size:1.2rem; padding:.9rem 1.6rem; border-radius:12px; background:var(--go); }
-  #tres { border-radius:12px; padding:.8rem 1.2rem; }
-  #tres:empty { display:none; }
-  #tres.ok { background:var(--go-bg); color:var(--go); }
-  #tres.bad { background:var(--bad-bg); color:var(--bad); }
-  #tres ul { margin:.4rem 0 0; padding-left:1.2rem; }
-  #tliste { border-collapse:collapse; width:100%; font-size:1rem; background:#fff; }
-  #tliste td { border-top:1px solid #e5e7eb; padding:.4rem .6rem; }
-  #tliste td.fait { color:var(--go); } #tliste td.afaire { color:#9a3412; font-weight:600; }
-  #tliste button { font-size:.9rem; padding:.3rem .8rem; border-radius:8px; background:#fff;
-                   color:var(--fg); border:2px solid #cbd5e1; }
+  table.t { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+  table.t td { padding:6px 8px; border-bottom:1px solid #edf0ea; vertical-align:top; }
+  table.t td.fait { color:var(--ok); font-weight:600; } table.t td.afaire { color:var(--orange); font-weight:600; }
+  details.reglage { margin-top:14px; font-size:13px; color:var(--muted); }
+  details.reglage summary { cursor:pointer; font-weight:600; }
+  details.reglage p { margin-top:6px; }
+  details.reglage input { font:inherit; width:5.5ch; padding:3px 6px; border:1px solid var(--line); border-radius:6px; }
+
+  .fin ul { list-style:none; margin:8px 0 10px; font-size:15px; }
+  .fin li { padding:3px 0; }
+
+  /* « Étape suivante » never scrolls away: always at the bottom of the screen */
+  .navbas { position:sticky; bottom:0; z-index:3; display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px;
+            margin-top:4px; padding:12px 0 16px; background:var(--bg); border-top:1px solid var(--line); }
+  .navbas .droite { margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; text-align:right; }
+  @media (max-width:760px) { .ugl { white-space:normal; } .btn, .tool, .uarrow, .ugrp { min-height:44px; } }
 </style>
-<h1>Étiquettes du jour</h1>
-<p class="planning">Planning des commandes, export n° <input id="exp" autocomplete="off">
-  <button id="plan">Imprimer sur l'Imprimante Logistique</button>
-  <a href="/listing" target="_blank">voir</a></p>
-<p id="planres"></p>
-<p class="aide" id="aide">Lecture de l'export…</p>
-<button id="actualiser" type="button">↻ Actualiser</button>
-<p id="alerte" hidden></p>
-<label id="bac" hidden>Premier bac : <input id="premier" size="5" autocomplete="off"></label>
-<button id="go" disabled>Étiquettes du jour</button>
-<div id="res"></div>
-<section id="apercu" hidden>
-  <div class="barre">
-    <span class="info" id="info"></span>
-    <button id="aucune" hidden>Tout désélectionner</button>
-    <button id="selection" hidden></button>
-    <button id="imprimer"></button>
+
+<header id="top">
+  <h1>CBDOO · ÉTIQUETTES DU JOUR <span>poste d'expédition</span></h1>
+  <div class="ctl"><label>Date</label> <b id="date"></b></div>
+  <div class="ctl outils"><button id="actualiser" class="tool" type="button">↻ Actualiser</button></div>
+</header>
+<main id="main"><div id="screen">
+  <div class="hdr">
+    <h2>Étiquettes du jour</h2>
+    <p class="lead">Faites les étapes <b>dans l'ordre</b>, une par une. <span class="jaune">Jaune</span> = ce que vous devez
+      faire maintenant. <span class="vert">Vert</span> = c'est fait.</p>
   </div>
-  <div id="grille"></div>
-</section>
-<section id="transp" hidden>
-  <h2>Étiquettes transporteur</h2>
-  <p class="aide" id="tinfo"></p>
-  <div><button id="tcreer" disabled></button></div>
-  <div id="tres"></div>
-  <table id="tliste"></table>
-</section>
+
+  <div class="ubar">
+    <button id="prec" class="uarrow sec" type="button" aria-label="Étape précédente">←</button>
+    <div class="ucenter">
+      <div class="small muted" id="numero"></div>
+      <div class="utitle" id="titre"></div>
+      <div class="small" id="detail"></div>
+    </div>
+    <button id="suiv" class="uarrow" type="button" aria-label="Étape suivante">→</button>
+  </div>
+  <nav class="udots" id="points" aria-label="Étapes"></nav>
+  <div id="annonce" class="msg" role="status"></div>
+
+  <section data-etape="1">
+    <div class="block">
+      <div class="bt"><h3>Exportez les commandes depuis WooCommerce</h3></div>
+      <ol class="faire" id="faireA">
+        <li><span>Dans Chrome, ouvrez le site CBDOO : <b>WooCommerce › Commandes</b>.</span></li>
+        <li><span>En haut de la liste, cliquez sur <b>« En cours »</b>.</span></li>
+        <li><span>Cochez les commandes dont la colonne <b>« État d'export »</b> est <b>« - »</b>.</span></li>
+        <li><span>Menu <b>« Actions groupées »</b> : choisissez <b>« Exporter en XLSX »</b>, puis cliquez sur <b>« Appliquer »</b>.</span></li>
+        <li><span>Le fichier se télécharge tout seul dans <b>Téléchargements</b>. Ne le déplacez pas.</span></li>
+        <li><span>Revenez sur cette page : elle trouve l'export toute seule.</span></li>
+      </ol>
+      <ol class="faire" id="faireB" hidden>
+        <li><span>Exportez les commandes <b>« En cours »</b> depuis WooCommerce, comme d'habitude.</span></li>
+        <li><span>Collez l'export dans la feuille <b>Préparation Commande</b>.</span></li>
+        <li><span>Mettez le <b>premier bac</b> dans la feuille.</span></li>
+        <li><span>Revenez ici et cliquez sur <b>« Étape suivante »</b>.</span></li>
+      </ol>
+    </div>
+    <div id="etat1" class="msg" role="status"></div>
+    <div class="actions">
+      <button id="verifier" class="btn sec" type="button" hidden>↻ Chercher l'export à nouveau</button>
+      <button id="garder" class="btn sec" type="button" hidden>Utiliser quand même cet export</button>
+      <button id="vers3" class="btn sec" type="button" hidden>Réimprimer les étiquettes de cet export</button>
+    </div>
+  </section>
+
+  <section data-etape="2" hidden>
+    <div class="block">
+      <div class="bt"><h3>Préparez les étiquettes</h3><span class="small muted" id="export2"></span></div>
+      <p class="consigne" id="consigne2"></p>
+      <div id="alerte" class="msg note" hidden><span id="alertexte"></span>
+        <div class="actions"><button id="actu2" class="btn" type="button">↻ Actualiser</button></div></div>
+      <label class="champ" id="bac" hidden>Premier bac
+        <input id="premier" autocomplete="off" spellcheck="false">
+        <small>Le poste a déjà mis le bon bac. Ne le changez pas, sauf si votre responsable vous donne un autre bac.</small></label>
+      <div class="actions"><div class="pile"><button id="go" class="btn big" type="button" disabled>Préparer les étiquettes</button>
+        <span class="pourquoi" id="pourquoi2"></span></div></div>
+      <div class="encours" id="encours" hidden><div class="anim"></div><p id="entexte"></p></div>
+    </div>
+    <div id="res" class="msg" role="status"></div>
+  </section>
+
+  <section data-etape="3" hidden>
+    <div id="vide3" class="msg note"><h3>Pas encore d'étiquettes</h3><p>Faites d'abord l'étape 2 « Préparer les étiquettes ».</p></div>
+    <div id="vieux3" class="msg"></div>
+    <div class="block" id="bloc3" hidden>
+      <div class="bt"><h3>Imprimez les étiquettes des sachets</h3></div>
+      <ol class="faire">
+        <li><span>Vérifiez que l'imprimante <b>Zebra des étiquettes</b> est allumée et qu'elle a du papier.</span></li>
+        <li><span>Cliquez sur le bouton jaune <b>« Imprimer »</b>.</span></li>
+        <li><span>Comptez les étiquettes qui sortent : il doit y en avoir <b id="nb3"></b>.</span></li>
+      </ol>
+      <div class="actions"><button id="imprimer" class="btn big" type="button"></button></div>
+      <div id="imp3" class="msg" role="status"></div>
+    </div>
+    <div class="block apercu" id="apercu" hidden>
+      <div class="bt"><h3>Aperçu des étiquettes</h3>
+        <span class="actions"><button id="selection" class="btn" type="button" hidden></button>
+          <button id="aucune" class="btn sec" type="button" hidden>Tout désélectionner</button></span></div>
+      <p class="small muted">Une étiquette ratée ou un bourrage ? Cliquez sur cette étiquette ici (elle devient jaune),
+        puis sur le bouton « … la sélection » qui apparaît juste au-dessus.</p>
+      <p class="small muted" id="tech"></p>
+      <div id="grille"></div>
+    </div>
+  </section>
+
+  <section data-etape="4" hidden>
+    <div class="block">
+      <div class="bt"><h3>Imprimez le planning des commandes</h3></div>
+      <p class="consigne">Le planning, ce sont les feuilles A4 avec la liste des commandes : une feuille par poste (A, B, C…).</p>
+      <ol class="faire">
+        <li><span>Vérifiez que l'<b>Imprimante Logistique</b> (feuilles A4) est allumée et qu'elle a du papier.</span></li>
+        <li><span>Cliquez sur le bouton jaune <b>« Imprimer le planning »</b>.</span></li>
+        <li><span>Prenez les feuilles sur l'imprimante.</span></li>
+      </ol>
+      <label class="champ">Numéro d'export (la date) <input id="exp" autocomplete="off">
+        <small>Écrit en haut de chaque feuille. Laissez la date du jour, sauf si on vous dit autre chose.</small></label>
+      <div class="actions"><button id="plan" class="btn big" type="button">Imprimer le planning</button>
+        <a class="lnk" href="/listing" target="_blank">Voir le planning à l'écran</a></div>
+      <div id="planres" class="msg" role="status"></div>
+    </div>
+  </section>
+
+  <section data-etape="5" hidden>
+    <div class="block">
+      <div class="bt"><h3>Imprimez les étiquettes transporteur</h3></div>
+      <ol class="faire">
+        <li><span>Vérifiez que l'imprimante <b>EXPÉDITION</b> est allumée et qu'elle a du papier.</span></li>
+        <li><span>Cliquez <b>une seule fois</b> sur le bouton jaune <b>« Créer et imprimer »</b>, puis sur <b>OK</b>.</span></li>
+        <li><span>Attendez : environ 5 secondes par commande.</span></li>
+      </ol>
+      <div class="msg note"><h3>Attention</h3><p>Chaque étiquette crée un vrai colis, payé chez Chronopost, Colissimo ou GLS.
+        Ne cliquez qu'une fois.</p></div>
+      <p class="small muted" id="tinfo"></p>
+      <div id="terr" class="msg" role="alert"></div>
+      <div class="actions"><button id="tcreer" class="btn big" type="button" disabled></button></div>
+      <div id="tres" class="msg" role="status"></div>
+      <table class="t" id="tliste"></table>
+      <details class="reglage"><summary>Réglage de l'impression (pour le responsable)</summary>
+        <p>Taille <input id="rtaille" type="number" step="1" min="50" max="110"> %
+          · décalage <input id="rdroite" type="number" step="0.5" min="-30" max="30"> mm en travers du rouleau
+          (essayez + puis − pour voir le sens)
+          <button id="renreg" class="btn sec" type="button">Enregistrer</button> <span id="rres"></span></p>
+        <p>Pour tester : changer, « Enregistrer », puis « Réimprimer » une étiquette déjà créée (rien n'est réservé).</p>
+      </details>
+    </div>
+  </section>
+
+  <section data-etape="6" hidden>
+    <div id="fin6" class="msg ok fin">
+      <h3 id="titre6"></h3>
+      <ul id="bilan"></ul>
+      <p>Pour le prochain export : cliquez sur « Recommencer ».</p>
+      <div class="actions"><button id="nouveau" class="btn big" type="button">Recommencer (nouvel export)</button></div>
+    </div>
+  </section>
+
+  <div class="navbas" id="navbas">
+    <button id="retour" class="btn sec big" type="button">← Étape précédente</button>
+    <div class="droite"><button id="suivant" class="btn big" type="button">Étape suivante →</button>
+      <span class="pourquoi" id="pourquoi"></span></div>
+  </div>
+</div></main>
+
 <script>
-  const go = document.getElementById("go"), res = document.getElementById("res"),
-        aide = document.getElementById("aide"), bac = document.getElementById("bac"),
-        premier = document.getElementById("premier");
-  let versionA = false;
+  const $ = (id) => document.getElementById(id);
+  const go = $("go"), res = $("res"), premier = $("premier"), alerte = $("alerte"), exp = $("exp"), tres = $("tres");
+
+  const NOMS = {1: "Exporter les commandes", 2: "Préparer les étiquettes", 3: "Imprimer les étiquettes",
+                4: "Imprimer le planning", 5: "Étiquettes transporteur"};
+  const COURTS = {1: "Export", 2: "Préparer", 3: "Étiquettes", 4: "Planning", 5: "Transporteur"};
+  const AIDE = "Vous ne savez pas quoi faire ? Faites une capture d'écran (touches Windows + Maj + S) et envoyez-la à Saad.";
+  const fait = new Set();   // the steps done in this round: the green dots, and what lets « Étape suivante » through
+  let etape = 1, transpActif = false, chrono = 0;
   // What the page read can go stale: it stays open between exports (Saad, 2026-09-30). A read
-  // older than 10 min, or an export older than 30 min, locks « Étiquettes du jour » until
-  // « Actualiser ». An old export someone refreshed and still sees is allowed (exported a while
-  // ago on purpose), with the warning kept.
+  // older than 10 min, or an export older than 30 min, locks « Préparer » until « Actualiser ».
+  // An old export someone chose to keep (« Utiliser quand même », or a refresh on step 2) is allowed.
   const EXPORT_VIEUX = 30, PAGE_VIEILLE = 10;   // minutes
-  const alerte = document.getElementById("alerte");
-  let lu = 0, pret = false, occupe = false, cetExport = "", accepte = "", age = 0, heure = "";
-  function verrou() {
-    const depuis = lu ? (Date.now() - lu) / 60000 : 0;
-    const vieux = versionA && cetExport && age + depuis >= EXPORT_VIEUX;
-    let pourquoi = "";
-    if (lu && depuis >= PAGE_VIEILLE) {
-      pourquoi = `Page ouverte depuis plus de ${PAGE_VIEILLE} min : cliquez sur « Actualiser » avant de continuer.`;
-    } else if (vieux && accepte !== cetExport) {
-      pourquoi = `L'export date de ${heure} (il y a ${Math.floor(age + depuis)} min). Nouvelles commandes ? ` +
-                 "Refaites l'export WooCommerce, puis « Actualiser ». Sinon « Actualiser » pour continuer avec celui-ci.";
-    }
-    alerte.textContent = pourquoi || (vieux ? `Export de ${heure} (il y a ${Math.floor(age + depuis)} min) : ` +
-                                              "vérifiez que c'est bien le bon." : "");
-    alerte.hidden = !alerte.textContent;
-    go.disabled = !pret || occupe || !!pourquoi;
-  }
-  setInterval(verrou, 15000);
-  document.addEventListener("visibilitychange", verrou);
-  // Version A (Lukas's spec): the export is picked in Downloads and pasted by the button, the
-  // first bin is proposed, Entrée accepts it. Version B: the team pastes by hand, as today.
-  async function charger(explicite = false) {
-    pret = false; verrou();
-    try {
-      const r = await (await fetch("/etiquettes/export")).json();
-      versionA = r.version === "A";
-      if (!r.ok) { aide.textContent = ""; montrer("bad", "Rien n'est produit.", r.problems); return; }
-      if (!versionA) {
-        aide.textContent = "D'abord, comme aujourd'hui : coller l'export dans la feuille et mettre " +
-                           "le premier bac. Ensuite, cliquer ici.";
-      } else if (!r.export) {
-        aide.textContent = "D'abord : WooCommerce > Commandes > cocher les « En cours » non exportées > " +
-                           "Actions groupées > Exporter en XLSX. Puis « Actualiser ».";
-        montrer("bad", "Aucun export trouvé.", r.problems);
-        return;
-      } else {
-        const neuves = r.commandes - r.deja;
-        aide.textContent = `Dernier export trouvé : ${r.heure}, ${r.commandes} commandes` +
-                           (r.deja ? ` (${r.deja} déjà faites, ${neuves} nouvelles).` : ".");
-        bac.hidden = false;
-        premier.value = r.premier_bac;
-        premier.focus(); premier.select();
-        cetExport = `${r.export}|${r.heure}`; age = r.age_min || 0; heure = r.heure.split(" ").pop();
-        if (explicite && age >= EXPORT_VIEUX) accepte = cetExport;
-      }
-      lu = Date.now(); pret = true;
-    } catch (e) {
-      montrer("bad", "Le poste ne répond pas.", [String(e)]);
-      lu = Date.now(); pret = true;   // a click retries: version A re-reads everything anyway
-    } finally {
-      verrou();
-    }
-  }
-  document.getElementById("actualiser").onclick = () => { charger(true); apercu(false); transporteurs(); };
-  premier.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
-  function montrer(cls, titre, lignes, ou = res) {
-    ou.className = cls;
+  let versionA = false, situation = "", lecture = false, erreur1 = {titre: "", lignes: []}, probleme1 = [];
+  let lu = 0, pret = false, occupe = false, cetExport = "", accepte = "", age = 0, heure = "", quand = "";
+  let neuves = 0, deja = 0, total = 0;
+  let prepare = "";   // the export this round pasted: « Préparer » does not run twice on it, a different one starts a new round
+  let etiquettes = [], choisies = new Set(), imprime = false, cree = "";
+  let aCreer = [];   // exactly what the carrier list shows: its button books these and nothing else
+  let transpOk = false, imprimanteExp = "", echec5 = false;   // step 5 may end "not done", never stuck
+  let transpLu = false;   // /transporteur/etat answered at least once: until then step 5 may exist unseen
+  let enCours5 = false, retry5 = 0;   // a booking run in flight; the one pending retry of /transporteur/etat
+  let boutonsLigne = [];   // the carrier list's « Réimprimer » buttons, switched off during a run
+  // booked orders, and those printed this round: a run that booked but did not print is not « done »
+  let reservees = [];
+  const imprimees5 = new Set(), tentees5 = new Set();   // printed this round; sent in a booking run this round
+  let tour = 0;   // round counter: a carrier run that answers after « Recommencer » changes nothing in the new round
+  let bloque = "";   // an export whose file was written but not noted (« NE PAS recliquer »): never pasted again
+  let termine = false;   // the end screen was reached: only then does a waiting newer export take over by itself
+  let fichierTour = "";   // the label file's time right after this round's prepare: another window's file is not ours
+  const incertains5 = new Set();   // orders a failed run left « PEUT-ÊTRE en cours de réservation »: not re-booked for 5 min
+  let incertainT = 0;
+  let reprise = false;   // step 3 reached through « Réimprimer les étiquettes de cet export »: a file made earlier
+  let tape = false, avisNouveau = false;   // the planning number was typed by hand; a newer export cancelled a paste
+  let suivant = "";   // the time of a newer export seen while this round is still being printed (it waits)
+
+  // A message in the CRM's colours: ok, note (careful), err (stopped), info (working)
+  function bloc(ou, kind, titre, lignes = [], aide = false) {
+    ou.className = "msg " + kind;
     ou.textContent = "";
-    const b = document.createElement("b"); b.textContent = titre; ou.append(b);
+    const h = document.createElement("h3"); h.textContent = titre; ou.append(h);
     if (lignes.length) {
       const ul = document.createElement("ul");
       for (const l of lignes) { const li = document.createElement("li"); li.textContent = l; ul.append(li); }
       ou.append(ul);
     }
+    if (aide) { const p = document.createElement("p"); p.className = "aide"; p.textContent = AIDE; ou.append(p); }
   }
+  function vider(...ids) { for (const id of ids) { $(id).className = "msg"; $(id).textContent = ""; } }
+  const aujourdhui = () => new Date().toLocaleDateString("fr-FR", {day: "2-digit", month: "2-digit"});
+  const nb = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;   // "1 étiquette", "52 étiquettes"
+  async function lire(url, opts) {   // an HTTP error is the station's own fault, not a station that is off
+    const r = await fetch(url, opts);
+    if (!r.ok) throw new Error(`le poste a répondu ${r.status}`);
+    return r.json();
+  }
+  function panne(e) {   // [title, lines] for a call that failed
+    return e && e.name === "TypeError"   // what fetch throws when nothing answers
+      ? ["Le poste ne répond pas", [String(e.message || e),
+         "Fermez cette fenêtre, rouvrez « Étiquettes du jour » depuis le bureau, puis recommencez."]]
+      : ["Le poste a eu une erreur", [String(e.message || e), "Attendez une minute, puis recliquez."]];
+  }
+  function dates() {   // a page left open overnight: the date follows the day, unless someone typed another number
+    const d = aujourdhui();
+    if (!tape) exp.value = d;
+    $("date").textContent = d;
+  }
+
+  // -- the steps: the CRM's step bar and dots on top, one section at a time, and at the bottom
+  // « Étape suivante », which only lets through once the step is done (and says why not).
+  function etapes() { return transpActif ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]; }
+  function allerA(n) {   // 1 to 5, or 6: the end
+    etape = n;
+    document.querySelectorAll("[data-etape]").forEach((p) => { p.hidden = +p.dataset.etape !== n; });
+    if (n === 1) charger();   // step 1 always shows the export as it is now (a dot jump reads too)
+    if (n === 3) boutons();
+    if (n === 4) { plan4(); dates(); }
+    if (n === 6) { termine = toutFait(); bilan(); }   // an end screen with steps missing still holds a waiting export
+    verrou(); barre();
+    window.scrollTo(0, 0);
+    // Lukas's spec: Entrée accepts the bin. Focus only, no selection: a stray key must not replace it
+    if (n === 2 && versionA && !go.disabled) premier.focus();
+  }
+  function nouvelleTournee() {   // a new export: nothing of it is done yet
+    fait.clear(); prepare = ""; imprime = false; echec5 = false; reprise = false; suivant = ""; tape = false;
+    avisNouveau = false; imprimees5.clear(); tentees5.clear(); tour++;
+    termine = false; fichierTour = ""; incertains5.clear();
+    // the carrier list was the previous export's: blank it and read it again, never leave its button live
+    transpOk = false; aCreer = []; reservees = []; boutonsLigne = [];
+    $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
+    $("tliste").textContent = ""; $("tinfo").textContent = "";
+    vider("res", "imp3", "planres", "tres", "annonce", "terr");
+    boutons(); plan4();
+    transporteurs();
+  }
+  function annonce() {   // a newer export waits while this one is still being printed
+    if (!suivant) { vider("annonce"); return; }
+    bloc($("annonce"), "note", `Un nouvel export (${suivant}) est arrivé`,
+         ["Finissez d'abord celui-ci (étiquettes, planning, transporteur).",
+          "Ensuite, à la fin, cliquez sur « Recommencer » : le nouvel export sera pris."]);
+  }
+  const prepareOk = () => fait.has(2) && (!versionA || prepare === cetExport);
+  // the file on screen is the one this round prepared (or the one it chose to reprint), not another window's
+  const fichierOk = () => fait.has(2) && (reprise || !fichierTour || cree === fichierTour);
+  // nothing left to book counts as done, unless a run failed: then every booked label must have printed since
+  const aReimprimer = () => [...tentees5].some((o) => reservees.includes(o) && !imprimees5.has(o));
+  const fini5 = () => fait.has(5)
+    || (transpOk && !aCreer.length
+        && (!echec5 || [...tentees5].filter((o) => reservees.includes(o)).every((o) => imprimees5.has(o))));
+  function peutSuivre() {   // [may « Étape suivante » go, and if not, what to tell]
+    if (etape === 1) {
+      if (lecture) return [false, "Recherche de l'export dans Téléchargements…"];
+      if (versionA && prepareOk()) return [true, ""];   // this round's export is pasted: step 1 never blocks it
+      if (situation === "pret" || situation === "B") return [true, ""];
+      if (situation === "vieux" && accepte === cetExport) return [true, ""];
+      if (situation === "fait" && prepare === cetExport) return [true, ""];
+      return [false, {aucun: "Faites d'abord l'export (les étapes ci-dessus). Cette page le verra toute seule.",
+                      vieux: "Faites un nouvel export, ou cliquez sur « Utiliser quand même cet export ».",
+                      fait: "Cet export est déjà fait. Pas de nouvelle commande ? Alors il n'y a rien à faire pour le moment.",
+                      erreur: "Il y a un problème : lisez le cadre rouge."}[situation] || ""];
+    }
+    if (etape === 2) {
+      if (prepareOk()) return [true, ""];
+      if (occupe) return [false, "Patientez : le poste travaille."];
+      return [false, (go.disabled && $("pourquoi2").textContent) || "Cliquez d'abord sur le bouton jaune « Préparer les étiquettes »."];
+    }
+    if (etape === 3) {
+      if (!etiquettes.length) return [false, fait.has(2) ? "L'aperçu n'a pas pu se charger : cliquez sur « ↻ Actualiser » en haut."
+                                                         : "Faites d'abord l'étape 2 « Préparer les étiquettes »."];
+      if (!fichierOk()) return [false, "Ces étiquettes ne sont pas celles de cet export : faites d'abord l'étape 2 « Préparer les étiquettes »."];
+      return fait.has(3) ? [true, ""] : [false, "Imprimez d'abord les étiquettes (bouton jaune)."];
+    }
+    if (etape === 4) return fait.has(4) ? [true, ""] : [false, "Imprimez d'abord le planning (bouton jaune)."];
+    if (etape === 5) {
+      if (enCours5) return [false, "Patientez : création des étiquettes transporteur en cours."];
+      // a problem the worker cannot fix (shop, printer, a refused order) lets them finish: the end says « pas fait »
+      if (fini5() || !transpOk || !imprimanteExp || echec5) return [true, ""];
+      return [false, "Créez d'abord les étiquettes transporteur (bouton jaune)."];
+    }
+    return [false, ""];
+  }
+  // everything of this round done, and the station said whether it makes carrier labels
+  const toutFait = () => etapes().every((k) => fait.has(k)) && transpLu;
+  function barre() {
+    const liste = etapes(), i = liste.indexOf(etape), fin = etape === 6, [ok, pourquoi] = peutSuivre();
+    $("numero").textContent = fin ? (toutFait() ? "Terminé" : "Fin") : `Étape ${i + 1} / ${liste.length}`;
+    const t = $("titre"), d = document.createElement("span");
+    d.className = fin ? (toutFait() ? "dot ok" : "dot cur") : fait.has(etape) ? "dot ok" : "dot cur";
+    t.textContent = "";
+    t.append(d, " " + (!fin ? NOMS[etape] : toutFait() ? "C'est fini"
+                       : liste.every((k) => fait.has(k)) ? "Fin : une vérification manque" : "Fin : des étapes manquent"));
+    $("detail").textContent = fin ? "" : fait.has(etape) ? "✓ Fait" : "À faire maintenant";
+    $("prec").disabled = i === 0;   // at the end i is -1: back to the last step
+    $("suiv").disabled = fin || !ok;
+    const pts = $("points");
+    pts.textContent = "";
+    liste.forEach((k, j) => {
+      const b = document.createElement("button"), l = document.createElement("span"), p = document.createElement("span");
+      b.type = "button";
+      b.className = k === etape ? "ugrp cur" : "ugrp";
+      if (k === etape) b.setAttribute("aria-current", "step");
+      b.setAttribute("aria-label", `Étape ${j + 1} : ${NOMS[k]}` + (fait.has(k) ? " (faite)" : ""));
+      l.className = "ugl"; l.textContent = `${j + 1} · ${COURTS[k]}`;
+      p.className = fait.has(k) ? "dot ok" : k === etape ? "dot cur" : "dot";
+      b.append(l, p);
+      b.onclick = () => allerA(k);
+      pts.append(b);
+    });
+    $("navbas").hidden = fin;
+    $("retour").hidden = i <= 0;
+    $("suivant").textContent = i === liste.length - 1 ? "Terminer ✓" : "Étape suivante →";
+    $("suivant").disabled = !ok;
+    // step 5 with a paid parcel booked but never printed: its yellow « Réimprimer » comes first, « Terminer » waits in white
+    $("suivant").className = etape === 5 && aReimprimer() ? "btn sec big" : "btn big";
+    $("pourquoi").textContent = ok ? "" : pourquoi;
+  }
+  async function avancer() {
+    if (etape === 1) await charger();   // the export may have been made, or changed, since the page read it
+    if (!peutSuivre()[0]) return;
+    // version B cannot see a hand paste: ask, rather than wipe a round someone only came back to look at
+    if (etape === 1 && !versionA && fait.has(2)
+        && confirm("Avez-vous collé un NOUVEL export dans la feuille ? (OK = oui, on recommence les étapes)")) nouvelleTournee();
+    if (etape === 1) avisNouveau = false;
+    if (etape !== 5 || fini5()) fait.add(etape);
+    const liste = etapes(), i = liste.indexOf(etape);
+    allerA(i === liste.length - 1 ? 6 : liste[i + 1]);
+  }
+  function reculer() {
+    const liste = etapes(), i = liste.indexOf(etape);
+    allerA(i < 0 ? liste[liste.length - 1] : liste[Math.max(0, i - 1)]);
+  }
+  $("suivant").onclick = avancer;
+  $("suiv").onclick = avancer;
+  $("retour").onclick = reculer;
+  $("prec").onclick = reculer;
+  function bilan() {
+    const liste = etapes(), etapesOk = liste.every((k) => fait.has(k)), ul = $("bilan");
+    let premiere = true;   // the first missing step gets the yellow: it is the thing to do now, not « Recommencer »
+    $("fin6").className = toutFait() ? "msg ok fin" : "msg note fin";
+    $("titre6").textContent = toutFait() ? "✓ C'est fini pour cet export. Bravo !"
+      : etapesOk ? "Attention : une vérification n'a pas pu se faire" : "Attention : il reste des étapes à faire";
+    $("nouveau").className = toutFait() ? "btn big" : "btn sec";
+    ul.textContent = "";
+    for (const k of liste) {
+      const li = document.createElement("li");
+      li.textContent = (fait.has(k) ? "✓ " : "✗ ") + NOMS[k] + (fait.has(k) ? (k <= 2 && reprise ? " (déjà fait avant)" : "") : " : pas fait ");
+      if (!fait.has(k)) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = premiere ? "btn" : "btn sec"; b.textContent = "Y aller";
+        b.onclick = () => allerA(k);
+        li.append(b);
+        premiere = false;
+      }
+      ul.append(li);
+    }
+    if (!transpLu) {   // the station never said whether it makes carrier labels: do not let "Bravo" stand alone
+      const li = document.createElement("li");
+      li.textContent = "? Étiquettes transporteur : le poste n'a pas pu vérifier. Cliquez sur « ↻ Actualiser » en haut, et prévenez Saad.";
+      ul.append(li);
+    }
+  }
+
+  // -- step 1: the export. Version A (Lukas's spec): the station finds the newest export in
+  // Downloads and pastes it itself. Version B: the team pastes it in the sheet by hand, as before.
+  async function charger(explicite = false) {
+    // a read already running (the page came back into view twice), or a paste in flight: the export
+    // on screen must stay the one that click is pasting
+    if (lecture || occupe) return;
+    pret = false; lecture = true; $("verifier").disabled = true;
+    let tournee = false;
+    bloc($("etat1"), "info", "Recherche de l'export dans Téléchargements…");
+    verrou(); barre();
+    try {
+      const r = await lire("/etiquettes/export");
+      versionA = r.version === "A";
+      probleme1 = r.problems || [];
+      if (!r.ok) {
+        situation = "erreur";
+        erreur1 = {titre: "Le poste n'arrive pas à lire la feuille", lignes: probleme1};
+      } else if (!versionA) {
+        situation = "B";
+      } else if (!r.export) {
+        situation = "aucun";
+      } else if (prepare && `${r.export}|${r.heure}` !== prepare && fait.has(2) && !termine && !reprise) {
+        // a newer export while this one is pasted but not finished: nothing changes under the worker,
+        // the labels, planning and carrier labels of this one are still to print; « Recommencer » takes the new one.
+        // Step 1 shows this round's export again (an earlier failed read must not stay on screen)
+        suivant = r.heure.split(" ").pop();
+        situation = "fait";
+      } else {
+        const cle = `${r.export}|${r.heure}`;
+        if (cle !== cetExport || !premier.value) premier.value = r.premier_bac;   // never under a bin typed for this export
+        neuves = r.commandes - r.deja; deja = r.deja; total = r.commandes; quand = r.heure;
+        cetExport = cle; age = r.age_min || 0; heure = r.heure.split(" ").pop(); suivant = "";
+        if (explicite && age >= EXPORT_VIEUX) accepte = cetExport;
+        // a file written but never noted (« NE PAS recliquer ») counts as done whatever the server's count says
+        situation = !neuves || cle === bloque ? "fait" : age >= EXPORT_VIEUX ? "vieux" : "pret";
+        tournee = !!prepare && prepare !== cetExport;   // another export than the one pasted, whatever its age
+      }
+      lu = Date.now(); pret = r.ok && (!versionA || !!r.export);
+    } catch (e) {
+      situation = "erreur";
+      const [titre, lignes] = panne(e);
+      erreur1 = {titre, lignes};
+      lu = Date.now(); pret = false;   // no read, no paste: « Préparer » would run blind (as version B)
+    } finally {
+      lecture = false;
+      if (tournee) nouvelleTournee();
+      etat1(); annonce(); verrou(); barre();
+    }
+    if (tournee && etape !== 1) allerA(1);   // a new export arrived: step 1 shows it
+    // « Actualiser » on step 2 found nothing to prepare (and this round did not prepare it): step 1 says why
+    else if (explicite && etape === 2 && !["pret", "vieux", "B"].includes(situation) && !prepareOk()) allerA(1);
+  }
+  function etat1() {
+    const e = $("etat1"), garde = accepte === cetExport;
+    $("faireA").hidden = !versionA;
+    $("faireB").hidden = versionA;
+    $("bac").hidden = !versionA;
+    $("consigne2").textContent = versionA
+      ? "Le poste met l'export dans le Google Sheet, le sheet calcule les bacs, puis le poste prépare les étiquettes. Ça prend jusqu'à 2 minutes."
+      : "Le poste lit ce que la feuille a calculé et prépare le fichier des étiquettes.";
+    $("export2").textContent = !versionA || !cetExport ? "" : prepareOk() ? `Export de ${heure} · préparé`
+                               : `Export de ${heure} · ${nb(neuves, "commande")} à préparer`;
+    // a newer export cancelled the paste on step 2: say so on top of what step 1 shows
+    const avis = avisNouveau ? ["Un export plus récent est arrivé pendant l'étape 2 : rien n'a été collé. Vérifiez-le ci-dessous."] : [];
+    $("verifier").disabled = false;
+    $("verifier").hidden = !["aucun", "vieux", "fait", "erreur"].includes(situation);
+    $("garder").hidden = !(situation === "vieux" && !garde);
+    $("vers3").hidden = !(situation === "fait" && prepare !== cetExport);
+    if (situation === "erreur") bloc(e, "err", erreur1.titre, erreur1.lignes, true);
+    else if (situation === "B") vider("etat1");
+    else if (situation === "aucun") {
+      bloc(e, "note", "Pas encore d'export dans Téléchargements",
+           avis.concat(["Faites les étapes ci-dessus. Quand le fichier est téléchargé, cette page le trouve toute seule."],
+                       probleme1.map((p) => "Détail : " + p)));
+    } else if (situation === "fait" && prepare === cetExport) {
+      bloc(e, "ok", `✓ Export de ${heure} : étiquettes préparées`, ["Cliquez sur « Étape suivante »."]);
+    } else if (situation === "fait") {
+      bloc(e, "note", `Cet export (${heure}) est déjà fait`,
+           avis.concat([total === 1 ? "Sa commande a déjà ses étiquettes." : `Ses ${total} commandes ont déjà leurs étiquettes.`,
+            "Aucune commande avec « - » dans « État d'export » sur WooCommerce ? Alors il n'y a rien à faire pour le moment.",
+            "Sinon, pour les nouvelles commandes : faites un nouvel export (les étapes ci-dessus).",
+            "Pour réimprimer les étiquettes de cet export : « Réimprimer les étiquettes de cet export »."]));
+    } else if (situation === "vieux" && !garde) {
+      bloc(e, "note", `Attention : cet export date de ${heure} (il y a ${age} min)`,
+           avis.concat(["De nouvelles commandes sont peut-être arrivées depuis : faites un nouvel export (les étapes ci-dessus).",
+                        "On vous a dit d'utiliser celui-ci ? Cliquez sur « Utiliser quand même cet export »."]));
+    } else {
+      bloc(e, "ok", `✓ Export trouvé : ${quand}`,
+           avis.concat([`${nb(neuves, "commande")} à préparer` + (deja ? ` (${deja} déjà faite${deja > 1 ? "s" : ""} avant).` : "."),
+                        "Cliquez sur le bouton jaune « Étape suivante »."]));
+    }
+  }
+  $("verifier").onclick = () => charger();
+  $("garder").onclick = () => { accepte = cetExport; etat1(); verrou(); barre(); };
+  // the reprint path: this export was prepared before (another round, a reload), so steps 1 and 2 are done
+  $("vers3").onclick = () => {
+    fait.add(1); fait.add(2); prepare = versionA ? cetExport : ""; reprise = true; imprime = false;
+    allerA(3);
+  };
+  function auRetour() {   // back from WooCommerce: look at Downloads again without being asked
+    if (document.visibilityState === "hidden") return;
+    if (etape === 1 ? !["pret", "B"].includes(situation) : versionA && Date.now() - lu > 20000) charger();
+  }
+  function verrou() {
+    const depuis = lu ? (Date.now() - lu) / 60000 : 0;
+    // pasted once: a second paste is refused (A) or would wipe the round (B), and nothing is left to lock
+    const dejaFait = prepareOk();
+    const vieux = versionA && cetExport && age + depuis >= EXPORT_VIEUX && !dejaFait;
+    let pourquoi = "";
+    if (dejaFait) {
+      pourquoi = "";
+    } else if (lu && depuis >= PAGE_VIEILLE) {
+      pourquoi = `Page ouverte depuis plus de ${PAGE_VIEILLE} min : cliquez sur « Actualiser » avant de continuer.`;
+    } else if (vieux && accepte !== cetExport) {
+      pourquoi = `L'export date de ${heure} (il y a ${Math.floor(age + depuis)} min). Nouvelles commandes ? ` +
+                 "Refaites l'export WooCommerce, puis « Actualiser ». Sinon « Actualiser » pour continuer avec celui-ci.";
+    }
+    $("alertexte").textContent = pourquoi || (vieux ? `Export de ${heure} (il y a ${Math.floor(age + depuis)} min) : ` +
+                                                      "vérifiez que c'est bien le bon." : "");
+    alerte.hidden = !$("alertexte").textContent;
+    $("actu2").hidden = !pourquoi;
+    const rienAColler = versionA && situation === "fait" && !dejaFait;   // all its orders done before: nothing to paste
+    go.disabled = !pret || occupe || !!pourquoi || dejaFait || rienAColler;
+    go.className = dejaFait ? "btn big fait" : "btn big";
+    go.textContent = dejaFait ? "✓ Étiquettes préparées" : occupe ? "Préparation en cours…" : "Préparer les étiquettes";
+    $("pourquoi2").textContent = dejaFait || occupe ? "" : lecture ? "Vérification de l'export…"
+                                 : rienAColler ? "Cet export est déjà fait : rien à préparer (voir l'étape 1)."
+                                 : pourquoi ? "Bloqué : cliquez sur « Actualiser » dans le cadre orange."
+                                 : !pret ? "Pas d'export utilisable : retournez à l'étape 1." : "";
+  }
+  setInterval(() => { verrou(); barre(); dates(); }, 15000);
+  document.addEventListener("visibilitychange", () => { verrou(); barre(); auRetour(); });
+  window.addEventListener("focus", auRetour);
+
+  // -- step 2: prepare. Version A pastes the export and the first bin into the sheet, waits for
+  // it and checks the shop; version B only reads what the team's own paste calculated.
+  function attendre(texte) {   // "" = finished
+    clearInterval(chrono);
+    $("encours").hidden = !texte;
+    if (!texte) return;
+    const t0 = Date.now(), tic = () => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      $("entexte").textContent = `${texte} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+    tic(); chrono = setInterval(tic, 1000);
+  }
+  premier.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
   go.onclick = async () => {
     if (versionA && !premier.value.trim()) { premier.focus(); return; }
     verrou();
     if (go.disabled) return;   // Entrée in the bin field on a locked page
-    occupe = true; verrou(); res.className = "";
-    res.textContent = versionA ? "Envoi dans la feuille, puis calcul (jusqu'à 2 minutes)…"
-                               : "Lecture de la feuille…";
-    try {
-      const r = await (await fetch("/etiquettes", {method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({premier_bac: versionA ? premier.value : ""})})).json();
-      const avert = (r.avertissements || []).map((a) => "⚠ " + a);
-      if (r.ok) montrer("ok", `${r.etiquettes} étiquettes pour ${r.commandes} commandes.`,
-                        ["Vérifiez l'aperçu ci-dessous, puis « Imprimer ». Plus besoin de ZDesigner."]
-                        .concat(versionA ? ["La table d'expédition lit ces bacs dans la feuille (30 s).",
-                                            `Vérification du site : ${r.site}.`] : [], avert));
-      else montrer("bad", "Rien n'est produit. À corriger, puis recliquer :", r.problems.concat(avert));
-    } catch (e) {
-      montrer("bad", "Le poste ne répond pas.", [String(e)]);
+    if (versionA) {   // the server pastes the NEWEST export at the click: check it is still the one on screen
+      const vu = cetExport, bac = premier.value;
+      await charger();
+      if (cetExport !== vu) { avisNouveau = true; allerA(1); return; }   // a newer export arrived: step 1 shows it
+      // already pasted (another tab, a reload): the server would refuse. A failed read: step 1 shows the details
+      if (situation === "fait" || situation === "erreur") { allerA(1); return; }
+      premier.value = bac;   // the re-read proposes a bin again: keep the one on screen
+      verrou();
+      if (go.disabled) { barre(); return; }
     }
-    occupe = false; verrou();
-    if (res.className === "ok") { apercu(true); transporteurs(); }   // the new file, not yet printed
-    if (versionA && res.className === "ok") charger();   // "déjà faites" now counts this run
+    const lequel = cetExport;   // what this click pastes, even if a read lands during the 2 minutes
+    occupe = true; verrou(); barre(); vider("res");
+    attendre(versionA ? "Ne touchez à rien et ne fermez pas la page. Le sheet calcule (jusqu'à 2 minutes) :"
+                      : "Lecture de la feuille :");
+    let ok = false, fichierEcrit = false;
+    try {
+      const r = await lire("/etiquettes", {method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({premier_bac: versionA ? premier.value : ""})});
+      const avert = (r.avertissements || []).map((a) => "⚠ " + a);
+      if (r.ok) {
+        ok = true;
+        bloc(res, avert.length ? "note" : "ok",
+             `✓ C'est prêt : ${nb(r.etiquettes, "étiquette")} pour ${nb(r.commandes, "commande")}`,
+             (avert.length ? ["À lire avant d'imprimer :"].concat(avert) : [])
+             .concat(versionA ? [`Vérification du site : ${r.site}.`] : [], ["Cliquez sur le bouton jaune « Étape suivante »."]));
+      } else {
+        // the server's own line wins when it says what to do (e.g. the file is written: « NE PAS recliquer »)
+        const ditQuoiFaire = r.problems.some((p) => /recliqu/i.test(p));
+        // the file is written but the orders could not be noted (a disk error): the server says print it,
+        // never paste again, so this round counts it as prepared and « Préparer » turns off, for good
+        fichierEcrit = r.problems.some((p) => /NE PAS recliquer/i.test(p));
+        if (fichierEcrit && versionA) bloque = lequel;
+        if (r.problems.some((p) => /Déjà en cours/.test(p))) {   // another window is pasting: nothing to fix
+          bloc(res, "note", "Le poste prépare déjà ces étiquettes (une autre fenêtre est ouverte)",
+               ["Attendez 2 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
+        } else {
+          bloc(res, "err", "Ça n'a pas marché : lisez ce cadre",
+               r.problems.concat(avert, ditQuoiFaire ? [] : ["Corrigez, puis recliquez sur « Préparer les étiquettes »."],
+                                 fichierEcrit ? ["Allez à l'étape 3 (« Étape suivante ») et imprimez ce fichier."] : []), true);
+        }
+      }
+    } catch (e) {
+      const [titre, lignes] = panne(e);
+      bloc(res, "err", titre, lignes, true);
+    }
+    occupe = false; attendre("");
+    if (ok || fichierEcrit) {
+      fait.add(1); fait.add(2); fait.delete(3); fait.delete(4); fait.delete(5);   // a new file: none of it printed yet
+      prepare = versionA ? lequel : "";
+      imprime = false; echec5 = false; reprise = false; transpOk = false; avisNouveau = false;
+      // no re-read here: an export landing during the 2 minutes must not wipe this round before it is printed;
+      // a later read shows it as waiting (« Un nouvel export est arrivé ») until « Recommencer »
+      if (versionA && ok) { situation = "fait"; deja = total; neuves = 0; }
+      etat1();
+      vider("imp3", "planres", "tres");
+      plan4();
+      await apercu(true);
+      transporteurs();
+    } else {
+      await apercu(false);   // a failure can still have written the file: step 3 must show what is on disk
+    }
+    verrou(); barre();
   };
 
-  // -- the preview and the print (Saad, 2026-09-26): no ZDesigner, no settings to get right.
-  // The page shows the labels of EXPORT ETIQUETTE.xlsx as they will come out; « Imprimer »
-  // sends them all to the Zebra; tapping labels picks a few for a reprint (a jam, a torn one).
-  const $ = (id) => document.getElementById(id);
-  let etiquettes = [], choisies = new Set(), imprime = false;
+  // -- step 3: the preview and the print (Saad, 2026-09-26). The labels of EXPORT ETIQUETTE.xlsx
+  // as they will come out; « Imprimer » sends them all to the Zebra; tapping labels picks a few
+  // for a reprint (a jam, a torn one).
   async function apercu(neuf) {
     try {
-      const a = await (await fetch("/etiquettes/apercu")).json();
-      etiquettes = a.etiquettes; choisies.clear();
-      if (neuf) imprime = false;
-      $("apercu").hidden = !etiquettes.length;
-      if (!etiquettes.length) return;
+      const a = await lire("/etiquettes/apercu");
+      etiquettes = a.etiquettes; choisies.clear(); cree = a.cree || "";
+      if (neuf) { imprime = false; fichierTour = cree; }   // the file this round's prepare just wrote
+      $("bloc3").hidden = $("apercu").hidden = !etiquettes.length;
+      $("vide3").hidden = !!etiquettes.length;
+      bloc($("vide3"), "note", "Pas encore d'étiquettes", ["Faites d'abord l'étape 2 « Préparer les étiquettes »."]);
+      if (!etiquettes.length) { vider("vieux3"); return; }
       const s = a.stock;
-      $("info").textContent = `${etiquettes.length} étiquettes (fichier du ${a.cree}) · Zebra : ` +
-        `${a.imprimante || "introuvable"} · rouleau ${s.largeur} × ${s.hauteur} mm, ${s.dpi} dpi` +
-        (s.source === "pilote" ? "" : ` (${s.source})`);
+      $("tech").textContent = `Fichier du ${a.cree} · Zebra : ${a.imprimante || "introuvable"} · ` +
+        `rouleau ${s.largeur} × ${s.hauteur} mm, ${s.dpi} dpi`;
       const g = $("grille");
       g.textContent = "";
       etiquettes.forEach((e, i) => {
@@ -235,14 +773,39 @@
         }
         g.append(d);
       });
-      boutons();
-    } catch (e) { /* no file yet: nothing to preview */ }
+      boutons(); barre();
+    } catch (e) {
+      // right after a prepare, never leave the previous file on screen as if it were the new one;
+      // a blip on a later refresh keeps the preview already on screen
+      if (neuf) {
+        etiquettes = []; choisies.clear();
+        $("bloc3").hidden = $("apercu").hidden = true;
+        $("vide3").hidden = false;
+        const [, lignes] = panne(e);
+        bloc($("vide3"), "err", "L'aperçu des étiquettes n'a pas pu se charger",
+             [lignes[0], "Cliquez sur « ↻ Actualiser » en haut."], true);
+        vider("vieux3"); barre();
+      }
+    }
   }
   function boutons() {
-    $("imprimer").textContent = (imprime ? "Réimprimer les " : "🖨 Imprimer les ") + etiquettes.length + " étiquettes";
+    const n = etiquettes.length, [jour, h] = cree.split(" "), lot = n === 1 ? "l'étiquette" : `les ${n} étiquettes`;
+    $("nb3").textContent = n;
+    $("imprimer").textContent = (imprime ? "Réimprimer " : "Imprimer ") + lot;
+    // once printed, the yellow is « Étape suivante »; a file this round did not prepare is never the thing to do now
+    $("imprimer").className = imprime || !fichierOk() ? "btn sec" : "btn big";
     $("selection").hidden = $("aucune").hidden = !choisies.size;
-    $("selection").textContent = `Imprimer la sélection (${choisies.size})`;
+    // before the full print, a selection is just a partial print, and the full print stays the yellow action
+    $("selection").textContent = `${imprime ? "Réimprimer" : "Imprimer"} la sélection (${choisies.size})`;
+    $("selection").className = imprime ? "btn" : "btn sec";
     document.querySelectorAll(".etq").forEach((d) => d.classList.toggle("on", choisies.has(+d.dataset.i)));
+    // a file this round did not prepare: say when it was made, it may be the previous export's
+    const quandFichier = `${jour === aujourdhui() ? "aujourd'hui" : "le " + jour} à ${h}`;
+    if ((fichierOk() && !reprise) || !n) vider("vieux3");
+    else if (reprise) bloc($("vieux3"), "info", `Réimpression : ces étiquettes ont été préparées ${quandFichier}`,
+                           ["Regardez l'aperçu : ce doivent être les étiquettes de cet export."]);
+    else bloc($("vieux3"), "note", `Ces étiquettes ont été préparées ${quandFichier}`,
+              ["Vous venez de faire un nouvel export ? Alors retournez à l'étape 2 et cliquez sur « Préparer les étiquettes »."]);
   }
   $("grille").onclick = (ev) => {
     const d = ev.target.closest(".etq");
@@ -254,45 +817,123 @@
   $("aucune").onclick = () => { choisies.clear(); boutons(); };
   async function imprimer(lignes) {
     const n = lignes ? lignes.length : etiquettes.length;
-    if (!lignes && imprime && !confirm(`Ces ${n} étiquettes ont déjà été imprimées. Les réimprimer toutes ?`)) return;
+    if (!lignes && imprime && !confirm(n === 1 ? "Cette étiquette est déjà imprimée. La réimprimer ?"
+                                               : `Ces ${n} étiquettes sont déjà imprimées. Les réimprimer toutes ?`)) return;
+    // a file this round did not prepare: printing it is a reprint, so it asks too, with the file's time
+    const [jour, h] = cree.split(" ");
+    if (!lignes && !imprime && (reprise || !fichierOk())
+        && !confirm(`Ces étiquettes ont été préparées ${jour === aujourdhui() ? "aujourd'hui" : "le " + jour} à ${h}, ` +
+                    "pas maintenant. Les imprimer quand même ?")) return;
     for (const b of ["imprimer", "selection"]) $(b).disabled = true;
-    montrer("", `Envoi de ${n} étiquette(s) à la Zebra…`, []);
+    bloc($("imp3"), "info", `Envoi de ${nb(n, "étiquette")} à la Zebra…`);
     try {
-      const r = await (await fetch("/etiquettes/imprimer", {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({lignes})})).json();
+      const r = await lire("/etiquettes/imprimer", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({lignes})});
       if (r.ok) {
-        if (!lignes) imprime = true;
+        if (!lignes) { imprime = true; if (fichierOk()) fait.add(3); }   // a file this round did not prepare never counts
         choisies.clear();
-        montrer("ok", `${r.imprimees} étiquette(s) envoyée(s) à la Zebra.`,
-                ["Une étiquette ratée ou un bourrage : touchez-la dans l'aperçu, puis « Imprimer la sélection »."]);
-      } else montrer("bad", "Rien n'est imprimé :", r.problems);
-    } catch (e) { montrer("bad", "Le poste ne répond pas.", [String(e)]); }
+        bloc($("imp3"), "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "envoyées" : "envoyée"} à la Zebra`,
+             [lignes ? (r.imprimees > 1 ? "Vérifiez qu'elles sont bien sorties." : "Vérifiez qu'elle est bien sortie.")
+                     : `Comptez les étiquettes sorties : il doit y en avoir ${r.imprimees}.`,
+              `Une étiquette ratée ? Cliquez dessus dans l'aperçu (elle devient jaune), puis « ${imprime ? "Réimprimer" : "Imprimer"} la sélection ».`,
+              fait.has(3) ? "Tout est bon ? Cliquez sur le bouton jaune « Étape suivante »."
+                : !lignes ? "Ces étiquettes ne sont pas celles de cet export : faites l'étape 2 « Préparer les étiquettes »." : ""]
+             .filter(Boolean));
+      } else {
+        bloc($("imp3"), "err", "Rien n'est imprimé", r.problems.concat(["Vérifiez que la Zebra est allumée, puis recliquez."]), true);
+      }
+    } catch (e) {
+      const [titre, lignes2] = panne(e);
+      bloc($("imp3"), "err", titre, lignes2, true);
+    }
     for (const b of ["imprimer", "selection"]) $(b).disabled = false;
-    boutons();
+    boutons(); barre();
   }
   $("imprimer").onclick = () => imprimer(null);
   $("selection").onclick = () => imprimer([...choisies].sort((a, b) => a - b));
 
-  // -- carrier labels (Export 3). The shop's plugin makes each order's label ONCE through
+  // -- step 4: le planning des commandes, straight to "Imprimante Logistique" (Lukas, Export 2,
+  // 2026-09-30): POST /listing/imprimer, one page per poste.
+  function plan4() {
+    const ok = fait.has(4);
+    $("plan").className = ok ? "btn sec" : "btn big";
+    $("plan").textContent = ok ? "Réimprimer le planning" : "Imprimer le planning";
+  }
+  exp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("plan").disabled) $("plan").click(); });
+  // a number typed by hand is never replaced by the date; typing today's date back gives the field to the day again
+  exp.addEventListener("input", () => { tape = exp.value.trim() !== aujourdhui(); });
+  $("plan").onclick = async () => {
+    dates();   // a step 4 left open past midnight prints today's date
+    $("plan").disabled = true;
+    bloc($("planres"), "info", "Impression du planning…");
+    try {
+      const r = await lire("/listing/imprimer", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value})});
+      if (r.ok) {
+        fait.add(4);
+        bloc($("planres"), "ok", `✓ Planning imprimé : ${nb(r.pages, "page")}`,
+             [`Postes : ${r.postes.join(", ")}. Prenez les feuilles sur l'imprimante (${r.imprimante}).`,
+              "Cliquez sur le bouton jaune « " + (etapes().length === 5 ? "Étape suivante" : "Terminer") + " »."]);
+      } else {
+        bloc($("planres"), "err", "Rien n'est imprimé",
+             r.problems.concat(["Vérifiez que l'Imprimante Logistique est allumée, puis recliquez."]), true);
+      }
+    } catch (e) {
+      const [titre, lignes] = panne(e);
+      bloc($("planres"), "err", titre, lignes, true);
+    }
+    $("plan").disabled = false;
+    plan4(); barre();
+  };
+
+  // -- step 5: carrier labels (Export 3). The shop's plugin makes each order's label ONCE through
   // Chronopost / Colissimo / GLS's own plugins (a second ask returns the same label, never a
-  // second parcel), the station prints them on ZDesigner EXPÉDITION in bin order. Hidden until
-  // this station has the plugin's key (label_button\private\woo.json).
-  const tres = $("tres");
-  let aCreer = [];   // exactly what the list shows: the button books these and nothing else
+  // second parcel), the station prints them on ZDesigner EXPÉDITION in bin order. The step only
+  // exists once this station has the plugin's key (label_button\private\woo.json).
+  function panne5(titre, lignes) {   // in its own box, never over #tres: the last run's lines stay readable
+    transpOk = false; aCreer = [];
+    $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
+    bloc($("terr"), "err", titre, lignes.concat(["Cliquez sur « ↻ Actualiser » en haut. Si rien ne change : « Terminer », et prévenez Saad."]), true);
+    barre();
+  }
   async function transporteurs() {
     try {
-      const r = await (await fetch("/transporteur/etat")).json();
-      $("transp").hidden = !r.actif;
+      const r = await lire("/transporteur/etat");
+      transpLu = true; clearTimeout(retry5);
+      if (transpActif !== !!r.actif) { transpActif = !!r.actif; barre(); }
+      if (etape === 6) { bilan(); barre(); }   // the end screen follows what the station just said
       if (!r.actif) return;
       const t = $("tliste");
       t.textContent = "";
-      // in the info line, never over #tres: the last run's per-order lines must stay readable
-      if (!r.ok) { aCreer = []; $("tcreer").disabled = true; $("tinfo").textContent = "⚠ " + r.problems.join(" "); return; }
-      aCreer = r.commandes.filter((c) => c.transporteur && !c.creee).map((c) => c.commande);
-      $("tinfo").textContent = `${r.commandes.length} commandes dans la feuille · ` +
-        `${r.commandes.filter((c) => c.creee).length} étiquettes déjà créées · imprimante : ${r.imprimante || "introuvable"}`;
-      $("tcreer").textContent = `Créer et imprimer les ${aCreer.length} étiquettes manquantes`;
-      $("tcreer").disabled = !aCreer.length || !r.imprimante;
+      if (!r.ok) { $("tinfo").textContent = ""; panne5("Les étiquettes transporteur ne marchent pas", r.problems); return; }
+      transpOk = true; imprimanteExp = r.imprimante || "";
+      // an order a failed run left « PEUT-ÊTRE en cours de réservation » is not offered again for 5 minutes:
+      // the shop may still be booking it, and a second booking is a second paid parcel
+      const attente5 = incertains5.size && Date.now() - incertainT < 5 * 60000;
+      aCreer = r.commandes.filter((c) => c.transporteur && !c.creee && !(attente5 && incertains5.has(c.commande)))
+                .map((c) => c.commande);
+      reservees = r.commandes.filter((c) => c.creee).map((c) => c.commande);
+      const enVerif = attente5 ? r.commandes.filter((c) => !c.creee && incertains5.has(c.commande)).length : 0;
+      const creees = r.commandes.filter((c) => c.creee).length;
+      $("tinfo").textContent = `${nb(r.commandes.length, "commande")} dans la feuille · ` +
+        `${creees} déjà créée${creees > 1 ? "s" : ""} · imprimante : ${r.imprimante || "introuvable"}`;
+      if (aCreer.length && !r.imprimante) {
+        bloc($("terr"), "err", "Imprimante EXPÉDITION introuvable",
+             ["Allumez-la et vérifiez son câble, puis cliquez sur « ↻ Actualiser » en haut.",
+              "Si rien ne change : « Terminer », et prévenez Saad."], true);
+      } else if (enVerif) {
+        bloc($("terr"), "note", `${nb(enVerif, "commande")} en cours de vérification chez le transporteur`,
+             ["Ne recréez rien, ni ici ni dans WordPress.", "Attendez 5 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
+      } else vider("terr");
+      $("tcreer").textContent = !aCreer.length ? "Aucune étiquette à créer"
+        : aCreer.length === 1 ? "Créer et imprimer l'étiquette" : `Créer et imprimer les ${aCreer.length} étiquettes`;
+      // a booking run in flight keeps every button off: a second click would only meet the server's lock
+      $("tcreer").disabled = enCours5 || !aCreer.length || !r.imprimante;
+      $("tcreer").className = aCreer.length && r.imprimante && !enCours5 ? "btn big" : "btn sec";
+      for (const [id, k] of [["rtaille", "taille"], ["rdroite", "droite_mm"]]) {
+        if (document.activeElement !== $(id) && r.reglages) $(id).value = r.reglages[k];   // never under the typing
+      }
+      boutonsLigne = [];
       for (const c of r.commandes) {
         const tr = t.insertRow();
         for (const v of [c.bac, c.commande, c.transporteur || "aucun transporteur"]) tr.insertCell().textContent = v;
@@ -302,50 +943,109 @@
         const act = tr.insertCell();
         if (c.creee) {
           const b = document.createElement("button");
-          b.textContent = "Réimprimer";
+          // booked by this round's run but never printed: this reprint is the thing to do now
+          const aFaire = tentees5.has(c.commande) && !imprimees5.has(c.commande);
+          b.type = "button"; b.className = aFaire ? "btn" : "btn sec"; b.textContent = "Réimprimer";
+          b.disabled = enCours5;
           b.onclick = () => creer([c.commande], false);
           act.append(b);
+          boutonsLigne.push(b);
         }
       }
-    } catch (e) { /* the station answers the rest of the page; this block waits for « Actualiser » */ }
+      barre();
+    } catch (e) {
+      if (transpActif) { const [titre, lignes] = panne(e); panne5(titre, [lignes[0]]); }   // panne5 gives the one instruction
+      // never answered yet: whether this station makes carrier labels is unknown, so ask again (one pending retry only)
+      else if (!transpLu) { clearTimeout(retry5); retry5 = setTimeout(transporteurs, 15000); }
+    }
   }
   async function creer(commandes, nouvelles) {
-    if (nouvelles && !confirm(`Créer ${commandes.length} étiquettes transporteur (commandes ${commandes.join(", ")}) ? ` +
+    if (enCours5 || (nouvelles && !commandes.length)) return;   // never an empty booking
+    const ceTour = tour;
+    if (["rtaille", "rdroite"].includes(document.activeElement && document.activeElement.id)) await enregistrer();
+    if (nouvelles && !confirm(`Créer ${nb(commandes.length, "étiquette")} transporteur ` +
+                              `(${commandes.length > 1 ? "commandes" : "commande"} ${commandes.join(", ")}) ? ` +
                               "Chaque colis est réservé et payé chez Chronopost, Colissimo ou GLS, comme avec " +
                               "le bouton dans WordPress.")) return;
+    enCours5 = true;
+    if (nouvelles) for (const o of commandes) tentees5.add(o);
     $("tcreer").disabled = true;
-    montrer("", nouvelles ? `Création chez les transporteurs (environ 5 s par commande)…` : "Réimpression…", [], tres);
+    for (const b of boutonsLigne) b.disabled = true;
+    barre();
+    bloc(tres, "info", nouvelles ? "Création chez les transporteurs (environ 5 s par commande)…" : "Réimpression…");
     try {
-      const r = await (await fetch("/transporteur/imprimer", {method: "POST",
+      const r = await lire("/transporteur/imprimer", {method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({commandes, creer: nouvelles})})).json();
+        body: JSON.stringify({commandes, creer: nouvelles})});
       const lignes = (r.faites || []).map((f) => `${f.bac} · ${f.commande} · ${f.transporteur} ${f.suivi}` +
                                                  (f.nouvelle ? "" : " (déjà créée, réimprimée)"));
-      if (r.ok) montrer("ok", `${r.imprimees} étiquette(s) imprimée(s) sur ${r.imprimante}.`, lignes, tres);
-      // "Rien n'est créé" only when the server checked it: a timeout can still be a paid parcel
-      else montrer("bad", r.rien_reserve ? "Rien n'est créé :" : "Vérifiez la liste ci-dessous avant de recommencer :",
-                   r.problems.concat(lignes), tres);
-    } catch (e) { montrer("bad", "Le poste ne répond pas. Vérifiez la liste avant de recommencer.", [String(e)], tres); }
+      if (r.rapport) lignes.push(r.rapport);   // the settings used and the driver's page, in mm
+      if (ceTour !== tour) {   // « Recommencer » while it ran: its answer belongs to the round before, change nothing now
+        enCours5 = false; barre(); transporteurs(); return;   // but draw the new round's buttons, live again
+      }
+      // the server says which orders are still uncertain (busy, timeout): never offer them again for 5 minutes
+      if (nouvelles) {
+        const doute = (r.problems || []).filter((p) => /PEUT-ÊTRE|À VÉRIFIER/i.test(p));
+        // the server's line reads « A11 · 453640 : … → PEUT-ÊTRE … »: the order number stands between spaces
+        for (const o of commandes) if (doute.some((p) => p.includes(` ${o} `))) { incertains5.add(o); incertainT = Date.now(); }
+      }
+      // what physically printed counts, even in a run where another order failed (the server says 0 when the job failed)
+      if (r.imprimees > 0) for (const f of r.faites || []) imprimees5.add(f.commande);
+      if (r.ok) {
+        if (nouvelles) fait.add(5);
+        bloc(tres, "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "imprimées" : "imprimée"} sur ${r.imprimante}`, lignes);
+      } else {
+        // a run that was attempted and failed lets the worker finish (step 5 stays « pas fait »);
+        // the server's « Déjà en cours » (another tab running) attempted nothing
+        if (nouvelles && !/Déjà en cours/.test(r.problems.join(" "))) echec5 = true;
+        // "Rien n'est créé" only when the server checked it: a timeout can still be a paid parcel
+        bloc(tres, "err", r.rien_reserve ? "Rien n'est créé" : "Vérifiez la liste ci-dessous avant de recommencer",
+             r.problems.concat(lignes), true);
+      }
+    } catch (e) {
+      if (ceTour !== tour) { enCours5 = false; barre(); transporteurs(); return; }
+      if (nouvelles) {   // no answer at all: any of these may be booked, so none is offered again for 5 minutes
+        echec5 = true;
+        for (const o of commandes) incertains5.add(o);
+        incertainT = Date.now();
+      }
+      const [titre, lignes] = panne(e);
+      bloc(tres, "err", titre, [lignes[0], "Des colis ont peut-être été créés : vérifiez la liste ci-dessous avant de recommencer."], true);
+    }
+    enCours5 = false;
+    barre();
     transporteurs();
   }
   $("tcreer").onclick = () => creer(aCreer, true);
+  // Test-print loop: change, Enregistrer, « Réimprimer » one label already made (books nothing).
+  async function enregistrer() {
+    try {
+      const r = await lire("/transporteur/reglages", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({taille: +$("rtaille").value, droite_mm: +$("rdroite").value})});
+      $("rres").textContent = r.ok ? `Enregistré : ${r.taille} %, ${r.droite_mm} mm. « Réimprimer » une étiquette pour voir.`
+                                   : r.problems.join(" ");
+    } catch (e) { $("rres").textContent = panne(e)[0] + "."; }
+  }
+  $("renreg").onclick = enregistrer;
+  // saved as soon as a value changes: « Réimprimer » right after typing printed the old ones
+  for (const id of ["rtaille", "rdroite"]) $(id).addEventListener("change", enregistrer);
 
+  // -- refresh and start over
+  function actualiser() { dates(); charger(etape === 2); apercu(false); transporteurs(); }
+  $("actualiser").onclick = actualiser;
+  $("actu2").onclick = actualiser;
+  $("nouveau").onclick = () => {
+    nouvelleTournee();
+    accepte = "";
+    tape = false; dates();
+    allerA(1);
+    charger();
+  };
+
+  dates();
+  plan4();
+  allerA(1);
   charger();
   apercu(false);
   transporteurs();
-
-  // Le planning des commandes: POST /listing/imprimer prints it on "Imprimante Logistique".
-  const exp = $("exp"), planres = $("planres");
-  exp.value = new Date().toLocaleDateString("fr-FR", {day: "2-digit", month: "2-digit"});
-  $("plan").onclick = async () => {
-    $("plan").disabled = true; planres.style.color = ""; planres.textContent = "Impression du planning…";
-    try {
-      const r = await (await fetch("/listing/imprimer", {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value})})).json();
-      planres.style.color = r.ok ? "var(--go)" : "var(--bad)";
-      planres.textContent = r.ok ? `Planning imprimé sur ${r.imprimante} : ${r.pages} page(s), poste(s) ${r.postes.join(", ")}.`
-                                 : "Rien n'est imprimé : " + r.problems.join(" ");
-    } catch (e) { planres.style.color = "var(--bad)"; planres.textContent = "Le poste ne répond pas. " + e; }
-    $("plan").disabled = false;
-  };
 </script>

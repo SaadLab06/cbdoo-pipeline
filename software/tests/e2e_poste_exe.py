@@ -150,7 +150,9 @@ def main():
         check("control page sends Catherine to the right address",
               '"/lien"' in get("/devices").decode("utf-8")
               and (lien["url"] is None or lien["url"].startswith("https://") and "/controle?" in lien["url"]))
-        check("labels button page is bundled", "Étiquettes du jour" in get("/etiquettes").decode("utf-8"))
+        # the step-by-step page of 2026-10-04: the old one-screen page also says "Étiquettes du jour"
+        etq = get("/etiquettes").decode("utf-8")
+        check("labels button page is bundled", "Étiquettes du jour" in etq and 'data-etape="6"' in etq)
         check("nothing to check before a parcel is packed",
               json.loads(get("/controle/etat"))["colis"] is None)
         check("pedal with no order says so", "Scannez un bac d'abord" in get("/poste").decode("utf-8"))

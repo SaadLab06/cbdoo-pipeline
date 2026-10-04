@@ -1023,6 +1023,51 @@ def _commandes_du_jour():
     return cfg, sorted(bins.items(), key=lambda ob: (rang.get(ob[1], len(rang)), ob[1]))
 
 
+def _reglages_path() -> Path:
+    """Next to the station's database, which a new Setup keeps (config.json it overwrites)."""
+    return _memo_etiquettes().parent / "transporteur_reglages.json"
+
+
+def _reglages() -> dict:
+    """How the carrier label lands on the EXPÉDITION roll: size in %, mm to the right (minus =
+    left). The defaults, then label_button\\config.json, then what was set on the page (it wins)."""
+    import json
+    from . import transporteur
+
+    cfg = _cfg_etiquettes()
+    r = {"taille": round(float(cfg.get("transporteur_echelle", transporteur.ECHELLE)) * 100, 1),
+         "droite_mm": float((cfg.get("transporteur_decalage_mm") or (transporteur.DECALAGE_MM, 0))[0])}
+    try:
+        r.update(json.loads(_reglages_path().read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    return r
+
+
+class ReglagesIn(BaseModel):
+    taille: float      # % of the label's real size
+    droite_mm: float   # + right, - left
+
+
+@app.get("/transporteur/reglages")
+def transporteur_reglages():
+    return _reglages()
+
+
+@app.post("/transporteur/reglages")
+def transporteur_reglages_poser(body: ReglagesIn):
+    """Set on the page while test-printing (Saad, 2026-10-03: cut on the right at 92 %).
+    Bounded so a typo cannot print a stamp or a label off the roll."""
+    import json
+    if not (50 <= body.taille <= 110 and abs(body.droite_mm) <= 30):
+        return {"ok": False, "problems": ["Taille de 50 à 110 %, décalage de -30 à 30 mm."]}
+    r = body.model_dump()
+    p = _reglages_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(r), encoding="utf-8")
+    return {"ok": True, **r}
+
+
 @app.get("/transporteur/etat")
 def transporteur_etat():
     """The export's orders, each with its carrier and whether its label is made yet: one call to
@@ -1042,6 +1087,7 @@ def transporteur_etat():
         return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
     return {"ok": True, "actif": True,
             "imprimante": transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", "")),
+            "reglages": _reglages(),
             "commandes": [{"commande": o, "bac": b, "transporteur": s.get("carrier", ""),
                            "creee": bool(s.get("booked")), "suivi": s.get("tracking", ""),
                            "statut": s.get("status", "")}
@@ -1151,18 +1197,21 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         refus = [dit(o, why) for o, why in echecs]
         rien_reserve = not faites and (not body.creer or (apres is not None and not incertains
                                                           and not any(s.get("booked") for s in apres.values())))
-        imprimees = 0
+        imprimees, rapport = 0, ""
         if faites:
+            reglages = _reglages()
             try:
-                imprimees = transporteur.imprimer(
+                imprimees, rapport = transporteur.imprimer(
                     nom, [f["pdf"] for f in faites],
-                    float(cfg.get("transporteur_echelle", transporteur.ECHELLE)),
+                    reglages["taille"] / 100,
                     int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
-                    tuple(cfg.get("transporteur_decalage_mm") or (0, 0)))
+                    (reglages["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
             except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
                 refus.insert(0, f"Étiquettes créées mais PAS imprimées ({err}) : rallumez "
                                 f"l'imprimante, puis « Réimprimer » (rien n'est recréé).")
-        return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom,
+        if rapport:
+            rapport = f"Taille {reglages['taille']} %, décalage {reglages['droite_mm']} mm · {rapport}"
+        return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom, "rapport": rapport,
                 "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
                 "problems": refus}
     finally:
