@@ -93,9 +93,9 @@ def main():
         if e:
             sachet(e).save(ROOT / f"png/Export2_etiquette_{nom}.png")
 
-    v3 = sheet.get(lb.resolve_tab(sheet.titles, lb.LISTING_TAB), "A1:M")
+    v3, boxes = lb.read_listing(sheet)
     header = lb.pad(v3[0] if v3 else [], lb.LISTING_WIDTH)[:lb.LISTING_WIDTH]
-    postes = lb.picking_list(v3)
+    postes = lb.picking_list(v3, boxes)
     plan = ROOT / "pdf/Export2_planning_exemple.pdf"
     plan.unlink(missing_ok=True)
     n = planning.imprimer("Microsoft Print to PDF", header, postes, "exemple", fichier=str(plan))

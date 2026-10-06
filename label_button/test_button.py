@@ -734,6 +734,20 @@ def test_picking_list_splits_postes_and_drops_bad_carriers():
             ["#REF!", "3", "", "1", "A12", "3", "Z"],
             ["Shipping Method Title", "", "", "", "A13", "", ""],
             ["Colissimo", "4", "", "1", "", "4", "no bin"]]
+    # Lukas, 2026-10-06: a box on the planning, one line per doypack with the box in front. The sheet
+    # crams them in one cell (B21, 458390); the content is the labels' catalogue when it has the box
+    box = ["GLS", "", "B21-30", "1", "B21", "458390",   # as the live cell has it, the name after the last bag
+           "2 grammes de SUPREME 50%\n2 grammes de CHEESY ICEOLATOR\n1 gramme de LA CRÈME.    BOX PARTAGE", "", "1", "O"]
+    ouverte = lb.picking_list([rows[0], box])["B"]
+    assert [(r[1], r[6], r[7], r[8]) for r in ouverte] == [
+        ("", "BOX PARTAGE · SUPREME 50%", "2 grammes", "1"), ("", "BOX PARTAGE · CHEESY ICEOLATOR", "2 grammes", "1"),
+        ("", "BOX PARTAGE · LA CRÈME", "1 gramme", "1")]
+    ouverte = lb.picking_list([rows[0], ["GLS", "458390"] + box[2:]], lb.parse_boxes(BOXES))["B"]
+    assert [(r[1], r[6], r[7]) for r in ouverte] == [   # the catalogue wins: what the labels print
+        ("458390", "BOX PARTAGE · SUPREME 50%", "2 grammes"), ("", "BOX PARTAGE · CHEESY ICEOLATOR", "2 grammes")]
+    cadeau = box[:6] + ["/!\\CADEAUX ; - BOX PARTAGE", "", "1", "O"]
+    assert lb.picking_list([rows[0], cadeau], lb.parse_boxes(BOXES))["B"][0][6] == "/!\\CADEAUX ; - BOX PARTAGE"
+    assert lb.picking_list([rows[0], box[:6] + ["GORILLA GLUE"] + box[7:]])["B"][0][6] == "GORILLA GLUE"
     postes = lb.picking_list(rows)
     assert list(postes) == ["A", "B"]
     assert [r[1] for r in postes["A"]] == ["1"] and len(postes["A"][0]) == 13

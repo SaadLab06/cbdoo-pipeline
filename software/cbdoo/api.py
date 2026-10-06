@@ -731,10 +731,10 @@ def listing():
 
     try:
         _, _, sheet, _ = _etiquettes_setup()
-        rows = sheet.get(button.resolve_tab(sheet.titles, button.LISTING_TAB), "A1:M")
+        rows, boxes = button.read_listing(sheet)
     except button.LabelError as err:
         return HTMLResponse(f"<p>Listing impossible : {err}</p>", status_code=503)
-    return HTMLResponse(button.listing_html(rows[0] if rows else [], button.picking_list(rows),
+    return HTMLResponse(button.listing_html(rows[0] if rows else [], button.picking_list(rows, boxes),
                                             datetime.now().strftime("%d/%m")))
 
 
@@ -752,10 +752,10 @@ def listing_imprimer(body: PlanningIn | None = None):
 
     try:
         _, cfg, sheet, _ = _etiquettes_setup()
-        rows = sheet.get(button.resolve_tab(sheet.titles, button.LISTING_TAB), "A1:M")
+        rows, boxes = button.read_listing(sheet)
     except button.LabelError as err:
         return {"ok": False, "problems": [f"Planning impossible : {err}"]}
-    postes = button.picking_list(rows)
+    postes = button.picking_list(rows, boxes)
     if not postes:
         return {"ok": False, "problems": ["Aucune commande dans le listing : rien n'est imprimé."]}
     nom = planning.imprimante_logistique(cfg.get("planning_imprimante", ""))

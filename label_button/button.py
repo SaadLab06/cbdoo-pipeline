@@ -1101,16 +1101,59 @@ LISTING_WIDTH = 13  # A:M, what the team selects before Ctrl+P
 NOT_A_CARRIER = MISSING | {"Total", "Shipping Method Title", "(vides)"}
 
 
-def picking_list(rows) -> dict[str, list[list[str]]]:
+def read_listing(sheet) -> tuple[list, dict]:
+    """The planning tab, and the box catalogue its boxes are opened from: the labels' own
+    (« ContenuBox - pour étiquettes »), so the planning never lists another content than the
+    labels print. No catalogue (tab renamed): the planning reads the box's own cell."""
+    rows = sheet.get(resolve_tab(sheet.titles, LISTING_TAB), "A1:M")
+    try:
+        boxes = parse_boxes(sheet.get(resolve_tab(sheet.titles, TABS["boxes"]), "A1:I"))
+    except LabelError:
+        boxes = {}
+    return rows, boxes
+
+
+SACHET_DE = re.compile(r"(\d+(?:[.,]\d+)?)\s*grammes?\s+de\s+(.+)", re.I)   # "2 grammes de SUPREME 50%"
+
+
+def _ouvrir_au_planning(r, boxes) -> list:
+    """A box on the planning, one line per doypack, the box's name in front (Lukas, 2026-10-06:
+    "Box doit être plus visible, par exemple une ligne par produit avec le mot box devant"). The
+    sheet gives one row whose product cell lists the doypacks, one per line, the box's name at the
+    end ("…2 grammes de ORIGINAL AFGHAN.    BOX PARTAGE" on the live sheet)."""
+    texte = cell_text(r[6])
+    fin = re.search(r"\b(?:BOX|PACK)\s+[^\n]*$", texte, re.I)   # the box's name ends the cell
+    if not fin or "CADEAU" in norm(texte):   # a gift line keeps its « /!\CADEAUX » as the sheet wrote it
+        return [r]
+    nom, box = fin.group(0).strip(), boxes.get(norm(fin.group(0)))
+    if box and box["bags"]:
+        contenu = [(cell_text(b[6]), cell_text(b[7])) for b in box["bags"]]
+    else:
+        lignes = [l.strip(" .") for l in texte[:fin.start()].splitlines()]
+        contenu = [(m.group(2).strip(), m.group(1)) for m in map(SACHET_DE.fullmatch, lignes) if m]
+    if not contenu:
+        return [r]
+    out = []
+    for i, (produit, g) in enumerate(contenu):
+        x = list(r)
+        x[6] = f"{nom} · {produit}"
+        x[7] = f"{g} gramme{'s' if _grams(g) > 1 else ''}" if g else ""
+        if i:
+            x[1] = ""   # the order number shows on its first line only, as in the sheet
+        out.append(x)
+    return out
+
+
+def picking_list(rows, boxes=None) -> dict[str, list[list[str]]]:
     """{poste letter: rows}, the poste being the bin's letter (A11 is poste A). Row 1 of the
     pivot is its header, row 2 its "Total"; rows without a valid carrier or bin are dropped,
-    as the doc's filter says."""
+    as the doc's filter says. A box is opened into its doypacks (`boxes`: read_listing)."""
     postes: dict[str, list[list[str]]] = {}
     for r in rows[1:]:
         r = pad(r, LISTING_WIDTH)[:LISTING_WIDTH]
         if r[0] in NOT_A_CARRIER or r[4] in MISSING:
             continue
-        postes.setdefault(r[4][0].upper(), []).append(r)
+        postes.setdefault(r[4][0].upper(), []).extend(_ouvrir_au_planning(r, boxes or {}))
     return dict(sorted(postes.items()))
 
 
@@ -1212,10 +1255,10 @@ def main(argv=None) -> int:
         if args.listing:
             # read only: works on the real sheet without allow_live_sheet
             sheet = GoogleSheet(cfg["spreadsheet_id"], credentials)
-            rows = sheet.get(resolve_tab(sheet.titles, LISTING_TAB), "A1:M")
+            rows, boxes = read_listing(sheet)
             path = (args.out or HERE / cfg.get("out_dir", "out")) / "listing.html"
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(listing_html(rows[0], picking_list(rows), datetime.now().strftime("%d/%m")),
+            path.write_text(listing_html(rows[0], picking_list(rows, boxes), datetime.now().strftime("%d/%m")),
                             encoding="utf-8")
             print(f"Listing : {path}")
             return 0
