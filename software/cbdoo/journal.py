@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS poste_journal (
 
 
 def charge(row, statut: str, quand: datetime, photos_prises: int = 0,
-           photo: str | None = None, raison: str = "") -> dict:
+           photo: str | None = None, raison: str = "", photo_etiquette: str | None = None,
+           etiquette_manque: bool = False) -> dict:
     """One sheet row from a poste_commandes row. The products read the way the packer ticked
     them: one line per product, the count in front."""
     lignes = json.loads(row["lignes"])
@@ -52,7 +53,9 @@ def charge(row, statut: str, quand: datetime, photos_prises: int = 0,
             "commande": row["e1"], "bac": row["e4"], "transporteur": row["e2"],
             "produits": "\n".join(f"{q} × {p}" for p, q in n.items()),
             "articles": len(lignes), "cadeau": any(g for *_, g in lignes),
-            "photos_prises": photos_prises, "raison": raison, "photo": photo}
+            "photos_prises": photos_prises, "raison": raison, "photo": photo,
+            # the second camera's still of the shipping label (2026-10-05); manque = it gave none
+            "photo_etiquette": photo_etiquette, "etiquette_manque": etiquette_manque}
 
 
 def poster(url: str, jeton: str, timeout: float = 60.0) -> Callable[[dict], None]:
@@ -98,9 +101,10 @@ class Journal:
                 return 0
             c = json.loads(row["charge"])
             try:
-                if c.get("photo"):   # a photo deleted by hand must not block every later parcel
-                    f = self.photos / c["photo"]
-                    c["photo"] = base64.b64encode(f.read_bytes()).decode() if f.exists() else None
+                for k in ("photo", "photo_etiquette"):   # a photo deleted by hand never blocks later parcels
+                    if c.get(k):
+                        f = self.photos / c[k]
+                        c[k] = base64.b64encode(f.read_bytes()).decode() if f.exists() else None
                 self.envoyer(c)
             except Exception as e:  # noqa: BLE001  the bench keeps packing; retried in 30 s
                 with self.lock:

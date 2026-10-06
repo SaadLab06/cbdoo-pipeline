@@ -64,3 +64,25 @@ def test_a_parcel_validated_again_is_resent_under_the_same_ref(tmp_path):
     p.valider()
     assert j.envoyer_tout() == 0
     assert [c["ref"] for c in sent] == ["453615-expedie"] * 2 and sent[1]["photos_prises"] == 2
+
+
+def test_the_label_photo_goes_to_the_journal_with_its_parcel_photo(tmp_path):
+    """2026-10-05: the second camera's still reaches CBDOO's sheet beside the parcel photo, the one
+    of the same press; a label camera that failed is said ("pas de photo"), never left blank."""
+    sent = []
+    p, j = station(tmp_path, sent.append)
+    p.scan("A11")
+    for i in range(3):
+        p.coche(i)
+    p.pedale(JPEG, suite_etiquette=True)
+    p.pedale_etiquette(JPEG + b"ETQ")
+    p.valider()
+    j.envoyer_tout()
+    c = sent[-1]
+    assert base64.b64decode(c["photo"]) == JPEG and base64.b64decode(c["photo_etiquette"]) == JPEG + b"ETQ"
+    assert c["etiquette_manque"] is False
+    p.pedale(JPEG, suite_etiquette=True)                  # a retake from the green screen
+    p.pedale_etiquette(b"", manque="NotReadableError")     # the label camera gave nothing
+    p.valider()
+    j.envoyer_tout()
+    assert sent[-1]["photo_etiquette"] is None and sent[-1]["etiquette_manque"] is True

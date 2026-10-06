@@ -222,6 +222,7 @@ window.zoomPhoto = (() => {
     pince = geste = dernierTap = null;
   }
 
-  ouvrir.garder = url => { if (base && url !== base) fermer(); };
+  // one url, or the list of the photos on screen (parcel and shipping label, 2026-10-04)
+  ouvrir.garder = url => { if (base && ![].concat(url).includes(base)) fermer(); };
   return ouvrir;
 })();

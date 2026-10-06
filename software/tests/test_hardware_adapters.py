@@ -1,4 +1,4 @@
-"""Label and gantry output — string checks, because that is genuinely all these do."""
+"""Label and gantry output: string checks, because that is genuinely all these do."""
 
 import os
 
@@ -381,6 +381,20 @@ def test_doypack_fields_match_the_team_zebradesigner_file():
         box = zpl.image_sachet({n: texte}).point(lambda v: 255 - v).getbbox()
         cx = (box[2] / d) if c["ancre"] == "droite" else (box[0] + box[2]) / 2 / d
         assert abs(cx - c["x"]) < 0.8 and abs((box[1] + box[3]) / 2 / d - c["y"]) < 0.6, n
+
+
+@pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\mvboli.ttf"), reason="Windows fonts")
+def test_a_long_name_fits_what_lands_on_the_label():
+    # 2026-10-06, A35: "WENEED | DRIZZLE IN DAM" (76.7 mm) was squeezed to the 74 mm image, then the
+    # bench's 3 mm shift to the right pushed its end off the label: "DRIZZLE IN DAI"
+    d = zpl.EQUIPE_DPI / 25.4
+    for decalage in ((3.0, 0.0), (0.0, 0.0), (-2.0, 0.0)):
+        box = zpl.image_sachet({"nom": "WENEED | DRIZZLE IN DAM"}, decalage_mm=decalage).point(
+            lambda v: 255 - v).getbbox()
+        gauche, droite = box[0] / d + decalage[0], box[2] / d + decalage[0]   # in mm on the label itself
+        assert gauche >= zpl.MARGE_MM - 0.2 and droite <= zpl.DOYPACK[0] - zpl.MARGE_MM + 0.2, (decalage, gauche, droite)
+    court = zpl.image_sachet({"nom": "KETAMA 0% THC"}, decalage_mm=(3.0, 0.0)).point(lambda v: 255 - v).getbbox()
+    assert abs((court[0] + court[2]) / 2 / d - zpl.CHAMPS["nom"]["x"]) < 0.8   # a short name does not move
 
 
 @pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\bahnschrift.ttf"), reason="Windows fonts")

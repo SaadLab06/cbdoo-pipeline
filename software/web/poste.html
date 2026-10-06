@@ -38,10 +38,11 @@
   .bande { flex:none; background:#dc2626; color:#fff; font-size:30px; font-weight:800;
            padding:12px 32px; border-bottom:2px solid #991b1b; }
   .bande.touchable { cursor:pointer; }
+  .bande .pb { font-size:24px; font-weight:600; margin-top:4px; }
   .adef { display:inline-block; color:var(--orange); background:var(--orange-bg);
           border:1px solid var(--orange-line); padding:2px 8px; border-radius:6px;
           font-size:13px; font-weight:600; white-space:nowrap; vertical-align:middle; }
-  .bande.touchable::after { content:"toucher pour corriger"; float:right; font-size:16px;
+  .bande.touchable::before { content:"toucher pour corriger"; float:right; font-size:16px;
                             font-weight:600; opacity:.85; margin-top:8px; }
   .bandeau { flex:none; min-height:92px; padding:10px 32px; display:flex; flex-direction:column; justify-content:center; border-bottom:2px solid var(--line); }
   .bandeau .t { font-size:38px; font-weight:800; line-height:1.15; }
@@ -49,6 +50,10 @@
   .bandeau.blanc { background:var(--white); color:var(--fg); }
   .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-bottom-color:var(--orange-line); }
   .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-bottom-color:var(--rouge-line); }
+  /* the second press is missing (Saad, 2026-10-05): impossible to miss, so no parcel leaves with one photo */
+  .bandeau.rappel { background:#dc2626; color:#fff; border-bottom-color:#991b1b; animation:rappel .8s ease-in-out infinite alternate; }
+  @keyframes rappel { to { background:#ea580c; } }
+  @media (prefers-reduced-motion: reduce) { .bandeau.rappel { animation:none; } }
 
   .sous { flex:none; display:flex; align-items:center; gap:28px; padding:12px 32px; border-bottom:2px solid var(--line); white-space:nowrap; }
   .sous .bac { font-size:64px; font-weight:900; line-height:1; letter-spacing:1px; }
@@ -74,6 +79,18 @@
   .carte h3 { margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
   .photo { position:relative; width:340px; height:160px; border-radius:8px; background:var(--bg); overflow:hidden; cursor:zoom-in; }
   .photo img { width:100%; height:100%; object-fit:cover; display:block; }
+  /* two cameras (2026-10-04): the parcel and the shipping label side by side, same height */
+  .photos2 { display:flex; gap:8px; }
+  .photos2 .photo { width:166px; }
+  .photo.attente { border:3px dashed var(--orange); background:var(--orange-bg); color:var(--orange); cursor:default;
+                   display:flex; align-items:center; justify-content:center; text-align:center; padding:8px;
+                   font-size:18px; font-weight:800; line-height:1.2; }
+  .photo .quoi { position:absolute; left:6px; top:6px; padding:2px 8px; border-radius:6px; background:rgba(17,24,39,.72);
+                 color:#fff; font-size:14px; font-weight:700; pointer-events:none; }
+  /* the order's note, as the export carried it: read before packing, never an alarm */
+  .notecmd { flex:none; background:var(--orange-bg); color:var(--orange); border-bottom:2px solid var(--orange-line);
+             padding:8px 32px; font-size:22px; font-weight:700; line-height:1.25;
+             display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
   /* the photo opens full screen (zoom.js): say so, or nobody taps a small picture */
   .loupe { position:absolute; right:6px; bottom:6px; padding:4px 10px; border-radius:8px; background:rgba(17,24,39,.72); color:#fff; font-size:17px; font-weight:700; pointer-events:none; }
 
@@ -114,12 +131,13 @@
   .etq-vert { margin-top:24px; display:flex; align-items:center; gap:14px; }
 
   /* the laptop only: the camera must play to be photographed, it need not be seen */
-  #cam { position:fixed; left:0; top:0; width:2px; height:2px; opacity:0; pointer-events:none; }
+  #cam, #cam2 { position:fixed; left:0; top:0; width:2px; height:2px; opacity:0; pointer-events:none; }
   .test { position:fixed; top:8px; right:10px; z-index:5; border:1px solid var(--gris-line); background:var(--bg); color:var(--gris); border-radius:8px; padding:6px 12px; font-size:14px; font-weight:600; }
 </style>
 
 <div class="cadre"><div class="screen" id="screen"></div></div>
 <video id="cam" autoplay muted playsinline></video>
+<video id="cam2" autoplay muted playsinline></video>
 <button id="pedale-test" class="test" hidden>Pédale (test)</button>
 <script src="/zoom.js"></script>
 
@@ -136,17 +154,28 @@
   let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
   let enLigne = false;
 
-  function montrer(texte, ms) {
+  let flashInfo = false;   // an answer (« Commande … → bac B23 »), not a refusal: never drawn in red
+  function montrer(texte, ms, info) {
     flash = texte;
+    flashInfo = !!info;
     flashJusqua = Date.now() + ms;
     setTimeout(render, ms + 50);
   }
 
+  let accorder = () => {};   // the laptop: which camera streams (set with the cameras below)
+  // The label photo opens full screen on the tablet the moment it arrives (Saad, 2026-10-05): a
+  // 166 px thumbnail cannot say whether the address and barcode are readable. Once per new photo,
+  // never on the first state read (a reload), never on the laptop (it takes the scanner and pedal).
+  let vueEtiquette;
   function recevoir(etat) {
     E = etat;
-    if (etat.flash) montrer(etat.flash.texte, etat.flash.ms);
+    if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
     if (etat.mode !== "ouverte") { raisons = false; raison = null; }
     render();
+    accorder();
+    const c = etat.commande, u = (c && c.photo_etiquette) || null;
+    if (!APPAREILS && vueEtiquette !== undefined && u && u !== vueEtiquette) zoomPhoto(u, c.photo_etiquette_hd);
+    vueEtiquette = u;
   }
 
   async function envoyer(path, body) {
@@ -216,9 +245,9 @@
   }
 
   function barre(c, tout) {
-    const fait = [tout, tout && c.compte.fait, !!c.photo, false];
+    const fait = [tout, tout && c.compte.fait, !!c.photo && !c.etiquette_attendue, false];
     const ici = fait.indexOf(false), d = el("div", "etapes");
-    ["Produits", "Nombre", "Photo", "Valider"].forEach((t, i) => {
+    ["Produits", "Nombre", c.etiquette_attendue ? "Photo 1/2" : "Photo", "Valider"].forEach((t, i) => {
       if (i) d.append(el("span", "fl", "›"));
       d.append(el("span", fait[i] ? "fait" : i === ici ? "ici" : null, (fait[i] ? "✓ " : "") + t));
     });
@@ -271,6 +300,7 @@
       if (c.camera) s = "📷 Caméra : " + c.camera.vus.length + " / " + c.camera.n + " sachets lus";
     }
     else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
+    else if (c.etiquette_attendue) { t = "APPUYEZ ENCORE SUR LA PÉDALE"; s = "2e photo : l'étiquette d'expédition, sous la caméra 2"; }
     else t = "Vérifiez la photo, puis validez";
 
     const corps = el("div", "corps"), liste = el("div", "liste");
@@ -283,15 +313,29 @@
     });
     corps.append(liste);
     if (c.photo) {   // the photo card appears only once a photo is taken
-      const bas = el("div", "bas"), carte = el("div", "carte"), cadre = el("div", "photo"), img = el("img");
-      img.src = c.photo;
-      img.alt = "photo du colis";
-      cadre.dataset.photo = c.photo;
-      if (c.photo_hd) cadre.dataset.hd = c.photo_hd;
-      cadre.append(img, el("span", "loupe", "🔍 Agrandir"));
-      carte.append(el("h3", null, "PHOTO COLIS"), cadre);
-      bas.append(carte, bouton("btn" + (tout ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}),
-                 el("div", "astuce", "Photo floue ? Appuyez de nouveau sur la pédale"));
+      const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!c.photo_etiquette || !!c.etiquette_attendue;
+      const cadre = (url, hd, quoi) => {
+        const d = el("div", "photo"), img = el("img");
+        img.src = url;
+        img.alt = quoi;
+        d.dataset.photo = url;
+        if (hd) d.dataset.hd = hd;
+        d.append(img, el("span", "loupe", "🔍 Agrandir"));
+        if (deux) d.append(el("span", "quoi", quoi));
+        return d;
+      };
+      const rang = el("div", deux ? "photos2" : null);
+      rang.append(cadre(c.photo, c.photo_hd, "Colis"));
+      if (c.photo_etiquette) rang.append(cadre(c.photo_etiquette, c.photo_etiquette_hd, "Étiquette"));
+      else if (c.etiquette_attendue) rang.append(el("div", "photo attente", "📷 2e appui sur la pédale : l'étiquette"));
+      else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
+      carte.append(el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS"), rang);
+      // the label still first, when there is a label camera: « Valider » looks off but still answers,
+      // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing)
+      const ok = tout && !c.etiquette_attendue;
+      bas.append(carte, bouton("btn" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}),
+                 el("div", "astuce", c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
+                                                       : "Photo floue ? Appuyez de nouveau sur la pédale"));
       corps.append(bas);
     }
 
@@ -308,7 +352,8 @@
       actions = pied((c.etiquette ? etiquette(c.etiquette) : [])
         .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]));
     }
-    return [sous].concat(c.correction ? [] : [barre(c, tout)], [bandeau(fl || (ecart && !c.photo) ? "rouge" : "orange", t, s), corps, actions, footer()]);
+    const ton = fl && flashInfo ? "orange" : fl || (ecart && !c.photo) ? "rouge" : c.etiquette_attendue && tout ? "rappel" : "orange";
+    return [sous].concat(c.correction ? [] : [barre(c, tout)], [bandeau(ton, t, s), corps, actions, footer()]);
   }
 
   // ce que Catherine a renvoyé : une bande rouge par commande, touchable entre deux colis
@@ -316,8 +361,10 @@
     if (!E || !E.bandes || !E.bandes.length) return [];
     const ouvert = E.mode === "ouverte" || E.mode === "correction";
     return E.bandes.map(b => {
+      // Lukas, 2026-10-05: bin, customer, order, then the problem on its own line
       const d = el("div", "bande" + (ouvert ? "" : " touchable"),
-                   "ERREUR commande " + b.e1 + " : " + (b.e9 || ""));
+                   ["ERREUR", b.e4 && "BAC " + b.e4, b.client, "commande " + b.e1].filter(Boolean).join(" · "));
+      d.append(el("div", "pb", b.e9 || "(pas de note)"));
       if (!ouvert) d.dataset.bande = b.e1;
       return d;
     });
@@ -328,6 +375,14 @@
   function sav(c) {
     if (!c || !c.sav || !c.sav.lignes.length) return [];
     return [el("div", "bande", "SAV après l'export, à faire à la main : " + c.sav.lignes.join(" ; "))];
+  }
+
+  // the customer's note from the export (Saad, 2026-10-04): shown on the tablet when there is one
+  function noteCmd(c) {
+    if (!c || !c.note) return [];
+    const d = el("div", "notecmd", "Note de commande : " + c.note);
+    d.title = c.note;
+    return [d];
   }
 
   function render() {
@@ -347,12 +402,14 @@
       }
       nodes = (fl ? [bandeau("rouge", fl)] : []).concat([vert, footer()]);
     } else if ((E.mode === "ouverte" || E.mode === "correction") && E.commande) {
-      nodes = sav(E.commande).concat(ouverte(E.commande, fl));
+      nodes = sav(E.commande).concat(noteCmd(E.commande), ouverte(E.commande, fl));
     } else {
-      nodes = [bandeau(fl ? "rouge" : "blanc", fl || "Scannez un bac"), el("div", "corps"), footer()];
+      nodes = [bandeau(fl ? (flashInfo ? "orange" : "rouge") : "blanc", fl || "Scannez un bac",
+                       fl ? "" : "Une commande ? Tapez son numéro sur le portable, puis Entrée : le poste dit son bac"),
+               el("div", "corps"), footer()];
     }
     $("#screen").replaceChildren(...bandes().concat(nodes));
-    zoomPhoto.garder(E && E.commande ? E.commande.photo : null);   // a new shot closes the old one
+    zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette] : null);   // a new shot closes the old one
   }
 
   // -- the finger -------------------------------------------------------------------
@@ -414,17 +471,100 @@
     // unreadable on the control photo (2026-09-24).
     // The camera chosen on "Vérifier les appareils", by id: never the laptop's webcam by default
     // because the USB one was unplugged at start (2026-09-24). Missing: said, and the pedal refuses.
-    let idCam = "";
-    try { idCam = localStorage.getItem("cbdoo.camera") || ""; } catch (e) { /* private window */ }
-    navigator.mediaDevices?.getUserMedia({video: {...(idCam ? {deviceId: {exact: idCam}} : {}),
-                                                  width: {ideal: 3840}, height: {ideal: 2160}}})
-      .then(s => { $("#cam").srcObject = s; preparer(s.getVideoTracks()[0]); })
-      .catch(e => {
-        montrer(e.name === "OverconstrainedError"
-          ? "Caméra du poste débranchée : branchez-la, puis rouvrez le poste"
-          : "Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1", 10000);
-        render();
-      });
+    let idCam = "", idCam2 = "";
+    try {
+      idCam = localStorage.getItem("cbdoo.camera") || "";
+      idCam2 = localStorage.getItem("cbdoo.camera_etiquette") || "";   // chosen on « Test du poste »
+    } catch (e) { /* private window */ }
+    // camera 1 = the parcel (and the doypack QRs), camera 2 = the shipping label (2026-10-04)
+    const cams = [{v: $("#cam"), ic: null, taille: null, id: idCam, nom: "du poste", err: "", essai: null},
+                  {v: $("#cam2"), ic: null, taille: null, id: idCam2, nom: "de l'étiquette", err: "", essai: null}];
+    const voulue = i => i === 0 || (!!idCam2 && idCam2 !== idCam);
+    // Opened once at load used to be all: a camera held at that moment by another window (« Test du
+    // poste » open in another Chrome, 2026-10-04) or plugged in late stayed "indisponible" until the
+    // bench window was reloaded. Now a camera not live is asked again every 5 s and at each pedal
+    // press, and again 2 s after it is unplugged.
+    // The label camera (a 1080p webcam) next to a 4K one on the same USB hub: Windows refused to
+    // start it at the 4K request, NotReadableError (2026-10-04). A refused label camera is asked
+    // again with a lighter stream; the parcel camera keeps its full size (QRs, Catherine's photo).
+    const FORMATS = [{width: {ideal: 3840}, height: {ideal: 2160}},
+                     {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {max: 15}},
+                     {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {max: 10}}];
+    function ouvrirCam(i) {
+      const cam = cams[i];
+      if (cam.essai) return cam.essai;
+      if (!navigator.mediaDevices) { cam.err = "contexte"; return Promise.resolve(); }
+      cam.essai = (async () => {
+        for (const f of i === 0 ? FORMATS.slice(0, 1) : FORMATS) {
+          try {
+            const s = await navigator.mediaDevices.getUserMedia({video: {...(cam.id ? {deviceId: {exact: cam.id}} : {}), ...f}});
+            const piste = s.getVideoTracks()[0];
+            cam.err = "";
+            cam.v.srcObject = s;
+            piste.onended = () => { cam.v.srcObject = null; cam.ic = null; setTimeout(() => ouvrirCam(i), 2000); };
+            cam.pret = preparer(cam, piste);
+            return;
+          } catch (e) {
+            cam.err = e.name || "erreur";
+            if (cam.err !== "NotReadableError" && cam.err !== "AbortError") return;   // only "could not start" is worth a lighter try
+          }
+        }
+      })().finally(() => { cam.essai = null; });
+      return cam.essai;
+    }
+    function pourquoiCam(cam) {   // what the packer reads, and can act on
+      return cam.err === "NotReadableError" ? "Caméra " + cam.nom + " occupée (fermez « Test du poste », Teams, Zoom) ou port USB saturé (branchez-la sur un autre port du portable)"
+           : cam.err === "OverconstrainedError" ? "Caméra " + cam.nom + " débranchée : branchez-la"
+           : cam.err === "NotAllowedError" ? "Caméra " + cam.nom + " refusée par Chrome : autorisez-la"
+           : cam.err === "contexte" ? "Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1"
+           : "Caméra " + cam.nom + " indisponible" + (cam.err ? " (" + cam.err + ")" : "");
+    }
+    const prete = v => v.videoWidth ? Promise.resolve() : new Promise(r => {   // the first frame, at most 3 s
+      v.addEventListener("loadedmetadata", r, {once: true});
+      setTimeout(r, 3000);
+    });
+    // Two USB cameras streaming at once did not fit on the bench laptop (2026-10-04: the label camera
+    // refused with NotReadableError, then both showed black). So one streams at a time, and the label
+    // has its own press (Saad, 2026-10-05): press 1 = the parcel photo, then the label camera comes on
+    // and waits; press 2 = the label photo, then the parcel camera comes back (the QRs need it).
+    const attendre = ms => new Promise(r => setTimeout(r, ms));
+    function couper(cam) {
+      const s = cam.v.srcObject;
+      if (s) s.getTracks().forEach(t => { t.onended = null; t.stop(); });
+      cam.v.srcObject = null;
+      cam.ic = null;
+    }
+    const etiquetteSuivante = () => voulue(1) && !!(E && E.commande && E.commande.etiquette_attendue);
+    accorder = () => {
+      if (occupe) return;   // a press decides for itself
+      const i = etiquetteSuivante() ? 1 : 0;
+      if (cams[1 - i].v.srcObject) couper(cams[1 - i]);
+      if (!cams[i].v.srcObject) ouvrirCam(i);
+    };
+    ouvrirCam(0).then(() => { if (cams[0].err) { montrer(pourquoiCam(cams[0]), 10000); render(); } });
+    setInterval(() => accorder(), 5000);   // a camera not live (busy, plugged in late) is asked again
+
+    async function photoEtiquette() {
+      const cam = cams[1], v = cam.v, deja = !!v.srcObject;
+      couper(cams[0]);
+      if (!deja) await ouvrirCam(1);
+      let jpeg = null;
+      try {
+        if (v.srcObject) {
+          await prete(v);
+          await cam.pret;
+          if (!deja) await attendre(1000);   // just switched on: its exposure first
+          if (v.videoWidth) jpeg = await cliche(cam);
+        }
+      } catch (e) { cam.err = cam.err || e.name || "erreur"; }
+      if (!jpeg) {   // said on the tablet and to Catherine; « Valider » is then allowed
+        await envoyer("/poste/pedale?etiquette_seule=1&etiquette_manque=" + encodeURIComponent(cam.err || "vide"), {});
+        return;
+      }
+      const petit = await apercu(jpeg);
+      await envoyer("/poste/pedale?etiquette_seule=1" + (petit ? "&apercu=" + petit.size : ""),
+                    petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg);
+    }
 
     // The doypack QRs (cbdoo/qrcam.py): while the open parcel still has lines to tick, a frame
     // goes to the server every 250 ms as raw grey pixels (no JPEG to encode or decode), and the
@@ -453,24 +593,30 @@
     const photo = async () => {
       if (occupe || !E) return;   // a pedal bounce must not send two shots
       if (!E.commande) { montrer("Scannez un bac d'abord", 3000); render(); return; }   // silence looked like a dead pedal on the 2026-09-15 call
-      const v = $("#cam");
-      if (!v.videoWidth) { montrer("Caméra indisponible", 3000); render(); return; }
       occupe = true;
       try {
-        const jpeg = await cliche(v), petit = await apercu(jpeg);
-        await envoyer(petit ? "/poste/pedale?apercu=" + petit.size : "/poste/pedale",
+        if (etiquetteSuivante()) { await photoEtiquette(); return; }   // press 2: the label
+        if (cams[1].v.srcObject) couper(cams[1]);
+        // not live (held by another window, plugged in late): asked again right now, not at the next reload
+        if (!cams[0].v.srcObject) await ouvrirCam(0);
+        if (cams[0].v.srcObject && !cams[0].v.videoWidth) await prete(cams[0].v);   // still busy: say it at once
+        if (!cams[0].v.videoWidth) { montrer(pourquoiCam(cams[0]), 5000); render(); return; }
+        // press 1: the parcel; with a label camera the server then waits for its still (press 2)
+        const jpeg = await cliche(cams[0]), petit = await apercu(jpeg);
+        const q = voulue(1) ? ["suite=etiquette"] : [];
+        if (petit) q.push("apercu=" + petit.size);
+        await envoyer("/poste/pedale" + (q.length ? "?" + q.join("&") : ""),
                       petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg);
-      } finally { occupe = false; }
+      } finally { occupe = false; accorder(); }   // the label camera on now, ready for press 2
     };
 
-    // The camera's still settings, asked once when it starts instead of at every press.
-    let ic = null, taille = null;
-    async function preparer(piste) {
+    // Each camera's still settings, asked once when it starts instead of at every press.
+    async function preparer(cam, piste) {
       if (!piste || !("ImageCapture" in window)) return;
       try {
         const i = new ImageCapture(piste), cap = await i.getPhotoCapabilities();
-        taille = {imageWidth: cap.imageWidth.max, imageHeight: cap.imageHeight.max};
-        ic = i;
+        cam.taille = {imageWidth: cap.imageWidth.max, imageHeight: cap.imageHeight.max};
+        cam.ic = i;
       } catch (e) { console.warn("takePhoto indisponible, image vidéo", e); }
     }
 
@@ -478,11 +624,19 @@
     // and hands over the camera's own JPEG, sent untouched (the server and the journal keep the
     // bytes as they are), so the shipping label stays readable for the control (2026-09-24).
     // A camera or driver without stills falls back to the video frame at maximum JPEG quality.
-    async function cliche(v) {
-      if (ic && ic.track.readyState === "live") {
+    async function cliche(cam) {
+      const v = cam.v;
+      if (cam.ic && cam.ic.track.readyState === "live") {
         try {
-          const jpeg = await ic.takePhoto(taille);
-          if (jpeg.type === "image/jpeg") return jpeg;   // the server only takes JPEG
+          const jpeg = await cam.ic.takePhoto(cam.taille);
+          if (jpeg.type === "image/jpeg") {   // the server only takes JPEG
+            // some webcams' "photo" is smaller than their own video (the 1080p label camera's
+            // looked like 400p, 2026-10-05): the still is kept only if it is at least the video's size
+            const bmp = await createImageBitmap(jpeg), w = bmp.width;
+            bmp.close();
+            if (w >= v.videoWidth) return jpeg;
+            console.warn("photo " + w + " px < vidéo " + v.videoWidth + " px : image vidéo");
+          }
         } catch (e) { console.warn("takePhoto a échoué, image vidéo", e); }
       }
       const c = document.createElement("canvas");

@@ -102,6 +102,17 @@ def _order_exists(order_no: str) -> bool:
 
 app = FastAPI(title="CBDOO line", version="0.1.0", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def _pages_jamais_en_cache(request: Request, call_next):
+    """A Setup replaces the pages under windows left open, and Chrome may serve a reopened page
+    from its cache: the old script then meets a newer station (2026-10-06). no-cache makes every
+    load ask the station, which answers 304 when nothing changed."""
+    reponse = await call_next(request)
+    if reponse.headers.get("content-type", "").startswith(("text/html", "text/javascript")):
+        reponse.headers["Cache-Control"] = "no-cache"
+    return reponse
+
 # Built at import so routes can close over it, but the DB file is only touched on first
 # use: importing this module must not create a stray cbdoo.db in whatever directory a
 # test or a script happened to run from.
@@ -581,11 +592,40 @@ def poste_coche(i: int):
 
 
 @app.post("/poste/pedale")
-async def poste_pedale(request: Request, apercu: int = 0):
+async def poste_pedale(request: Request, apercu: int = 0, etiquette: int = 0, etiquette_apercu: int = 0,
+                       etiquette_manque: str = "", suite: str = "", etiquette_seule: int = 0):
     """Raw JPEG body from the laptop's camera, like /ship/photo. With ?apercu=N the body starts
-    with the N-byte light copy for the screens, then the original: one request, no multipart."""
-    corps, n = await request.body(), max(apercu, 0)
-    return _poste().pedale(corps[n:], corps[:n] or None)
+    with the N-byte light copy for the screens, then the original: one request, no multipart.
+    The second camera (the shipping label, 2026-10-04) comes after, in the same press:
+    ?etiquette_apercu=A&etiquette=J, its A-byte light copy then its J-byte original, last."""
+    corps = await request.body()
+    n, a2, j2 = max(apercu, 0), max(etiquette_apercu, 0), max(etiquette, 0)
+    if etiquette_seule:   # the second press: the label camera's still alone (2026-10-05)
+        if n > len(corps):
+            raise StationError("Photo coupée en route : appuyez de nouveau sur la pédale")
+        return _poste().pedale_etiquette(corps[n:], corps[:n] or None, etiquette_manque[:40])
+    if n + a2 + j2 > len(corps):
+        raise StationError("Photo coupée en route : appuyez de nouveau sur la pédale")
+    fin = len(corps) - a2 - j2
+    return _poste().pedale(corps[n:fin], corps[:n] or None,
+                           corps[fin + a2:] if j2 else None, corps[fin:fin + a2] or None,
+                           etiquette_manque="" if j2 else etiquette_manque[:40],
+                           suite_etiquette=suite == "etiquette")
+
+
+@app.get("/poste/termines")
+def poste_termines():
+    """Today's finished parcels, for « Test du poste »: a test parcel can be taken off."""
+    return {"colis": _poste().termines()}
+
+
+class SupprimerIn(BaseModel):
+    e1: str
+
+
+@app.post("/poste/supprimer")
+def poste_supprimer(body: SupprimerIn):
+    return _poste().supprimer(body.e1.strip())
 
 
 @app.post("/poste/qr")
@@ -654,6 +694,11 @@ def etiquettes_page():
 
 class EtiquettesIn(BaseModel):
     premier_bac: str = ""   # given = version A (the button pastes); empty = version B (reads)
+    # what the page asked and the worker typed, sent back with the same click (2026-10-06): the
+    # fields the sheet left empty, {product: {field: value}} ("" = leave it blank) ...
+    valeurs: dict[str, dict[str, str]] = {}
+    sans: list[str] = []    # ... and the orders the shop disagrees with, left out of this export
+    page: int = 0           # 2 = a page that can ask; 0 = a window opened before that Setup (F5)
 
 
 def _etiquettes_setup():
@@ -721,7 +766,7 @@ def listing_imprimer(body: PlanningIn | None = None):
     export = ((body.export if body else "") or "").strip() or datetime.now().strftime("%d/%m")
     header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
     try:
-        pages = planning.imprimer(nom, header, postes, export)
+        pages = planning.imprimer(nom, header, postes, export, rang=_exports_du_jour())
     except Exception as err:  # noqa: BLE001  printer off, queue gone: said, never a 500
         return {"ok": False, "problems": [f"L'imprimante n'a pas pris le travail ({err})."]}
     return {"ok": True, "imprimante": nom, "pages": pages, "postes": list(postes)}
@@ -731,6 +776,21 @@ def _memo_etiquettes() -> Path:
     """Commandes imprimées (B4): next to the station's database, which an update keeps."""
     import os
     return Path(os.getenv("CBDOO_DB", line.cfg.db_path)).parent / "etiquettes_imprimees.json"
+
+
+def _exports_du_jour() -> int:
+    """How many exports were pasted today: each paste stamps its orders with one time in the
+    memo, so today's distinct times count them (the planning says « 1er export du jour », Lukas,
+    2026-10-04). 0 when unknown (version B, nothing pasted today): the title then says nothing."""
+    from datetime import datetime
+    from .poste import button
+
+    jour = datetime.now().strftime("%Y-%m-%d")
+    try:
+        quand = button.load_printed(_memo_etiquettes())["commandes"].values()
+    except button.LabelError:
+        return 0
+    return len({q for q in quand if str(q).startswith(jour)})
 
 
 def _downloads(cfg) -> Path:
@@ -763,14 +823,19 @@ def etiquettes_export():
     # after the last bin the button used; the first time, after the sheet's last run by hand
     last = memo["dernier_bac"] or button.last_bin(active, [r[1] for r in order_bins if len(r) > 1])
     toutes = button.orders_in(rows)
-    neuves = len(toutes - set(memo["commandes"]))
+    # an order left out of THIS file (« Continuer sans ») is not to prepare again from it: it
+    # comes back with a new export once the shop is corrected (2026-10-06, it looped otherwise)
+    ecartees = toutes & set(memo["ecartees"].get(button.export_key(export), [])) - set(memo["commandes"])
+    neuves = len(toutes - set(memo["commandes"]) - ecartees)
     quand = export.stat().st_mtime
     return {"ok": True, "version": "A", "export": export.name,
             "heure": datetime.fromtimestamp(quand).strftime("%d/%m %H:%M"),
             # minutes, on the same PC as the file: the page locks the button past 30 (Saad, 2026-09-30)
             "age_min": max(0, int((datetime.now().timestamp() - quand) // 60)),
             "commandes": len(toutes), "deja": len(toutes) - neuves,
-            "premier_bac": button.next_bin(active, last, max(neuves, 1))}
+            "premier_bac": button.next_bin(active, last, max(neuves, 1)), "ecartees": sorted(ecartees),
+            # shown beside « Premier bac » (asked 2026-10-06): why that bin is proposed
+            "dernier_utilise": last}
 
 
 def _note_site():
@@ -795,22 +860,27 @@ def _boutique(timeout: float = 20.0):
 
 
 def _verifier_site(button, todo, export, done):
-    """(problems, warnings, what the journal says) of the export against the shop. A shop that
-    does not answer only warns: the team must never be stuck because the site is slow."""
+    """(problems, warnings, what the journal says, the orders the problems are about) of the
+    export against the shop. A shop that does not answer only warns: the team must never be
+    stuck because the site is slow."""
     from datetime import datetime
 
     shop = _boutique()
     if shop is None:
-        return [], [], "non configuré"
+        return [], [], "non configuré", []
     try:
-        mine = shop._get("orders", include=",".join(sorted(button.orders_in(todo))), per_page=100)
+        # the shop answers 100 orders per call at most: past 100, valid orders came back « introuvable »
+        # and the page would now offer to leave them out (2026-10-06)
+        commandes = sorted(button.orders_in(todo))
+        mine = [o for i in range(0, len(commandes), 100)
+                for o in shop._get("orders", include=",".join(commandes[i:i + 100]), per_page=100)]
         # ponytail: first 100 open orders only; enough for a day's export
         open_ = [o for o in shop._get("orders", status="processing", per_page=100)
                  if o["date_created"] <= f"{datetime.fromtimestamp(export.stat().st_mtime):%Y-%m-%dT%H:%M:%S}"]
     except Exception as err:  # noqa: BLE001  URLError, timeout, a 401 from a revoked key
-        return [], [f"Site non vérifié ({err}) : les étiquettes suivent l'export seul."], "non vérifié"
-    problems, warnings = button.check_website(todo, mine, open_, done)
-    return problems, warnings, ("différent" if problems else "à vérifier" if warnings else "OK")
+        return [], [f"Site non vérifié ({err}) : les étiquettes suivent l'export seul."], "non vérifié", []
+    problems, warnings, ecartees = button.check_website(todo, mine, open_, done)
+    return problems, warnings, ("différent" if problems else "à vérifier" if warnings else "OK"), ecartees
 
 
 @app.post("/etiquettes")
@@ -830,17 +900,27 @@ def etiquettes(body: EtiquettesIn | None = None):
         return {"ok": False, "problems": ["Déjà en cours, patientez."]}
     try:
         now = datetime.now()
-        cfg, trace, warnings = {}, None, []
+        cfg, trace, warnings, tapes = {}, None, [], []
+        valeurs, sans = (body.valeurs, {s.strip() for s in body.sans}) if body else ({}, set())
+        # a window left open over the Setup has no box to type in nor « Continuer sans »: it would loop
+        f5 = [] if body and body.page >= 2 else [
+            "Nouvelle version du poste installée : appuyez sur F5 (ou fermez et rouvrez « Étiquettes du jour »), "
+            "puis recliquez sur « Préparer les étiquettes »."]
 
         def fin(ok, problems=(), r=None, **extra):
             """The page's answer, and the journal's lines for a version A click."""
             if trace is not None:
                 out_ = _etiquettes_out(cfg)
-                result = "fichier écrit" if ok else "bloqué : " + " | ".join(problems)[:300]
+                # what was typed on the page is in the journal: it is on the labels, not in the sheet
+                result = (" | ".join(["fichier écrit"] + tapes) if ok else
+                          ("à compléter : " if "completer" in extra else "bloqué : ") + " | ".join(problems))[:300]
                 rows = button.journal_rows(f"{now:%Y-%m-%d %H:%M}", trace["export"],
                                            r["orders"] if r else trace["orders"],
                                            r["bins"] if r else {}, r["labels"] if r else [],
                                            trace["site"], result)
+                # noted with the others but without labels: the journal says so once the page is closed
+                rows = [x[:6] + ["pas de bac dans la feuille : préparée à la main"] if ok and x[2] and not x[3]
+                        else x for x in rows]
                 try:
                     button.write_journal(out_ / "journal.csv", rows)
                 except OSError:
@@ -854,25 +934,46 @@ def etiquettes(body: EtiquettesIn | None = None):
                 memo_path = _memo_etiquettes()
                 export = button.find_export(_downloads(cfg))
                 rows = button.read_export(export)
-                done = button.load_printed(memo_path)["commandes"]
+                memo = button.load_printed(memo_path)
+                done, cle_export = memo["commandes"], button.export_key(export)
+                sans |= set(memo["ecartees"].get(cle_export, []))   # left out of this file before
                 todo = button.drop_printed(rows, done)
+                # the orders left out on the page: never pasted, never noted, so a new export
+                # once the shop is right makes them as any new order
+                ecartees = sorted(button.orders_in(todo) & sans)
+                todo = button.drop_printed(todo, sans)
                 if not button.orders_in(todo):
                     return {"ok": False, "problems": [
+                        f"Toutes les commandes de {export.name} qui restaient sont écartées : rien à préparer."
+                        if ecartees else
                         f"Les {len(button.orders_in(rows))} commandes de {export.name} ont déjà leurs "
                         "étiquettes : faire d'abord un nouvel export dans WooCommerce."]}
                 trace = {"export": export.name, "orders": button.orders_in(todo), "site": ""}
-                problems, warnings[:], trace["site"] = _verifier_site(button, todo, export, done)
-                if problems:   # nothing pasted: the sheet keeps what it had
-                    return fin(False, ["Le site ne correspond pas à l'export :"] + problems)
+                # an order left out is no « En cours » order missing from the export
+                problems, warnings[:], trace["site"], pas_bon = _verifier_site(button, todo, export, set(done) | sans)
+                if problems:   # nothing pasted: the sheet keeps what it had; the page offers to go on
+                    # without them, unless that leaves nothing (then: fix the site, redo the export)
+                    reste = set(pas_bon) < button.orders_in(todo)
+                    return fin(False, (f5 if reste else []) + ["Le site ne correspond pas à l'export :"] + problems,
+                               ecarter=pas_bon if reste else [])
+                # the team's export only takes orders whose « État d'export » is « - »: this one is not any more
+                warnings += [f"commande {o} écartée (le site ne correspond pas) : pas d'étiquettes. Une fois corrigée "
+                             "sur le site, cochez-la dans WooCommerce même si son « État d'export » n'est plus « - », "
+                             "et exportez-la." for o in ecartees]
                 r = button.run(sheet, todo, premier, cfg.get("box_suffixes"))
             else:
                 memo_path = None
                 r = button.from_sheet(sheet, cfg.get("box_suffixes"))
         except button.LabelError as err:
             return fin(False, [str(err)])
-        if r["problems"]:
-            return fin(False, r["problems"], r)
-        warnings.extend(r.get("warnings", []))   # Jay's note lines that changed nothing
+        # a field the sheet left empty no longer stops the export: the page asks for it, and the
+        # same click comes back with it (or with it left blank on purpose)
+        warnings.extend(r["warnings"])   # Jay's notes, accessories, boxes the catalogue does not know
+        reste, tapes = button.completer(r["labels"], valeurs)
+        if reste:
+            return fin(False, f5 + [f"« {d['produit']} » : {', '.join(d['champs'])} manquant." for d in reste], r,
+                       completer=reste)
+        warnings.extend(tapes)
         out = _etiquettes_out(cfg)
         try:
             fichier = button.write_label_file(r["header"], r["labels"], out)
@@ -885,14 +986,20 @@ def etiquettes(body: EtiquettesIn | None = None):
         if memo_path is not None:   # only once the file exists: a failed click marks nothing
             try:   # no Google call here: nothing between the file and the memo can fail but the disk
                 button.mark_printed(memo_path, r["orders"], button.last_bin(r["active"], r["bins"].values()),
-                                    f"{now:%Y-%m-%d %H:%M}")
+                                    f"{now:%Y-%m-%d %H:%M}", ecartees={cle_export: ecartees})
             except OSError as err:
                 return fin(False, [
                     f"Étiquettes écrites dans {fichier}, mais le poste n'a pas pu noter ces commandes "
                     f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."], r)
         # no folder popping up any more: the page previews the file and prints it (2026-09-26)
+        # the export's first and last bin, as the sheet gave them (Lukas, 2026-10-05: "add the last
+        # bin here, it's just for me to know")
+        pris = {button.cell_text(b).replace(button.GIFT, "").strip() for b in r["bins"].values()}
+        rang = sorted(r["active"].index(b) for b in pris if b in r["active"])
         return fin(True, [], r, etiquettes=len(r["labels"]), commandes=len(r["orders"]),
-                   fichier=str(fichier), site=trace["site"] if trace else "")
+                   fichier=str(fichier), site=trace["site"] if trace else "",
+                   premier_bac=r["active"][rang[0]] if rang else "",
+                   dernier_bac=r["active"][rang[-1]] if rang else "")
     finally:
         _etiquettes_lock.release()
 
@@ -911,15 +1018,16 @@ def _cfg_etiquettes() -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def _etiquettes_du_fichier(cfg) -> tuple[Path, list[dict]]:
-    """The labels of EXPORT ETIQUETTE.xlsx, by the team's own column names. Two columns are
+def _etiquettes_du_fichier(cfg, fichier: Path | None = None) -> tuple[Path, list[dict]]:
+    """The labels of EXPORT ETIQUETTE.xlsx (or of a dated copy in historique\\), by the team's
+    own column names. Two columns are
     both called "Catégorie de produit", main type then sub-type: ZDesigner printed only the
     second ("CBD" on hash, flower and AAAA+ alike); the middle line is now Lukas's own wording
     from both, "AAAA+", "Hydroponique" or "CBD" (button.type_label, 2026-09-30)."""
     from openpyxl import load_workbook
     from .poste import button
 
-    fichier = _etiquettes_out(cfg) / button.LABEL_FILE
+    fichier = fichier or _etiquettes_out(cfg) / button.LABEL_FILE
     if not fichier.exists():
         return fichier, []
     ws = load_workbook(fichier, read_only=True, data_only=True).active
@@ -949,33 +1057,158 @@ def _stock_equipe(cfg):
     return cible, (*zpl.DOYPACK, dpi, "ZebraDesigner")
 
 
+# -- any order of any past export, printed again (Saad, 2026-10-04: redo the tests without a new
+# export). Every click already keeps a dated copy of its file in historique\ and its orders in
+# journal.csv: nothing is pasted again, nothing is booked, only a file a click wrote is printed.
+
+def _historique(cfg) -> list[Path]:
+    """The dated copies the clicks wrote, newest first. Only names a click writes: the page
+    names a file by one of these, so nothing else on the disk can be reached through it."""
+    import re
+    from .poste import button
+
+    dossier = _etiquettes_out(cfg) / "historique"
+    motif = re.compile(r"\d{4}-\d\d-\d\d \d{4} " + re.escape(button.LABEL_FILE))
+    if not dossier.is_dir():
+        return []
+    return sorted((p for p in dossier.iterdir() if motif.fullmatch(p.name)), reverse=True)
+
+
+def _bac_commande(bac) -> str:
+    """The order's bin of a label or a journal line: "B25🎁" and "C26.BSD" are B25 and C26."""
+    from .poste import button
+    return button.cell_text(bac).replace(button.GIFT, "").strip().split(".")[0]
+
+
+def _clics(cfg) -> dict[str, tuple[str, dict[str, str]]]:
+    """{"2026-09-30 1055": (export, {bin: order})} from journal.csv: a click's time is both its
+    journal date and its historique name. Version B clicks write no journal: bins only then.
+    Read by position (button.JOURNAL_HEAD: date, export, commande, bac) and tolerantly: a file
+    saved over in Excel (ANSI, "," or a reformatted date) loses only its own rows, never the
+    clicks the station appends after it."""
+    import csv
+    import re
+    quand = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
+    clics: dict[str, tuple[str, dict[str, str]]] = {}
+    try:
+        with (_etiquettes_out(cfg) / "journal.csv").open(encoding="utf-8-sig", errors="replace", newline="") as f:
+            for r in csv.reader(f, delimiter=";"):
+                if len(r) >= 4 and quand.fullmatch(r[0].strip()) and r[2].strip() and r[3].strip():
+                    clic = clics.setdefault(r[0].strip().replace(":", ""), (r[1].strip(), {}))
+                    clic[1][_bac_commande(r[3])] = r[2].strip()
+    except (OSError, csv.Error):   # open in Excel: printed by bin
+        pass
+    return clics
+
+
+def _fichier_etiquettes(cfg, nom: str) -> Path | None:
+    """The file the page names: "" = the current one (step 3), else a copy in historique\\."""
+    from .poste import button
+    if not nom:
+        return _etiquettes_out(cfg) / button.LABEL_FILE
+    return next((p for p in _historique(cfg) if p.name == nom), None)
+
+
+@app.get("/etiquettes/fichiers")
+def etiquettes_fichiers():
+    """Every past file, newest first, with its export and its orders {bin: order} when known
+    (the page's « Chercher une commande » finds an order's file and bin in them)."""
+    cfg = _cfg_etiquettes()
+    clics = _clics(cfg)
+    out = []
+    for p in _historique(cfg):
+        export, bacs = clics.get(p.name[:15], ("", {}))
+        out.append({"nom": p.name, "quand": f"{p.name[8:10]}/{p.name[5:7]} {p.name[11:13]}:{p.name[13:15]}",
+                    "export": export, "commandes": len(bacs), "bacs": bacs})
+    return {"fichiers": out}
+
+
 @app.get("/etiquettes/apercu")
-def etiquettes_apercu():
-    """What the page draws before anyone prints: every label of the file, and the roll."""
+def etiquettes_apercu(fichier: str = ""):
+    """What the page draws before anyone prints: every label of the file, and the roll. The
+    current file, or `fichier` from historique\\ (then each label says its order, from the journal)."""
     from datetime import datetime
     cfg = _cfg_etiquettes()
-    fichier, etiquettes = _etiquettes_du_fichier(cfg)
+    chemin = _fichier_etiquettes(cfg, fichier)
+    if chemin is None:
+        raise HTTPException(404, "Ce fichier n'est plus dans « historique ».")
+    _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
+    commandes = _clics(cfg).get(chemin.name[:15], ("", {}))[1] if fichier else {}
+    etiquettes = [{**e, "cle": _bac_commande(e["bac"]), "commande": commandes.get(_bac_commande(e["bac"]), "")}
+                  for e in etiquettes]
     cible, (w, h, dpi, source) = _stock_equipe(cfg)
-    return {"etiquettes": etiquettes, "fichier": str(fichier),
-            "cree": datetime.fromtimestamp(fichier.stat().st_mtime).strftime("%d/%m %H:%M")
-                    if fichier.exists() else None,
+    return {"etiquettes": etiquettes, "fichier": str(chemin),
+            "cree": datetime.fromtimestamp(chemin.stat().st_mtime).strftime("%d/%m %H:%M")
+                    if chemin.exists() else None,
             "imprimante": cible[8:] if cible and cible.startswith("windows:") else cible,
             "stock": {"largeur": w, "hauteur": h, "dpi": dpi, "source": source}}
 
 
+def _reglages_sachets_path() -> Path:
+    """Next to the station's database, which a new Setup keeps (config.json it overwrites)."""
+    return _memo_etiquettes().parent / "etiquettes_reglages.json"
+
+
+def _decalage_sachets(cfg) -> tuple[float, float]:
+    """Where the doypack print sits on the pre-printed stock, (right, down) in mm: the default,
+    then label_button\\config.json, then what was set on the page (it wins)."""
+    import json
+    d = tuple(float(v) for v in (cfg.get("etiquettes_decalage_mm") or zpl.DECALAGE_SACHETS_MM))
+    try:
+        r = json.loads(_reglages_sachets_path().read_text(encoding="utf-8"))
+        d = (float(r["droite_mm"]), float(r["bas_mm"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return d
+
+
+class ReglagesSachetsIn(BaseModel):
+    droite_mm: float   # + right, - left
+    bas_mm: float      # + down, - up
+
+
+@app.get("/etiquettes/reglages")
+def etiquettes_reglages():
+    droite, bas = _decalage_sachets(_cfg_etiquettes())
+    return {"droite_mm": droite, "bas_mm": bas}
+
+
+@app.post("/etiquettes/reglages")
+def etiquettes_reglages_poser(body: ReglagesSachetsIn):
+    """Set on the page while test-printing one label (Saad, 2026-10-04: the print sat ~3 mm left).
+    Bounded so a typo cannot push the text off the sticker."""
+    import json
+    if not (abs(body.droite_mm) <= 10 and abs(body.bas_mm) <= 10):
+        return {"ok": False, "problems": ["Décalage de -10 à 10 mm."]}
+    r = body.model_dump()
+    p = _reglages_sachets_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(r), encoding="utf-8")
+    return {"ok": True, **r}
+
+
 class ImprimerIn(BaseModel):
     lignes: list[int] | None = None   # None = the whole file; else the chosen labels (reprint)
+    fichier: str = ""                 # "" = the current file; else a dated copy in historique\
 
 
 @app.post("/etiquettes/imprimer")
 def etiquettes_imprimer(body: ImprimerIn | None = None):
     """One print job for the chosen labels, raw ZPL to the Zebra (zpl.send_to), in file order."""
     cfg = _cfg_etiquettes()
-    _, etiquettes = _etiquettes_du_fichier(cfg)
+    chemin = _fichier_etiquettes(cfg, body.fichier if body else "")
+    if chemin is None:
+        return {"ok": False, "problems": ["Ce fichier n'est plus dans « historique » : cliquez sur « ↻ Actualiser »."]}
+    _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
     choix = etiquettes if body is None or body.lignes is None else \
         [etiquettes[i] for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
     if not choix:
         return {"ok": False, "problems": ["Aucune étiquette à imprimer : cliquez d'abord sur « Étiquettes du jour »."]}
+    return _imprimer_sachets(cfg, choix)
+
+
+def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
+    """The labels to the team's Zebra, one job, as the day's labels print (stock, shift, speed)."""
     cible, (w, h, dpi, _) = _stock_equipe(cfg)
     if cible is None:
         return {"ok": False, "problems": [
@@ -985,7 +1218,7 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
         # etiquettes_decalage_mm [right, down]: the knob if the print sits off the pre-printed stock
         job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
                                            int(cfg.get("etiquettes_contraste", 30)),
-                                           tuple(cfg.get("etiquettes_decalage_mm") or (0, 0)))
+                                           _decalage_sachets(cfg))
     except ValueError as err:   # a font missing on this PC
         return {"ok": False, "problems": [str(err)]}
     try:
@@ -993,6 +1226,85 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
     except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
         return {"ok": False, "problems": [f"L'imprimante n'a pas pris le travail ({err})."]}
     return {"ok": True, "imprimees": len(choix), "imprimante": cible}
+
+
+# -- one CBDOO sticker on demand (Lukas, 2026-10-06: "458185 remplacement des 10g Bubble Crunch par
+# 4g Blue Sherbet": a sticker written by hand, name + batch + grams). The variety and the grams
+# come from the page, the batch and the category from the sheet's product base, never the page.
+
+def _base_produits():
+    """(config, {product key: [batch, VT, type 1, type 2, name, DDM]}) from the sheet, read only."""
+    from .poste import button
+    _, cfg, sheet, _ = _etiquettes_setup()
+    # a sheet error ("#N/A") is an empty field, never printed; a row without a real name is no product
+    return cfg, {k: ["" if v in button.MISSING else v for v in r]
+                 for k, r in button.read_products(sheet).items() if r[4] not in button.MISSING}
+
+
+@app.get("/etiquettes/produits")
+def etiquettes_produits():
+    """The varieties the page offers, with what their sticker will say."""
+    from .poste import button
+    try:
+        cfg, base = _base_produits()
+    except button.LabelError as err:
+        return {"ok": False, "problems": [str(err)]}
+    cible, (w, h, dpi, source) = _stock_equipe(cfg)
+    produits = [{"nom": r[4], "batch": r[0], "categorie": button.type_label(r[2], r[3])} for r in base.values()]
+    return {"ok": True, "produits": sorted(produits, key=lambda p: button.norm(p["nom"])),
+            "imprimante": cible[8:] if cible and cible.startswith("windows:") else cible,
+            "stock": {"largeur": w, "hauteur": h, "dpi": dpi, "source": source}}
+
+
+class UniqueIn(BaseModel):
+    nom: str
+    grammes: str
+    nombre: int = 1
+    bac: str = ""        # printed top right, as on the day's labels; may stay empty
+    commande: str = ""   # only for etiquettes_a_la_main.csv
+
+
+@app.post("/etiquettes/unique")
+def etiquettes_unique(body: UniqueIn):
+    """`nombre` stickers of one variety and weight, each print written to etiquettes_a_la_main.csv."""
+    import csv
+    import re
+    from datetime import datetime
+    from .poste import button
+
+    g = body.grammes.strip().replace(",", ".")
+    if not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,2})?", g) or float(g) <= 0:
+        return {"ok": False, "problems": ["Grammes : un nombre, par exemple 4 ou 0,5."]}
+    if not 1 <= body.nombre <= 20:
+        return {"ok": False, "problems": ["De 1 à 20 étiquettes à la fois."]}
+    try:
+        cfg, base = _base_produits()
+    except button.LabelError as err:
+        return {"ok": False, "problems": [str(err)]}
+    p = base.get(button.product_key(body.nom))
+    if p is None:
+        return {"ok": False, "problems": [f"« {body.nom.strip()} » n'est pas dans la base produit : "
+                                          "choisissez la variété dans la liste."]}
+    batch, _, t1, t2, nom, _ = p
+    poids = f"{float(g):g}"   # "04", "4.0" print "4", as the page's preview shows it
+    bac = "".join(c for c in re.sub(r"\s+", "", body.bac).upper() if ord(c) < 0x2000)[:8]   # what zpl prints
+    commande = " ".join(re.findall(r"[0-9]{4,}", body.commande))   # "458185 / 458190" stays two orders
+    etiquette = {"bac": bac, "nom": nom, "categorie": button.type_label(t1, t2), "batch": batch,
+                 "poids": poids, "ddm": ""}   # no DDM: the day's labels print none either
+    r = _imprimer_sachets(cfg, [etiquette] * body.nombre)
+    if r["ok"]:
+        journal = _etiquettes_out(cfg) / "etiquettes_a_la_main.csv"
+        try:
+            neuf = not journal.exists()
+            journal.parent.mkdir(parents=True, exist_ok=True)
+            with journal.open("a", newline="", encoding="utf-8-sig" if neuf else "utf-8") as f:
+                w = csv.writer(f, delimiter=";")
+                if neuf:
+                    w.writerow(["date", "commande", "bac", "produit", "grammes", "batch", "étiquettes"])
+                w.writerow([f"{datetime.now():%Y-%m-%d %H:%M}", commande, bac, nom, poids, batch, body.nombre])
+        except OSError:
+            r["avertissements"] = ["etiquettes_a_la_main.csv est ouvert dans Excel : cette impression n'y est pas notée."]
+    return {**r, "etiquette": etiquette}
 
 
 # -- carrier labels (Export 3): the shop's plugin books each order ONCE through its own carrier

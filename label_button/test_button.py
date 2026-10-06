@@ -40,8 +40,8 @@ ORDER_BINS = [["453615", "A11"], ["453614", "A12"], ["453613", "A13"]]
 
 
 def test_boxes_go_last_with_their_bags_and_gifts_are_sorted_with_the_bags():
-    header, labels, problems = lb.build_labels(REPORT, KDO, lb.parse_boxes(BOXES))
-    assert header[:10] == HEADER and problems == []
+    header, labels, warnings = lb.build_labels(REPORT, KDO, lb.parse_boxes(BOXES))
+    assert header[:10] == HEADER and warnings == []
     assert [(l[0], l[7], l[2], l[3]) for l in labels] == [
         ("A12🎁", "OLIVETTE AMNESIA", "1", "2113"),   # Résines first
         ("A11.nt", "BIG BUDDHA CHEESE", "1", "4401"),  # the gift bag: fleur CBD
@@ -52,12 +52,47 @@ def test_boxes_go_last_with_their_bags_and_gifts_are_sorted_with_the_bags():
     ]
 
 
+def test_accessories_get_no_bag_label_but_a_cbd_product_missing_from_the_base_is_asked():
+    """2026-10-05, bin B14: rolling papers and a grinder (no batch, category, weight, grammage)
+    blocked the whole export. They are not doypacks: no label, a warning, still on the bench."""
+    report = REPORT + [
+        ["B14", "FEUILLES KING SIZE SLIM CBDOO", "1", "#N/A", "#N/A", "", "", "FEUILLES KING SIZE SLIM CBDOO", "#N/A"],
+        ["B14", "GRINDER CBDOO 420", "1", "", "", "", "", "GRINDER CBDOO 420", ""],
+    ]
+    _, labels, warnings = lb.build_labels(report, KDO, lb.parse_boxes(BOXES))
+    assert warnings == [] and sum(lb.accessoire(l) for l in labels) == 2   # kept for the bench's list
+    # a CBD product missing from the stock base: its name still says the grams, so the page asks
+    # for it, with the name and the grams of "Produit report" already in the boxes
+    _, labels, _ = lb.build_labels(REPORT + [["B15", "NOUVELLE FLEUR - 10 grammes", "1", "#N/A", "#N/A",
+                                              "", "", "#N/A", "#N/A"]], KDO, lb.parse_boxes(BOXES))
+    reste, _ = lb.completer(labels)
+    assert [(d["produit"], d["bacs"], d["champs"], d["proposes"]) for d in reste] == [
+        ("NOUVELLE FLEUR - 10 grammes", ["B15"], ["batch", "catégorie", "nom produit", "poids"],
+         {"batch": "", "catégorie": "", "nom produit": "NOUVELLE FLEUR", "poids": "10"})]
+    assert not lb.accessoire(["B16", "2g Lifter USA", "1", "", "", "", "", "LIFTER USA", ""])   # a gift note
+
+
+def test_bags_come_out_by_batch_from_the_lowest():
+    """Lukas, 2026-10-05, on the printed roll: "trier dans l'ordre des batch, from lower to bigger,
+    because strains are ranged with batch number". The same roll, re-sorted."""
+    roll = [("B38", "SUPER ROYAL HAZE", "4458", "20"), ("B36", "SUPER ROYAL HAZE", "4458", "10"),
+            ("B45", "SNOW WHITE", "4487", "20"), ("B47", "PINEAPPLE", "4389", "20"),
+            ("B18", "PINEAPPLE", "4389", "4"), ("B45", "PEANUT BUTTER RUNTZ", "4460", "20"),
+            ("B31", "MOBYDICK", "4441", "10")]
+    report = [HEADER] + [[b, f"{n} - {g} grammes", "1", batch, "Fleur", "1", "CBD", n, g] for b, n, batch, g in roll]
+    _, labels, problems = lb.build_labels(report, [], {})
+    assert problems == []
+    assert [(l[3], l[8]) for l in labels] == [("4389", "4"), ("4389", "20"), ("4441", "10"), ("4458", "10"),
+                                             ("4458", "20"), ("4460", "20"), ("4487", "20")]
+
+
 def test_the_teams_own_export_etiquette_is_rebuilt():
     # Rows copied from the team's EXPORT ÉTIQUETTE of 2026-09-14 (products and bins only): boxes
     # come last in ContenuBox order (not the report's), a box's own label keeps its catalogue
     # row, and "BOX DECOUVERTE WENEED 20G" is the catalogue's column B name for "BOX WENEED 20g".
-    # The bags are in Lukas's 2026-09-30 order: the gift (no type 2) takes LIFTER USA's hydro
-    # and sorts after its 1 g by grammage; LIFTER before SOLERO by variety.
+    # The bags are in Lukas's order: category, then batch from the lowest (2026-10-05: the strains
+    # are shelved by batch), then variety, then grams. The gift (no type 2) takes LIFTER USA's
+    # hydro and sorts after its 1 g by grammage; SOLERO (4473) before LIFTER (4475) by batch.
     report = [
         HEADER,
         ["C38", "WeNeed | SOLERO CREAM - 4 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
@@ -80,10 +115,10 @@ def test_the_teams_own_export_etiquette_is_rebuilt():
     _, labels, problems = lb.build_labels(report, kdo, lb.parse_boxes(catalogue))
     assert problems == []
     assert labels == [
-        ["B37", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1", ""],
-        ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "", "LIFTER USA", "2", ""],
         ["C38", "WeNeed | SOLERO CREAM - 4 grammes", "1", "4473", "Fleur", "2", "CBD hydro",
          "WeNeed | SOLERO CREAM", "4", ""],
+        ["B37", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1", ""],
+        ["A25.nt", "2g Lifter USA", "1", "4475", "Fleur", "", "", "LIFTER USA", "2", ""],
         ["A17.BWN", "BOX WENEED 5G", "1", "", "", "", "", "BOX WENEED", "5", ""],
         ["A17.BWN", "1 grammes de WENEED - TOAD VENOM", "1", "4470", "WENEED - BANGKOK BLAZE", "",
          "AAAA+", "WENEED - TOAD VENOM", "1", ""],
@@ -146,32 +181,161 @@ def test_inside_a_category_variety_then_grammage_as_numbers():
               row("A14", "HASH 1", "1", "Résine", "CBD"),
               row("A15", "FLEUR CBD 1", "10", "Fleur", "CBD"),
               row("A16", "FLEUR CBD 1", "1", "Fleur", "CBD")]
-    _, labels, problems = lb.build_labels(report, [], {})
-    assert problems == []
+    _, labels, warnings = lb.build_labels(report, [], {})
+    assert warnings == []
     assert [(l[7], l[8]) for l in labels] == [
         ("HASH 1", "1"), ("HASH 2", "10"), ("FLEUR CBD 1", "1"), ("FLEUR CBD 1", "4"),
         ("FLEUR CBD 1", "10"), ("FLEUR CBD 2", "20")]
 
 
-def test_a_missing_batch_or_category_blocks_and_names_the_bag():
-    report = REPORT[:3] + [["A14", "APOLLO 11 - 3 grammes", "1", "", "#N/A", "", "#N/A", "APOLLO 11", "3"]]
-    _, _, problems = lb.build_labels(report, [["#N/A"]], {})
-    assert problems == ["A14 « APOLLO 11 - 3 grammes » : batch, catégorie manquant."]
+def test_snow_white_cbn_sorts_with_the_cbd_flowers():
+    # Lukas, 2026-10-06: "Both Snow White must be with cbd flowers product (and not small buds)"
+    cbn = ["B22", "SNOW WHITE CBN - 1 gramme", "1", "4488", "Fleur", "2", "CBN-CBD", "SNOW WHITE CBN", "1"]
+    assert lb._category(cbn) == lb._category(["", "", "", "", "Fleur", "", "CBD"]) == (1, "")
+    assert lb._category(cbn[:6] + ["TRIM"] + cbn[7:])[0] == lb.UNPLACED   # TRIM keeps its block (30/09)
 
 
-def test_a_box_missing_from_contenubox_blocks():
+def test_a_missing_batch_or_category_is_asked_then_printed_as_typed():
+    """2026-10-06: a hole in the sheet no longer stops the export. The page asks, the same click
+    comes back with the answer, the label prints it in Lukas's words and sorts with its family."""
+    report = REPORT[:4] + [["A14", "APOLLO 11 - 3 grammes", "1", "", "#N/A", "", "#N/A", "APOLLO 11", "3"]]
+    _, labels, warnings = lb.build_labels(report, [["#N/A"]], {})
+    reste, dits = lb.completer(labels)
+    assert warnings == [] and dits == [] and reste == [
+        {"cle": "APOLLO 11 - 3 GRAMMES", "produit": "APOLLO 11 - 3 grammes", "bacs": ["A14"],
+         "champs": ["batch", "catégorie"], "proposes": {"batch": "", "catégorie": ""}}]
+    assert [l[7] for l in labels] == ["OLIVETTE AMNESIA", "SMALL BUD SHIVA HAZE", "APOLLO 11"]   # unplaced: last
+    # typed as the page sends it: any spelling of the product, a stray newline
+    reste, dits = lb.completer(labels, {"apollo 11 - 3 grammes": {"batch": " 4512\n", "catégorie": "résine"}})
+    assert reste == [] and dits == [
+        "« APOLLO 11 - 3 grammes » complété ici, pas dans la feuille : batch « 4512 », catégorie « résine »."]
+    assert [l[7] for l in labels] == ["OLIVETTE AMNESIA", "APOLLO 11", "SMALL BUD SHIVA HAZE"]   # a résine now
+    apollo = labels[1]
+    assert (apollo[3], apollo[4], apollo[6], lb.type_label(apollo[4], apollo[6])) == ("4512", "Résine", "CBD", "CBD")
+    # left blank on purpose: prints blank, never "#N/A"; a word outside the list prints as typed
+    _, labels, _ = lb.build_labels(report, [], {})
+    reste, dits = lb.completer(labels, {"APOLLO 11 - 3 GRAMMES": {"batch": "", "catégorie": "TRIM"}})
+    apollo = next(l for l in labels if l[7] == "APOLLO 11")
+    assert reste == [] and (apollo[3], lb.type_label(apollo[4], apollo[6])) == ("", "TRIM")
+    assert dits == ["« APOLLO 11 - 3 grammes » complété ici, pas dans la feuille : batch laissé vide, catégorie « TRIM »."]
+    # longer than the label's box: cut, never printed over the artwork
+    _, labels, _ = lb.build_labels(report, [], {})
+    lb.completer(labels, {"APOLLO 11 - 3 GRAMMES": {"batch": "1234567890", "catégorie": ""}})
+    assert next(l for l in labels if l[7] == "APOLLO 11")[3] == "123456"
+
+
+WENEED_20 = [["", "Produit report"],
+             ["BOX WENEED - 20 grammes", "BOX DECOUVERTE WENEED 20G", "", "", "", "", "BOX DECOUVERTE WENEED", "20"]] + [
+    ["", f"4 grammes de WENEED - {v}", "", b, "Fleur", "AAAA+", f"WENEED | {v}", "4"]
+    for v, b in [("TOAD VENOM", "4470"), ("TARMAC", "4472"), ("MILKA POP", "4473"),
+                 ("GOD FATHER OG", "4471"), ("DRIZZLE IN DAM", "4486")]]
+
+
+def _a35(qty="1", fois=1):
+    """Bin A35 on 2026-10-06 as the live report gave it: the box already opened, one row per doypack."""
+    return [["A35", "BOX WENEED - 20 grammes", qty, r[3], "AAAA+", "1", "AAAA+", r[6], "4"]
+            for r in WENEED_20[2:]] * fois
+
+
+def test_a_box_the_sheet_already_opened_is_opened_once_per_bin():
+    """2026-10-06, A35: the report listed the box's 5 doypacks, each named after the box, and each
+    row was opened again: 5 box labels and 25 doypacks for ONE box (30 labels instead of 6)."""
+    boxes = lb.parse_boxes(WENEED_20)
+    _, labels, warnings = lb.build_labels([HEADER] + _a35(), [], boxes)
+    assert warnings == [] and [(l[0], l[3], l[2]) for l in labels] == [
+        ("A35.BW", "", "1"), ("A35.BW", "4470", "1"), ("A35.BW", "4472", "1"), ("A35.BW", "4473", "1"),
+        ("A35.BW", "4471", "1"), ("A35.BW", "4486", "1")]
+    # two boxes, however the sheet says it: quantity 2 on each doypack, or each doypack twice
+    for report in (_a35(qty="2"), _a35(fois=2)):
+        _, labels, _ = lb.build_labels([HEADER] + report, [], boxes)
+        assert len(labels) == 6 and {l[2] for l in labels} == {"2"}
+    # the same box in two orders: once in each bin
+    autre = [r[:1] + r[1:] for r in _a35()]
+    for r in autre:
+        r[0] = "A36"
+    _, labels, _ = lb.build_labels([HEADER] + _a35() + autre, [], boxes)
+    assert [lb._bac(l) for l in labels].count("A35") == 6 and [lb._bac(l) for l in labels].count("A36") == 6
+    # the team's own report of 14/09, one row per box: unchanged
+    _, labels, _ = lb.build_labels([HEADER, ["B28", "BOX DECOUVERTE WENEED 20G", "1", "", "", "", "",
+                                             "BOX DECOUVERTE WENEED", "20"]], [], boxes)
+    assert len(labels) == 6
+
+
+def test_an_opened_box_is_opened_once_whatever_its_rows_say():
+    """Last review, 2026-10-06: a doypack row missing from the product base (no batch, a name the
+    catalogue does not know) must not open the box again; a refunded box (0) prints nothing; an
+    unknown box is one warning and one line for the bench, however many rows it has."""
+    boxes = lb.parse_boxes(WENEED_20)
+    trou = _a35()
+    trou[1] = ["A35", "BOX WENEED - 20 grammes", "1", "#N/A", "#N/A", "", "#N/A", "#N/A", "#N/A"]
+    _, labels, warnings = lb.build_labels([HEADER] + trou, [], boxes)
+    assert len(labels) == 6 and sum(isinstance(l, lb.BoxTitle) for l in labels) == 1
+    assert warnings == ["A35 « BOX WENEED - 20 grammes » : une ligne de la box ne correspond à aucun sachet de "
+                        "« ContenuBox » : vérifiez cette box."]
+    _, labels, _ = lb.build_labels([HEADER] + _a35(qty="0"), [], boxes)
+    assert {l[2] for l in labels} == {"0"}                               # run() drops them as refunded
+    inconnue = [r[:1] + ["BOX HIVER"] + r[2:] for r in _a35()]
+    _, labels, warnings = lb.build_labels([HEADER] + inconnue, [], boxes)
+    assert len(warnings) == 1 and [(l[7], l[2]) for l in labels] == [("BOX HIVER", "1")]
+    # a box's own label with no weight in the catalogue is a box, never an accessory
+    sans_poids = [WENEED_20[0], WENEED_20[1][:7] + [""]] + WENEED_20[2:]
+    _, labels, _ = lb.build_labels([HEADER] + _a35(), [], lb.parse_boxes(sans_poids))
+    assert not any(lb.accessoire(l) for l in labels)
+    # a gift that is a box is never opened: said, kept for the bench
+    _, labels, warnings = lb.build_labels([HEADER], [["B26", "BOX HIVER", "1", "", "", "", "", "BOX HIVER", ""]], {})
+    assert "box en cadeau" in warnings[0] and lb._box_inconnue(labels[0])
+
+
+def test_a_box_missing_from_contenubox_is_said_and_the_rest_goes_on():
     report = [HEADER, ["A15", "BOX HIVER", "1", "", "#N/A", "", "", "BOX HIVER", ""]]
-    _, labels, problems = lb.build_labels(report, [], lb.parse_boxes(BOXES))
-    assert labels == [] and "BOX HIVER" in problems[0]
+    _, labels, warnings = lb.build_labels(report, [], lb.parse_boxes(BOXES))
+    assert "BOX HIVER" in warnings[0] and "à la main" in warnings[0]
+    assert [lb._box_inconnue(l) for l in labels] == [True]   # kept for the bench, never a label (run)
 
 
-def test_an_unknown_box_without_the_box_prefix_is_still_blocked():
-    # Not in ContenuBox and not named "BOX ..."/"PACK ...": the sheet finds no batch for it
-    # in "Base de donnée produit", so the missing-value check stops it instead of printing
-    # one label for a whole box.
-    report = [HEADER, ["A16", "COFFRET NOEL", "1", "", "#N/A", "", "#N/A", "COFFRET NOEL", ""]]
-    _, _, problems = lb.build_labels(report, [], lb.parse_boxes(BOXES))
-    assert problems == ["A16 « COFFRET NOEL » : batch, catégorie, poids manquant."]
+def test_a_box_bag_without_batch_is_asked_but_never_the_boxs_own_label():
+    catalogue = BOXES[:2] + [["", "2 gramme de SUPREME 50%", "", "#N/A", "Résine", "CBD", "SUPREME 50%", "2", ""]]
+    report = [HEADER, ["A13", "BOX PARTAGE", "1", "", "#N/A", "", "", "BOX PARTAGE", "10"]]
+    _, labels, _ = lb.build_labels(report, [], lb.parse_boxes(catalogue))
+    assert isinstance(labels[0], lb.BoxTitle) and labels[0][3] == ""
+    assert [(d["produit"], d["champs"]) for d in lb.completer(labels)[0]] == [("2 gramme de SUPREME 50%", ["batch"])]
+
+
+def test_what_the_page_proposes_is_read_off_every_way_a_product_is_written():
+    vide = lambda produit: [produit] + ["#N/A"] * 9   # noqa: E731  only "Produit report" is known
+    for produit, nom, poids in [("NOUVELLE FLEUR - 10 grammes", "NOUVELLE FLEUR", "10"),
+                                ("3X FILTRÉ CBN - 4 grammes", "3X FILTRÉ CBN", "4"),        # a name starting with a digit
+                                ("4 grammes de WENEED - TOAD VENOM", "WENEED - TOAD VENOM", "4"),   # a box's bag
+                                ("2g BIG BUDDHA CHEESE", "BIG BUDDHA CHEESE", "2"),          # a gift note
+                                ("GRINDER CBDOO 420", "", "")]:                               # nothing to read: nothing guessed
+        lab = ["A11"] + vide(produit)[:9]
+        assert (lb._propose(lab, "nom produit"), lb._propose(lab, "poids")) == (nom, poids), produit
+
+
+def test_two_boxes_or_two_unknown_bags_never_share_one_answer():
+    # column B "BOX SIGNATURE" is the 5 g and the 20 g box: each is asked by its own catalogue title
+    catalogue = [["", "Produit report"],
+                 ["BOX SIGNATURE 5g", "BOX SIGNATURE", "", "", "", "", "#N/A", "5"], [],
+                 ["BOX SIGNATURE 20g", "BOX SIGNATURE", "", "", "", "", "#N/A", "20"]]
+    report = [HEADER, ["A11", "BOX SIGNATURE 5g", "1", "", "", "", "", "", ""],
+              ["A12", "BOX SIGNATURE 20g", "1", "", "", "", "", "", ""],
+              ["A13", "#N/A", "1", "4400", "#N/A", "", "", "#N/A", "10"],
+              ["A13", "#N/A", "1", "4500", "#N/A", "", "", "#N/A", "4"]]
+    _, labels, _ = lb.build_labels(report, [], lb.parse_boxes(catalogue))
+    assert [d["produit"] for d in lb.completer(labels)[0]] == [
+        "BOX SIGNATURE 20g", "BOX SIGNATURE 5g",
+        "produit inconnu, bac A13, batch 4400, poids 10", "produit inconnu, bac A13, batch 4500, poids 4"]
+
+
+def test_a_product_without_weight_gets_no_label_and_a_named_box_is_said():
+    # Saad, 2026-10-05: products without weight get no bag label (they used to stop the print).
+    # A "BOX ..."/"PACK ..." missing from ContenuBox: said, its bags done by hand (2026-10-06).
+    report = [HEADER, ["A16", "COFFRET NOEL", "1", "", "#N/A", "", "#N/A", "COFFRET NOEL", ""],
+              ["A17", "BOX NOEL", "1", "", "#N/A", "", "#N/A", "BOX NOEL", ""]]
+    _, labels, warnings = lb.build_labels(report, [], lb.parse_boxes(BOXES))
+    assert warnings == ["A17 « BOX NOEL » : box absente de « ContenuBox », pas d'étiquettes pour elle : "
+                        "à faire à la main."]
+    assert sorted((lb.accessoire(l), lb._box_inconnue(l)) for l in labels) == [(True, False), (True, True)]
 
 
 @pytest.mark.parametrize("title, expected", [
@@ -249,6 +413,9 @@ def test_the_newest_real_export_is_picked_and_read_like_a_paste(tmp_path):
     assert rows[1][:3] == [453615, "En cours", "2026-09-15 09:05:00"]
     assert rows[1][3:5] == ['\'=IMAGE("http://x")', "'+32468455054"]  # pasted as text, never run
     assert lb.orders_in(rows) == {"453615"}
+    # a note starting with "-" was #ERROR! in the sheet and its KDO gift was lost; "-5,00" stays a number
+    assert [lb._export_value(v) for v in ("- KDO1: 2g Lifter USA", "-5,00", "-")] == [
+        "'- KDO1: 2g Lifter USA", "-5,00", "-"]
 
 
 class _Named:
@@ -311,7 +478,7 @@ def test_run_pastes_like_the_team_then_reads_the_fresh_result():
     # one write, first bin and paste together; blank rows wipe yesterday's last 2 rows
     assert sheet.calls == [("write_many", [(T["first_bin"], "B3", [["A11"]]),
                                            (T["paste"], "A1", export + [[""] * 44] * 2)])]
-    assert result["problems"] == [] and len(result["labels"]) == 6  # the box's own label too
+    assert result["warnings"] == [] and len(result["labels"]) == 6  # the box's own label too
 
 
 def test_from_sheet_reads_the_teams_paste_and_never_writes():
@@ -321,18 +488,93 @@ def test_from_sheet_reads_the_teams_paste_and_never_writes():
              T["order_bins"]: ORDER_BINS, T["paste"]: export, T["first_bin"]: [["a11"]]}
     sheet = FakeSheet(state, state)
     result = lb.from_sheet(sheet)
-    assert sheet.calls == [] and result["problems"] == [] and len(result["labels"]) == 6
+    assert sheet.calls == [] and result["warnings"] == [] and len(result["labels"]) == 6
     with pytest.raises(lb.LabelError, match="vide"):
         lb.from_sheet(FakeSheet({**state, T["paste"]: []}, {}))
 
 
-def test_an_order_the_sheet_did_not_bin_blocks():
+def test_an_order_the_sheet_did_not_bin_is_said_and_the_others_go_on():
     T = lb.TABS
     state = {T["active_bins"]: ACTIVE, T["report"]: REPORT, T["kdo"]: KDO, T["boxes"]: BOXES,
              T["order_bins"]: ORDER_BINS[:2]}
     export = [pad44(["Order Number"])] + [pad44([n]) for n in (453615, 453614, 453613)]
     result = lb.run(FakeSheet(state, state), export, "A11", wait=_no_wait(iter(range(100))))
-    assert result["problems"] == ["commande(s) sans bac dans la feuille : 453613."]
+    assert result["warnings"] == ["commande 453613 : la feuille ne lui a pas donné de bac : à préparer "
+                                  "à la main (le poste d'emballage ne la verra pas)."]
+    assert {lb._bac(l) for l in result["labels"]} == {"A11", "A12", "A13"}
+    # a "#N/A" bin: never printed (the bench would not know it), said instead
+    state[T["report"]] = REPORT + [["#N/A", "AMNESIA - 4 grammes", "1", "4400", "Fleur", "1", "CBD", "AMNESIA", "4"]]
+    result = lb.run(FakeSheet(state, state), export, "A11", wait=_no_wait(iter(range(100))))
+    assert "AMNESIA" not in {l[7] for l in result["labels"]}
+    assert result["warnings"][-1] == ("« AMNESIA - 4 grammes » : pas de bac dans la feuille (commande(s) sans bac : "
+                                      "453613), étiquette pas faite : à faire à la main.")
+
+
+def test_a_gift_the_report_already_lists_gets_one_label_and_a_refunded_bag_none():
+    # 05/10: "B26🎁 10g California Dream" in the report AND in the KDO tab printed two labels
+    gift = ["B26🎁", "10g California Dream", "1", "4485", "Fleur", "398.83", "O", "CALIFORNIA DREAM", "10"]
+    bought = ["B26", "CALIFORNIA DREAM - 10 grammes", "1", "4485", "Fleur", "1", "CBD", "CALIFORNIA DREAM", "10"]
+    _, labels, _ = lb.build_labels([HEADER, gift, bought], [gift], {})
+    assert sorted(l[0] for l in labels) == ["B26", "B26🎁"]          # the bought bag stays, the gift once
+    _, labels, _ = lb.build_labels([HEADER, bought], [gift], {})
+    assert sorted(l[0] for l in labels) == ["B26", "B26.nt"]         # the report without it: the KDO tab's
+    deux = gift[:2] + ["2"] + gift[3:]                                # the report adds two identical notes up
+    _, labels, _ = lb.build_labels([HEADER, deux], [gift, gift], {})
+    assert [(l[0], l[2]) for l in labels] == [("B26🎁", "2")]
+    # a line refunded in full ("Quantity (- Refund)" 0): no label, said
+    T = lb.TABS
+    state = {T["active_bins"]: ACTIVE, T["kdo"]: [], T["boxes"]: BOXES, T["order_bins"]: ORDER_BINS[:1],
+             T["report"]: [HEADER, ["A11", "SEED WEED - 10 grammes", "0", "4400", "Fleur", "1", "CBD", "SEED WEED", "10"],
+                           ["A11", "LIFTER USA - 4 grammes", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "4"]]}
+    export = [pad44(["Order Number"]), pad44([453615])]
+    result = lb.run(FakeSheet(state, state), export, "A11", wait=_no_wait(iter(range(100))))
+    assert [l[7] for l in result["labels"]] == ["LIFTER USA"]
+    assert result["warnings"] == ["A11 « SEED WEED - 10 grammes » : remboursé (quantité 0), pas d'étiquette."]
+
+
+def test_a_na_bin_is_no_bin_and_a_missing_quantity_is_said():
+    T = lb.TABS
+    state = {T["active_bins"]: ACTIVE, T["kdo"]: KDO, T["boxes"]: BOXES,
+             T["order_bins"]: ORDER_BINS[:2] + [["453613", "#N/A"]],
+             T["report"]: REPORT[:3] + [["A11", "SMALL BUD SHIVA HAZE - 20 grammes", "#N/A", "4430", "Fleur", "1",
+                                          "CBD Small", "SMALL BUD SHIVA HAZE", "20"],
+                                         ["#N/A", "BOX PARTAGE", "2", "", "#N/A", "", "", "BOX PARTAGE", "10"]]}
+    export = [pad44(["Order Number"])] + [pad44([n]) for n in (453615, 453614, 453613)]
+    result = lb.run(FakeSheet(state, state), export, "A11", wait=_no_wait(iter(range(100))))
+    assert "453613" not in result["bins"] and "#N/A" not in {lb._bac(l) for l in result["labels"]}
+    dit = "\n".join(result["warnings"])
+    assert "commande 453613 : la feuille ne lui a pas donné de bac" in dit
+    assert "(commande(s) sans bac : 453613)" in dit
+    assert "A11 « SMALL BUD SHIVA HAZE - 20 grammes » : quantité absente dans la feuille, 1 seule étiquette" in dit
+
+
+def test_waiting_holds_while_a_pasted_order_has_no_bin_yet():
+    """2026-10-06: an unbinned order is a warning now, no longer a stop, so the wait must not take
+    the sheet's half-done result for its last word: it holds ~30 s for the missing bin."""
+    class Lente:   # the sheet bins 453614 only on its 4th read
+        def __init__(self, n=0):
+            self.n = n
+
+        def get_many(self, ranges):
+            self.n += 1
+            bins = [["453615", "A11"]] + ([["453614", "A12"]] if self.n >= 4 else [])
+            return [bins if tab == lb.TABS["order_bins"] else [] for tab, _ in ranges]
+
+    attendre = lambda s: lb.wait_for_sheet(s, lb.TABS, {"453615", "453614"}, "A11",   # noqa: E731
+                                           sleep=lambda _: None, now=iter(range(1000)).__next__)
+    s = Lente()
+    assert len(attendre(s)["order_bins"]) == 2 and s.n == 5      # binned on the 4th read, confirmed on the 5th
+    s = Lente(-100)                                               # never binned: believed after the hold
+    assert len(attendre(s)["order_bins"]) == 1 and s.n == -100 + lb.STABLE_SANS_BAC + 1
+
+    class Bouge(Lente):   # binned, but the report never settles: never a half-calculated read
+        def get_many(self, ranges):
+            self.n += 1
+            return [[["453615", "A11"]] if tab == lb.TABS["order_bins"] else [[str(self.n)]] for tab, _ in ranges]
+
+    with pytest.raises(lb.LabelError, match="pas fini de calculer"):
+        lb.wait_for_sheet(Bouge(), lb.TABS, {"453615", "453614"}, "A11", timeout=60,
+                          sleep=lambda _: None, now=iter(range(0, 1000, 10)).__next__)
 
 
 def test_waiting_ignores_yesterdays_result_and_gives_up_loudly():
@@ -424,19 +666,28 @@ def test_offline_replay_of_a_downloaded_sheet_writes_the_label_file(tmp_path):
     assert made.name == "EXPORT ETIQUETTE.xlsx"  # the team's file name and tab: ZDesigner reads them
     rows = list(load_workbook(made)["Feuil1"].iter_rows(values_only=True))
     assert rows[0][:10] == tuple(HEADER) and len(rows) == 7
-    assert rows[4][:4] == ("A13.BP", "BOX PARTAGE", 2, None)
-    assert rows[6][:4] == ("A13.BP", "2 grammes de CHEESY ICEOLATOR", 2, 2124)
+    # Lukas, 2026-10-06: the box's résines print with the résines (by batch), its own label last
+    assert [r[0] for r in rows[1:]] == ["A12🎁", "A13.BP", "A13.BP", "A11.nt", "A11", "A13.BP"]
+    assert rows[2][:4] == ("A13.BP", "2 grammes de CHEESY ICEOLATOR", 2, 2124)
+    assert rows[6][:4] == ("A13.BP", "BOX PARTAGE", 2, None)
 
 
 def test_version_a_never_makes_an_order_twice(tmp_path):
     memo = tmp_path / "etiquettes_imprimees.json"
-    assert lb.load_printed(memo) == {"commandes": {}, "dernier_bac": ""}
+    assert lb.load_printed(memo) == {"commandes": {}, "dernier_bac": "", "ecartees": {}}
     export = [pad44(["Order Number"])] + [pad44([n, x]) for n, x in
                                           ((453615, "a"), (453615, "b"), (453614, "c"))]
     lb.mark_printed(memo, {"453615"}, "A12", "2026-09-25 09:14")
     left = lb.drop_printed(export, lb.load_printed(memo)["commandes"])
     assert left[0][0] == "Order Number" and [r[1] for r in left[1:]] == ["c"]
     assert lb.load_printed(memo)["dernier_bac"] == "A12"
+    # an order left out (« Continuer sans ») is remembered for THAT export file only, never as done
+    lb.mark_printed(memo, set(), "A12", "2026-09-25 09:30", ecartees={"x.xlsx|1": ["453614"]})
+    lb.mark_printed(memo, set(), "A12", "2026-09-25 09:31", ecartees={"x.xlsx|1": ["453613"]})
+    assert lb.load_printed(memo)["ecartees"] == {"x.xlsx|1": ["453613", "453614"]}
+    lb.mark_printed(memo, set(), "A12", "2026-09-25 10:02", ecartees={"y.xlsx|2": ["453600"]})
+    assert lb.load_printed(memo)["ecartees"] == {"y.xlsx|2": ["453600"]}   # only the newest file matters
+    assert "453614" not in lb.load_printed(memo)["commandes"]
     memo.write_text("{broken", encoding="utf-8")   # never read a broken memo as "nothing printed"
     with pytest.raises(lb.LabelError, match="illisible"):
         lb.load_printed(memo)
@@ -465,13 +716,14 @@ def test_the_export_is_checked_against_the_website():
                 {"sku": "EP5", "name": "a", "quantity": 1}, {"sku": "", "name": "🎁 - GIFT", "quantity": 1}]},
             {"number": "2", "status": "processing", "line_items": [{"sku": "WZ3", "name": "b", "quantity": 1}]},
             {"number": "3", "status": "cancelled", "line_items": []}]
-    problems, warnings = lb.check_website(export, site, [{"number": "4"}, {"number": "1"}], done={"5"})
+    problems, warnings, flagged = lb.check_website(export, site, [{"number": "4"}, {"number": "1"}], done={"5"})
     assert problems == ["commande 2 : le site dit 1 x WZ3, l'export dit 2 x WZ3.",
-                        "commande 3 est « annulée » sur le site : la retirer de l'export, puis refaire l'export."]
+                        "commande 3 est « annulée » sur le site."]
+    assert flagged == ["2", "3"]   # the page offers to go on without them
     assert warnings == ["1 commande(s) « En cours » sur le site ne sont pas dans cet export : 4."]
     site[1]["refunds"] = [{"id": 9}]   # a partial refund only warns
-    problems, warnings = lb.check_website(export[:4], site[:2])
-    assert problems == [] and "commande 2" in warnings[0]
+    problems, warnings, flagged = lb.check_website(export[:4], site[:2])
+    assert problems == flagged == [] and "commande 2" in warnings[0]
 
 
 def test_picking_list_splits_postes_and_drops_bad_carriers():
@@ -523,8 +775,8 @@ def test_a_note_before_the_export_adds_and_removes_bags_on_its_order_bin():
     notes = {"453615": "Ajouter 10 g WHITE WIDOW V3 ; retirer 20 g AMNESIA HAZE ; retirer 10 g SEED WEED.",
              "453613": "Retirer BOX PARTAGE."}
     bins = {"453615": "A11", "453614": "A12", "453613": "A13🎁"}
-    out, problems, warnings = lb.apply_sav(labels, notes, bins, lambda: BASE)
-    assert problems == [] and warnings == []
+    out, warnings = lb.apply_sav(labels, notes, bins, lambda: BASE)
+    assert warnings == []
     # sorted like every label (category, variety, grams); the box of A13 is gone whole
     assert [(l[0], l[7], l[2], l[3], l[8]) for l in out] == [
         ("A12", "AMNESIA HAZE", "1", "4400", "20"),     # another order's bag: untouched
@@ -543,24 +795,25 @@ def test_what_the_note_cannot_do_is_said_and_prints_nothing_extra():
         return BASE
 
     notes = {"1": "Retirer 20 g AMNESIA HAZE.", "2": "Retirer Grinder.", "3": "Echantillon resine weneed."}
-    out, problems, warnings = lb.apply_sav(labels, notes, {"1": "A11", "2": "A11", "3": "A11"}, base)
-    assert out == labels and problems == [] and calls == []   # nothing added: the base is not read
+    out, warnings = lb.apply_sav(labels, notes, {"1": "A11", "2": "A11", "3": "A11"}, base)
+    assert out == labels and calls == []   # nothing added: the base is not read
     assert warnings == ["commande 1 : la note dit « Retirer 20 g AMNESIA HAZE », mais ce sachet "
                         "n'est pas dans la commande.",
                         # a hand-written note seen on the shop (457770): said, never guessed
                         "commande 3 : la note dit « Echantillon resine weneed », sans grammage : "
                         "pas d'étiquette, à faire à la main."]
-    out, problems, warnings = lb.apply_sav(labels, {"1": "Ajouter 4 g INCONNUE KUSH."}, {"1": "A11"}, base)
+    out, warnings = lb.apply_sav(labels, {"1": "Ajouter 4 g INCONNUE KUSH."}, {"1": "A11"}, base)
     assert out == labels and "absent de la base produit" in warnings[0] and calls == [1]
-    # a product in the base without its batch: blocks, like any label with a hole in it
+    # a product in the base without its batch: asked on the page, like any label with a hole in it
     trou = {lb.product_key("WHITE WIDOW V3"): ["", "2", "Fleur", "CBD", "WHITE WIDOW V3", ""]}
-    _, problems, _ = lb.apply_sav(labels, {"1": "Ajouter 10 g WHITE WIDOW V3."}, {"1": "A11"}, lambda: trou)
-    assert problems and "batch" in problems[0]
+    out, _ = lb.apply_sav(labels, {"1": "Ajouter 10 g WHITE WIDOW V3."}, {"1": "A11"}, lambda: trou)
+    assert [(d["produit"], d["champs"]) for d in lb.completer(out)[0]] == [("WHITE WIDOW V3 - 10 grammes", ["batch"])]
     # an order with no bin (not in this paste) is left alone
     assert lb.apply_sav(labels, {"9": "Ajouter 10 g WHITE WIDOW V3."}, {}, base)[0] == labels
-    _, problems, _ = lb.apply_sav(labels, {"1": "Ajouter 10 g WHITE WIDOW V3."}, {"1": "A11"},
-                                  lambda: (_ for _ in ()).throw(lb.LabelError("onglet absent")))
-    assert "base produit est illisible" in problems[0]
+    out, warnings = lb.apply_sav(labels, {"1": "Ajouter 10 g WHITE WIDOW V3."}, {"1": "A11"},
+                                 lambda: (_ for _ in ()).throw(lb.LabelError("onglet absent")))
+    assert out == labels and warnings == ["commande 1 : la note dit « Ajouter 10 g WHITE WIDOW V3 », mais la base "
+                                          "produit est illisible (onglet absent) : pas d'étiquette, à faire à la main."]
 
 
 def test_the_notes_come_from_the_exports_customer_note_column():

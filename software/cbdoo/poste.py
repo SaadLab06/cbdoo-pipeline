@@ -73,7 +73,13 @@ CREATE TABLE IF NOT EXISTS poste_photos (
     e1 TEXT NOT NULL,
     fichier TEXT NOT NULL,
     prise TEXT NOT NULL,
-    validee INTEGER NOT NULL DEFAULT 0   -- E6: every shot is kept, one is validated
+    validee INTEGER NOT NULL DEFAULT 0,  -- E6: every shot is kept, one is validated
+    de INTEGER,            -- the shipping-label camera's shot: id of the parcel photo of the same press
+    sans_etiquette INTEGER -- 1 = the label camera gave no still; 2 = its still is the next pedal press
+);
+CREATE TABLE IF NOT EXISTS poste_numeros (
+    e1 TEXT PRIMARY KEY,   -- the last photo number used for an order: kept when a test parcel is deleted,
+    n INTEGER NOT NULL     -- or the repacked order's photos would reuse its names (and its cached pictures)
 );
 """
 
@@ -82,7 +88,8 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      ("prio", "INTEGER NOT NULL DEFAULT 0"),
                      ("corrige", "INTEGER NOT NULL DEFAULT 0"), ("lu", "INTEGER"),
                      ("attendu", "INTEGER"),
-                     ("note_export", "TEXT")]   # Jay's customer note as the export carried it
+                     ("note_export", "TEXT"),   # Jay's customer note as the export carried it
+                     ("client", "TEXT")]        # the name on the parcel, for Catherine's red band
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -92,6 +99,10 @@ def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
     for nom, decl in COLONNES_CONTROLE:
         if nom not in a:
             conn.execute(f"ALTER TABLE poste_commandes ADD COLUMN {nom} {decl}")
+    photos = {r["name"] for r in conn.execute("PRAGMA table_info(poste_photos)")}
+    for nom in ("de", "sans_etiquette"):   # the second camera, 2026-10-04
+        if nom not in photos:
+            conn.execute(f"ALTER TABLE poste_photos ADD COLUMN {nom} INTEGER")
     conn.commit()
 
 
@@ -154,33 +165,51 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     export = sheet.get(tabs["paste"], "A1:AR")
     # Jay's note, as the export carried it: the same bags as the labels the button printed
     notes = button.order_notes(export)
-    labels, _, _ = button.apply_sav(labels, notes, {r[0]: r[1] for r in snap["order_bins"]
-                                                    if len(r) > 1 and r[0]},
-                                    lambda: button.read_products(sheet))
+    # a "#N/A" bin is no bin, as for the labels: no physical bin carries it, and taken for one it
+    # lumped every unbinned order together and made a later paste drop the earlier one (2026-10-06)
+    bins = {r[0]: r[1] for r in snap["order_bins"] if len(r) > 1 and r[0]
+            and button.cell_text(r[1]).replace(button.GIFT, "").strip() not in button.MISSING}
+    labels, _ = button.apply_sav(labels, notes, bins, lambda: button.read_products(sheet))
     par_bac, attendu = defaultdict(list), Counter()
     for lab in labels:
         bac, _, code = lab[0].replace(button.GIFT, "").partition(".")   # A12🎁, A13.BSD, A14.nt
+        if button.cell_text(bac) in button.MISSING:
+            continue
         n = int(lab[2]) if str(lab[2]).isdigit() else 1
         poids = lab[8] or ""
         var = f"{poids} g" if re.fullmatch(r"\d+(?:[.,]\d+)?", poids) else ""
-        par_bac[bac] += [[lab[7] or lab[1], var, button.GIFT in lab[0]] for _ in range(n)]
-        # what the packer counts in the bin: a box is one thing (its own label has no batch,
-        # the bags inside it do), a gift note is one more bag (Lukas, 2026-09-24)
-        if not (code and code != "nt" and lab[3]):
+        # a product missing from the base has "#N/A" for its name: the tablet shows "Produit report"
+        nom = lab[7] if button.cell_text(lab[7]) not in button.MISSING else lab[1]
+        par_bac[bac] += [[nom, var, button.GIFT in lab[0]] for _ in range(n)]
+        # what the packer counts in the bin: a box is one thing (its own label, never its bags, even
+        # a bag with no batch now that a missing batch no longer stops the labels), a gift note is
+        # one more bag (Lukas, 2026-09-24)
+        if not code or code == "nt" or isinstance(lab, button.BoxTitle):
             attendu[bac] += n
 
     head = export[0] if export else []
     col = head.index("Shipping Method Title") if "Shipping Method Title" in head else -1
     titres = {button.cell_text(r[0]): r[col] for r in export[1:]
               if col >= 0 and len(r) > col and r[0]}
+    # the name on the parcel, shipping name else billing (Lukas, 2026-10-05: the red band says
+    # bin, customer, order and problem)
+    paires = [[head.index(n) if n in head else -1 for n in (f"First Name ({q})", f"Last Name ({q})")]
+              for q in ("Shipping", "Billing")]
+    clients: dict[str, str] = {}
+    for r in export[1:]:
+        e1 = button.cell_text(r[0]) if r else ""
+        for p in paires:
+            nom = " ".join(button.cell_text(r[i]).strip() for i in p if 0 <= i < len(r)).strip()
+            if e1 and nom:
+                clients.setdefault(e1, nom)
+                break
 
     out = []
-    for r in snap["order_bins"]:
-        if len(r) > 1 and r[0]:
-            e1, e4 = button.cell_text(r[0]), r[1].replace(button.GIFT, "")
-            out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
-                        "lignes": par_bac.get(e4, []), "attendu": attendu.get(e4, 0),
-                        "note": notes.get(e1, "")})
+    for o, b in bins.items():
+        e1, e4 = button.cell_text(o), b.replace(button.GIFT, "")
+        out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
+                    "lignes": par_bac.get(e4, []), "attendu": attendu.get(e4, 0),
+                    "note": notes.get(e1, ""), "client": clients.get(e1, "")})
     return out
 
 
@@ -265,20 +294,20 @@ class Poste:
                     if row is None:
                         self.conn.execute(
                             "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu,"
-                            " note_export) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
-                             c.get("note", "")))
+                             c.get("note", ""), c.get("client", "")))
                     elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
                         self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?,"
-                                          " note_export=? WHERE e1=?",
+                                          " note_export=?, client=? WHERE e1=?",
                                           (c["e2"], c["e4"], lot, n, c.get("attendu"), c.get("note", ""),
-                                           c["e1"]))
+                                           c.get("client", ""), c["e1"]))
                     else:   # new lines for this order (a new export): old ticks no longer apply
                         self.conn.execute(
                             "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=?, lu=?,"
-                            " attendu=?, note_export=? WHERE e1=?",
+                            " attendu=?, note_export=?, client=? WHERE e1=?",
                             (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c.get("note", ""),
-                             c["e1"]))
+                             c.get("client", ""), c["e1"]))
                 self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
                 self.conn.commit()
                 self.chargement = {"commandes": len(commandes), "erreur": None,
@@ -328,6 +357,11 @@ class Poste:
 
     def scan(self, code: str, alt: str = "") -> dict:
         brut, alt = code.strip().upper(), alt.strip().upper()
+        # an ORDER number typed on the laptop (Jay's notes name orders, the team works by bin,
+        # 2026-10-05): "which bin is it?" said on both screens, nothing opened, nothing printed
+        num = next((c for c in (brut, alt) if re.fullmatch(r"\d{5,9}", c)), None)
+        if num is not None:
+            return self.quel_bac(num)
         with self.lock:
             code = self._choisir(brut, alt)
             refus = self._autre_bac(code)
@@ -363,6 +397,18 @@ class Poste:
         if self.etiquette is None:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
+
+    def quel_bac(self, e1: str) -> dict:
+        """« Commande 458298 → bac B23 », 8 s on the tablet and the laptop, the open parcel untouched."""
+        with self.lock:
+            row = self._row(e1)
+            if row is None or row["lot"] != self._lot():
+                self._flasher(f"Commande {e1} : pas dans les bacs du jour", 8.0)
+            else:
+                etat = (" (déjà emballée)" if row["e7"] else
+                        " (ne part pas aujourd'hui)" if row["e10"] and row["e10_jour"] == self._jour() else "")
+                self._flasher(f"Commande {e1} → bac {row['e4']}{etat}", 8.0, info=True)
+            return self._change()
 
     def reimprimer(self) -> dict:
         """The tablet's "Réimprimer": the label jammed, or the printer was off at the scan."""
@@ -561,8 +607,13 @@ class Poste:
                     self.compte.update(fait=True, ecart=None)
             return self._change()
 
-    def pedale(self, jpeg: bytes, apercu: bytes | None = None) -> dict:
-        """`apercu` is the laptop's light copy (~300 KB) of the same still, for the screens."""
+    def pedale(self, jpeg: bytes, apercu: bytes | None = None, etiquette: bytes | None = None,
+               etiquette_apercu: bytes | None = None, etiquette_manque: bool | str = False,
+               suite_etiquette: bool = False) -> dict:
+        """`apercu` is the laptop's light copy (~300 KB) of the same still, for the screens.
+        `etiquette` is the second camera's still of the shipping label, taken by the same press
+        (2026-10-04), kept beside the parcel photo for Catherine. A bad label still never costs
+        the parcel photo: it is said, and the pedal can be pressed again."""
         with self.lock:
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
@@ -577,18 +628,73 @@ class Poste:
                 raise StationError("Ce n'est pas une photo JPEG : la caméra tourne-t-elle ?")
             if len(jpeg) > MAX_PHOTO:
                 raise StationError("Photo trop lourde")
-            n = self.conn.execute("SELECT COUNT(*) FROM poste_photos WHERE e1=?",
-                                  (row["e1"],)).fetchone()[0] + 1
-            fichier = f"{re.sub(r'[^A-Za-z0-9_-]', '', row['e1'])}_{n}.jpg"
+            n = max(self.conn.execute("SELECT COUNT(*) FROM poste_photos WHERE e1=? AND de IS NULL",
+                                      (row["e1"],)).fetchone()[0],
+                    (self.conn.execute("SELECT n FROM poste_numeros WHERE e1=?", (row["e1"],)).fetchone() or [0])[0]) + 1
+            self.conn.execute("INSERT OR REPLACE INTO poste_numeros (e1, n) VALUES (?, ?)", (row["e1"], n))
+            base = f"{re.sub(r'[^A-Za-z0-9_-]', '', row['e1'])}_{n}"
+            fichier = base + ".jpg"
             self.photos.mkdir(parents=True, exist_ok=True)
             (self.photos / fichier).write_bytes(jpeg)
             if apercu and apercu[:3] == b"\xff\xd8\xff" and len(apercu) <= MAX_PHOTO:
                 (self.photos / _apercu(fichier)).write_bytes(apercu)   # a bad copy never costs the photo
-            self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES (?, ?, ?)",
-                              (row["e1"], fichier, self._heure()))
+            cur = self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES (?, ?, ?)",
+                                    (row["e1"], fichier, self._heure()))
+            if etiquette is not None:
+                if etiquette[:3] == b"\xff\xd8\xff" and len(etiquette) <= MAX_PHOTO:
+                    f2 = base + "_etiquette.jpg"
+                    (self.photos / f2).write_bytes(etiquette)
+                    if (etiquette_apercu and etiquette_apercu[:3] == b"\xff\xd8\xff"
+                            and len(etiquette_apercu) <= MAX_PHOTO):
+                        (self.photos / _apercu(f2)).write_bytes(etiquette_apercu)
+                    self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
+                                      (row["e1"], f2, self._heure(), cur.lastrowid))
+                else:
+                    etiquette_manque = "illisible"
+            if etiquette_manque:   # said on the tablet (the push), and Catherine gets an empty frame
+                self._sans_etiquette(cur.lastrowid, etiquette_manque)
+            elif suite_etiquette and etiquette is None:   # the label still is the next press (2026-10-05)
+                self.conn.execute("UPDATE poste_photos SET sans_etiquette=2 WHERE id=?", (cur.lastrowid,))
             self.conn.commit()
             if self.mode != "correction":
                 self.mode = "ouverte"  # on the green screen the pedal reopens the photo screen
+            return self._change()
+
+    def _sans_etiquette(self, photo_id: int, raison) -> None:
+        self.conn.execute("UPDATE poste_photos SET sans_etiquette=1 WHERE id=?", (photo_id,))
+        quoi = {"NotReadableError": "caméra 2 occupée ou port USB saturé : branchez-la sur un autre port du portable",
+                "OverconstrainedError": "caméra 2 débranchée : branchez-la",
+                "NotAllowedError": "caméra 2 refusée par Chrome"}.get(str(raison), "vérifiez la caméra 2")
+        self._flasher(f"Pas de photo de l'étiquette ({quoi}), puis appuyez de nouveau sur la pédale")
+
+    def pedale_etiquette(self, jpeg: bytes, apercu: bytes | None = None, manque: str = "") -> dict:
+        """The second press (Saad, 2026-10-05): two cameras streaming at once did not fit on the
+        laptop, so the label camera has its own press, right after the parcel photo. Its still joins
+        the parcel's last photo; `manque` = the camera gave nothing (said, and « Valider » allowed)."""
+        with self.lock:
+            row = self._ouverte()
+            if row is None or self.mode not in ("ouverte", "vert", "correction"):
+                return self.etat()
+            photo = self._photo(row["e1"])
+            if photo is None:
+                self._flasher("Prenez d'abord la photo du colis (pédale)")
+                return self._change()
+            if manque:
+                self._sans_etiquette(photo["id"], manque)
+            else:
+                if jpeg[:3] != b"\xff\xd8\xff" or len(jpeg) > MAX_PHOTO:
+                    raise StationError("Photo de l'étiquette illisible : appuyez de nouveau sur la pédale")
+                k = self.conn.execute("SELECT COUNT(*) FROM poste_photos WHERE de=?", (photo["id"],)).fetchone()[0]
+                f2 = photo["fichier"][:-4] + "_etiquette" + (f"{k + 1}" if k else "") + ".jpg"   # a retake: a new name
+                (self.photos / f2).write_bytes(jpeg)
+                if apercu and apercu[:3] == b"\xff\xd8\xff" and len(apercu) <= MAX_PHOTO:
+                    (self.photos / _apercu(f2)).write_bytes(apercu)
+                self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
+                                  (row["e1"], f2, self._heure(), photo["id"]))
+                self.conn.execute("UPDATE poste_photos SET sans_etiquette=NULL WHERE id=?", (photo["id"],))
+            self.conn.commit()
+            if self.mode != "correction":
+                self.mode = "ouverte"
             return self._change()
 
     def valider(self) -> dict:
@@ -598,6 +704,9 @@ class Poste:
             if (row is None or self.mode not in ("ouverte", "correction") or photo is None
                     or not all(json.loads(row["coches"]))):
                 return self.etat()
+            if photo["sans_etiquette"] == 2:   # Catherine gets both photos, or a label camera said broken
+                self._flasher("Appuyez encore sur la pédale : il manque la photo de l'étiquette")
+                return self._change()
             self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
                               (photo["id"], row["e1"]))
             correction = self.mode == "correction"
@@ -630,9 +739,44 @@ class Poste:
             self.mode, self.cur = "scan", None
             return self._change()
 
+    def termines(self) -> list[dict]:
+        """Today's finished parcels, newest first: what « Test du poste » offers to delete."""
+        with self.lock:
+            return [{"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "e7": r["e7"], "e8": r["e8"]}
+                    for r in self.conn.execute(
+                        "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL ORDER BY e7 DESC",
+                        (self._lot(),))]
+
+    def supprimer(self, e1: str) -> dict:
+        """A test parcel off the bench: its row, its photos (files too), its journal rows not yet
+        sent. Still in the sheet's paste, it comes back at the next reading as an order to pack.
+        A row already sent stays in the journal sheet: that one is deleted by hand."""
+        with self.lock:
+            row = self._row(e1)
+            if row is None:
+                return {"ok": False, "probleme": f"Colis {e1} inconnu sur ce poste."}
+            if self.cur == e1:
+                self.mode, self.cur, self.label, self.compte, self.qr, self.bascule = "scan", None, None, None, None, None
+            for (f,) in self.conn.execute("SELECT fichier FROM poste_photos WHERE e1=?", (e1,)).fetchall():
+                for nom in (f, _apercu(f)):
+                    (self.photos / nom).unlink(missing_ok=True)
+            self.conn.execute("DELETE FROM poste_photos WHERE e1=?", (e1,))
+            self.conn.execute("DELETE FROM poste_commandes WHERE e1=?", (e1,))
+            envoye = False
+            try:   # the journal's table exists only once the journal was switched on
+                envoye = self.conn.execute("SELECT 1 FROM poste_journal WHERE ref IN (?, ?) AND envoye IS NOT NULL",
+                                           (f"{e1}-expedie", f"{e1}-nepart")).fetchone() is not None
+                self.conn.execute("DELETE FROM poste_journal WHERE ref IN (?, ?) AND envoye IS NULL",
+                                  (f"{e1}-expedie", f"{e1}-nepart"))
+            except sqlite3.OperationalError:
+                pass
+            self.conn.commit()
+            self._change()
+            return {"ok": True, "e1": e1, "journal_envoye": envoye}
+
     # -- le contrôle des colis (Catherine, son ordinateur) ----------------------------
-    # html/controle-des-colis-checklist-7.html. She never sees a bin: a parcel reaches her
-    # when the packer validates it, and she answers one question at a time.
+    # html/controle-des-colis-checklist-7.html. A parcel reaches her when the packer validates
+    # it, and she answers one question at a time. Its bin is shown too (Lukas, 2026-10-05).
 
     def _file(self):
         """Her queue: finished, not yet answered. Corrected parcels first, then oldest."""
@@ -658,24 +802,24 @@ class Poste:
             colis = None
             if row is not None:
                 photo = self._photo_validee(row["e1"])
-                colis = {"e1": row["e1"], "e2": row["e2"], "corrige": bool(row["corrige"]),
-                         "photo": self._url(photo),   # the light copy; the original for her zoom
-                         "photo_hd": f"/photos/{photo['fichier']}" if photo else None,
+                colis = {"e1": row["e1"], "e2": row["e2"], "e4": row["e4"], "corrige": bool(row["corrige"]),
+                         **self._photos(photo),   # light copies; the originals for her zoom
                          "lignes": [{"nom": n, "var": v, "cadeau": g}
                                     for n, v, g in json.loads(row["lignes"])],
                          "etapes": _etapes(row)}
-            erreurs = [{"e1": r["e1"], "e2": r["e2"], "e9": r["e9"], "corrige": bool(r["corrige"])}
+            erreurs = [{"e1": r["e1"], "e2": r["e2"], "e4": r["e4"], "e9": r["e9"], "corrige": bool(r["corrige"])}
                        for r in self.conn.execute(
                            "SELECT * FROM poste_commandes WHERE lot=? AND e8='Erreur' ORDER BY e8_a",
                            (self._lot(),))]
-            faits = [{"h": r["e8_a"], "e1": r["e1"], "e2": r["e2"], "r": r["e8"],
+            faits = [{"h": r["e8_a"], "e1": r["e1"], "e2": r["e2"], "e4": r["e4"], "r": r["e8"],
                       "note": (r["e9"] or "") if r["e8"] == ERREUR else ""}
                      for r in self.conn.execute(
                          "SELECT * FROM poste_commandes WHERE lot=? AND e8 IS NOT NULL"
                          " ORDER BY e8_a DESC", (self._lot(),))]
             # the next parcel's photo, loaded by her page before she gets there
-            suivante = self._url(self._photo_validee(file[1]["e1"])) if len(file) > 1 else None
-            return {"attente": len(file), "colis": colis, "suivante": suivante, "etape": self.ctrl["etape"],
+            nxt = self._photos(self._photo_validee(file[1]["e1"])) if len(file) > 1 else {}
+            return {"attente": len(file), "colis": colis, "suivante": nxt.get("photo"),
+                    "suivante_etiquette": nxt.get("photo_etiquette"), "etape": self.ctrl["etape"],
                     "erreur": self.ctrl["erreur"], "sel": list(self.ctrl["sel"]),
                     "note": self.ctrl["note"], "en_erreur": erreurs, "journal": faits}
 
@@ -732,6 +876,10 @@ class Poste:
             self._ctrl_suivant(row)
             if row is None:
                 return self.controle_etat()
+            # « Erreur » only from her red panel, « Valider » only at the recap, both for this head:
+            # the head changing under a click in flight (a test parcel deleted) resets ctrl
+            if (verdict == ERREUR and not self.ctrl["erreur"]) or (verdict == OK and self.ctrl["etape"] < len(_etapes(row))):
+                return self.controle_etat()
             note = _note_erreur(row, self.ctrl) if verdict == ERREUR else None
             if verdict == ERREUR and not note:
                 self._flasher("Dites ce qui ne va pas")
@@ -760,8 +908,25 @@ class Poste:
 
     def _photo_validee(self, e1: str):
         return self.conn.execute(
-            "SELECT * FROM poste_photos WHERE e1=? AND validee=1 ORDER BY id DESC LIMIT 1",
+            "SELECT * FROM poste_photos WHERE e1=? AND validee=1 AND de IS NULL ORDER BY id DESC LIMIT 1",
             (e1,)).fetchone()
+
+    def _etiquette_de(self, photo):
+        """The shipping-label still taken by the same press as this parcel photo, or None."""
+        if photo is None:
+            return None
+        return self.conn.execute("SELECT * FROM poste_photos WHERE de=? ORDER BY id DESC LIMIT 1",
+                                 (photo["id"],)).fetchone()
+
+    def _photos(self, photo) -> dict:
+        """The screens' four links for one press: parcel and label, light copy and original."""
+        etq = self._etiquette_de(photo)
+        return {"photo": self._url(photo),
+                "photo_hd": f"/photos/{photo['fichier']}" if photo else None,
+                "photo_etiquette": self._url(etq),
+                "photo_etiquette_hd": f"/photos/{etq['fichier']}" if etq else None,
+                "etiquette_manque": bool(photo is not None and etq is None and photo["sans_etiquette"] == 1),
+                "etiquette_attendue": bool(photo is not None and etq is None and photo["sans_etiquette"] == 2)}
 
     def _nom_photo(self, e1: str) -> str | None:
         p = self._photo_validee(e1)
@@ -786,8 +951,9 @@ class Poste:
                     "lignes": [{"nom": n, "var": v, "cadeau": g}
                                for n, v, g in json.loads(row["lignes"])],
                     "coches": json.loads(row["coches"]),
-                    "photo": self._url(photo),
-                    "photo_hd": f"/photos/{photo['fichier']}" if photo else None,   # for the zoom
+                    **self._photos(photo),   # parcel and label: light copies, originals for the zoom
+                    # the order's note as the export carried it (Saad, 2026-10-04): shown when there is one
+                    "note": (row["note_export"] or "").strip() or None,
                     "termine": row["e7"] is not None,
                     "correction": self.mode == "correction",
                     "e9": row["e9"] if self.mode == "correction" else None,
@@ -801,13 +967,15 @@ class Poste:
                                "ecart": (self.compte or {}).get("ecart")},
                 }
             reste = self.flash[1] - self.now() if self.flash else 0
-            # the red bands: what Catherine sent back, waiting for the packer to touch one
-            bandes = [{"e1": r["e1"], "e9": r["e9"]} for r in self.conn.execute(
-                "SELECT e1, e9 FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e8_a",
+            # the red bands: what Catherine sent back, waiting for the packer to touch one; the bin
+            # first, the team works by bin (Lukas, 2026-10-05: "which bin, which order, what problem")
+            bandes = [{"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "e9": r["e9"]}
+                      for r in self.conn.execute(
+                "SELECT e1, e4, client, e9 FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e8_a",
                 (self._lot(), ERREUR))]
             return {"mode": self.mode if row is not None else "scan",
                     "bandes": bandes,
-                    "flash": {"texte": self.flash[0], "ms": int(reste * 1000)} if reste > 0 else None,
+                    "flash": {"texte": self.flash[0], "ms": int(reste * 1000), "info": self.flash[2]} if reste > 0 else None,
                     "commande": commande, "compteur": self._compteur(),
                     "bascule": self.bascule if self.mode == "ouverte" and row is not None else None,
                     "chargement": dict(self.chargement),
@@ -835,8 +1003,8 @@ class Poste:
         self.publish(etat)
         return etat
 
-    def _flasher(self, texte: str) -> None:
-        self.flash = (texte, self.now() + FLASH_S)
+    def _flasher(self, texte: str, duree: float = FLASH_S, info: bool = False) -> None:
+        self.flash = (texte, self.now() + duree, info)
 
     def _row(self, e1: str):
         return self.conn.execute("SELECT * FROM poste_commandes WHERE e1=?", (e1,)).fetchone()
@@ -845,7 +1013,7 @@ class Poste:
         return self._row(self.cur) if self.cur else None
 
     def _photo(self, e1: str):
-        return self.conn.execute("SELECT * FROM poste_photos WHERE e1=? ORDER BY id DESC LIMIT 1",
+        return self.conn.execute("SELECT * FROM poste_photos WHERE e1=? AND de IS NULL ORDER BY id DESC LIMIT 1",
                                  (e1,)).fetchone()
 
     def _url(self, photo) -> str | None:
@@ -875,8 +1043,15 @@ class Poste:
     def _journal(self, row, statut: str, photo: str | None = None, raison: str = "") -> None:
         if self.journal is None:
             return
-        n = self.conn.execute("SELECT COUNT(*) FROM poste_photos WHERE e1=?", (row["e1"],)).fetchone()[0]
-        self.journal.noter(ligne_journal(row, statut, datetime.fromtimestamp(self.now()), n, photo, raison))
+        n = self.conn.execute("SELECT COUNT(*) FROM poste_photos WHERE e1=? AND de IS NULL",
+                              (row["e1"],)).fetchone()[0]
+        # the label still of the same press as the parcel photo sent (second camera, 2026-10-05)
+        p = self.conn.execute("SELECT * FROM poste_photos WHERE e1=? AND fichier=?",
+                              (row["e1"], photo)).fetchone() if photo else None
+        etq = self._etiquette_de(p)
+        self.journal.noter(ligne_journal(row, statut, datetime.fromtimestamp(self.now()), n, photo, raison,
+                                         etq["fichier"] if etq else None,
+                                         bool(p is not None and etq is None and p["sans_etiquette"] == 1)))
 
     def _jour(self) -> str:
         return datetime.fromtimestamp(self.now()).strftime("%Y-%m-%d")

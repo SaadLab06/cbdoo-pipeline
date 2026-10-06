@@ -82,8 +82,13 @@ def _plus_de_un(v) -> bool:
         return False
 
 
+def rang_du_jour(n: int) -> str:
+    """« 1er export du jour », « 2e export du jour » (Lukas, 2026-10-04); "" when unknown."""
+    return "" if n < 1 else ("1er" if n == 1 else f"{n}e") + " export du jour"
+
+
 def mise_en_page(header, postes, export: str, mesure, largeur: int, hauteur: int,
-                 ligne: int) -> list[list[tuple]]:
+                 ligne: int, rang: int = 0) -> list[list[tuple]]:
     """Pages of drawing orders, in device units from the top-left of the printable box:
     ("titre", x, y, text), ("texte", x, y, text, style), ("fond", x1, y1, x2, y2, colour),
     ("trait", x1, y1, x2, y2); style "" or "blanc" (white bold, on a black quantity cell).
@@ -118,7 +123,9 @@ def mise_en_page(header, postes, export: str, mesure, largeur: int, hauteur: int
     pages = []
     for poste, rows in postes_vis.items():
         commandes = len({r[5] for r in postes[poste]})
-        titre = f"Export {export} - Poste {poste}      {commandes} commande(s)"
+        quel = f" - {rang_du_jour(rang)}" if rang else ""
+        titre = f"Export {export}{quel} - Poste {poste}      {commandes} commande(s)"
+        debut = len(pages)
         i = 0
         while True:   # each page takes at least one row, so this ends
             ops = [("titre", 0, 0, titre)]
@@ -141,10 +148,15 @@ def mise_en_page(header, postes, export: str, mesure, largeur: int, hauteur: int
             pages.append(ops)
             if i >= len(rows):
                 break
+        # each poste's pages numbered on their own: its stack goes to its own station (Lukas, 2026-10-04)
+        n = len(pages) - debut
+        for k, ops in enumerate(pages[debut:], 1):
+            ops[0] = ("titre", 0, 0, f"{titre}      Page {k}/{n}")
     return pages or [[("titre", 0, 0, "Aucune commande dans le listing.")]]
 
 
-def imprimer(nom: str, header, postes, export: str, fichier: str | None = None) -> int:  # pragma: no cover
+def imprimer(nom: str, header, postes, export: str, fichier: str | None = None,
+             rang: int = 0) -> int:  # pragma: no cover
     """One print job on the named Windows printer, A4 landscape. Returns the page count.
     fichier: where a file printer ("Microsoft Print to PDF") writes, instead of asking."""
     import win32con
@@ -155,11 +167,17 @@ def imprimer(nom: str, header, postes, export: str, fichier: str | None = None) 
     h = win32print.OpenPrinter(nom)
     try:
         dm = win32print.GetPrinter(h, 2)["pDevMode"]
+        dm.Orientation = win32con.DMORIENT_LANDSCAPE
+        dm.PaperSize = win32con.DMPAPER_A4
+        # one side only, whatever the printer's default (Lukas, 2026-10-05: recto verso is a mess to follow)
+        dm.Duplex = win32con.DMDUP_SIMPLEX
+        dm.Fields |= win32con.DM_ORIENTATION | win32con.DM_PAPERSIZE | win32con.DM_DUPLEX
+        try:   # the driver keeps its own copy of these settings: merge ours into it
+            win32print.DocumentProperties(0, h, nom, dm, dm, win32con.DM_IN_BUFFER | win32con.DM_OUT_BUFFER)
+        except Exception:  # noqa: BLE001  a driver that refuses keeps the fields above, never a lost print
+            pass
     finally:
         win32print.ClosePrinter(h)
-    dm.Orientation = win32con.DMORIENT_LANDSCAPE
-    dm.PaperSize = win32con.DMPAPER_A4
-    dm.Fields |= win32con.DM_ORIENTATION | win32con.DM_PAPERSIZE
     dc = win32ui.CreateDCFromHandle(win32gui.CreateDC("WINSPOOL", nom, dm))
     try:
         dpi = dc.GetDeviceCaps(win32con.LOGPIXELSY)
@@ -177,7 +195,7 @@ def imprimer(nom: str, header, postes, export: str, fichier: str | None = None) 
         texte, gras, titre = police(TAILLE), police(TAILLE, gras=True), police(TAILLE + 5, gras=True)
         dc.SelectObject(texte)
         ligne = round(TAILLE * dpi / 72 * 1.35)
-        pages = mise_en_page(header, postes, export, mesure, largeur, hauteur, ligne)
+        pages = mise_en_page(header, postes, export, mesure, largeur, hauteur, ligne, rang)
         dc.SelectObject(win32ui.CreatePen(win32con.PS_SOLID, max(1, dpi // 150), 0))
         dc.SetBkMode(win32con.TRANSPARENT)   # text over a grey band keeps the grey
 

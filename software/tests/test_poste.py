@@ -299,6 +299,140 @@ def test_the_screens_get_the_light_copy_and_the_original_stays_whole(tmp_path):
         api.poste = None
 
 
+def test_one_pedal_press_keeps_both_cameras_and_catherine_sees_both(tmp_path):
+    """2026-10-04: a second camera films the shipping label. One press sends both stills (parcel
+    then label, each with its light copy); they stay paired, a retake replaces both, a bad label
+    still never costs the parcel photo, and Catherine's parcel carries both."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    from cbdoo.gantry import FakeGantry
+    from cbdoo.service import Config, LineService
+
+    colis, petit, etq, petit2 = JPEG + b"COLIS" * 50, JPEG + b"c", JPEG + b"ETIQ" * 40, JPEG + b"e"
+    api.line = LineService(Config(db_path=str(tmp_path / "api.db"), photos_dir=str(tmp_path / "photos"),
+                                  dry_run=True), printer=lambda z: None, motion=FakeGantry())
+    api.poste = p = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos",
+                          source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")])])
+    p.charger()
+    try:
+        with TestClient(api.app) as c:
+            c.post("/poste/scan", json={"code": "A11"})
+            c.post("/poste/coche/0")
+            q = f"apercu={len(petit)}&etiquette_apercu={len(petit2)}&etiquette={len(etq)}"
+            cmd = c.post("/poste/pedale?" + q, content=petit + colis + petit2 + etq,
+                         headers={"content-type": "image/jpeg"}).json()["commande"]
+            assert c.get(cmd["photo"]).content == petit and c.get(cmd["photo_hd"]).content == colis
+            assert c.get(cmd["photo_etiquette"]).content == petit2
+            assert c.get(cmd["photo_etiquette_hd"]).content == etq == (tmp_path / "photos" / "453615_1_etiquette.jpg").read_bytes()
+            # sizes that do not add up: refused, nothing half-saved
+            assert c.post("/poste/pedale?etiquette=999999", content=colis).status_code >= 400
+            # a retake with the parcel camera only: the new photo has no label shot of its own
+            cmd = c.post("/poste/pedale", content=colis).json()["commande"]
+            assert cmd["photo"] == "/photos/453615_2.jpg" and cmd["photo_etiquette"] is None
+            # a label still that is not a JPEG: the parcel photo is kept, the packer is told
+            e = c.post(f"/poste/pedale?etiquette=5", content=colis + b"xxxxx").json()
+            assert e["commande"]["photo"] == "/photos/453615_3.jpg" and e["commande"]["photo_etiquette"] is None
+            assert "Pas de photo de l'étiquette" in e["flash"]["texte"] and e["commande"]["etiquette_manque"]
+            # the label camera set up but gave nothing (unplugged): the laptop says so, the tablet shows it
+            e = c.post("/poste/pedale?etiquette_manque=1", content=colis).json()
+            assert e["commande"]["photo"] == "/photos/453615_4.jpg" and e["commande"]["etiquette_manque"] is True
+            assert "Pas de photo de l'étiquette" in e["flash"]["texte"]
+            cmd = c.post("/poste/pedale?" + q, content=petit + colis + petit2 + etq).json()["commande"]
+            assert cmd["photo"] == "/photos/453615_5.apercu.jpg" and cmd["etiquette_manque"] is False
+            assert cmd["photo_etiquette"] == "/photos/453615_5_etiquette.apercu.jpg"
+            c.post("/poste/valider")
+            e = p.controle_etat()["colis"]
+            assert (e["photo"], e["photo_etiquette"]) == ("/photos/453615_5.apercu.jpg", "/photos/453615_5_etiquette.apercu.jpg")
+            assert e["photo_etiquette_hd"] == "/photos/453615_5_etiquette.jpg"
+            assert p._nom_photo("453615") == "453615_5.jpg"   # the journal's photo stays the parcel's
+            ctrl = c.get("/controle").text
+            assert 'id="photo-etq"' in ctrl and "photo_etiquette_hd" in ctrl
+    finally:
+        api.poste = None
+
+
+def test_the_label_photo_is_its_own_pedal_press(tmp_path):
+    """Saad, 2026-10-05: the two cameras never stream together, so press 1 = the parcel, press 2 =
+    the label. « Valider » waits for the label (or for a label camera that said it failed)."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    from cbdoo.gantry import FakeGantry
+    from cbdoo.service import Config, LineService
+
+    colis, etq, petit = JPEG + b"COLIS", JPEG + b"ETIQ", JPEG + b"e"
+    api.line = LineService(Config(db_path=str(tmp_path / "api.db"), photos_dir=str(tmp_path / "photos"),
+                                  dry_run=True), printer=lambda z: None, motion=FakeGantry())
+    api.poste = p = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos",
+                          source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")])])
+    p.charger()
+    try:
+        with TestClient(api.app) as c:
+            c.post("/poste/scan", json={"code": "A11"})
+            c.post("/poste/coche/0")
+            cmd = c.post("/poste/pedale?suite=etiquette", content=colis).json()["commande"]
+            assert cmd["photo"] == "/photos/453615_1.jpg" and cmd["etiquette_attendue"] is True
+            e = c.post("/poste/valider").json()
+            assert e["mode"] == "ouverte" and "étiquette" in e["flash"]["texte"]      # not before the label
+            cmd = c.post(f"/poste/pedale?etiquette_seule=1&apercu={len(petit)}", content=petit + etq).json()["commande"]
+            assert cmd["photo_etiquette"] == "/photos/453615_1_etiquette.apercu.jpg" and cmd["etiquette_attendue"] is False
+            assert c.get(cmd["photo_etiquette_hd"]).content == etq
+            # a label retake: a new name, never the old picture under the same URL
+            cmd = c.post("/poste/pedale?etiquette_seule=1", content=etq + b"2").json()["commande"]
+            assert cmd["photo_etiquette"] == "/photos/453615_1_etiquette2.jpg"
+            assert c.post("/poste/valider").json()["mode"] == "vert"
+            assert p.controle_etat()["colis"]["photo_etiquette_hd"] == "/photos/453615_1_etiquette2.jpg"
+            # the next parcel photo (a retake from the green screen) waits for its own label again
+            cmd = c.post("/poste/pedale?suite=etiquette", content=colis).json()["commande"]
+            assert cmd["photo"] == "/photos/453615_2.jpg" and cmd["etiquette_attendue"] and cmd["photo_etiquette"] is None
+            # the label camera gave nothing: said on the tablet, Catherine gets an empty frame, « Valider » allowed
+            e = c.post("/poste/pedale?etiquette_seule=1&etiquette_manque=NotReadableError", json={}).json()
+            assert e["commande"]["etiquette_manque"] and not e["commande"]["etiquette_attendue"]
+            assert "port USB" in e["flash"]["texte"]
+            assert c.post("/poste/valider").json()["mode"] == "vert"
+    finally:
+        api.poste = None
+
+
+def test_the_tablet_shows_the_orders_note(tmp_path):
+    p = Poste(db.connect(tmp_path / "n.db"), tmp_path / "photos", now=Clock(),
+              source=lambda: [dict(order("453615", "A11", [("SEED WEED", "10 g")]), note="  Merci de bien emballer  "),
+                              order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
+    p.charger()
+    assert p.scan("A11")["commande"]["note"] == "Merci de bien emballer"
+    p.quitter()
+    assert p.scan("A12")["commande"]["note"] is None   # no note: nothing drawn
+
+
+def test_a_test_parcel_comes_off_the_bench(setup):
+    """Saad, 2026-10-04: a finished test parcel taken off from « Test du poste », photos, files
+    and unsent journal row included; still in the sheet, it comes back as an order to pack."""
+    p, clock, sheet, reads, published, tmp = setup
+    p.scan("A12")
+    p.coche(0)
+    p.pedale(JPEG, JPEG + b"c", JPEG + b"etq", JPEG + b"e")
+    p.valider()
+    p.conn.execute("CREATE TABLE IF NOT EXISTS poste_journal (ref TEXT PRIMARY KEY, charge TEXT NOT NULL,"
+                   " envoye TEXT, erreur TEXT)")
+    p.conn.execute("INSERT INTO poste_journal (ref, charge) VALUES ('453614-expedie', '{}')")
+    assert [c["e1"] for c in p.termines()] == ["453614"]
+    assert sorted(f.name for f in (tmp / "photos").iterdir()) == [
+        "453614_1.apercu.jpg", "453614_1.jpg", "453614_1_etiquette.apercu.jpg", "453614_1_etiquette.jpg"]
+    r = p.supprimer("453614")
+    assert r == {"ok": True, "e1": "453614", "journal_envoye": False}
+    assert p.termines() == [] and list((tmp / "photos").iterdir()) == []
+    assert p.conn.execute("SELECT COUNT(*) FROM poste_journal").fetchone()[0] == 0
+    assert p.etat()["compteur"]["fait"] == 0
+    assert p.supprimer("453614")["ok"] is False
+    p.charger()                                       # still in the sheet: back as an order to pack
+    assert p.scan("A12")["commande"]["termine"] is False
+    p.coche(0)
+    # packed for real: never the deleted test photo's name, or Catherine's open page would keep that picture
+    assert p.pedale(JPEG)["commande"]["photo"] == "/photos/453614_2.jpg"
+    assert p.supprimer("453614")["ok"] and p.etat()["mode"] == "scan"   # the open parcel closes
+
+
 def poste_imprimante(tmp_path, etiquette, imprimer=None):
     printed = []
     p = Poste(db.connect(tmp_path / "e.db"), tmp_path / "photos", now=Clock(),
@@ -395,6 +529,32 @@ def test_the_list_is_the_labels_of_the_bin_one_line_per_bag():
         ("SUPREME 50%", "2 g", False), ("CHEESY ICEOLATOR", "2 g", False)]))  # the box's bags
     # what the packer counts: A11 = 2 SEED WEED + grinder + gift, A12 = the 🎁 bag + the box as one
     assert {c["e4"]: c["attendu"] for c in commandes_de_la_feuille(feuille)} == {"A11": 4, "A12": 2}
+
+
+def test_the_bench_keeps_what_the_labels_cannot_make():
+    """2026-10-06: the labels no longer stop on a box missing from ContenuBox or a product missing
+    from the base, so the bench must still list them: the packer and Catherine check them by hand.
+    A name the base left at "#N/A" shows as "Produit report"."""
+    T = button.TABS
+    feuille = Feuille({
+        T["paste"]: [["Order Number", "Shipping Method Title"], ["453615", "GLS Domicile (1 à 2 jours)"]],
+        T["first_bin"]: [], T["active_bins"]: [], T["kdo"]: [], T["boxes"]: [["", "Produit report"]],
+        T["report"]: [["Emplacement"], ["A11", "BOX HIVER", "1", "", "#N/A", "", "", "BOX HIVER", ""],
+                      ["A11", "NOUVELLE FLEUR - 10 grammes", "1", "#N/A", "#N/A", "", "", "#N/A", "#N/A"]],
+        T["order_bins"]: [["453615", "A11"]],
+    })
+    (c,) = commandes_de_la_feuille(feuille)
+    assert sorted(l[0] for l in c["lignes"]) == ["BOX HIVER", "NOUVELLE FLEUR - 10 grammes"] and c["attendu"] == 2
+    # a known box whose bags have no batch (missing from the base) is still ONE thing in the bin;
+    # a "#N/A" bin is no bin: that order is not on the bench, nothing is filed under "#N/A"
+    T2 = dict(feuille.tabs)
+    T2[T["boxes"]] = [["", "Produit report"], ["BOX MIXTE", "BOX MIXTE", "", "", "", "", "BOX MIXTE", "10"],
+                      ["", "5 g de X", "", "", "#N/A", "", "X", "5"], ["", "5 g de Y", "", "", "#N/A", "", "Y", "5"]]
+    T2[T["report"]] = [["Emplacement"], ["A11", "BOX MIXTE", "1", "", "", "", "", "BOX MIXTE", "10"],
+                       ["#N/A", "AMNESIA - 4 grammes", "1", "4400", "Fleur", "1", "CBD", "AMNESIA", "4"]]
+    T2[T["order_bins"]] = [["453615", "A11"], ["453616", "#N/A"]]
+    cmds = commandes_de_la_feuille(Feuille(T2))
+    assert [(c["e1"], c["e4"], c["attendu"]) for c in cmds] == [("453615", "A11", 1)]
 
 
 def _compte(tmp_path, attendu=3):
@@ -620,12 +780,120 @@ def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):
         assert zpl.imprimante_equipe() == "windows:ZDesigner Étiquettes CBDOO"
 
 
-def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
-    """Lukas's spec, phase B: the click takes the export, pastes it with the first bin; a
-    second click on the same export makes nothing twice; a failed click marks nothing."""
+def test_one_cbdoo_sticker_prints_on_demand_with_the_bases_batch(tmp_path, monkeypatch):
+    """Lukas, 2026-10-06: "458185 remplacement des 10g Bubble Crunch par 4g Blue Sherbet", written
+    by hand. The page names the variety and the grams; batch and category come from the base."""
     pytest.importorskip("fastapi")
-    import os
     from fastapi.testclient import TestClient
+    from cbdoo import api, zpl
+
+    class Base:   # the sheet's product base, read only
+        titles = [button.PRODUCT_DB_TAB]
+
+        def get(self, tab, cells):
+            return [["4471", "2", "Fleur", "CBD hydro", "BLUE SHERBET", ""],
+                    ["4470", "1", "Fleur", "AAAA+", "WENEED | TOAD VENOM", ""],
+                    ["#N/A", "1", "Résine", "CBD", "SANS BATCH", ""],     # a sheet error is no batch
+                    ["4400", "1", "Fleur", "CBD", "#N/A", ""]]            # nor a product
+
+    zebra = tmp_path / "zebra.zpl"
+    cfg = {"etiquettes_dir": str(tmp_path / "out"), "etiquettes_imprimante": f"file:{zebra}", "etiquettes_dpi": 203}
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, cfg, Base(), True))
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    imprimees = []
+    monkeypatch.setattr(zpl, "build_etiquettes_sachets", lambda e, *a: imprimees.extend(e) or "^XA^XZ")
+    with TestClient(api.app) as c:
+        p = c.get("/etiquettes/produits").json()
+        assert [(x["nom"], x["batch"], x["categorie"]) for x in p["produits"]] == [
+            ("BLUE SHERBET", "4471", "Hydroponique"), ("SANS BATCH", "", "CBD"), ("WENEED | TOAD VENOM", "4470", "AAAA+")]
+        # the page's spelling, the batch from the base whatever the page might send
+        r = c.post("/etiquettes/unique", json={"nom": "blue sherbet", "grammes": "4,0", "nombre": 2,
+                                               "bac": " a35 ", "commande": "#458185"}).json()
+        assert r["ok"] and r["imprimees"] == 2 and imprimees == [
+            {"bac": "A35", "nom": "BLUE SHERBET", "categorie": "Hydroponique", "batch": "4471", "poids": "4", "ddm": ""}] * 2
+        assert c.post("/etiquettes/unique", json={"nom": "WeNeed - Toad Venom", "grammes": "0.5"}).json()["etiquette"][
+            "categorie"] == "AAAA+"
+        assert c.post("/etiquettes/unique", json={"nom": "BLUE SHERBET", "grammes": "04", "commande": "458185 / 458190"}
+                      ).json()["etiquette"]["poids"] == "4"   # as the preview shows it
+        for faux, mot in [({"nom": "BUBBLE GUM", "grammes": "4"}, "base produit"),
+                          ({"nom": "BLUE SHERBET", "grammes": "quatre"}, "Grammes"),
+                          ({"nom": "BLUE SHERBET", "grammes": "4", "nombre": 50}, "1 à 20")]:
+            assert mot in c.post("/etiquettes/unique", json=faux).json()["problems"][0]
+    assert len(imprimees) == 4   # nothing printed for the three refused
+    journal = (tmp_path / "out" / "etiquettes_a_la_main.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert journal[0] == "date;commande;bac;produit;grammes;batch;étiquettes"
+    assert journal[1].endswith(";458185;A35;BLUE SHERBET;4;4471;2") and len(journal) == 4
+    assert ";458185 458190;" in journal[3]   # two orders stay two
+
+
+def test_any_order_of_a_past_export_prints_again(tmp_path, monkeypatch):
+    """Saad, 2026-10-04: redo the tests without a new export. historique\\ keeps each click's
+    file and journal.csv its orders: the page lists the files, groups the labels by order, and
+    prints the chosen lines of THAT file (never today's), reaching nothing outside historique\\."""
+    pytest.importorskip("fastapi")
+    import shutil
+    from fastapi.testclient import TestClient
+    from cbdoo import api, zpl
+
+    out, hist = tmp_path / "out", tmp_path / "out" / "historique"
+    entete = ["Emplacement", "Produit report", "Quantité", "Batch", "Catégorie de produit", "VT",
+              "Catégorie de produit", "Nom produit", "Poids", "DDM"]
+    button.write_label_file(entete, [
+        ["B25", "SUPREME 50% - 2 grammes", "1", "2125", "Résine", "1", "CBD", "SUPREME 50%", "2", ""],
+        ["B26🎁", "GORILLA GLUE - 4 grammes", "1", "4427", "Fleur", "1", "CBD", "GORILLA GLUE", "4", ""],
+        ["B25.BSD", "BOX SMALL BUD DÉCOUVERTE", "1", "", "", "", "", "BOX SMALL BUD", "", ""],
+        ["B26", "GELATO - 20 grammes", "2", "4426", "Fleur", "1", "CBD", "GELATO", "20", ""]], out)
+    hist.mkdir()
+    ancien = hist / f"2026-09-30 1055 {button.LABEL_FILE}"
+    (out / button.LABEL_FILE).replace(ancien)
+    button.write_label_file(entete, [   # today's file: another export
+        ["A11", "SEED WEED - 10 grammes", "1", "4429", "Fleur", "2", "CBD", "SEED WEED", "10", ""]], out)
+    shutil.copy2(out / button.LABEL_FILE, hist / f"2026-10-04 0912 {button.LABEL_FILE}")
+    (hist / "notes.xlsx").write_bytes(b"")   # not a click's file: never listed, never printed
+    button.write_journal(out / "journal.csv", button.journal_rows(
+        "2026-09-30 10:55", "orders-2026-09-28.xlsx", ["457745", "457748"],
+        {"457745": "B25", "457748": "B26🎁"}, [], "OK", "fichier écrit"))
+    pris = []
+    monkeypatch.setattr(zpl, "build_etiquettes_sachets",
+                        lambda choix, *a: pris.append([e["nom"] for e in choix]) or "^XA^XZ")
+    cfg = {"etiquettes_dir": str(out), "etiquettes_imprimante": f"file:{tmp_path / 'zebra.zpl'}",
+           "etiquettes_dpi": 203}
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    with TestClient(api.app) as c:
+        f = c.get("/etiquettes/fichiers").json()["fichiers"]
+        assert [(x["quand"], x["export"], x["commandes"]) for x in f] == [
+            ("04/10 09:12", "", 0), ("30/09 10:55", "orders-2026-09-28.xlsx", 2)]   # newest first
+        assert f[1]["bacs"] == {"B25": "457745", "B26": "457748"}   # the page's order search reads these
+        a = c.get("/etiquettes/apercu", params={"fichier": ancien.name}).json()
+        assert [(e["cle"], e["commande"]) for e in a["etiquettes"]] == [
+            ("B25", "457745"), ("B26", "457748"), ("B25", "457745"), ("B26", "457748"), ("B26", "457748")]
+        assert a["fichier"] == str(ancien)
+        r = c.post("/etiquettes/imprimer", json={"lignes": [1, 3, 4], "fichier": ancien.name}).json()
+        assert r["ok"] and r["imprimees"] == 3 and pris[-1] == ["GORILLA GLUE", "GELATO", "GELATO"]
+        assert c.post("/etiquettes/imprimer", json={"lignes": [0]}).json()["ok"] and pris[-1] == ["SEED WEED"]
+        assert c.get("/etiquettes/apercu").json()["etiquettes"][0]["commande"] == ""   # step 3: unchanged
+        for faux in ["notes.xlsx", f"../{button.LABEL_FILE}", f"..\\{button.LABEL_FILE}", str(ancien)]:
+            assert c.get("/etiquettes/apercu", params={"fichier": faux}).status_code == 404
+            assert c.post("/etiquettes/imprimer", json={"lignes": [0], "fichier": faux}).json()["ok"] is False
+        assert len(pris) == 2   # nothing printed from a name that is not a click's file
+        (out / "journal.csv").write_bytes(b"date,export\r\n30/09/2026 10:55,\xe9t\xe9\r\n")   # saved over in Excel (ANSI, ","): printed by bin
+        a = c.get("/etiquettes/apercu", params={"fichier": ancien.name}).json()["etiquettes"]
+        assert a[0]["cle"] == "B25" and a[0]["commande"] == ""
+        button.write_journal(out / "journal.csv", button.journal_rows(   # the station's next click still counts
+            "2026-09-30 10:55", "orders-2026-09-28.xlsx", ["457745"], {"457745": "B25"}, [], "OK", "fichier écrit"))
+        a = c.get("/etiquettes/apercu", params={"fichier": ancien.name}).json()["etiquettes"]
+        assert a[0]["commande"] == "457745"
+
+
+HEADER_ETQ = ["Emplacement", "Produit report", "Quantité", "Batch", "Catégorie de produit", "VT",
+              "Catégorie de produit", "Nom produit", "Poids", "DDM"]
+SEED = ["A11", "SEED WEED - 10 grammes", "1", "4400", "Fleur", "1", "CBD", "SEED WEED", "10", ""]
+
+
+def _version_a(tmp_path, monkeypatch):
+    """The station on version A with a fake sheet, export, shop and button.run: (api, what run
+    was called with, the shop's statuses, the labels run returns)."""
+    import os
     from cbdoo import api
 
     class Sheet:
@@ -638,55 +906,119 @@ def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
             return [self.get(*r) for r in ranges]
 
     export = [["Order Number"] + [""] * 43, ["453615"] + [""] * 43, ["453614"] + [""] * 43]
-    runs, problems = [], []
+    runs, labels = [], [SEED]
 
     def run(sheet, rows, first, suffixes=None):
         runs.append((first, sorted(button.orders_in(rows))))
-        return {"orders": button.orders_in(rows), "header": ["x"], "labels": [["A11"]],
-                "problems": list(problems), "bins": {"453615": "A11", "453614": "A12🎁"},
+        return {"orders": button.orders_in(rows), "header": HEADER_ETQ, "labels": [list(l) for l in labels],
+                "warnings": [], "bins": {"453615": "A11", "453614": "A12🎁"},
                 "active": ["A11", "A12", "A13"]}
 
     cfg = {"downloads": str(tmp_path), "etiquettes_dir": str(tmp_path / "out")}
     monkeypatch.setenv("CBDOO_DB", str(tmp_path / "api.db"))
     monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, cfg, Sheet(), True))
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
     monkeypatch.setattr(button, "find_export", lambda folder: tmp_path / "export.xlsx")
     monkeypatch.setattr(button, "read_export", lambda path: export)
     monkeypatch.setattr(button, "run", run)
     monkeypatch.setattr(os, "startfile", lambda p: None, raising=False)
-    shop = {"statut": "processing"}
+    shop = {"statut": "processing", "annulees": set()}
 
     class Shop:   # the website, read only: never the real one in a test
         def _get(self, path, **q):
             if "include" in q:
-                return [{"number": n, "status": shop["statut"], "line_items": []}
+                return [{"number": n, "line_items": [],
+                         "status": "cancelled" if n in shop["annulees"] else shop["statut"]}
                         for n in q["include"].split(",")]
             return [{"number": "453999", "date_created": "2000-01-01T00:00:00"}]
 
     monkeypatch.setattr(api, "_boutique", Shop)
     (tmp_path / "export.xlsx").write_bytes(b"")
+    return api, runs, shop, labels
+
+
+def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
+    """Lukas's spec, phase B: the click takes the export, pastes it with the first bin; a
+    second click on the same export makes nothing twice; a click that asks marks nothing."""
+    pytest.importorskip("fastapi")
+    import os
+    from fastapi.testclient import TestClient
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
     with TestClient(api.app) as c:
         shop["statut"] = "cancelled"   # the site says cancelled: nothing pasted, nothing marked
         refus = c.post("/etiquettes", json={"premier_bac": "a11"}).json()
         assert refus["ok"] is False and "annulée" in " ".join(refus["problems"]) and runs == []
+        assert refus["ecarter"] == []   # every order refused: nothing to go on with, fix the site first
         shop["statut"] = "processing"
-        problems.append("Commande 453615 : pas de batch")
-        assert c.post("/etiquettes", json={"premier_bac": "a11"}).json()["ok"] is False
-        assert not (tmp_path / "etiquettes_imprimees.json").exists()   # failed click: nothing marked
-        problems.clear()
+        labels[0] = SEED[:3] + ["#N/A"] + SEED[4:]   # a hole in the sheet: asked, never a stop
+        demande = c.post("/etiquettes", json={"premier_bac": "a11"}).json()
+        assert demande["ok"] is False and [d["champs"] for d in demande["completer"]] == [["batch"]]
+        assert "F5" in demande["problems"][0]   # a window opened before the Setup cannot ask: it is told to reload
+        assert "F5" not in " ".join(c.post("/etiquettes", json={"premier_bac": "a11", "page": 2}).json()["problems"])
+        page = c.get("/etiquettes")
+        assert page.headers["cache-control"] == "no-cache"   # a reopened window never runs yesterday's page
+        assert not (tmp_path / "etiquettes_imprimees.json").exists()   # asked: nothing marked
+        labels[0] = SEED
         ok = c.post("/etiquettes", json={"premier_bac": "a11"}).json()
         assert ok["ok"] is True and ok["site"] == "à vérifier" and "453999" in ok["avertissements"][0]
+        assert (ok["premier_bac"], ok["dernier_bac"]) == ("A11", "A12")   # Lukas: the last bin, "just to know"
         assert runs[-1] == ("A11", ["453614", "453615"])
+        # the click's dated copy and its journal lines meet: « Réimprimer une ancienne commande » sees it
+        f = c.get("/etiquettes/fichiers").json()["fichiers"]
+        assert [(x["export"], x["commandes"]) for x in f] == [("export.xlsx", 2)]
         again = c.post("/etiquettes", json={"premier_bac": "A13"}).json()
-        assert again["ok"] is False and "déjà" in again["problems"][0] and len(runs) == 2
+        assert again["ok"] is False and "déjà" in again["problems"][0] and len(runs) == 3
         info = c.get("/etiquettes/export").json()
         assert (info["version"], info["deja"], info["premier_bac"]) == ("A", 2, "A13")
+        assert info["dernier_utilise"] == "A12"   # shown beside « Premier bac »
         assert 0 <= info["age_min"] < 5   # the export was written moments ago: the page does not lock
         old = os.path.getmtime(tmp_path / "export.xlsx") - 45 * 60
         os.utime(tmp_path / "export.xlsx", (old, old))
         assert c.get("/etiquettes/export").json()["age_min"] >= 45   # past 30: the page locks until « Actualiser »
     journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
-    assert journal[0].startswith("date;export;commande") and len(journal) == 1 + 2 + 2 + 2
-    assert "annulée" in journal[1] and journal[-1].endswith(";à vérifier;fichier écrit")
+    assert journal[0].startswith("date;export;commande") and len(journal) == 1 + 2 + 2 + 2 + 2
+    assert "annulée" in journal[1] and "à compléter" in journal[3]
+    assert journal[-1].endswith(";à vérifier;fichier écrit")
+
+
+def test_labels_go_on_without_the_orders_the_shop_refuses_and_print_what_was_typed(tmp_path, monkeypatch):
+    """2026-10-06: nothing in the sheet or the shop stops the whole export any more. An order the
+    shop refuses is left out (never pasted, never noted: a new export makes it once corrected),
+    a field the sheet left empty is typed on the page and printed, and both are said and journaled."""
+    pytest.importorskip("fastapi")
+    import json
+    from fastapi.testclient import TestClient
+    from openpyxl import load_workbook
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    shop["annulees"] = {"453614"}
+    labels[0] = SEED[:3] + ["#N/A", "#N/A"] + SEED[5:]
+    cle = "SEED WEED - 10 GRAMMES"
+    with TestClient(api.app) as c:
+        refus = c.post("/etiquettes", json={"premier_bac": "A11"}).json()
+        assert refus["ecarter"] == ["453614"] and runs == []
+        sans = c.post("/etiquettes", json={"premier_bac": "A11", "sans": ["453614"]}).json()
+        assert runs == [("A11", ["453615"])]   # pasted without it
+        assert [(d["cle"], d["champs"]) for d in sans["completer"]] == [(cle, ["batch", "catégorie"])]
+        tout = c.post("/etiquettes", json={"premier_bac": "A11", "sans": ["453614", "453615"]}).json()
+        assert tout["ok"] is False and "écartées" in tout["problems"][0] and len(runs) == 1
+        ok = c.post("/etiquettes", json={"premier_bac": "A11", "sans": ["453614"],
+                                         "valeurs": {cle: {"batch": "4471", "catégorie": "Hydroponique"}}}).json()
+        assert ok["ok"] is True and ok["commandes"] == 1
+        dit = " ".join(ok["avertissements"])
+        assert "453614 écartée" in dit and "complété ici" in dit and "batch « 4471 »" in dit
+        etq = c.get("/etiquettes/apercu").json()["etiquettes"]
+        assert [(e["batch"], e["categorie"]) for e in etq] == [(4471, "Hydroponique")]
+        # « Recommencer » or a reload on the same file: the order left out is not « à préparer » again
+        info = c.get("/etiquettes/export").json()
+        assert (info["ecartees"], info["deja"], info["commandes"]) == (["453614"], 2, 2)
+    memo = json.loads((tmp_path / "etiquettes_imprimees.json").read_text(encoding="utf-8"))
+    assert set(memo["commandes"]) == {"453615"}   # the refused order comes back with a new export
+    ws = load_workbook(tmp_path / "out" / "EXPORT ETIQUETTE.xlsx").active
+    assert [c.value for c in ws[2]][3:7] == [4471, "Fleur", 1, "CBD hydro"]
+    journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert "batch « 4471 »" in journal[-1] and "fichier écrit" in journal[-1]
 
 
 def test_the_camera_ticks_the_parcel_once_every_bag_is_seen(tmp_path):
@@ -719,19 +1051,23 @@ def test_labels_that_disagree_with_the_order_tick_nothing(setup):
 def test_the_benchs_list_follows_jays_note_in_the_export():
     T = button.TABS
     feuille = Feuille({
-        T["paste"]: [["Order Number", "Order Status", "Order Date", "Customer Note", "Shipping Method Title"],
+        T["paste"]: [["Order Number", "Order Status", "Order Date", "Customer Note", "Shipping Method Title",
+                      "First Name (Billing)", "Last Name (Billing)", "First Name (Shipping)", "Last Name (Shipping)"],
                      ["453615", "processing", "", "Ajouter 10 g WHITE WIDOW V3 ; retirer 10 g SEED WEED.",
-                      "GLS Domicile"]],
+                      "GLS Domicile", "Paul", "Payeur", "Marie", "Curie"],
+                     ["453616", "processing", "", "", "GLS Domicile", "Jean", "Dupont", "", ""]],
         T["first_bin"]: [], T["active_bins"]: [], T["kdo"]: [], T["boxes"]: [],
         T["report"]: [["Emplacement"], ["", "", "sum"],
                       ["A11", "SEED WEED - 10 grammes", "2", "4429", "Fleur", "2", "CBD", "SEED WEED", "10"]],
-        T["order_bins"]: [["453615", "A11"]],
+        T["order_bins"]: [["453615", "A11"], ["453616", "A12"]],
         button.PRODUCT_DB_TAB: [["", "", "Type principal", "Type secondaire", "Nom produit", "DDM"],
                                 ["4471", "2", "Fleur", "CBD", "WHITE WIDOW V3", "DDM: 03/2028"]],
     })
-    [c] = commandes_de_la_feuille(feuille)
+    c, d = commandes_de_la_feuille(feuille)
     assert sorted(map(tuple, c["lignes"])) == [("SEED WEED", "10 g", False), ("WHITE WIDOW V3", "10 g", False)]
     assert c["attendu"] == 2 and c["note"].startswith("Ajouter 10 g WHITE WIDOW V3")
+    assert c["client"] == "Marie Curie"   # the name on the parcel: shipping before billing
+    assert d["e1"] == "453616" and d["client"] == "Jean Dupont"   # no shipping name: the billing one
 
 
 def test_a_note_written_after_the_export_is_a_red_band_and_the_count_follows(tmp_path, monkeypatch):
@@ -796,3 +1132,17 @@ def test_the_zebra_prints_one_label_per_bag(tmp_path, monkeypatch):
         a = c.get("/etiquettes/apercu").json()["etiquettes"]
     assert [(e["bac"], e["nom"]) for e in a] == [("A11", "SEED WEED"), ("A11", "SEED WEED"),
                                                  ("A12", "OLIVETTE AMNESIA")]
+
+
+def test_an_order_number_typed_on_the_laptop_says_its_bin(setup):
+    """2026-10-05: Jay's notes name orders (« 458298 Ajouter KDO1 »), the team works by bin. Typing
+    the order number + Entrée says its bin on both screens; nothing opens, nothing prints."""
+    p, *_ = setup
+    e = p.scan("453614")
+    assert e["mode"] == "scan" and e["flash"]["texte"] == "Commande 453614 → bac A12" and e["flash"]["info"]
+    assert p.scan("", alt="453615")["flash"]["texte"] == "Commande 453615 → bac A11"   # AZERTY number row
+    p.scan("A11")
+    e = p.scan("453614")                                    # a parcel open: it stays open
+    assert e["mode"] == "ouverte" and e["commande"]["e4"] == "A11" and "bac A12" in e["flash"]["texte"]
+    assert p.scan("999999")["flash"]["texte"] == "Commande 999999 : pas dans les bacs du jour"
+    assert p.scan("999999")["flash"]["info"] is False       # not found: the usual red

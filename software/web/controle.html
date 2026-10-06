@@ -52,6 +52,8 @@
   .cvide { flex:1; display:flex; align-items:center; justify-content:center; font-size:26px; color:var(--muted); }
   .cplein { flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 28px 14px; }
   .ctitre { display:flex; align-items:center; gap:14px; font-size:24px; font-weight:800; margin-bottom:6px; }
+  /* the bin, as on the packer's tablet (Lukas, 2026-10-05) */
+  .cbac { font-size:34px; font-weight:900; letter-spacing:1px; line-height:1; }
   .cpill { padding:4px 14px; border-radius:999px; background:var(--gris-bg); font-size:18px; font-weight:700; }
   .corrige { padding:4px 12px; border-radius:6px; background:var(--orange-bg); color:var(--orange);
              border:1px solid #fdba74; font-size:16px; font-weight:800; }
@@ -63,6 +65,12 @@
            background:rgba(17,24,39,.72); color:#fff; font-size:16px; font-weight:700; pointer-events:none; }
   .cbig img { width:100%; height:100%; object-fit:contain; display:block; }
   .cbig.petit { height:250px; }
+  /* two cameras (2026-10-04): the parcel, and the shipping label beside it */
+  .photos { display:flex; gap:10px; flex:none; }
+  .photos .cbig { flex:1; width:auto; }
+  .photos .cbig.etq { flex:0 0 38%; }
+  .quoi { position:absolute; left:10px; top:10px; padding:4px 10px; border-radius:8px;
+          background:rgba(17,24,39,.72); color:#fff; font-size:15px; font-weight:700; pointer-events:none; }
 
   .check { margin-top:8px; flex:1; min-height:0; overflow:auto; }
   .faites { display:flex; flex-wrap:wrap; gap:6px 8px; margin-bottom:4px; }
@@ -152,11 +160,15 @@
 
 <div class="cplein" id="plein" hidden>
   <div class="ctitre">
+    <span class="cbac" id="titre-bac"></span>
     <span id="titre-cmd"></span>
     <span class="cpill" id="titre-tr"></span>
     <span class="corrige" id="titre-corrige" hidden>Corrigé</span>
   </div>
-  <div class="cbig" id="photo" data-zoom="1"><span id="photo-vide">pas de photo</span></div>
+  <div class="photos">
+    <div class="cbig" id="photo" data-zoom="colis"><span id="photo-vide">pas de photo</span></div>
+    <div class="cbig etq" id="photo-etq" data-zoom="etq" hidden></div>
+  </div>
   <div class="check">
     <div class="faites" id="faites"></div>
     <div class="recap" id="recap" hidden><div class="rt">Vérifié</div></div>
@@ -268,10 +280,31 @@ function rendreEntete() {
   $("b-faits").textContent = "Contrôlés aujourd'hui : " + S.journal.length;
 }
 
-var photoAffichee = "", gardees = [];
+var photoAffichee = "", gardees = [], etqAffichee = "";
+// la photo de l'étiquette (2e caméra, 2026-10-04), à côté de celle du colis
+function rendreEtiquette(c, petit) {
+  var cadre = $("photo-etq");
+  cadre.classList.toggle("petit", petit);
+  cadre.hidden = !c.photo_etiquette && !c.etiquette_manque;
+  var cle = c.photo_etiquette || (c.etiquette_manque ? "manque:" + c.e1 : "");
+  if (cle === etqAffichee) return;
+  etqAffichee = cle;
+  vider(cadre);
+  if (!c.photo_etiquette) {   // the label camera gave nothing at this press: say it, never just hide it
+    if (c.etiquette_manque) cadre.appendChild(bout("span", null, "pas de photo de l'étiquette"));
+    return;
+  }
+  var img = document.createElement("img");
+  img.alt = "photo de l'étiquette d'expédition";
+  img.src = c.photo_etiquette;
+  cadre.appendChild(img);
+  cadre.appendChild(bout("span", "quoi", "Étiquette"));
+  cadre.appendChild(bout("span", "loupe", "🔍 Agrandir"));
+}
 function rendrePhoto(c, petit) {
   var cadre = $("photo");
   cadre.classList.toggle("petit", petit);
+  rendreEtiquette(c, petit);
   if ((c.photo || "") === photoAffichee) return;   // la même : ne pas la recharger toutes les 5 s
   photoAffichee = c.photo || "";
   vider(cadre);
@@ -281,7 +314,7 @@ function rendrePhoto(c, petit) {
   // la copie légère d'abord ; une fois affichée, l'original (le zoom) et la photo du colis
   // suivant se chargent en fond, pour qu'aucun des deux ne la fasse attendre (2026-09-26)
   img.onload = function () {
-    gardees = [c.photo_hd, S && S.suivante].filter(Boolean).map(function (u) {
+    gardees = [c.photo_hd, c.photo_etiquette_hd, S && S.suivante, S && S.suivante_etiquette].filter(Boolean).map(function (u) {
       var i = new Image(); i.src = u; return i;
     });
   };
@@ -344,7 +377,7 @@ function rendreTiroir() {
   if (S.en_erreur.length) {
     S.en_erreur.forEach(function (x) {
       var d = bout("div", "jl");
-      d.appendChild(bout("span", null, "Commande " + x.e1 + ", sac " + x.e2 + " : " + (x.e9 || "")));
+      d.appendChild(bout("span", null, (x.e4 ? x.e4 + " · " : "") + "Commande " + x.e1 + ", sac " + x.e2 + " : " + (x.e9 || "")));
       box.appendChild(d);
     });
   } else {
@@ -357,7 +390,7 @@ function rendreTiroir() {
   S.journal.forEach(function (j) {
     var d = bout("div", "jl");
     d.appendChild(bout("span", "h", j.h || ""));
-    d.appendChild(bout("span", null, "Commande " + j.e1 + " · " + j.e2));
+    d.appendChild(bout("span", null, (j.e4 ? j.e4 + " · " : "") + "Commande " + j.e1 + " · " + j.e2));
     d.appendChild(bout("span", "r " + (j.r === "OK" ? "ok" : "er"), j.r));
     if (j.note) d.appendChild(bout("span", "note", j.note));
     f.appendChild(d);
@@ -370,10 +403,11 @@ function rendre() {
   var c = S.colis;
   $("vide").hidden = !!c;
   $("plein").hidden = !c;
-  zoomPhoto.garder(c ? c.photo : null);   // le colis suivant ferme la photo du précédent
+  zoomPhoto.garder(c ? [c.photo, c.photo_etiquette] : null);   // le colis suivant ferme la photo du précédent
   if (!c) return;
 
   var list = c.etapes, e = S.etape, fini = e >= list.length;
+  $("titre-bac").textContent = c.e4 || "";
   $("titre-cmd").textContent = "Commande " + c.e1;
   $("titre-tr").textContent = c.e2;
   $("titre-corrige").hidden = !c.corrige;
@@ -411,8 +445,10 @@ function tiroir(ouvert) { $("tiroir").hidden = !ouvert; $("voile").hidden = !ouv
 document.addEventListener("click", function (ev) {
   if (ev.target.closest("[data-fermer]")) { tiroir(false); return; }
   if (ev.target.closest("[data-tiroir]")) { tiroir(true); return; }
-  if (ev.target.closest("[data-zoom]") && S && S.colis && S.colis.photo) {
-    zoomPhoto(S.colis.photo, S.colis.photo_hd);   // l'original est déjà préchargé : net tout de suite
+  var z = ev.target.closest("[data-zoom]");
+  if (z && S && S.colis && (z.dataset.zoom === "etq" ? S.colis.photo_etiquette : S.colis.photo)) {
+    if (z.dataset.zoom === "etq") zoomPhoto(S.colis.photo_etiquette, S.colis.photo_etiquette_hd);
+    else zoomPhoto(S.colis.photo, S.colis.photo_hd);   // l'original est déjà préchargé : net tout de suite
     return;
   }
   var b = ev.target.closest("button");

@@ -379,6 +379,13 @@ def test_reprint_reads_only_in_bin_order(route):
     assert state["jobs"][-1][1] == ["%PDF-101", "%PDF-103"]   # A11 before B11, whatever the click order
     r = c.post("/transporteur/imprimer", json={"commandes": ["102"], "creer": False}).json()
     assert r["ok"] is False and state["shop"].made == []     # not made yet: a reprint never books
+    # « Réimprimer une ancienne commande »: an order of an older export, after today's in bin order
+    state["shop"].booked |= {"457745"}
+    r = c.post("/transporteur/imprimer", json={"commandes": ["457745", "103", "101"], "creer": False}).json()
+    assert r["ok"] and state["shop"].made == []
+    assert state["jobs"][-1][1] == ["%PDF-101", "%PDF-103", "%PDF-457745"]
+    r = c.post("/transporteur/imprimer", json={"commandes": ["457746"], "creer": False}).json()
+    assert r["ok"] is False and state["shop"].made == []     # an old order never booked: still nothing booked
 
 
 def test_two_clicks_at_once_book_once(route):

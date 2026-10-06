@@ -2,7 +2,9 @@
  * CBDOO - Journal des colis. An Apps Script web app.
  *
  * The expedition station (software/cbdoo/journal.py) POSTs every finished parcel here: the photo
- * goes into a Drive folder (one sub-folder per day), one row goes into the carrier's tab. It runs
+ * goes into a Drive folder (one sub-folder per day), one row goes into the carrier's tab. Since
+ * 2026-10-05 the bench has a second camera on the shipping label: its photo goes beside the
+ * parcel's, "<order>_<bin>_etiquette.jpg", linked in the last column "Photo étiquette". It runs
  * as the Google account that deploys it, so photos use that account's storage: the station's robot
  * account has none (Google gives service accounts 0 bytes of Drive).
  *
@@ -23,16 +25,18 @@
  */
 
 const JETON = '__JETON__';   // the station's journal_jeton
+// "Photo étiquette" is LAST: added 2026-10-05, after the hidden Réf, so no existing row moves
 const ENTETES = ['Date', 'Heure', 'Commande', 'Bac', 'Transporteur', 'Statut', 'Produits',
-  'Articles', 'Cadeau', 'Photo', 'Photos prises', 'Raison', 'Contrôle', "Note d'erreur", 'Réf'];
-const LARGEURS = [90, 70, 85, 50, 100, 95, 300, 65, 60, 105, 95, 140, 90, 260, 60];
-const COL = {transporteur: 5, photo: 10, controle: 13, ref: 15};
+  'Articles', 'Cadeau', 'Photo', 'Photos prises', 'Raison', 'Contrôle', "Note d'erreur", 'Réf',
+  'Photo étiquette'];
+const LARGEURS = [90, 70, 85, 50, 100, 95, 300, 65, 60, 105, 95, 140, 90, 260, 60, 120];
+const COL = {transporteur: 5, photo: 10, controle: 13, ref: 15, etiquette: 16};
 const AUTRES = 'Autres';
 const ONGLETS = ['Colissimo', 'Chronopost', 'GLS', AUTRES];
 const COULEURS = {Colissimo: '#1d4ed8', Chronopost: '#b91c1c', GLS: '#ca8a04', Autres: '#6b7280'};
 // Bump when the tabs change: the next parcel rebuilds the sheet by itself. Deploying a new version
 // runs nothing, so a change that only lives in installer() never happens until someone clicks Run.
-const VERSION = 3;   // 3: a retake replaces the parcel's photo in Drive (2026-09-24)
+const VERSION = 4;   // 4: the shipping label's own photo, second camera (2026-10-05)
 
 function installer() {
   const props = PropertiesService.getScriptProperties();
@@ -84,7 +88,7 @@ function preparer(ss, nom) {
   // overwrites them, even when a parcel is validated again.
   sh.getRange('M2:M').setDataValidation(SpreadsheetApp.newDataValidation()
     .requireValueInList(['OK', 'Erreur', 'Corrigé'], true).build());
-  const lignes = sh.getRange('A2:O');
+  const lignes = sh.getRange('A2:P');
   sh.setConditionalFormatRules([
     regle('=$M2="Erreur"', '#fde2e2', lignes),
     regle('=$M2="OK"', '#e3f4ea', lignes),
@@ -167,37 +171,38 @@ function ecrire(e) {
     // the same ref again (a resend, the parcel validated again, a retake) updates its row; a row
     // deleted by hand is simply written again
     const trouve = chercher(sh, d.ref);
-    let lien = '';
-    if (d.photo) {
+    const lienDe = function (col) {   // the link a cell of this parcel's row holds now
+      const rt = trouve ? sh.getRange(trouve.getRow(), col).getRichTextValue() : null;
+      return rt ? rt.getLinkUrl() : null;
+    };
+    let lien = '', lienEtq = '';
+    if (d.photo || d.photo_etiquette) {
       const racine = DriveApp.getFolderById(props.getProperty('DOSSIER'));
       const jours = racine.getFoldersByName(d.date);
       const jour = jours.hasNext() ? jours.next() : racine.createFolder(d.date);
-      const nomPhoto = d.commande + '_' + d.bac + '.jpg';
-      // One photo per parcel in Drive: a retake (the first was not sharp enough, 2026-09-24) or a
-      // resend replaces it. The old files are the same name in the day's folder, plus whatever the
-      // row still links to; they go to the Drive trash (30 days), only after the new one is saved.
-      const vieux = [];
-      const memes = jour.getFilesByName(nomPhoto);
-      while (memes.hasNext()) vieux.push(memes.next());
-      const ancienLien = trouve ? sh.getRange(trouve.getRow(), COL.photo).getRichTextValue().getLinkUrl() : null;
-      const ancienId = ancienLien && (ancienLien.match(/[-\w]{25,}/) || [])[0];
-      const neuf = jour.createFile(Utilities.newBlob(Utilities.base64Decode(d.photo), 'image/jpeg', nomPhoto));
-      lien = neuf.getUrl();
-      vieux.forEach(function (f) { f.setTrashed(true); });
-      if (ancienId && ancienId !== neuf.getId() && !vieux.some(function (f) { return f.getId() === ancienId; })) {
-        try { DriveApp.getFileById(ancienId).setTrashed(true); } catch (err) { /* already gone */ }
+      if (d.photo) lien = deposer(jour, d.commande + '_' + d.bac + '.jpg', d.photo, lienDe(COL.photo));
+      if (d.photo_etiquette) {
+        lienEtq = deposer(jour, d.commande + '_' + d.bac + '_etiquette.jpg', d.photo_etiquette, lienDe(COL.etiquette));
       }
     }
+    // a new parcel photo without its label (retaken with one camera): the old label photo was the
+    // previous press's, it goes to the trash with it
+    if (d.photo && !d.photo_etiquette) jeter(lienDe(COL.etiquette));
     const r = trouve ? trouve.getRow() : sh.getLastRow() + 1;
     const garde = trouve ? sh.getRange(r, COL.controle, 1, 2).getValues()[0] : ['', ''];
     // the control station sends its verdict; anything else keeps what the row already had
     const ctrl = d.controle ? [d.controle, d.note_erreur || ''] : garde;
     sh.getRange(r, 1, 1, ENTETES.length).setValues([[
       d.date, d.heure, d.commande, d.bac, d.transporteur, d.statut, d.produits, d.articles,
-      d.cadeau ? 'oui' : '', '', d.photos_prises || '', d.raison || '', ctrl[0], ctrl[1], d.ref]]);
+      d.cadeau ? 'oui' : '', '', d.photos_prises || '', d.raison || '', ctrl[0], ctrl[1], d.ref,
+      d.etiquette_manque ? 'pas de photo' : '']]);
     if (lien) {
       sh.getRange(r, COL.photo).setRichTextValue(
         SpreadsheetApp.newRichTextValue().setText('Voir la photo').setLinkUrl(lien).build());
+    }
+    if (lienEtq) {
+      sh.getRange(r, COL.etiquette).setRichTextValue(
+        SpreadsheetApp.newRichTextValue().setText("Voir l'étiquette").setLinkUrl(lienEtq).build());
     }
     // a parcel that changed carrier between two sends would leave a twin behind: one ref, one row
     ONGLETS.forEach(function (autre) {
@@ -209,6 +214,26 @@ function ecrire(e) {
   } finally {
     verrou.releaseLock();
   }
+}
+
+/** One photo of a parcel in Drive: a retake (the first was not sharp enough, 2026-09-24) or a
+ *  resend replaces it. The old files are the same name in the day's folder, plus whatever the row
+ *  still links to; they go to the Drive trash (30 days), only after the new one is saved. */
+function deposer(jour, nom, base64, ancienLien) {
+  const vieux = [];
+  const memes = jour.getFilesByName(nom);
+  while (memes.hasNext()) vieux.push(memes.next());
+  const neuf = jour.createFile(Utilities.newBlob(Utilities.base64Decode(base64), 'image/jpeg', nom));
+  vieux.forEach(function (f) { f.setTrashed(true); });
+  const ancienId = ancienLien && (ancienLien.match(/[-\w]{25,}/) || [])[0];
+  if (ancienId && !vieux.some(function (f) { return f.getId() === ancienId; })) jeter(ancienLien, neuf.getId());
+  return neuf.getUrl();
+}
+
+function jeter(lien, sauf) {
+  const id = lien && (lien.match(/[-\w]{25,}/) || [])[0];
+  if (!id || id === sauf) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (err) { /* already gone */ }
 }
 
 function reponse(o) {

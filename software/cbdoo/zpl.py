@@ -22,7 +22,7 @@ import socket
 import sys
 from dataclasses import dataclass
 
-DPI = 300                     # ZD421t 300 dpi — required if fine legal text goes on the front
+DPI = 300                     # ZD421t 300 dpi: required if fine legal text goes on the front
 MM = DPI / 25.4               # dots per mm
 
 
@@ -32,7 +32,7 @@ def mm(v: float) -> int:
 
 @dataclass(frozen=True)
 class LabelStock:
-    """Physical label geometry. PLACEHOLDER — measure the real roll before production."""
+    """Physical label geometry. PLACEHOLDER: measure the real roll before production."""
 
     width_mm: float = 100.0
     height_mm: float = 60.0
@@ -61,7 +61,7 @@ def build_label(
     """Render one front label as a ZPL string.
 
     `location` is the warehouse pick location, printed large because it is what the
-    operator's eye lands on — the QR is for machines, the big text is for people.
+    operator's eye lands on. The QR is for machines, the big text is for people.
     """
     w, h = mm(stock.width_mm), mm(stock.height_mm)
     qr_x, qr_y = w - mm(22), mm(4)
@@ -322,6 +322,10 @@ def windows_printers() -> list[str]:
 
 EQUIPE_IMPRIMANTE = ("etiquette", "cbdoo")   # "ZDesigner ETIQUETTE CBDOO", with or without É/s
 DOYPACK = (74.0, 58.0)                       # ZebraDesigner > Propriétés de l'étiquette
+# (right, down) mm: the bench Zebra printed everything ~3 mm left of the pre-printed design, name
+# and "Hydroponique" left of the stock's centred "THC < 0,2%", the batch over the H of "BATCH"
+# (Saad's photo, 2026-10-04). The étiquettes page can change it (/etiquettes/reglages).
+DECALAGE_SACHETS_MM = (3.0, 0.0)
 EQUIPE_DPI = 203
 # Each field as ZebraDesigner has it: font file (C:\Windows\Fonts), variation, size in pt,
 # "Gras", "Adaptation de la police" (width), anchor point, X and Y in mm of that anchor.
@@ -419,13 +423,20 @@ def _police(nom: str, pt: float, dpi: int, variation: str | None = None):
     return f
 
 
-def image_sachet(e: dict, dpi: int = EQUIPE_DPI):
+MARGE_MM = 1.0   # no ink closer than this to the label's edge
+
+
+def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float] = (0.0, 0.0)):
     """One doypack label as a 1-bit PIL image, black = printed. Each field is drawn on its own
     line box (ascent + descent, which is ZebraDesigner's box height), squeezed to its width,
-    then placed by its anchor. A field wider than the label is narrowed to fit, never cut."""
+    then placed by its anchor. A field wider than the label is narrowed to fit, never cut:
+    "fit" is what lands ON the label once the job shifts the image by decalage_mm, so the bench's
+    3 mm to the right no longer pushes a long name's end off it (2026-10-06, "DRIZZLE IN DAI")."""
     from PIL import Image, ImageDraw
     d = dpi / 25.4
     W, H = round(DOYPACK[0] * d), round(DOYPACK[1] * d)
+    dx = decalage_mm[0] * d
+    gauche, droite = round(max(0, -dx) + MARGE_MM * d), round(min(W, W - dx) - MARGE_MM * d)
     img = Image.new("L", (W, H), 0)                        # 0 = blank, 255 = ink
     for nom, c in CHAMPS.items():
         txt = _champ(nom, e.get(nom))
@@ -437,10 +448,10 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI):
         champ = Image.new("L", (round(f.getlength(txt)) + 2 * epais + 1, haut + bas + 2 * epais), 0)
         ImageDraw.Draw(champ).text((epais, epais), txt, font=f, fill=255,
                                    stroke_width=epais, stroke_fill=255)
-        large = min(max(1, round(champ.width * c["largeur"])), W)
+        large = min(max(1, round(champ.width * c["largeur"])), droite - gauche)
         champ = champ.resize((large, champ.height))
         x = c["x"] * d - (large if c["ancre"] == "droite" else large / 2)
-        x = min(max(0, round(x)), W - large)
+        x = min(max(gauche, round(x)), droite - large)
         encre = champ.point(lambda v: 255 if v >= 128 else 0)
         img.paste(255, (x, round(c["y"] * d - champ.height / 2)), encre)
     return img.point(lambda v: 0 if v else 255).convert("1")
@@ -468,7 +479,7 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
             raise ValueError(f"QR {qr!r} is over {QR_MAX} characters: the code would shrink")
         job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
                 f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
-                f"^PR{vitesse}", _graphique(image_sachet(e, dpi))]
+                f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
         if qr:
             mag = max(1, round(10 * d / 21))                 # a 10 mm code
             x, y = (round(v * d - 21 * mag / 2) for v in QR_CENTRE)

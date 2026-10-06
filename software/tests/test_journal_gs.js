@@ -12,7 +12,7 @@ const path = require('path');
 const vm = require('vm');
 
 const JETON = 'secret-de-test';
-const ENTETES = 15;
+const ENTETES = 16;   // 16: « Photo étiquette », last (2026-10-05)
 
 // any method we did not need returns the object itself, so preparer()'s formatting chains work
 const chainable = (obj) => {
@@ -44,6 +44,8 @@ function fakeSheet(nom, lignes) {
           return plage;
         },
         copyTo: (dest) => dest.setValues(plage.getValues()),
+        setRichTextValue(v) { while (rows.length < r) rows.push(new Array(ENTETES).fill('')); rows[r - 1][c - 1] = v; return plage; },
+        getRichTextValue() { const v = (rows[r - 1] || [])[c - 1]; return v && v.url ? {getLinkUrl: () => v.url} : null; },
         createTextFinder(texte) {
           return chainable({
             findNext() {
@@ -61,7 +63,28 @@ function fakeSheet(nom, lignes) {
   return sh;
 }
 
-function harnais(onglets) {
+// Drive as a dict of files: ids long enough for the script's link parser, trash is a flag
+function fakeDrive() {
+  const fichiers = {};
+  let n = 0;
+  const fichier = (nom, octets) => {
+    const id = 'f'.repeat(24) + (++n), f = {id, nom, octets, jete: false};
+    f.api = {getId: () => id, getUrl: () => 'https://drive.google.com/file/d/' + id + '/view', setTrashed: (b) => { f.jete = b; }};
+    return (fichiers[id] = f);
+  };
+  const iter = (xs) => { let i = 0; return {hasNext: () => i < xs.length, next: () => xs[i++]}; };
+  const dossiers = {};
+  const dossier = (nom) => (dossiers[nom] = dossiers[nom] || {
+    getFoldersByName: (d) => iter(dossiers['jour:' + d] ? [dossiers['jour:' + d]] : []),
+    createFolder: (d) => dossier('jour:' + d),
+    getFilesByName: (x) => iter(Object.values(fichiers).filter((f) => f.nom === x && !f.jete && f.dossier === nom).map((f) => f.api)),
+    createFile: (blob) => { const f = fichier(blob.nom, blob.octets); f.dossier = nom; return f.api; },
+  });
+  return {fichiers, DriveApp: {getFolderById: () => dossier('racine'), getFileById: (id) => fichiers[id].api},
+          Utilities: {base64Decode: (b) => b, newBlob: (octets, type, nom) => ({octets, nom})}};
+}
+
+function harnais(onglets, drive) {
   onglets = onglets || {};
   const proprietes = {FEUILLE: 'f', DOSSIER: 'd', RACINE: 'r'};
   const ss = chainable({
@@ -77,11 +100,14 @@ function harnais(onglets) {
       setProperty: (k, v) => { proprietes[k] = v; },
       setProperties: (o) => Object.assign(proprietes, o),
     })},
-    SpreadsheetApp: chainable({openById: () => ss}),
-    DriveApp: chainable({}),
+    SpreadsheetApp: chainable({openById: () => ss, newRichTextValue: () => {
+      const v = {}; const b = {setText: (t) => { v.text = t; return b; }, setLinkUrl: (u) => { v.url = u; return b; }, build: () => v};
+      return b;
+    }}),
+    DriveApp: drive ? drive.DriveApp : chainable({}),
     LockService: {getScriptLock: () => ({waitLock: () => {}, releaseLock: () => {}})},
     ContentService: chainable({createTextOutput: (t) => chainable({texte: t})}),
-    Utilities: chainable({}),
+    Utilities: drive ? drive.Utilities : chainable({}),
     Logger: {log: () => {}},
   };
   const code = fs.readFileSync(path.join(__dirname, '..', 'google', 'journal_colis.gs'), 'utf8')
@@ -179,7 +205,7 @@ const lignes = (sh) => sh.rows.length - 1;
 {
   const {api} = harnais();
   const g = lu(api.doGet());
-  assert.strictEqual(g.version, 3);
+  assert.strictEqual(g.version, 4);
   assert.strictEqual(g.feuille, 0);
   assert.strictEqual(g.pret, true);
   // et si le fichier colle est celui du depot, le secret manque : la page le dit
@@ -204,6 +230,26 @@ const lignes = (sh) => sh.rows.length - 1;
 
   api.ecrire(colis({controle: 'OK', note_erreur: ''}));
   assert.deepStrictEqual(sh.rows[1].slice(12, 14), ['OK', '']);
+}
+
+// two cameras (2026-10-05): the parcel and its shipping label, two files, two links; a retake replaces
+// both; a new parcel photo without a label drops the old label; a label camera that failed says so
+{
+  const drive = fakeDrive();
+  const {api, onglets} = harnais({}, drive);
+  const rep = lu(api.ecrire(colis({photo: 'COLIS1', photo_etiquette: 'ETQ1'})));
+  assert.ok(rep.ok);
+  const ligne = () => onglets.GLS.rows[1];
+  const vivants = () => Object.values(drive.fichiers).filter((f) => !f.jete).map((f) => f.nom + '=' + f.octets).sort();
+  assert.deepStrictEqual(vivants(), ['453615_A11.jpg=COLIS1', '453615_A11_etiquette.jpg=ETQ1']);
+  assert.strictEqual(ligne()[9].text, 'Voir la photo');
+  assert.strictEqual(ligne()[15].text, "Voir l'étiquette");
+  api.ecrire(colis({photo: 'COLIS2', photo_etiquette: 'ETQ2', photos_prises: 2}));   // a retake
+  assert.deepStrictEqual(vivants(), ['453615_A11.jpg=COLIS2', '453615_A11_etiquette.jpg=ETQ2']);
+  assert.strictEqual(lignes(onglets.GLS), 1);
+  api.ecrire(colis({photo: 'COLIS3', photos_prises: 3, etiquette_manque: true}));      // label camera failed
+  assert.deepStrictEqual(vivants(), ['453615_A11.jpg=COLIS3']);
+  assert.strictEqual(ligne()[15], 'pas de photo');
 }
 
 console.log('journal_colis.gs: ALL PASS');

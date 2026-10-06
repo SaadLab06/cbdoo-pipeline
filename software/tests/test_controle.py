@@ -22,14 +22,14 @@ class Clock:
         return self.t
 
 
-def order(e1, e4, lignes, e2="GLS"):
-    return {"e1": e1, "e2": e2, "e4": e4, "lignes": [[n, v, False] for n, v in lignes]}
+def order(e1, e4, lignes, e2="GLS", client=""):
+    return {"e1": e1, "e2": e2, "e4": e4, "lignes": [[n, v, False] for n, v in lignes], "client": client}
 
 
 @pytest.fixture
 def setup(tmp_path):
     clock = Clock()
-    sheet = {"orders": [order("453615", "A11", [("SEED WEED", "10 g"), ("SEED WEED", "10 g")]),
+    sheet = {"orders": [order("453615", "A11", [("SEED WEED", "10 g"), ("SEED WEED", "10 g")], client="Marie Curie"),
                         order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")], e2="Chronopost")]}
     p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos",
               source=lambda: sheet["orders"], now=clock)
@@ -66,6 +66,16 @@ def test_un_colis_valide_arrive_chez_elle_avec_sa_photo(setup):
     assert [s["n"] for s in e["colis"]["etapes"][3:]] == ["1 sur 2", "2 sur 2"]
 
 
+def test_sa_reponse_ne_compte_que_sur_le_colis_qu_elle_a_parcouru(setup):
+    """Un clic en route quand le colis de tête change (un colis de test supprimé) : « Erreur » sans
+    son panneau rouge, ou « Valider » avant le récapitulatif, ne marquent rien (revue 2026-10-04)."""
+    p, *_ = setup
+    emballer(p, "A11")
+    p.ctrl_repondre(ERREUR)
+    p.ctrl_repondre(OK)
+    assert p._row("453615")["e8"] is None and p.controle_etat()["colis"]["e1"] == "453615"
+
+
 def test_elle_coche_jusqu_au_bout_puis_valide(setup):
     p, *_ = setup
     emballer(p, "A11")
@@ -95,7 +105,8 @@ def test_une_erreur_sur_un_produit_renvoie_le_colis_au_poste(setup):
     assert row["e8"] == ERREUR and row["e9"] == "SEED WEED 10 g : sachet abîmé"
     assert e["colis"] is None and [x["e1"] for x in e["en_erreur"]] == ["453615"]
     # la bande rouge est sur la tablette
-    assert p.etat()["bandes"] == [{"e1": "453615", "e9": "SEED WEED 10 g : sachet abîmé"}]
+    assert p.etat()["bandes"] == [{"e1": "453615", "e4": "A11", "client": "Marie Curie",
+                                   "e9": "SEED WEED 10 g : sachet abîmé"}]
 
 
 def test_annuler_l_erreur_laisse_la_checklist_ou_elle_etait(setup):
@@ -226,7 +237,7 @@ def test_le_controle_par_http(tmp_path):
         c.post("/poste/valider")
 
         e = c.get("/controle/etat").json()
-        assert e["attente"] == 1 and e["colis"]["e1"] == "453615"
+        assert e["attente"] == 1 and e["colis"]["e1"] == "453615" and e["colis"]["e4"] == "A11"   # her bin
         assert c.get(e["colis"]["photo"]).status_code == 200   # elle charge la photo par le réseau
 
         assert c.post("/controle/cocher").json()["etape"] == 1

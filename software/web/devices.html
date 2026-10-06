@@ -87,8 +87,12 @@
 <div class="check" id="c-cam">
   <div class="title">4. Caméra <span class="badge">…</span></div>
   <div class="note" id="n-cam"></div>
-  <div style="margin:.4rem 0">Caméra du poste : <select id="cam-choix"></select></div>
+  <div style="margin:.4rem 0">Caméra du poste (colis) : <select id="cam-choix"></select></div>
   <video id="cam" autoplay muted playsinline hidden></video>
+  <div style="margin:.4rem 0">Caméra de l'étiquette d'expédition : <select id="cam2-choix"></select>
+    <button id="cam2-test" hidden>Tester la caméra de l'étiquette</button></div>
+  <div class="note" id="cam2-note"></div>
+  <video id="cam2" autoplay muted playsinline hidden></video>
   <div class="fix" id="f-cam" hidden></div>
 </div>
 
@@ -114,6 +118,14 @@
   <button id="btn-save-printer">Enregistrer</button>
   <button id="btn-test-printer">Imprimer une étiquette de test</button>
   <div class="fix" id="f-printer" hidden></div>
+</div>
+
+<div class="check" id="tests">
+  <div class="title">8. Colis de test</div>
+  <div class="note">Les colis terminés aujourd'hui sur ce poste. « Supprimer » enlève un colis de test du poste
+    (photos comprises). S'il est encore dans la feuille, il revient comme commande à préparer.</div>
+  <div class="note" id="tests-liste"></div>
+  <div class="note" id="tests-res"></div>
 </div>
 
 </main>
@@ -227,6 +239,76 @@ $("#cam-choix").onchange = e => {
   try { localStorage.setItem(CAM, e.target.value); } catch (err) { /* private window */ }
   location.reload();
 };
+// The shipping-label camera (2026-10-04): the pedal takes it with the parcel one, by id.
+const CAM2 = "cbdoo.camera_etiquette";
+function cam2Gardee() { try { return localStorage.getItem(CAM2) || ""; } catch (e) { return ""; } }
+async function listerCameras2() {
+  const sel = $("#cam2-choix"), actuelle = cam2Gardee(), cams = (await navigator.mediaDevices.enumerateDevices())
+    .filter(d => d.kind === "videoinput");
+  sel.textContent = "";
+  const aucune = document.createElement("option");
+  aucune.value = ""; aucune.textContent = "(aucune : une seule photo)";
+  sel.append(aucune);
+  cams.forEach((d, i) => {
+    const o = document.createElement("option");
+    o.value = d.deviceId; o.textContent = d.label || "Caméra " + (i + 1);
+    o.selected = d.deviceId === actuelle;
+    sel.append(o);
+  });
+  if (actuelle && actuelle === camGardee()) {
+    $("#cam2-note").textContent = "C'est la même que la caméra du colis : choisissez l'autre.";
+  } else if (actuelle) {
+    // the bench never streams both cameras together (one USB bandwidth, 2026-10-04): neither does this page
+    $("#cam2-note").textContent = "Au poste : 1er appui sur la pédale = photo du colis, 2e appui = photo de l'étiquette (une caméra à la fois). Pour la cadrer : « Tester la caméra de l'étiquette ».";
+    $("#cam2-test").hidden = false;
+  }
+}
+$("#cam2-test").onclick = () => {
+  const actuelle = cam2Gardee(), c1 = $("#cam").srcObject;
+  if (c1) c1.getTracks().forEach(t => t.stop());   // the parcel camera off first, as at the press
+  $("#cam").srcObject = null;
+  $("#cam2-test").disabled = true;
+  {
+    // as the bench: a refused label camera is asked again with a lighter stream (one USB hub, 2026-10-04)
+    const formats = [{width: {ideal: 3840}, height: {ideal: 2160}},
+                     {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {max: 15}},
+                     {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {max: 10}}];
+    const essayer = async () => {
+      let derniere;
+      for (const f of formats) {
+        try { return await navigator.mediaDevices.getUserMedia({video: {deviceId: {exact: actuelle}, ...f}}); }
+        catch (e) { derniere = e; if (e.name !== "NotReadableError" && e.name !== "AbortError") break; }
+      }
+      throw derniere;
+    };
+    essayer()
+      .then(s => {
+        const v = $("#cam2");
+        v.srcObject = s; v.hidden = false;
+        v.onloadedmetadata = async () => {
+          // both sizes said: the bench keeps the bigger of the photo and the video frame
+          let photo = "photo = image vidéo";
+          try {
+            const cap = await new ImageCapture(s.getVideoTracks()[0]).getPhotoCapabilities();
+            photo = "photo : " + cap.imageWidth.max + " × " + cap.imageHeight.max + " px";
+          } catch (e) { /* no stills on this camera: the bench takes the video frame */ }
+          $("#cam2-note").textContent = "Flux actif : " + v.videoWidth + " × " + v.videoHeight + " px, " + photo
+            + " (le poste garde la plus grande). Cadrez l'étiquette d'expédition. "
+            + "La caméra du colis est coupée pendant ce test : rechargez la page pour la revoir.";
+        };
+      })
+      .catch(e => { $("#cam2-note").textContent = e.name === "OverconstrainedError"
+        ? "Caméra de l'étiquette débranchée : branchez-la, puis rechargez la page."
+        : e.name === "NotReadableError"
+          ? "Caméra de l'étiquette refusée par Windows (NotReadableError) : fermez le poste et toute appli caméra, "
+            + "puis branchez-la sur un autre port USB du portable (pas le même hub que la caméra du colis), et rechargez."
+          : "Caméra de l'étiquette refusée : " + e.name; });
+  }
+};
+$("#cam2-choix").onchange = e => {
+  try { localStorage.setItem(CAM2, e.target.value); } catch (err) { /* private window */ }
+  location.reload();
+};
 const idCam = camGardee();
 navigator.mediaDevices?.getUserMedia({video:{...(idCam ? {deviceId:{exact:idCam}} : {}),
                                              width:{ideal:3840}, height:{ideal:2160}}})
@@ -236,6 +318,7 @@ navigator.mediaDevices?.getUserMedia({video:{...(idCam ? {deviceId:{exact:idCam}
     const id = s.getVideoTracks()[0].getSettings().deviceId;
     try { localStorage.setItem(CAM, id); } catch (e) { /* private window */ }
     listerCameras(id);
+    listerCameras2();
     v.onloadedmetadata = async () => {
       let photo = "photo = image vidéo";
       try {
@@ -243,7 +326,8 @@ navigator.mediaDevices?.getUserMedia({video:{...(idCam ? {deviceId:{exact:idCam}
         photo = "photo : " + cap.imageWidth.max + " × " + cap.imageHeight.max + " px";
       } catch (e) { /* no stills on this camera: the pedal sends the video frame */ }
       mark("cam", "ok", "Flux actif : " + v.videoWidth + " × " + v.videoHeight + " px, " + photo + ". "
-        + "Cadrez le tapis, objectif à 650 mm au-dessus du plan de travail.");
+        + "Cadrez le tapis, objectif à 650 mm au-dessus du plan de travail. "
+        + "Fermez cette page avant d'utiliser le poste : une caméra ne sert qu'une fenêtre à la fois.");
     };
   })
   .catch(err => err.name === "OverconstrainedError"
@@ -332,4 +416,35 @@ $("#btn-test-printer").onclick = async () => {
 };
 
 loadPrinter();
+
+// 8. Test parcels (Saad, 2026-10-04): taken off the bench here, no PowerShell on the laptop.
+async function colisTest() {
+  const box = $("#tests-liste");
+  try {
+    const r = await (await fetch("/poste/termines")).json();
+    box.textContent = r.colis.length ? "" : "Aucun colis terminé aujourd'hui.";
+    for (const c of r.colis) {
+      const d = document.createElement("div"), b = document.createElement("button");
+      d.textContent = "Commande " + c.e1 + " · bac " + c.e4 + " · " + c.e2 + " · " + (c.e7 || "").slice(11, 16)
+        + (c.e8 ? " · contrôle " + c.e8 : "") + " ";
+      b.textContent = "Supprimer";
+      b.onclick = async () => {
+        if (!confirm("Supprimer le colis " + c.e1 + " du poste (photos comprises) ? À faire seulement pour un colis de test.")) return;
+        b.disabled = true;
+        try {
+          const x = await (await fetch("/poste/supprimer", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                             body: JSON.stringify({e1: c.e1})})).json();
+          $("#tests-res").textContent = x.ok
+            ? "Colis " + x.e1 + " supprimé du poste." + (x.journal_envoye
+              ? " Il était déjà dans « CBDOO - Journal des colis » : supprimez sa ligne et sa photo à la main." : "")
+            : x.probleme;
+        } catch (e) { $("#tests-res").textContent = "Le poste ne répond pas : " + e.message; }
+        colisTest();
+      };
+      d.append(b);
+      box.append(d);
+    }
+  } catch (e) { box.textContent = "Le poste ne répond pas : " + e.message; }
+}
+colisTest();
 </script>

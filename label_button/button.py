@@ -50,9 +50,19 @@ EXPORT_WIDTH = 44  # A:AR, the WooCommerce export the paste tab holds
 LABEL_WIDTH = 10   # A:J of "Report - Liste etiquettes"
 HEADER_WIDTH = 13  # A1:M1: the team's file keeps L1:M1, "Dernier emplacement utilisé :" and the last bin
 MISSING = {"", "#N/A", "#REF!", "#VALUE!", "#ERROR!", "#NAME?", "#DIV/0!"}
-CHECKED = [(0, "bac"), (1, "produit"), (2, "quantité"), (3, "batch"), (4, "catégorie"),
-           (7, "nom produit"), (8, "poids")]
-CHECKED_BOX = [(0, "bac"), (1, "produit"), (2, "quantité"), (7, "nom produit")]  # a box's own label has no batch
+# What a label must carry; when the sheet leaves one empty the operator types it on the page
+# instead of the whole export stopping (Saad, 2026-10-06: one product missing from the base
+# blocked every order). Never typed: the bin (the bench finds an order by the sheet's bin, a typed
+# one sends the bags to a bin it does not know) and the quantity (the bench counts the sheet's: a
+# missing one is 1 bag on both sides). "Produit report" is not printed.
+A_TAPER = [(3, "batch"), (4, "catégorie"), (7, "nom produit"), (8, "poids")]
+A_TAPER_BOX = [(7, "nom produit")]  # a box's own label has no batch
+# The category is picked as the sheet's type and stored as the pair the real rows carry, so it
+# prints in Lukas's words (type_label) and sorts with its family (_category). Other words print as typed.
+CATEGORIES = {"RESINE": ("Résine", "CBD"), "FLEUR CBD": ("Fleur", "CBD"),
+              "HYDROPONIQUE": ("Fleur", "CBD hydro"), "AAAA+": ("AAAA+", "CBD"),
+              "SMALL BUD": ("Fleur", "CBD Small")}
+LONGUEUR = {"batch": 6, "catégorie": 20, "nom produit": 40, "poids": 5}   # what fits its box on the label
 # Codes typed after the bin in the team's EXPORT ÉTIQUETTE of 2026-09-14 (C26.BSD). Other boxes get
 # their initials until Lukas gives the list; config.json "box_suffixes" wins over both.
 BOX_CODES = {"BOX SMALL BUD DÉCOUVERTE": "BSD", "BOX WENEED 5g": "BWN", "BOX WENEED 20g": "BWN"}
@@ -68,6 +78,13 @@ RESULT_RANGES = [("report", "A1:M"),("kdo", "A6:I"), ("boxes", "A1:I"), ("order_
 
 class LabelError(Exception):
     """A reason to stop before anything is produced, worded for the operator."""
+
+
+class BoxTitle(list):
+    """A box's own label (C26.BSD, the box's name): asked without batch, it has none. A bag of
+    the box with its batch missing must still be asked, so no "no batch = title" guess.
+    .titre is the box's catalogue title (ContenuBox column A)."""
+    titre = ""
 
 
 def cell_text(v) -> str:
@@ -159,9 +176,11 @@ def _export_value(v):
         return v.strftime("%Y-%m-%d %H:%M:%S")
     if isinstance(v, float) and v.is_integer():
         return int(v)
-    if isinstance(v, str) and v.startswith(("=", "+", "@")):
-        # the sheet would read these as formulas (a phone "+32..." becomes "=+32..."): text
-        # a customer typed must never run as a formula in the team's sheet
+    if isinstance(v, str) and (v.startswith(("=", "+", "@"))
+                               or v.startswith("-") and not re.fullmatch(r"-[\d\s.,]*", v)):
+        # the sheet would read these as formulas (a phone "+32..." becomes "=+32...", a note
+        # "- KDO1: 2g ..." becomes #ERROR! and its gift is lost): text a customer typed must never
+        # run as a formula in the team's sheet. A negative number stays a number.
         return "'" + v
     return v if isinstance(v, (int, float, str)) else str(v)
 
@@ -356,6 +375,9 @@ def read_results(sheet, tabs) -> dict:
     return dict(zip((k for k, _ in RESULT_RANGES), values))
 
 
+STABLE_SANS_BAC = 7   # equal reads in a row after the first (~30 s at 4 s) before an unbinned order is believed
+
+
 def wait_for_sheet(sheet, tabs, orders, first_bin, timeout=120.0, pause=4.0,
                    sleep=time.sleep, now=time.monotonic) -> dict:
     """Read until the sheet has taken the pasted export into account and stopped moving.
@@ -363,18 +385,22 @@ def wait_for_sheet(sheet, tabs, orders, first_bin, timeout=120.0, pause=4.0,
     Taken into account: every order it gave a bin is one of the orders pasted (yesterday's
     orders are gone), and the first order has the first bin typed (the same export clicked
     again with another first bin shows the same orders with the old bins until the sheet
-    recalculates). Stopped moving: two reads in a row give the same result. An order the
-    sheet has not binned yet is caught afterwards as a problem, so a read taken too early
-    blocks the labels instead of producing a short list."""
-    deadline, last = now() + timeout, None
+    recalculates). Stopped moving: two reads in a row give the same result; while a pasted
+    order still has no bin, the sheet may still be binning, so the result must hold
+    STABLE_SANS_BAC reads (~30 s) first. An order still unbinned then is a warning (run()),
+    no longer a stop (2026-10-06), so a read taken too early must not get that far."""
+    deadline, last, same = now() + timeout, None, 0
     while True:
         snap = read_results(sheet, tabs)
         binned = {r[0] for r in snap["order_bins"] if r and r[0]}
         bins = {r[1].replace(GIFT, "") for r in snap["order_bins"] if len(r) > 1}
         fresh = bool(binned) and binned <= orders and first_bin in bins
-        if fresh and snap == last:
+        same = same + 1 if fresh and snap == last else 0
+        if same >= (1 if binned >= orders else STABLE_SANS_BAC):
             return snap
         if now() >= deadline:
+            if same:   # stable at last, an order the sheet will not bin: run() names it
+                return snap
             raise LabelError(f"la feuille n'a pas fini de calculer après {int(timeout)} s. "
                              "Rien n'est produit : relancez le bouton.")
         last = snap if fresh else None
@@ -440,12 +466,14 @@ def _category(row) -> tuple:
     if "AAAA" in type1 or "AAAA" in type2:
         return (3, "")
     if type1.startswith("FLEUR"):
-        if type2 == "CBD":
-            return (1, "")
         if "HYDRO" in type2:
             return (2, "")
         if "SMALL" in type2:
             return (4, "")
+        # Lukas, 2026-10-06: "Both Snow White must be with cbd flowers product (and not small
+        # buds)": SNOW WHITE CBN is "Fleur | CBN-CBD". TRIM keeps its own block after (30/09).
+        if type2 == "CBD" or "CBN" in type2:
+            return (1, "")
     return (UNPLACED, f"{type1}|{type2}")
 
 
@@ -473,67 +501,210 @@ def _grams(weight) -> float:
 
 
 def _sort_bags(labels: list) -> None:
-    """Category, then variety, then grammage, so LUMECAV sees at once which labels to set up
-    (Lukas: "Hash 1 : 1g x4, Hash 2 : 10g x2, Fleur CBD 1 : 1g x1, 4g x10"). A gift bag's row
-    often has no type 2: it takes the category of the same product in the order."""
+    """Category, then BATCH from the lowest, then variety, then grammage. Category so LUMECAV sees
+    at once which labels to set up (Lukas: "Hash 1 : 1g x4, Hash 2 : 10g x2, Fleur CBD 1 : 1g x1,
+    4g x10"); batch because the strains are shelved by batch number, lowest to highest, so the
+    labels come out in the order the bags are picked (Lukas, 2026-10-05). A gift bag's row often
+    has no type 2: it takes the category of the same product in the order."""
     known = {norm(r[7]): _category(r) for r in labels if _category(r)[0] < UNPLACED}
 
     def key(row):
         cat = _category(row)
         if cat[0] == UNPLACED:
             cat = known.get(norm(row[7]), cat)
-        return (*cat, norm(row[7]), _grams(row[8]), _batch_key(row[3]))
+        return (*cat, _batch_key(cell_text(row[3])), norm(row[7]), _grams(row[8]))
 
     labels.sort(key=key)
 
 
-def _missing(labels, checked) -> list[str]:
-    problems = []
+GRAMMAGE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:g\b|gramme)", re.I)
+def accessoire(row) -> bool:
+    """A product without weight: a grinder, rolling papers (B14, 2026-10-05, they blocked the whole
+    export). Saad: products without weight get no bag label. So: no batch, no category, no weight
+    in the stock base and no grammage in its name. Not a doypack: no label, a warning, and it stays
+    on the bench's list (commandes_de_la_feuille) so it still goes in the parcel. A CBD product
+    missing from the base keeps "- 10 grammes" in its name and still stops the print; an unknown
+    "BOX ..."/"PACK ..." is stopped before (build_labels)."""
+    row = pad(row, LABEL_WIDTH)
+    if _boite(row):   # a box's own label has no batch nor category by design: never an accessory
+        return False
+    nom = f"{cell_text(row[1])} {cell_text(row[7])}"
+    return (bool(cell_text(row[0])) and all(cell_text(row[i]) in MISSING for i in (3, 4, 8))
+            and not GRAMMAGE.search(nom))
+
+
+def _nom(lab) -> str:
+    """How the operator knows a label, and the key a typed answer applies to: a box by its unique
+    catalogue title (column B is shared by the 5, 10 and 20 g BOX SIGNATURE), else "Produit
+    report", else the name, else what is left of it (two unknown bags of a bin never share one)."""
+    if isinstance(lab, BoxTitle):
+        return lab.titre
+    connu = next((cell_text(lab[i]) for i in (1, 7) if cell_text(lab[i]) not in MISSING), "")
+    return connu or ", ".join([f"produit inconnu, bac {cell_text(lab[0])}"] + [
+        f"{nom} {cell_text(lab[i])}" for i, nom in ((3, "batch"), (8, "poids")) if cell_text(lab[i]) not in MISSING])
+
+
+def _bac(lab) -> str:
+    """The order's bin of a label: "B25🎁", "C26.BSD" and "A14.nt" are B25, C26 and A14."""
+    return cell_text(lab[0]).replace(GIFT, "").strip().partition(".")[0]
+
+
+def _boite(lab) -> bool:
+    """A box's row ("C26.BSD"): they come last, after the bags and the gift bags (".nt")."""
+    return cell_text(lab[0]).replace(GIFT, "").strip().partition(".")[2] not in ("", "nt")
+
+
+def _box_inconnue(lab) -> bool:
+    """A "BOX ..."/"PACK ..." line the catalogue could not open: still a bin code without ".CODE"."""
+    return not _boite(lab) and norm(cell_text(lab[1])).startswith(("BOX ", "PACK "))
+
+
+def _propose(lab, champ) -> str:
+    """What the label already says for a missing field: the name and the grams of "Produit
+    report" ("WHITE WIDOW - 10 grammes"), the middle line a sub-type alone still prints."""
+    if champ == "catégorie":   # a sub-type alone ("CBD hydro") already says the family
+        t = type_label(lab[4], lab[6])
+        return t if norm(t) in CATEGORIES else ""
+    # the report's "WHITE WIDOW - 10 grammes", a box bag's "4 grammes de WENEED - TOAD VENOM", a
+    # gift's "2g BIG BUDDHA CHEESE": anything else proposes nothing rather than a wrong name
+    produit = cell_text(lab[1])
+    m = re.fullmatch(r"(.+?)\s+-\s+(\d+(?:[.,]\d+)?)\s*(?:g|grammes?)", produit, re.I)
+    if m:
+        nom, g = m.groups()
+    else:
+        m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(?:g|grammes?)\b\s*(?:de\s+)?(.+)", produit, re.I)
+        if not m:
+            return ""
+        g, nom = m.groups()
+    return {"nom produit": nom.strip(), "poids": g}.get(champ, "")
+
+
+def completer(labels, valeurs=None) -> tuple[list, list]:
+    """The fields the sheet left empty, typed on the page instead of stopping the whole export
+    (Saad, 2026-10-06). `valeurs` = {product: {field: value}}: one value for every label of that
+    product (norm of _nom). A field sent back empty was seen and left blank on purpose: it prints
+    blank, never "#N/A". Fills `labels` in place; returns (what is still to ask, one dict per
+    product, and one line per product completed, to say and to keep in the journal)."""
+    # one line, trimmed, no longer than its box on the label: a pasted newline would vanish off the label
+    tapes = {norm(k): {c: " ".join(cell_text(v).split())[:LONGUEUR.get(c, 40)] for c, v in (d or {}).items()}
+             for k, d in (valeurs or {}).items()}
+    demandes, dits = {}, {}
     for lab in labels:
-        missing = [name for i, name in checked if lab[i] in MISSING]
-        if missing:
-            problems.append(f"{lab[0] or '?'} « {lab[1] or lab[7]} » : {', '.join(missing)} manquant.")
-    return problems
+        cle = norm(_nom(lab))
+        tape = tapes.get(cle, {})
+        for i, champ in (A_TAPER_BOX if isinstance(lab, BoxTitle) else A_TAPER):
+            if cell_text(lab[i]) not in MISSING:
+                continue
+            if champ not in tape:
+                d = demandes.setdefault(cle, {"cle": cle, "produit": _nom(lab), "bacs": [],
+                                              "champs": [], "proposes": {}})
+                if _bac(lab) not in d["bacs"]:
+                    d["bacs"].append(_bac(lab))
+                if champ not in d["champs"]:
+                    d["champs"].append(champ)
+                    d["proposes"][champ] = _propose(lab, champ)
+                continue
+            lab[i] = tape[champ]
+            if i == 4 and tape[champ]:   # the middle line prints from both category columns (type_label)
+                lab[4], lab[6] = CATEGORIES.get(norm(tape[champ]), (tape[champ], tape[champ]))
+            dits.setdefault(cle, (_nom(lab), {}))[1][champ] = tape[champ]
+    if dits:   # a typed category or batch moves the bag in Lukas's order
+        _sort_bags(labels)
+    for d in demandes.values():
+        d["champs"].sort(key=[c for _, c in A_TAPER].index)
+    dits = [f"« {nom} » complété ici, pas dans la feuille : "
+            + ", ".join(f"{c} « {v} »" if v else f"{c} laissé vide" for c, v in champs.items()) + "."
+            for nom, champs in dits.values()]
+    return sorted(demandes.values(), key=lambda d: d["produit"]), dits
 
 
 def build_labels(report, kdo, boxes, box_suffixes=None):
     """The list the team builds by hand in EXPORT ÉTIQUETTE, as read off their file of
     2026-09-14: every bag of the report plus the gift bags (".nt" after the bin), sorted
     category, variety, grammage (Lukas 2026-09-30, _sort_bags); then every box at the end, its
-    own label then its bags, "bin.CODE", in ContenuBox order. Then the final check.
+    own label then its bags, "bin.CODE", in ContenuBox order.
 
-    Returns (header, labels, problems). Any problem stops the print."""
+    Returns (header, labels, warnings). Nothing here stops the print any more (2026-10-06): a
+    box the catalogue does not know is said and left to the hands, a missing field is asked
+    afterwards (completer)."""
     header = pad(report[0], HEADER_WIDTH) if report else [""] * HEADER_WIDTH
-    labels, blocks, problems = [], [], []
+    labels, blocks, warnings = [], [], []
+    groupes, inconnues = {}, {}   # (bin, box) -> the report rows naming that box in that bin
+
+    def nombre(rows, part=None) -> int:
+        """How many boxes rows stand for. The report gives one row per box, its quantity in C (the
+        team's 14/09 file), or one row per doypack inside it (2026-10-06): the most of any one name,
+        over its share of the box (`part`: how many times the catalogue lists it). A quantity the
+        sheet left empty counts 1; a refund's 0 stays 0, so run() drops the box like any bag."""
+        par_nom = Counter()
+        for r in rows:
+            par_nom[product_key(r[7])] += 1 if cell_text(r[2]) in MISSING else _qty(r[2])
+        return max(-(-q // (part or {}).get(k, 1)) for k, q in par_nom.items())
+
+    def ouvrir(box, row, n):
+        if not box["bags"]:
+            warnings.append(f"{row[0]} « {row[1]} » : la box n'a aucun contenu dans « ContenuBox » : "
+                            "seule l'étiquette de la box sort, ses sachets sont à faire à la main.")
+        code = f"{row[0].replace(GIFT, '')}.{box_suffix(box['title'], box_suffixes)}"
+        rows = [[code, r[1], row[2], r[3], r[4], "", r[5], r[6], r[7], ""] for r in [box["row"]] + box["bags"]]
+        titre = BoxTitle(rows[0])
+        titre.titre = box["title"]
+        blocks.append((box["pos"], n, [titre] + rows[1:]))
+
     for n, row in enumerate(report[1:]):
         row = pad(row, LABEL_WIDTH)
         if not row[0]:
             continue  # the "sum" line under the header: the row the document deletes
         box = boxes.get(norm(row[1]))
-        if box is None:
-            if norm(row[1]).startswith(("BOX ", "PACK ")):
-                problems.append(f"{row[0]} « {row[1]} » : box absente de « ContenuBox ».")
-            else:
-                labels.append(row)
-            continue
-        if not box["bags"]:
-            problems.append(f"{row[0]} « {row[1]} » : la box n'a aucun contenu dans « ContenuBox ».")
-        code = f"{row[0].replace(GIFT, '')}.{box_suffix(box['title'], box_suffixes)}"
-        blocks.append((box["pos"], n, [[code, r[1], row[2], r[3], r[4], "", r[5], r[6], r[7], ""]
-                                       for r in [box["row"]] + box["bags"]]))
+        if box is not None:
+            groupes.setdefault((row[0].replace(GIFT, ""), box["pos"]), (n, box, []))[2].append(row)
+        elif _box_inconnue(row):
+            inconnues.setdefault((row[0].replace(GIFT, ""), norm(row[1])), []).append(row)
+        else:
+            labels.append(row)
+    # The report now opens a box itself: one row per doypack, the box's name in B, the bag's batch
+    # and name after (A35, 2026-10-06). Opened again per row, one box printed 5 times its 6 labels
+    # and the bench counted 5 boxes. So a box is opened ONCE per bin, from the catalogue. A row with
+    # a batch or a catalogue bag's name is such a doypack row; one with neither (a doypack missing
+    # from the product base) never opens it again, it is said.
+    for (bac, _), (n, box, rows) in groupes.items():
+        part = Counter(product_key(b[6]) for b in box["bags"])
+        sachets = [r for r in rows if cell_text(r[3]) not in MISSING or product_key(r[7]) in part]
+        if sachets and len(sachets) < len(rows):
+            warnings.append(f"{bac} « {rows[0][1]} » : une ligne de la box ne correspond à aucun sachet de "
+                            "« ContenuBox » : vérifiez cette box.")
+        r0 = (sachets or rows)[0]
+        ouvrir(box, r0[:2] + [str(nombre(sachets, part) if sachets else nombre(rows))] + r0[3:], n)
+    # a box the catalogue does not know: said once, and ONE line for the bench's list and
+    # Catherine's check (run() prints nothing for it), however many rows the report gave it
+    for rows in inconnues.values():
+        warnings.append(f"{rows[0][0]} « {rows[0][1]} » : box absente de « ContenuBox », pas "
+                        "d'étiquettes pour elle : à faire à la main.")
+        une = pad([rows[0][0], rows[0][1], str(nombre(rows))], LABEL_WIDTH)
+        une[7] = rows[0][1]
+        labels.append(une)
+    # the report may list a gift note itself (05/10: "B26🎁 10g California Dream" in both tabs, two
+    # labels for one bag). Only the very same row is one bag: the KDO spelling ("10g X") is never
+    # how a bought bag is written ("X - 10 grammes"), so a bought bag and a gift both stay.
+    deja = Counter()
+    for r in labels:
+        deja[(_bac(r), norm(r[1]), cell_text(r[8]))] += max(1, _qty(r[2]))
     for row in kdo:
         row = pad(row, LABEL_WIDTH)
         if not row[1] and row[0] in MISSING:
             continue  # "#N/A" alone: no gift note in these orders
+        if deja[(_bac(row), norm(row[1]), cell_text(row[8]))] > 0:
+            deja[(_bac(row), norm(row[1]), cell_text(row[8]))] -= 1
+            continue
         if row[0] not in MISSING:
             row[0] = f"{row[0].replace(GIFT, '')}.nt"
+        if _box_inconnue(row):   # a box given as a gift is never opened: said, done by hand
+            warnings.append(f"{row[0]} « {row[1]} » : box en cadeau, pas d'étiquettes pour elle : à faire à la main.")
         labels.append(row)
     _sort_bags(labels)
-    problems += _missing(labels, CHECKED)
-    for _, _, (title, *bags) in sorted(blocks, key=lambda b: b[:2]):
-        problems += _missing([title], CHECKED_BOX) + _missing(bags, CHECKED)
-        labels += [title, *bags]
-    return header, labels, problems
+    for _, _, rows in sorted(blocks, key=lambda b: b[:2]):
+        labels += rows
+    return header, labels, warnings
 
 
 # --------------------------------------------------------------------------------------
@@ -592,18 +763,18 @@ def read_products(sheet) -> dict:
     return out
 
 
-def apply_sav(labels, notes, bins, products) -> tuple[list, list, list]:
-    """(labels, problems, warnings) with each order's note applied to its bags: a bag added
-    gets its label from the product base, a bag removed loses one. `products` is called once,
-    and only if a note adds a bag (it reads the sheet). A line that matches nothing (a product
-    unknown to the base, a bag the order does not have) is a warning: a customer can write
-    "ajouter ..." too, and printing nothing for it is what happens today."""
+def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
+    """(labels, warnings) with each order's note applied to its bags: a bag added gets its
+    label from the product base, a bag removed loses one. `products` is called once, and only
+    if a note adds a bag (it reads the sheet). A line that matches nothing (a product unknown
+    to the base, a bag the order does not have, a base that cannot be read) is a warning: a
+    customer can write "ajouter ..." too, and printing nothing for it is what happens today."""
     bins = {cell_text(k): cell_text(v).replace(GIFT, "") for k, v in bins.items()}
     bac = lambda lab: lab[0].replace(GIFT, "").partition(".")[0]          # noqa: E731
     boite = lambda lab: lab[0].replace(GIFT, "").partition(".")[2] not in ("", "nt")  # noqa: E731
     bags = [lab for lab in labels if not boite(lab)]
     boxes = [lab for lab in labels if boite(lab)]
-    db, problems, warnings, added = None, [], [], []
+    db, illisible, warnings, added = None, "", [], []
     for order, note in sorted(notes.items()):
         b = bins.get(order)
         for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
@@ -628,20 +799,20 @@ def apply_sav(labels, notes, bins, products) -> tuple[list, list, list]:
                     try:
                         db = products()
                     except LabelError as err:
-                        problems.append(f"{dit}, mais la base produit est illisible : {err}")
-                        db = {}
+                        db, illisible = {}, str(err)
                 p = db.get(product_key(nom))
                 if p is None:
-                    warnings.append(f"{dit}, produit absent de la base produit : pas d'étiquette.")
+                    warnings.append(f"{dit}, mais la base produit est illisible ({illisible}) : pas "
+                                    "d'étiquette, à faire à la main." if illisible else
+                                    f"{dit}, produit absent de la base produit : pas d'étiquette.")
                     continue
                 batch, vt, t1, t2, name, _ = p
                 # no DDM: the report leaves it empty on every label today (2026-09-15 sheet)
                 added.append([b, f"{name} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
                               t2, name, str(g), ""])
-    problems += _missing(added, CHECKED)
     bags += added
     _sort_bags(bags)
-    return bags + boxes, problems, warnings
+    return bags + boxes, warnings
 
 
 def check_first_bin(active_rows, first_bin: str, n_orders: int) -> None:
@@ -671,16 +842,42 @@ def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_she
         snap = wait(sheet, tabs, orders, first_bin)
     else:
         snap = read_results(sheet, tabs)
-    header, labels, problems = build_labels(snap["report"], snap["kdo"],
+    header, labels, warnings = build_labels(snap["report"], snap["kdo"],
                                             parse_boxes(snap["boxes"]), box_suffixes)
-    bins = {r[0]: r[1] for r in snap["order_bins"] if len(r) > 1 and r[0]}
-    no_bin = sorted(orders - set(bins))
-    if no_bin:
-        problems.append(f"commande(s) sans bac dans la feuille : {', '.join(no_bin)}.")
-    labels, sav_problems, warnings = apply_sav(labels, order_notes(export_rows), bins,
-                                               lambda: read_products(sheet))
-    return {"orders": orders, "header": header, "labels": labels,
-            "problems": problems + sav_problems, "warnings": warnings,
+    # a "#N/A" bin is no bin: no physical bin carries it
+    bins = {r[0]: r[1] for r in snap["order_bins"]
+            if len(r) > 1 and r[0] and cell_text(r[1]).replace(GIFT, "").strip() not in MISSING}
+    labels, sav_warnings = apply_sav(labels, order_notes(export_rows), bins, lambda: read_products(sheet))
+    warnings += sav_warnings
+    # an order the sheet gave no bin has nowhere the bench knows to go: said, done by hand (it
+    # used to stop every other order of the export, 2026-10-06)
+    sans_bac = sorted(orders - set(bins))
+    warnings += [f"commande {o} : la feuille ne lui a pas donné de bac : à préparer à la main (le poste "
+                 "d'emballage ne la verra pas)." for o in sans_bac]
+    gardees = []
+    for l in labels:
+        if _box_inconnue(l):   # said by build_labels; the bench still lists it
+            continue
+        if accessoire(l):   # no bag label printed, said once, packed from the bench's list
+            warnings.append(f"{cell_text(l[0])} « {cell_text(l[1]) or cell_text(l[7])} » : accessoire, "
+                            "pas d'étiquette sachet (à mettre dans le colis).")
+        elif _bac(l) in MISSING:   # "#N/A" in the bin column: never print a bin the bench does not know
+            a_qui = (f"commande(s) sans bac : {', '.join(sans_bac)}" if sans_bac
+                     else "un cadeau sans bac : voir l'onglet KDO")
+            warnings.append(f"« {_nom(l)} » : pas de bac dans la feuille ({a_qui}), étiquette pas faite : "
+                            "à faire à la main.")
+        elif cell_text(l[2]) not in MISSING and _qty(l[2]) <= 0:   # "Quantity (- Refund)" at 0: not sent
+            warnings.append(f"{cell_text(l[0])} « {_nom(l)} » : remboursé (quantité 0), pas d'étiquette.")
+        else:
+            if cell_text(l[2]) in MISSING:   # one label and the bench counts one: the order may say more
+                warnings.append(f"{cell_text(l[0])} « {_nom(l)} » : quantité absente dans la feuille, "
+                                "1 seule étiquette : vérifiez la commande.")
+            gardees.append(l)
+    # Lukas, 2026-10-06: "les résines doivent se trouver avec les résines même si ils sont dans une
+    # box": a box's doypacks print in their category (their "bin.CODE" says the box), the box's own
+    # label, which has none, after them
+    _sort_bags(gardees)
+    return {"orders": orders, "header": header, "labels": gardees, "warnings": warnings,
             "bins": bins, "active": active_bins(active_rows)}
 
 
@@ -707,22 +904,35 @@ def from_sheet(sheet, box_suffixes=None) -> dict:
 # --------------------------------------------------------------------------------------
 
 def load_printed(path: Path) -> dict:
-    """{"commandes": {order: "2026-09-25 09:14"}, "dernier_bac": "A23"}. A broken file stops
-    the button instead of being read as empty: empty would print every order again."""
+    """{"commandes": {order: "2026-09-25 09:14"}, "dernier_bac": "A23", "ecartees": {export file:
+    [orders left out of it]}}. A broken file stops the button instead of being read as empty:
+    empty would print every order again."""
     try:
         memo = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return {"commandes": {}, "dernier_bac": ""}
+        return {"commandes": {}, "dernier_bac": "", "ecartees": {}}
     except ValueError as err:
         raise LabelError(f"{path} est illisible : le renommer, puis recliquer ({err}).") from err
-    return {"commandes": memo.get("commandes", {}), "dernier_bac": memo.get("dernier_bac", "")}
+    return {"commandes": memo.get("commandes", {}), "dernier_bac": memo.get("dernier_bac", ""),
+            "ecartees": memo.get("ecartees", {})}
 
 
-def mark_printed(path: Path, orders, last_bin: str, when: str) -> None:
+def export_key(export: Path) -> str:
+    """One export FILE: an order left out of it is left out of this file only, never of the next
+    export that carries it once the shop is corrected."""
+    return f"{export.name}|{int(export.stat().st_mtime)}"
+
+
+def mark_printed(path: Path, orders, last_bin: str, when: str, ecartees=None) -> None:
+    """ecartees = {export_key: [orders]}: the orders this click left out of that file. Only the
+    newest export file matters, so another file's list replaces the old one."""
     # ponytail: grows by ~40 orders a day (a few KB a month); prune by date if it ever matters
     memo = load_printed(path)
     memo["commandes"].update({o: when for o in orders})
     memo["dernier_bac"] = last_bin
+    for cle, sans in (ecartees or {}).items():
+        if sans:
+            memo["ecartees"] = {cle: sorted(set(memo["ecartees"].get(cle, [])) | set(sans))}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(memo, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -770,8 +980,9 @@ def _items(pairs) -> Counter:
     return +out   # drops lines at 0 (fully refunded in the export)
 
 
-def check_website(export_rows, site_orders, open_orders=(), done=()) -> tuple[list, list]:
-    """The export against the shop, BEFORE anything is pasted: (problems, warnings).
+def check_website(export_rows, site_orders, open_orders=(), done=()) -> tuple[list, list, list]:
+    """The export against the shop, BEFORE anything is pasted: (problems, warnings, the orders
+    the problems are about: the page offers to go on without them, 2026-10-06).
     site_orders: the shop's copy of the export's orders; open_orders: every « En cours »
     order on the shop created before the export; done: orders the button already made."""
     ours: dict[str, list] = {}
@@ -780,30 +991,32 @@ def check_website(export_rows, site_orders, open_orders=(), done=()) -> tuple[li
             key = cell_text(r[SKU]) or html.unescape(cell_text(r[ITEM]))
             ours.setdefault(cell_text(r[0]), []).append((key, _qty(r[QTY])))
     site = {str(o.get("number") or o["id"]): o for o in site_orders}
-    problems, warnings = [], []
+    problems, warnings, flagged = [], [], []
+    show = lambda c: ", ".join(f"{q} x {k}" for k, q in sorted(c.items()))  # noqa: E731
     for num, lines in sorted(ours.items()):
         o = site.get(num)
         if o is None:
-            problems.append(f"commande {num} introuvable sur le site.")
-            continue
-        if o["status"] in REFUSED:
-            problems.append(f"commande {num} est « {REFUSED[o['status']]} » sur le site : "
-                            "la retirer de l'export, puis refaire l'export.")
-            continue
-        if o["status"] != "processing":
-            warnings.append(f"commande {num} est déjà « {o['status']} » sur le site.")
-        theirs = _items((li.get("sku") or html.unescape(li["name"]), li["quantity"])
-                        for li in o["line_items"])
-        if theirs != _items(lines):
-            show = lambda c: ", ".join(f"{q} x {k}" for k, q in sorted(c.items()))  # noqa: E731
-            msg = f"commande {num} : le site dit {show(theirs)}, l'export dit {show(_items(lines))}."
-            # a partial refund lowers the export's quantity, not the shop's line: warn only
-            (warnings if o.get("refunds") else problems).append(msg)
+            problem = f"commande {num} introuvable sur le site."
+        elif o["status"] in REFUSED:
+            problem = f"commande {num} est « {REFUSED[o['status']]} » sur le site."
+        else:
+            if o["status"] != "processing":
+                warnings.append(f"commande {num} est déjà « {o['status']} » sur le site.")
+            theirs = _items((li.get("sku") or html.unescape(li["name"]), li["quantity"])
+                            for li in o["line_items"])
+            if theirs == _items(lines):
+                continue
+            problem = f"commande {num} : le site dit {show(theirs)}, l'export dit {show(_items(lines))}."
+            if o.get("refunds"):   # a partial refund lowers the export's quantity, not the shop's line
+                warnings.append(problem)
+                continue
+        problems.append(problem)
+        flagged.append(num)
     missing = sorted({str(o.get("number") or o["id"]) for o in open_orders} - set(ours) - set(done))
     if missing:
         warnings.append(f"{len(missing)} commande(s) « En cours » sur le site ne sont pas dans cet "
                         f"export : {', '.join(missing)}.")
-    return problems, warnings
+    return problems, warnings, flagged
 
 
 JOURNAL_HEAD = ["date", "export", "commande", "bac", "étiquettes", "site", "résultat"]
@@ -1028,10 +1241,13 @@ def main(argv=None) -> int:
     except LabelError as err:
         print(f"\nRIEN N'EST PRODUIT : {err}")
         return 1
-    if result["problems"]:
+    for warning in result["warnings"]:
+        print(f"  ⚠ {warning}")
+    reste, _ = completer(result["labels"])   # the station asks on its page; this test tool stops
+    if reste:
         print("\nRIEN N'EST PRODUIT. À corriger dans la feuille, puis relancer :")
-        for problem in result["problems"]:
-            print(f"  - {problem}")
+        for d in reste:
+            print(f"  - « {d['produit']} » ({', '.join(d['bacs'])}) : {', '.join(d['champs'])} manquant.")
         return 1
     out_dir = args.out or HERE / cfg.get("out_dir", "out")
     try:

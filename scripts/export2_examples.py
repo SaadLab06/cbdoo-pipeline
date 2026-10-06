@@ -100,8 +100,8 @@ def main():
     plan.unlink(missing_ok=True)
     n = planning.imprimer("Microsoft Print to PDF", header, postes, "exemple", fichier=str(plan))
     print(f"{len(r['orders'])} commandes, {len(etiquettes)} étiquettes ({len(r['labels'])} lignes), "
-          f"problèmes : {r['problems']}")
-    print(f"notes SAV : {r['warnings']}")
+          f"à compléter : {lb.completer(r['labels'])[0]}")
+    print(f"avertissements : {r['warnings']}")
     print(f"{pdf}\n{plan} ({n} page(s), postes {', '.join(postes)})")
 
 
