@@ -1,4 +1,4 @@
-"""Smoke test for the HTTP surface — the tablets talk to this and nothing else."""
+"""Smoke test for the HTTP surface: the tablets talk to this and nothing else."""
 
 import pytest
 
@@ -282,3 +282,263 @@ def test_a_slow_qr_frame_never_holds_up_the_screens(tmp_path, monkeypatch):
             await tache
         return fini
     assert asyncio.run(course()) == ["etat", "qr"]   # the screens got their answer during the frame
+
+
+def test_the_tablet_ping_gets_a_pong_and_a_deaf_socket_its_updates_back(client):
+    """2026-10-07: the tablet showed a scan ~10 s late. A socket dropped from the update list by one
+    failed send stayed open but deaf; the tablet's 5 s ping now puts it back and hears a pong."""
+    from cbdoo import api
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text("ping")
+        assert ws.receive_json() == {"topic": "pong"}
+        api._sockets.clear()                       # as after a failed send
+        ws.send_text("ping")
+        assert ws.receive_json() == {"topic": "pong"}
+        assert len(api._sockets) == 1              # listening again
+
+
+# -- the slowdowns of 2026-10-07: a health line, the Setup number, cached photos, Catherine's socket
+
+
+def test_the_health_line_gives_memory_threads_sockets_journal_sheet_and_the_loop_lag(monkeypatch):
+    """"Fine after a restart, then slow": no slowdown ever left a number in station.log. One dated
+    line a minute now does, and a probe tick held up by a blocked loop shows as that loop's lag."""
+    import asyncio
+    import re
+    import sqlite3
+    import sys
+    import time
+    from types import SimpleNamespace
+
+    from cbdoo import api
+
+    class Journal:
+        def statut(self):
+            return {"attente": 3, "erreur": "RuntimeError: le journal a refusé\nla ligne " + "x" * 200}
+    monkeypatch.setattr(api, "poste", SimpleNamespace(journal=Journal(), chargement={"a": "14:02"}))
+    monkeypatch.setattr(api, "_sockets", {object(): None, object(): None})   # the tablet and the laptop
+    monkeypatch.setattr(api, "_sonde", {"prevu": None, "max": 0.0, "poignee": None})
+    monkeypatch.setattr(api, "SONDE_S", 0.05)
+
+    boucle = asyncio.new_event_loop()
+    try:
+        api._sonder(boucle)
+        boucle.call_later(0.02, time.sleep, 0.25)   # something blocking holds the loop for 250 ms
+        boucle.run_until_complete(asyncio.sleep(0.4))
+        ligne = api._ligne_sante()
+    finally:
+        api._arreter_sonde()
+        boucle.close()
+
+    assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d sante : memoire privee ", ligne), ligne
+    if sys.platform == "win32":
+        assert re.search(r"memoire privee \d+ Mo, ", ligne), ligne
+    assert re.search(r"threads \d+, sockets 2, journal 3 en attente \(RuntimeError: le journal a refusé la "
+                     r"ligne x+\), feuille lue 14:02, boucle \d+ ms au pire$", ligne), ligne
+    assert "\n" not in ligne and len(ligne) < 300
+    assert int(re.search(r"boucle (\d+) ms", ligne).group(1)) >= 150
+
+    class JournalBloque:
+        def statut(self):
+            raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(api, "poste", SimpleNamespace(journal=JournalBloque(), chargement={"a": None}))
+    ligne = api._ligne_sante()   # one field that fails never costs the others
+    assert "journal ? (OperationalError), feuille lue -, boucle - au pire" in ligne and "threads " in ligne
+
+
+def test_the_health_thread_starts_once_and_survives_a_line_that_fails(tmp_path, monkeypatch, capsys):
+    import threading
+
+    from cbdoo import api
+    from cbdoo.service import Config, LineService
+
+    monkeypatch.setattr(api, "line", LineService(Config(db_path=str(tmp_path / "api.db"),
+                                                        photos_dir=str(tmp_path / "photos"), dry_run=True)))
+    for _ in range(2):   # the app started twice (lifespan): one thread
+        with TestClient(api.app):
+            pass
+    sante = [t for t in threading.enumerate() if t.name == "cbdoo-sante"]
+    assert len(sante) == 1 and sante[0].daemon
+
+    lignes = iter([RuntimeError("base fermée"), "ligne 2", "ligne 3"])
+
+    def ligne():
+        x = next(lignes)
+        if isinstance(x, Exception):
+            raise x
+        return x
+    monkeypatch.setattr(api, "_ligne_sante", ligne)
+
+    class Fin(BaseException):
+        pass
+    tours = []
+
+    def dormir(s):
+        tours.append(s)
+        if len(tours) > 3:
+            raise Fin
+    with pytest.raises(Fin):
+        api._veiller_sante(dormir)
+    out = capsys.readouterr().out.splitlines()
+    assert "sante : illisible (RuntimeError: base ferm\\xe9e)" in out[0]   # ASCII, see below
+    assert out[1:] == ["ligne 2", "ligne 3"] and tours == [60.0] * 4
+
+
+def test_the_health_line_survives_a_journal_error_the_log_cannot_encode(monkeypatch):
+    """Under the watchdog the server's stdout is station.log in the ANSI code page (cp1252, errors
+    surrogateescape). An Apps Script error in Polish raised in print: every minute gave « illisible »."""
+    import io
+    import sys
+    from types import SimpleNamespace
+
+    from cbdoo import api
+
+    class Journal:
+        def statut(self):
+            return {"attente": 1, "erreur": "Exception: Błąd zapisu wiersza"}
+    monkeypatch.setattr(api, "poste", SimpleNamespace(journal=Journal(), chargement={"a": "14:02"}))
+    log = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(log, encoding="cp1252", errors="surrogateescape"))
+
+    class Fin(BaseException):
+        pass
+    tours = []
+
+    def dormir(s):
+        tours.append(s)
+        if len(tours) > 1:
+            raise Fin
+    with pytest.raises(Fin):
+        api._veiller_sante(dormir)
+    sys.stdout.flush()
+    ligne = log.getvalue().decode("ascii")
+    assert "sante : memoire privee " in ligne and "illisible" not in ligne, ligne
+    assert "journal 1 en attente (Exception: B\\u0142\\u0105d zapisu wiersza), feuille lue 14:02" in ligne
+
+
+def test_version_gives_the_setup_number_the_pid_and_the_start_time(client, monkeypatch):
+    """The exe's date is its build, not its install: the Setup number is Inno's uninstall key."""
+    import os
+    import sys
+    import types
+    from datetime import datetime
+
+    v = client.get("/version").json()
+    assert {"exe", "construit", "installe", "pages", "controle"} <= set(v)   # nothing taken away
+    assert v["pid"] == os.getpid()
+    assert datetime.strptime(v["demarre"], "%Y-%m-%d %H:%M:%S") <= datetime.now()
+    assert "setup" in v
+
+    cle = r"Microsoft\Windows\CurrentVersion\Uninstall\{8F3C2A51-6D1E-4B7A-9C2F-CBD000057A71}_is1"
+    registre = {"SOFTWARE\\WOW6432Node\\" + cle: "2026.10.07.1112"}   # only the 32-bit view has it
+
+    class Cle:
+        def __init__(self, valeur):
+            self.valeur = valeur
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    def ouvrir(racine, chemin):
+        assert racine == "HKLM"
+        if chemin not in registre:
+            raise FileNotFoundError(chemin)
+        return Cle(registre[chemin])
+    monkeypatch.setitem(sys.modules, "winreg", types.SimpleNamespace(
+        HKEY_LOCAL_MACHINE="HKLM", OpenKey=ouvrir, QueryValueEx=lambda k, nom: (k.valeur, 1)))
+    assert client.get("/version").json()["setup"] == "2026.10.07.1112"
+    registre.clear()   # a dev machine, no Setup installed
+    assert client.get("/version").json()["setup"] is None
+
+
+def test_bench_photos_are_cached_for_good_and_the_old_ship_photo_is_not(client):
+    """The screens fetched the same 3-12 MB stills again. A bench photo's name is never reused, so it
+    is sent immutable; the old /ship flow rewrites <order>.jpg, so that one is not."""
+    from pathlib import Path
+
+    from cbdoo import api, db
+    from cbdoo.poste import Poste
+
+    photos = Path(api.line.cfg.photos_dir)
+    p = Poste(db.connect(photos.parent / "p.db"), photos,
+              source=lambda: [{"e1": "453614", "e2": "GLS", "e4": "A12",
+                               "lignes": [["OLIVETTE AMNESIA", "6 g", False]]}])
+    p.charger()
+    p.scan("A12")
+    p.coche(0)
+    p.pedale(STUB_JPEG, STUB_JPEG + b"c", STUB_JPEG + b"etq", STUB_JPEG + b"e")   # parcel + label, light copies
+    p.pedale_etiquette(STUB_JPEG + b"2", STUB_JPEG + b"2c")                        # a label retake: a new name
+    noms = sorted(f.name for f in photos.iterdir())
+    assert len(noms) == 6
+    for nom in noms:
+        r = client.get(f"/photos/{nom}")
+        assert r.status_code == 200
+        assert r.headers.get("cache-control") == "private, max-age=31536000, immutable", nom
+
+    _parcel_ready(client, "9100")
+    client.post("/ship/photo/9100", content=STUB_JPEG)
+    assert "immutable" not in client.get("/photos/9100.jpg").headers.get("cache-control", "")
+
+
+def test_a_socket_of_the_second_server_gets_its_updates_on_its_own_loop(monkeypatch):
+    """Port 8000 and Catherine's 8001 (behind the Funnel) are two uvicorn servers, two loops, one
+    process. Every update went out on the 8000 loop, so her socket was written from the wrong
+    thread (rare AssertionError tracebacks, then her socket dropped)."""
+    import asyncio
+    import threading
+
+    from cbdoo import api
+
+    boucles = []
+
+    def boucle_en_fond():
+        b = asyncio.new_event_loop()
+        t = threading.Thread(target=b.run_forever, daemon=True)
+        t.start()
+        boucles.append((b, t))
+        return b
+    b8000, b8001 = boucle_en_fond(), boucle_en_fond()
+    monkeypatch.setattr(api, "_loop", b8000)                      # what lifespan sets: 8000's loop
+    monkeypatch.setattr(api, "_sockets", type(api._sockets)())
+    accepte, arrive, recu, fin = threading.Event(), threading.Event(), [], {}
+
+    async def servir():   # /ws served by the 8001 server, as uvicorn would drive it
+        fin["evt"] = partir = asyncio.Event()
+        entrees = [{"type": "websocket.connect"}]
+
+        async def receive():
+            if entrees:
+                return entrees.pop(0)
+            await partir.wait()
+            return {"type": "websocket.disconnect", "code": 1000}
+
+        async def send(m):
+            if m["type"] == "websocket.accept":
+                accepte.set()
+            elif m["type"] == "websocket.send":
+                recu.append((m.get("text"), asyncio.get_running_loop()))
+                arrive.set()
+        await api.app({"type": "websocket", "asgi": {"version": "3.0"}, "scheme": "ws", "path": "/ws",
+                       "raw_path": b"/ws", "root_path": "", "query_string": b"", "headers": [],
+                       "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8001),
+                       "subprotocols": []}, receive, send)
+
+    fut = asyncio.run_coroutine_threadsafe(servir(), b8001)
+    try:
+        assert accepte.wait(5)
+        api._fanout({"topic": "essai"})
+        assert arrive.wait(5)
+        assert recu[0][0] == '{"topic":"essai"}'
+        assert recu[0][1] is b8001, "sent from the 8000 loop"
+    finally:
+        if "evt" in fin:
+            b8001.call_soon_threadsafe(fin["evt"].set)
+            fut.result(5)
+        for b, t in boucles:
+            b.call_soon_threadsafe(b.stop)
+            t.join(5)
+            b.close()
+    assert len(api._sockets) == 0   # gone with its disconnect

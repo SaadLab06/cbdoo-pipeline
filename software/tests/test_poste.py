@@ -3,6 +3,8 @@
 No Google, no camera: the sheet is a dict, the clock is a number, the photo is 3 bytes.
 """
 
+import sqlite3
+
 import pytest
 
 from cbdoo import db
@@ -218,6 +220,36 @@ def test_a_sheet_that_cannot_be_read_says_why_and_the_bench_keeps_what_it_had(se
     e = p.charger()
     assert "réseau coupé" in e["chargement"]["erreur"]
     assert p.scan("A11")["mode"] == "ouverte"
+
+
+def test_a_reading_that_fails_halfway_is_rolled_back(setup):
+    """2026-10-07: an order that raised halfway through a reading left the rows before it written
+    but not committed, and the database locked for the journal until the next tick committed them."""
+    p, clock, sheet, *_ = setup
+    sheet["orders"] = [dict(sheet["orders"][0], e4="A20"), {"e1": "453999", "lignes": []}]   # no carrier, no bin
+    with pytest.raises(KeyError):
+        p.charger()
+    assert not p.conn.in_transaction
+    assert p.conn.execute("SELECT e4 FROM poste_commandes WHERE e1='453615'").fetchone()[0] == "A11"
+
+
+def test_a_write_that_finds_the_database_locked_does_not_shut_the_bench_out(setup):
+    """2026-10-07: a write that timed out left the connection inside its transaction; the screens'
+    next read pinned an old snapshot and, once the journal had written anything, every later tick,
+    photo or Valider failed at once with "database is locked" until a restart."""
+    p, *_, tmp = setup
+    p.conn.execute("PRAGMA busy_timeout = 50")         # the bench waits 5 s; the test need not
+    p.scan("A11")
+    autre = db.connect(tmp / "p.db")                    # the journal's own connection, say
+    autre.execute("BEGIN IMMEDIATE")                    # holding the database
+    with pytest.raises(sqlite3.OperationalError):
+        p.coche(0)
+    autre.rollback()
+    assert not p.conn.in_transaction
+    p.etat()                                            # both screens read
+    with autre:                                         # and the journal writes a row
+        autre.execute("UPDATE poste_commandes SET client='X' WHERE e1='453614'")
+    assert p.coche(0)["commande"]["coches"] == [True, False]
 
 
 @pytest.mark.parametrize("titre, attendu", [

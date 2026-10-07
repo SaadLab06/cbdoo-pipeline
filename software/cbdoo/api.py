@@ -11,8 +11,11 @@ no APK to sign: Fully Kiosk points at a URL and that is the whole deployment sto
 from __future__ import annotations
 
 import asyncio
+import os
+import re
 import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -36,7 +39,9 @@ else:
     WEB = Path(__file__).resolve().parent.parent / "web"
 
 _loop: asyncio.AbstractEventLoop | None = None
-_sockets: set[WebSocket] = set()
+# each socket with the loop of the server that accepted it (2026-10-07): port 8000 and Catherine's
+# 8001 (run_station.py porte_distante) are two uvicorn servers, two loops, in one process
+_sockets: dict[WebSocket, asyncio.AbstractEventLoop] = {}
 
 
 #: Set by lifespan when the shop is configured. Exposed at /intake so "why has nothing
@@ -46,10 +51,15 @@ poller = None
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _loop, poller
+    global _loop, poller, _sante
     _loop = asyncio.get_running_loop()
     if _fanout not in line.subscribers:
         line.subscribers.append(_fanout)
+    # one health line a minute in station.log, and the probe of this loop it reports (2026-10-07)
+    _sonder(_loop)
+    if _sante is None:
+        _sante = threading.Thread(target=_veiller_sante, name="cbdoo-sante", daemon=True)
+        _sante.start()
 
     # Scales. `attach_scales` existed since the first version and was called from
     # nowhere, so no bridge thread ever started: /scale/N answered -1 on every poll,
@@ -81,6 +91,7 @@ async def lifespan(_: FastAPI):
     if poller is not None:
         poller.stop()
     line.subscribers.remove(_fanout)
+    _arreter_sonde()
 
 
 def _scale_ports_from_env() -> dict[str, tuple[str, str]]:
@@ -121,18 +132,21 @@ line = LineService(Config.from_env(), connect_lazily=True)
 
 
 def _fanout(msg: dict) -> None:
-    """LineService publishes from whatever thread a station runs on; hop to the loop."""
-    if _loop is None:
-        return
-    for ws in list(_sockets):
-        asyncio.run_coroutine_threadsafe(_safe_send(ws, msg), _loop)
+    """LineService publishes from whatever thread a station runs on; hop to each socket's own
+    loop. One global loop wrote Catherine's 8001 socket from the 8000 thread (2026-10-07: rare
+    AssertionError tracebacks, then her socket dropped)."""
+    for ws, boucle in list(_sockets.items()):
+        try:
+            asyncio.run_coroutine_threadsafe(_safe_send(ws, msg), boucle)
+        except RuntimeError:   # that server's loop is closed: its socket is gone with it
+            _sockets.pop(ws, None)
 
 
 async def _safe_send(ws: WebSocket, msg: dict) -> None:
     try:
         await ws.send_json(msg)
     except Exception:
-        _sockets.discard(ws)
+        _sockets.pop(ws, None)
 
 
 @app.exception_handler(StationError)
@@ -304,7 +318,16 @@ def photo_file(name: str):
     path = Path(line.cfg.photos_dir) / name
     if not path.exists():
         raise HTTPException(404, "no photo")
-    return FileResponse(path, media_type="image/jpeg")
+    # A bench photo's name is never used twice (Poste.pedale: <order>_<n> from poste_numeros, kept
+    # when a test parcel is deleted; a label retake gets _etiquette2, 3...): the screens keep it for
+    # good instead of fetching 3-12 MB again (2026-10-07). The old /ship flow's <order>.jpg is
+    # rewritten by its next photo (LineService.save_photo), so it does not get this header.
+    entetes = {"Cache-Control": "private, max-age=31536000, immutable"} if _PHOTO_POSTE.fullmatch(name) else None
+    return FileResponse(path, media_type="image/jpeg", headers=entetes)
+
+
+#: the names Poste.pedale and Poste.pedale_etiquette write, light copies included
+_PHOTO_POSTE = re.compile(r"[A-Za-z0-9_-]*_\d+(?:_etiquette\d*)?(?:\.apercu)?\.jpg")
 
 
 @app.post("/ship/complete")
@@ -479,14 +502,19 @@ def events(limit: int = 100, qr: str | None = None):
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
     await sock.accept()
-    _sockets.add(sock)
+    boucle = asyncio.get_running_loop()   # 8000's or 8001's: _fanout sends on this one
+    _sockets[sock] = boucle
     try:
         while True:
-            await sock.receive_text()  # tablets only listen; this keeps the socket open
+            # the bench's tablet pings every 5 s (2026-10-07): the answer tells it the line is alive,
+            # and a socket dropped by one failed send gets its updates back instead of going deaf
+            if await sock.receive_text() == "ping":
+                _sockets[sock] = boucle
+                await sock.send_json({"topic": "pong"})
     except WebSocketDisconnect:
         pass
     finally:
-        _sockets.discard(sock)
+        _sockets.pop(sock, None)
 
 
 @app.get("/fill")
@@ -1698,6 +1726,136 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         _transporteur_lock.release()
 
 
+# -- the station's health in station.log (2026-10-07). "Fine after a restart, then the tablet slows
+# down, then the laptop": the only dated lines were the watchdog's and Jay's SAV, so no slowdown ever
+# left a number behind. One line a minute from a daemon thread, cheap reads only, never a raise.
+
+SANTE_S = 60.0   # one health line a minute
+SONDE_S = 0.5    # the event-loop probe's tick
+_DEMARRE = time.time()   # when this process loaded the station, within seconds of its start: /version
+_sante: threading.Thread | None = None
+#: the probe on port 8000's loop: when its next tick is due, and its worst lateness since the last line
+_sonde: dict = {"prevu": None, "max": 0.0, "poignee": None}
+
+
+def _sonder(boucle: asyncio.AbstractEventLoop) -> None:
+    """A tick every SONDE_S on `boucle` (call_later, nothing awaits it): how late it fires is how long
+    something held the loop that answers both screens."""
+    def armer():
+        _sonde["prevu"] = time.monotonic() + SONDE_S
+        _sonde["poignee"] = boucle.call_later(SONDE_S, tic)
+
+    def tic():
+        _sonde["max"] = max(_sonde["max"], time.monotonic() - _sonde["prevu"])
+        armer()
+    armer()
+
+
+def _arreter_sonde() -> None:
+    if _sonde["poignee"] is not None:
+        _sonde["poignee"].cancel()
+    _sonde.update(prevu=None, max=0.0, poignee=None)
+
+
+def _retard_boucle() -> str:
+    """The worst lateness since the last line, then back to zero. A loop stuck right now never
+    fires its tick: the time past it counts too."""
+    prevu, pire = _sonde["prevu"], _sonde["max"]
+    _sonde["max"] = 0.0
+    if prevu is None:
+        return "-"
+    return f"{round(1000 * max(pire, time.monotonic() - prevu, 0.0))} ms"
+
+
+def _octets_prives() -> int | None:
+    """This process's private bytes (Windows: PrivateUsage, Task Manager's commit size); elsewhere
+    the resident set, best effort; None when nothing answers."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class Compteurs(ctypes.Structure):   # PROCESS_MEMORY_COUNTERS_EX
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+                (n, ctypes.c_size_t) for n in (
+                    "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                    "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage",
+                    "PeakPagefileUsage", "PrivateUsage")]
+        c = Compteurs(cb=ctypes.sizeof(Compteurs))
+        psapi = ctypes.WinDLL("psapi")   # its own copy: the argtypes set here touch no other caller
+        psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+        # (HANDLE)-1 is GetCurrentProcess()'s documented pseudo-handle
+        return c.PrivateUsage if psapi.GetProcessMemoryInfo(wintypes.HANDLE(-1), ctypes.byref(c), c.cb) else None
+    try:
+        with open("/proc/self/statm") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
+def _ligne_sante() -> str:
+    """One dated line: memory, threads, sockets, journal, sheet, loop. A field that cannot be read
+    says « ? », the others still come."""
+    def lire(f):
+        try:
+            return f()
+        except Exception as e:   # noqa: BLE001  e.g. the journal's base locked: the memory still counts
+            return f"? ({type(e).__name__})"
+
+    def memoire():
+        o = _octets_prives()
+        return "?" if o is None else f"{o / 2**20:.0f} Mo"
+
+    def journal():
+        if poste is None:
+            return "-"   # the bench is not built yet
+        if poste.journal is None:
+            return "off"
+        s = poste.journal.statut()
+        erreur = " ".join(str(s["erreur"] or "").split())[:60]   # one line, whatever the error said
+        return f"{s['attente']} en attente" + (f" ({erreur})" if erreur else "")
+
+    def feuille():
+        return (poste.chargement.get("a") if poste is not None else None) or "-"
+
+    return (f"{time.strftime('%Y-%m-%d %H:%M:%S')} sante : memoire privee {lire(memoire)}, "
+            f"threads {lire(threading.active_count)}, sockets {len(_sockets)}, journal {lire(journal)}, "
+            f"feuille lue {lire(feuille)}, boucle {lire(_retard_boucle)} au pire")
+
+
+def _veiller_sante(dormir=time.sleep) -> None:
+    """The daemon thread behind the health line. Nothing in it may end it: a dead thread writes no
+    more lines, and the minute it stops is the minute that matters."""
+    while True:
+        dormir(SANTE_S)
+        try:
+            # station.log, like the watchdog's and the SAV lines. In ASCII (2026-10-07): under the
+            # watchdog this stdout is station.log opened in the ANSI code page (cp1252), which has no
+            # « ł »: one in an Apps Script error raised in print and cost the whole line, every minute.
+            print(_ligne_sante().encode("ascii", "backslashreplace").decode(), flush=True)
+        except Exception as e:   # noqa: BLE001
+            try:
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} sante : illisible ({type(e).__name__}: {e})"
+                      .encode("ascii", "backslashreplace").decode()[:300], flush=True)
+            except Exception:   # noqa: BLE001  the log itself is gone
+                pass
+
+
+def _version_setup() -> str | None:
+    """The installed Setup's number (Inno's uninstall key, DisplayVersion); None on a dev machine."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    cle = r"Microsoft\Windows\CurrentVersion\Uninstall\{8F3C2A51-6D1E-4B7A-9C2F-CBD000057A71}_is1"
+    for chemin in ("SOFTWARE\\" + cle, "SOFTWARE\\WOW6432Node\\" + cle):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, chemin) as k:
+                return str(winreg.QueryValueEx(k, "DisplayVersion")[0])
+        except OSError:
+            continue
+    return None
+
+
 # -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle
 
 
@@ -1705,14 +1863,18 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
 def version():
     """Quel programme répond, vraiment. « J'ai installé la nouvelle version » se vérifie ici
     plutôt que de se croire : le chemin dit laquelle des installations tourne, et la liste des
-    pages dit ce qu'elle sait servir."""
+    pages dit ce qu'elle sait servir. `setup` is the Setup number (the exe's date is its build,
+    not its install), `pid` and `demarre` say whether the server restarted (2026-10-07)."""
     from datetime import datetime
     exe = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
     return {"exe": str(exe),
             "construit": datetime.fromtimestamp(exe.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
             "installe": bool(getattr(sys, "frozen", False)),
             "pages": sorted(p.name for p in WEB.glob("*.html")),
-            "controle": (WEB / "controle.html").exists()}
+            "controle": (WEB / "controle.html").exists(),
+            "setup": _version_setup(),
+            "pid": os.getpid(),
+            "demarre": datetime.fromtimestamp(_DEMARRE).strftime("%Y-%m-%d %H:%M:%S")}
 
 
 @app.get("/controle")

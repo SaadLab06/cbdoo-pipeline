@@ -292,29 +292,31 @@ class Poste:
             with self.lock:
                 lot = self._lot()
                 n = self.conn.execute("SELECT COALESCE(MAX(lu), 0) + 1 FROM poste_commandes").fetchone()[0]
-                for c in commandes:
-                    lignes = json.dumps(c["lignes"], ensure_ascii=False)
-                    vide = json.dumps([False] * len(c["lignes"]))
-                    row = self._row(c["e1"])
-                    if row is None:
-                        self.conn.execute(
-                            "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu,"
-                            " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
-                             c.get("note", ""), c.get("client", "")))
-                    elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
-                        self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?,"
-                                          " note_export=?, client=? WHERE e1=?",
-                                          (c["e2"], c["e4"], lot, n, c.get("attendu"), c.get("note", ""),
-                                           c.get("client", ""), c["e1"]))
-                    else:   # new lines for this order (a new export): old ticks no longer apply
-                        self.conn.execute(
-                            "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=?, lu=?,"
-                            " attendu=?, note_export=?, client=? WHERE e1=?",
-                            (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c.get("note", ""),
-                             c.get("client", ""), c["e1"]))
-                self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
-                self.conn.commit()
+                # the whole reading or none of it (2026-10-07): a row that raised halfway left the
+                # write transaction open until some later commit, and the journal waited on it
+                with self.conn:
+                    for c in commandes:
+                        lignes = json.dumps(c["lignes"], ensure_ascii=False)
+                        vide = json.dumps([False] * len(c["lignes"]))
+                        row = self._row(c["e1"])
+                        if row is None:
+                            self.conn.execute(
+                                "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu,"
+                                " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
+                                 c.get("note", ""), c.get("client", "")))
+                        elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
+                            self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?,"
+                                              " note_export=?, client=? WHERE e1=?",
+                                              (c["e2"], c["e4"], lot, n, c.get("attendu"), c.get("note", ""),
+                                               c.get("client", ""), c["e1"]))
+                        else:   # new lines for this order (a new export): old ticks no longer apply
+                            self.conn.execute(
+                                "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=?, lu=?,"
+                                " attendu=?, note_export=?, client=? WHERE e1=?",
+                                (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c.get("note", ""),
+                                 c.get("client", ""), c["e1"]))
+                    self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
                 self.chargement = {"commandes": len(commandes), "erreur": None,
                                    "a": datetime.fromtimestamp(self.now()).strftime("%H:%M")}
             return self._change()
@@ -573,9 +575,11 @@ class Poste:
             if not 0 <= i < len(coches):
                 raise StationError(f"Ligne {i} inconnue")
             coches[i] = not coches[i]                  # a second touch unticks
-            self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
-                              (json.dumps(coches), row["e1"]))
-            self.conn.commit()
+            # every write commits or rolls back on its own (2026-10-07): a write that failed left the
+            # connection inside its transaction, and every later one failed until a restart
+            with self.conn:
+                self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
+                                  (json.dumps(coches), row["e1"]))
             return self._change()
 
     def camera(self, b: dict) -> dict | None:
@@ -605,9 +609,9 @@ class Poste:
                 self._flasher(f"Les étiquettes disent {q['total']} sachets, la commande en a {n} :"
                               " vérifiez à la main")
             elif q["vus"] >= set(range(1, n + 1)):
-                self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
-                                  (json.dumps([True] * n), row["e1"]))
-                self.conn.commit()
+                with self.conn:
+                    self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
+                                      (json.dumps([True] * n), row["e1"]))
                 if self.compte is not None:
                     self.compte.update(fait=True, ecart=None)
             return self._change()
@@ -636,15 +640,18 @@ class Poste:
             n = max(self.conn.execute("SELECT COUNT(*) FROM poste_photos WHERE e1=? AND de IS NULL",
                                       (row["e1"],)).fetchone()[0],
                     (self.conn.execute("SELECT n FROM poste_numeros WHERE e1=?", (row["e1"],)).fetchone() or [0])[0]) + 1
-            self.conn.execute("INSERT OR REPLACE INTO poste_numeros (e1, n) VALUES (?, ?)", (row["e1"], n))
             base = f"{re.sub(r'[^A-Za-z0-9_-]', '', row['e1'])}_{n}"
             fichier = base + ".jpg"
+            # the files first, then every row in one transaction (2026-10-07): a file that could not
+            # be written (disk full, a JPEG held by the antivirus) left the INSERT's write lock open,
+            # the journal's next UPDATE waited on it, failed, and its thread died until a restart
             self.photos.mkdir(parents=True, exist_ok=True)
             (self.photos / fichier).write_bytes(jpeg)
             if apercu and apercu[:3] == b"\xff\xd8\xff" and len(apercu) <= MAX_PHOTO:
                 (self.photos / _apercu(fichier)).write_bytes(apercu)   # a bad copy never costs the photo
-            cur = self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES (?, ?, ?)",
-                                    (row["e1"], fichier, self._heure()))
+            else:   # a failed press reuses n: its copy was shown and sent to Drive for this one (2026-10-07)
+                (self.photos / _apercu(fichier)).unlink(missing_ok=True)
+            f2 = None
             if etiquette is not None:
                 if etiquette[:3] == b"\xff\xd8\xff" and len(etiquette) <= MAX_PHOTO:
                     f2 = base + "_etiquette.jpg"
@@ -652,15 +659,21 @@ class Poste:
                     if (etiquette_apercu and etiquette_apercu[:3] == b"\xff\xd8\xff"
                             and len(etiquette_apercu) <= MAX_PHOTO):
                         (self.photos / _apercu(f2)).write_bytes(etiquette_apercu)
-                    self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
-                                      (row["e1"], f2, self._heure(), cur.lastrowid))
+                    else:
+                        (self.photos / _apercu(f2)).unlink(missing_ok=True)
                 else:
                     etiquette_manque = "illisible"
-            if etiquette_manque:   # said on the tablet (the push), and Catherine gets an empty frame
-                self._sans_etiquette(cur.lastrowid, etiquette_manque)
-            elif suite_etiquette and etiquette is None:   # the label still is the next press (2026-10-05)
-                self.conn.execute("UPDATE poste_photos SET sans_etiquette=2 WHERE id=?", (cur.lastrowid,))
-            self.conn.commit()
+            with self.conn:   # committed together, or rolled back together
+                self.conn.execute("INSERT OR REPLACE INTO poste_numeros (e1, n) VALUES (?, ?)", (row["e1"], n))
+                cur = self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES (?, ?, ?)",
+                                        (row["e1"], fichier, self._heure()))
+                if f2 is not None:
+                    self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
+                                      (row["e1"], f2, self._heure(), cur.lastrowid))
+                if etiquette_manque:   # said on the tablet (the push), and Catherine gets an empty frame
+                    self._sans_etiquette(cur.lastrowid, etiquette_manque)
+                elif suite_etiquette and etiquette is None:   # the label still is the next press (2026-10-05)
+                    self.conn.execute("UPDATE poste_photos SET sans_etiquette=2 WHERE id=?", (cur.lastrowid,))
             if self.mode != "correction":
                 self.mode = "ouverte"  # on the green screen the pedal reopens the photo screen
             return self._change()
@@ -685,7 +698,8 @@ class Poste:
                 self._flasher("Prenez d'abord la photo du colis (pédale)")
                 return self._change()
             if manque:
-                self._sans_etiquette(photo["id"], manque)
+                with self.conn:
+                    self._sans_etiquette(photo["id"], manque)
             else:
                 if jpeg[:3] != b"\xff\xd8\xff" or len(jpeg) > MAX_PHOTO:
                     raise StationError("Photo de l'étiquette illisible : appuyez de nouveau sur la pédale")
@@ -694,10 +708,12 @@ class Poste:
                 (self.photos / f2).write_bytes(jpeg)
                 if apercu and apercu[:3] == b"\xff\xd8\xff" and len(apercu) <= MAX_PHOTO:
                     (self.photos / _apercu(f2)).write_bytes(apercu)
-                self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
-                                  (row["e1"], f2, self._heure(), photo["id"]))
-                self.conn.execute("UPDATE poste_photos SET sans_etiquette=NULL WHERE id=?", (photo["id"],))
-            self.conn.commit()
+                else:   # a failed press reuses the name (2026-10-07, see pedale)
+                    (self.photos / _apercu(f2)).unlink(missing_ok=True)
+                with self.conn:   # the files first, then both rows together (2026-10-07, see pedale)
+                    self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
+                                      (row["e1"], f2, self._heure(), photo["id"]))
+                    self.conn.execute("UPDATE poste_photos SET sans_etiquette=NULL WHERE id=?", (photo["id"],))
             if self.mode != "correction":
                 self.mode = "ouverte"
             return self._change()
@@ -712,17 +728,17 @@ class Poste:
             if photo["sans_etiquette"] == 2:   # Catherine gets both photos, or a label camera said broken
                 self._flasher("Appuyez encore sur la pédale : il manque la photo de l'étiquette")
                 return self._change()
-            self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
-                              (photo["id"], row["e1"]))
             correction = self.mode == "correction"
             # "Corrigé" and the front of Catherine's queue only for a parcel she sent back; a
             # packer's own retake just goes back into her queue with its new photo
             renvoye = 1 if correction and row["e8"] == ERREUR else 0
-            self.conn.execute(
-                "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL,"
-                " file_t = ?, prio = ?, corrige = ? WHERE e1=?",
-                (self._heure(), self._heure(), renvoye, renvoye, row["e1"]))
-            self.conn.commit()
+            with self.conn:
+                self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
+                                  (photo["id"], row["e1"]))
+                self.conn.execute(
+                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL,"
+                    " file_t = ?, prio = ?, corrige = ? WHERE e1=?",
+                    (self._heure(), self._heure(), renvoye, renvoye, row["e1"]))
             self._journal(self._row(row["e1"]), EXPEDIE, photo["fichier"])
             if correction:                 # the bin is already freed: back to scanning
                 self.mode, self.cur = "scan", None
@@ -737,9 +753,9 @@ class Poste:
             row = self._ouverte()
             if row is None or self.mode != "ouverte" or row["e7"]:
                 return self.etat()
-            self.conn.execute("UPDATE poste_commandes SET e10=?, e10_jour=? WHERE e1=?",
-                              (raison, self._jour(), row["e1"]))
-            self.conn.commit()
+            with self.conn:
+                self.conn.execute("UPDATE poste_commandes SET e10=?, e10_jour=? WHERE e1=?",
+                                  (raison, self._jour(), row["e1"]))
             self._journal(row, NEPART, raison=raison)
             self.mode, self.cur = "scan", None
             return self._change()
@@ -765,17 +781,17 @@ class Poste:
             for (f,) in self.conn.execute("SELECT fichier FROM poste_photos WHERE e1=?", (e1,)).fetchall():
                 for nom in (f, _apercu(f)):
                     (self.photos / nom).unlink(missing_ok=True)
-            self.conn.execute("DELETE FROM poste_photos WHERE e1=?", (e1,))
-            self.conn.execute("DELETE FROM poste_commandes WHERE e1=?", (e1,))
             envoye = False
-            try:   # the journal's table exists only once the journal was switched on
-                envoye = self.conn.execute("SELECT 1 FROM poste_journal WHERE ref IN (?, ?) AND envoye IS NOT NULL",
-                                           (f"{e1}-expedie", f"{e1}-nepart")).fetchone() is not None
-                self.conn.execute("DELETE FROM poste_journal WHERE ref IN (?, ?) AND envoye IS NULL",
-                                  (f"{e1}-expedie", f"{e1}-nepart"))
-            except sqlite3.OperationalError:
-                pass
-            self.conn.commit()
+            with self.conn:
+                self.conn.execute("DELETE FROM poste_photos WHERE e1=?", (e1,))
+                self.conn.execute("DELETE FROM poste_commandes WHERE e1=?", (e1,))
+                try:   # the journal's table exists only once the journal was switched on
+                    envoye = self.conn.execute("SELECT 1 FROM poste_journal WHERE ref IN (?, ?) AND envoye IS NOT NULL",
+                                               (f"{e1}-expedie", f"{e1}-nepart")).fetchone() is not None
+                    self.conn.execute("DELETE FROM poste_journal WHERE ref IN (?, ?) AND envoye IS NULL",
+                                      (f"{e1}-expedie", f"{e1}-nepart"))
+                except sqlite3.OperationalError:
+                    pass
             self._change()
             return {"ok": True, "e1": e1, "journal_envoye": envoye}
 
@@ -890,10 +906,10 @@ class Poste:
                 self._flasher("Dites ce qui ne va pas")
                 return self._change_ctrl()
             # an OK keeps the last error note: the 18h recap lists the parcels corrected today
-            self.conn.execute(
-                "UPDATE poste_commandes SET e8=?, e9=COALESCE(?, e9), e8_a=?, corrige=? WHERE e1=?",
-                (verdict, note, self._heure(), 0, row["e1"]))
-            self.conn.commit()
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE poste_commandes SET e8=?, e9=COALESCE(?, e9), e8_a=?, corrige=? WHERE e1=?",
+                    (verdict, note, self._heure(), 0, row["e1"]))
             self._journal(self._row(row["e1"]), EXPEDIE, self._nom_photo(row["e1"]))
             self.ctrl = dict(CTRL_VIDE)
             return self._change_ctrl()

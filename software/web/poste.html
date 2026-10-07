@@ -133,6 +133,9 @@
   /* the laptop only: the camera must play to be photographed, it need not be seen */
   #cam, #cam2 { position:fixed; left:0; top:0; width:2px; height:2px; opacity:0; pointer-events:none; }
   .test { position:fixed; top:8px; right:10px; z-index:5; border:1px solid var(--gris-line); background:var(--bg); color:var(--gris); border-radius:8px; padding:6px 12px; font-size:14px; font-weight:600; }
+  /* a second bench window (2026-10-07): it says so over everything and runs nothing */
+  .double { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; padding:48px;
+            background:var(--orange-bg); color:var(--orange); font-size:40px; font-weight:800; line-height:1.25; text-align:center; }
 </style>
 
 <div class="cadre"><div class="screen" id="screen"></div></div>
@@ -173,16 +176,23 @@
     accorder();
   }
 
-  async function envoyer(path, body) {
+  // `ms`: a limit (the pedal's, 2026-10-07). A station that never answered held the press for good.
+  async function envoyer(path, body, ms) {
     const photo = body instanceof Blob;
+    const ctl = ms ? new AbortController() : null, t = ms ? setTimeout(() => ctl.abort(), ms) : 0;
     try {
-      const r = await fetch(path, {method: "POST",
+      const r = await fetch(path, {method: "POST", signal: ctl ? ctl.signal : undefined,
         headers: {"content-type": photo ? "image/jpeg" : "application/json"},
         body: photo ? body : JSON.stringify(body || {})});
+      clearTimeout(t);   // it answered: its body is never cut halfway
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.detail || r.statusText);
       recevoir(d);
-    } catch (ex) { montrer(ex.message, 3000); render(); }
+    } catch (ex) {
+      clearTimeout(t);
+      montrer(ex.name === "AbortError" ? "Le poste n'a pas répondu à temps : recommencez" : ex.message, 3000);
+      render();
+    }
   }
 
   // -- drawing: nodes and text only ---------------------------------------------------
@@ -311,6 +321,9 @@
       const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!c.photo_etiquette || !!c.etiquette_attendue;
       const cadre = (url, hd, quoi) => {
         const d = el("div", "photo"), img = el("img");
+        // the sharp light copy (2560 px, made on the laptop), and the 4K original only once the photo
+        // is opened (zoom.js): preloading both originals cost the tablet 6-24 MB of Wi-Fi and two 4K
+        // decodes a parcel (Saad, 2026-10-07: "a sharp copy, and 4K when opened")
         img.src = url;
         img.alt = quoi;
         d.dataset.photo = url;
@@ -448,15 +461,34 @@
       if (r.ok) recevoir(await r.json());
     } catch (e) { /* the footer already says hors ligne */ }
   }
+  // A line that died quietly (a Wi-Fi blip, the tablet napping) never fired onclose: the tablet
+  // still said « en ligne » and only caught up at the 15 s backstop, ~10 s late after every scan
+  // (2026-10-07). Now it pings every 5 s; no word from the station for 12 s = a new connection.
+  let sock = null, entendu = 0, appel = 0;
   function connecter() {
-    const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
-    ws.onopen = () => { enLigne = true; rafraichir(); };
-    ws.onclose = () => { enLigne = false; render(); setTimeout(connecter, 3000); };
+    const ws = sock = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+    appel = Date.now();
+    ws.onopen = () => { enLigne = true; entendu = Date.now(); rafraichir(); };
+    ws.onclose = () => {
+      if (sock !== ws) return;   // an old line we already replaced
+      enLigne = false; render(); setTimeout(connecter, 3000);
+    };
     ws.onmessage = ev => {
+      entendu = Date.now();
       const m = JSON.parse(ev.data);
       if (m.topic === "poste") recevoir(m.etat);
     };
   }
+  // A line given up is said at once (2026-10-07): the footer said « en ligne » until the new one opened.
+  function remplacer() { const vieux = sock; sock = null; enLigne = false; render(); vieux.close(); connecter(); }
+  setInterval(() => {
+    if (!sock) return;
+    // a connection that never opens (the tablet waking on a dead Wi-Fi) is given up after 10 s
+    if (sock.readyState === WebSocket.CONNECTING) { if (Date.now() - appel > 10000) remplacer(); return; }
+    if (sock.readyState !== WebSocket.OPEN) return;
+    if (Date.now() - entendu > 12000) { remplacer(); return; }
+    sock.send("ping");
+  }, 5000);
   addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   setInterval(rafraichir, 15000);
 
@@ -472,43 +504,102 @@
       idCam2 = localStorage.getItem("cbdoo.camera_etiquette") || "";   // chosen on « Test du poste »
     } catch (e) { /* private window */ }
     // camera 1 = the parcel (and the doypack QRs), camera 2 = the shipping label (2026-10-04)
-    const cams = [{v: $("#cam"), ic: null, taille: null, id: idCam, nom: "du poste", err: "", essai: null},
-                  {v: $("#cam2"), ic: null, taille: null, id: idCam2, nom: "de l'étiquette", err: "", essai: null}];
+    const cams = [{v: $("#cam"), ic: null, taille: null, id: idCam, nom: "du poste", err: "", essai: null, refus: 0, prochain: 0},
+                  {v: $("#cam2"), ic: null, taille: null, id: idCam2, nom: "de l'étiquette", err: "", essai: null, refus: 0, prochain: 0}];
     const voulue = i => i === 0 || (!!idCam2 && idCam2 !== idCam);
     // Opened once at load used to be all: a camera held at that moment by another window (« Test du
     // poste » open in another Chrome, 2026-10-04) or plugged in late stayed "indisponible" until the
-    // bench window was reloaded. Now a camera not live is asked again every 5 s and at each pedal
-    // press, and again 2 s after it is unplugged.
+    // bench window was reloaded. Now a camera not live is asked again (after 5, 15, 30, then every
+    // 60 s while refused) and at each pedal press, and again 2 s after it is unplugged.
     // The label camera (a 1080p webcam) next to a 4K one on the same USB hub: Windows refused to
     // start it at the 4K request, NotReadableError (2026-10-04). A refused label camera is asked
-    // again with a lighter stream; the parcel camera keeps its full size (QRs, Catherine's photo).
+    // again with a lighter stream; the parcel camera asks 4K first (QRs, Catherine's photo), then
+    // 1080p: 4K only, refused, it was retried ~800 times an hour with no QR read (2026-10-07).
     const FORMATS = [{width: {ideal: 3840}, height: {ideal: 2160}},
                      {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {max: 15}},
                      {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {max: 10}}];
+    const PAUSES = [5000, 15000, 30000, 60000];   // between two tries of a refused camera
+    let coupee = 0;   // when a camera was last stopped
+    const attendre = ms => new Promise(r => setTimeout(r, ms));
+    // A device promise that never settled held the pedal until the window was reloaded (2026-10-07):
+    // each one now has a limit. What still arrives after it goes to `tard` (a stream to stop).
+    function limite(p, ms, quoi, tard) {
+      return new Promise((ok, ko) => {
+        let fini = false;
+        const t = setTimeout(() => {
+          fini = true;
+          const e = new Error(quoi + " : pas de réponse en " + ms / 1000 + " s");
+          e.name = "TimeoutError";
+          ko(e);
+        }, ms);
+        p.then(v => { if (fini) { if (tard) tard(v); return; } fini = true; clearTimeout(t); ok(v); },
+               e => { if (!fini) { fini = true; clearTimeout(t); ko(e); } });
+      });
+    }
     function ouvrirCam(i) {
       const cam = cams[i];
       if (cam.essai) return cam.essai;
-      if (!navigator.mediaDevices) { cam.err = "contexte"; return Promise.resolve(); }
       cam.essai = (async () => {
-        for (const f of i === 0 ? FORMATS.slice(0, 1) : FORMATS) {
+        if (!navigator.mediaDevices) { cam.err = "contexte"; return false; }
+        // the two cameras are the same UGREEN 4K model: one just stopped needs a moment before
+        // the other starts, or Windows can refuse it (2026-10-07)
+        if (coupee + 300 > Date.now()) await attendre(coupee + 300 - Date.now());
+        for (const f of i === 0 ? FORMATS.slice(0, 2) : FORMATS) {
+          if (cam.v.srcObject) break;   // the try before answered late and was kept (garderTard)
           try {
-            const s = await navigator.mediaDevices.getUserMedia({video: {...(cam.id ? {deviceId: {exact: cam.id}} : {}), ...f}});
-            const piste = s.getVideoTracks()[0];
-            cam.err = "";
-            cam.v.srcObject = s;
-            piste.onended = () => { cam.v.srcObject = null; cam.ic = null; setTimeout(() => ouvrirCam(i), 2000); };
-            cam.pret = preparer(cam, piste);
-            return;
+            const s = await limite(navigator.mediaDevices.getUserMedia({video: {...(cam.id ? {deviceId: {exact: cam.id}} : {}), ...f}}),
+                                   8000, "getUserMedia", tard => garderTard(i, tard));
+            // the try before answered late and was kept meanwhile (garderTard): that sharper stream
+            // stays, this lighter one is stopped, never left capturing (2026-10-07)
+            if (cam.v.srcObject) s.getTracks().forEach(t => t.stop());
+            else brancher(cam, s);
+            return true;
           } catch (e) {
             cam.err = e.name || "erreur";
-            if (cam.err !== "NotReadableError" && cam.err !== "AbortError") return;   // only "could not start" is worth a lighter try
+            // a lighter try for "could not start", and for "too slow" (2026-10-07) unless a press is
+            // waiting (it is told at 8 s); only for the camera still wanted
+            const plusLeger = cam.err === "NotReadableError" || cam.err === "AbortError" || (cam.err === "TimeoutError" && !occupe);
+            if (!plusLeger || aOuvrir() !== i) break;
           }
         }
-      })().finally(() => { cam.essai = null; });
+        return !!cam.v.srcObject;
+      })().then(ok => {
+        if (ok) { cam.err = ""; cam.refus = 0; cam.prochain = 0; return; }
+        cam.prochain = Date.now() + PAUSES[Math.min(cam.refus++, PAUSES.length - 1)];
+        if (cam.refus === 1) { montrer(pourquoiCam(cam), 10000); render(); }   // said at once, not at the next press
+      }).finally(() => { cam.essai = null; });
       return cam.essai;
+    }
+    function brancher(cam, s) {   // a stream becomes the camera's
+      const piste = s.getVideoTracks()[0];
+      cam.err = "";
+      if (cam.v.srcObject) couper(cam);   // a stream replaced without a stop kept the camera busy
+      cam.v.srcObject = s;
+      // only this stream's end counts, and the reopen goes through accorder, which knows which
+      // camera is wanted by then (2026-10-07: a reopen on top of a reopen orphaned a stream)
+      piste.onended = () => {
+        if (cam.v.srcObject !== s) return;
+        cam.v.srcObject = null;
+        cam.ic = null;
+        setTimeout(() => accorder(), 2000);
+      };
+      cam.pret = preparer(cam, piste);
+    }
+    // A camera only slow to start (the loaded laptop) was refused at every try: the stream that
+    // came after the 8 s limit was stopped, and the next try began again from zero (2026-10-07).
+    // It is now kept when this camera is still the one wanted and none streams; otherwise stopped,
+    // so the two cameras never stream together.
+    function garderTard(i, s) {
+      const cam = cams[i];
+      if (aOuvrir() !== i || cam.v.srcObject || cams[1 - i].v.srcObject) { s.getTracks().forEach(t => t.stop()); return; }
+      if (flash === pourquoiCam(cam)) flashJusqua = 0;   // « ne répond pas » no longer holds
+      brancher(cam, s);
+      cam.refus = 0; cam.prochain = 0;
+      render();
     }
     function pourquoiCam(cam) {   // what the packer reads, and can act on
       return cam.err === "NotReadableError" ? "Caméra " + cam.nom + " occupée (fermez « Test du poste », Teams, Zoom) ou port USB saturé (branchez-la sur un autre port du portable)"
+           : cam.err === "TimeoutError" ? "Caméra " + cam.nom + " ne répond pas : débranchez-la puis rebranchez-la"
            : cam.err === "OverconstrainedError" ? "Caméra " + cam.nom + " débranchée : branchez-la"
            : cam.err === "NotAllowedError" ? "Caméra " + cam.nom + " refusée par Chrome : autorisez-la"
            : cam.err === "contexte" ? "Caméra indisponible : ouvrez http://localhost:8000/poste?appareils=1"
@@ -522,24 +613,29 @@
     // refused with NotReadableError, then both showed black). So one streams at a time, and the label
     // has its own press (Saad, 2026-10-05): press 1 = the parcel photo, then the label camera comes on
     // and waits; press 2 = the label photo, then the parcel camera comes back (the QRs need it).
-    const attendre = ms => new Promise(r => setTimeout(r, ms));
     function couper(cam) {
       const s = cam.v.srcObject;
-      if (s) s.getTracks().forEach(t => { t.onended = null; t.stop(); });
+      if (s) { s.getTracks().forEach(t => { t.onended = null; t.stop(); }); coupee = Date.now(); }
       cam.v.srcObject = null;
       cam.ic = null;
     }
     const etiquetteSuivante = () => voulue(1) && !!(E && E.commande && E.commande.etiquette_attendue);
-    accorder = () => {
+    const aOuvrir = () => (etiquetteSuivante() ? 1 : 0);   // the camera that should stream now
+    // A camera refused or unplugged then freed or plugged back in waited out its pause, up to 60 s
+    // with no QR read and nothing said (2026-10-07). Something changed: a device plugged or
+    // unplugged, this window shown again, a new parcel open. Every camera is then asked at once.
+    const reprendre = () => { for (const cam of cams) { cam.refus = 0; cam.prochain = 0; } };
+    let colisVu = null;   // the parcel open at the last accorder
+    const accorderCams = () => {   // becomes accorder once this window is THE bench window (demarrer)
+      const c = E && E.mode === "ouverte" && E.commande ? String(E.commande.e1) : null;
+      if (c !== colisVu) { colisVu = c; if (c !== null) reprendre(); }
       if (occupe) return;   // a press decides for itself
-      const i = etiquetteSuivante() ? 1 : 0;
+      const i = aOuvrir();
       if (cams[1 - i].v.srcObject) couper(cams[1 - i]);
-      if (!cams[i].v.srcObject) ouvrirCam(i);
+      if (!cams[i].v.srcObject && Date.now() >= cams[i].prochain) ouvrirCam(i);
     };
-    ouvrirCam(0).then(() => { if (cams[0].err) { montrer(pourquoiCam(cams[0]), 10000); render(); } });
-    setInterval(() => accorder(), 5000);   // a camera not live (busy, plugged in late) is asked again
 
-    async function photoEtiquette() {
+    async function photoEtiquette(aJour) {
       const cam = cams[1], v = cam.v, deja = !!v.srcObject;
       couper(cams[0]);
       if (!deja) await ouvrirCam(1);
@@ -553,18 +649,22 @@
         }
       } catch (e) { cam.err = cam.err || e.name || "erreur"; }
       if (!jpeg) {   // said on the tablet and to Catherine; « Valider » is then allowed
-        await envoyer("/poste/pedale?etiquette_seule=1&etiquette_manque=" + encodeURIComponent(cam.err || "vide"), {});
+        if (aJour()) await envoyer("/poste/pedale?etiquette_seule=1&etiquette_manque=" + encodeURIComponent(cam.err || "vide"), {}, 30000);
         return;
       }
       const petit = await apercu(jpeg);
+      if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
       await envoyer("/poste/pedale?etiquette_seule=1" + (petit ? "&apercu=" + petit.size : ""),
-                    petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg);
+                    petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
     }
 
     // The doypack QRs (cbdoo/qrcam.py): while the open parcel still has lines to tick, a frame
     // goes to the server every 250 ms as raw grey pixels (no JPEG to encode or decode), and the
     // server ticks every line itself once all the bags are seen (Poste.camera). The width sent
-    // is the one chosen on /camera, 1920 until then. A hidden page is throttled to about 1/s.
+    // is the one chosen on /camera, 1920 until then. A hidden window (the laptop's screen asleep
+    // mid-parcel) keeps reading, at 1 frame/s: stopping it left the bags to tick by hand, and the
+    // Web Lock below already keeps a second window from reading at all (2026-10-07). A frame the
+    // server has not taken in 5 s is dropped: the loop went on waiting for it for good.
     const lecteur = document.createElement("canvas"), gl = lecteur.getContext("2d", {willReadFrequently: true});
     let qrLargeur = 1920;
     try { qrLargeur = +localStorage.getItem("cbdoo.qr_largeur") || 1920; } catch (e) { /* private window */ }
@@ -577,20 +677,32 @@
           gl.drawImage(v, 0, 0, w, h);
           const px = gl.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
           for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
-          await fetch("/poste/qr?w=" + w + "&h=" + h, {method: "POST", body: g});
+          const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+          try { await fetch("/poste/qr?w=" + w + "&h=" + h, {method: "POST", body: g, signal: ctl.signal}); }
+          finally { clearTimeout(t); }
         }
       } catch (e) { console.warn("lecture QR", e); }
-      setTimeout(boucleQR, 250);
+      setTimeout(boucleQR, document.hidden ? 1000 : 250);
     }
-    boucleQR();
 
-    let occupe = false;
+    let occupe = false, appui = 0;   // appui: the number of the press that holds occupe
     const photo = async () => {
       if (occupe || !E) return;   // a pedal bounce must not send two shots
       if (!E.commande) { montrer("Scannez un bac d'abord", 3000); render(); return; }   // silence looked like a dead pedal on the 2026-09-15 call
       occupe = true;
+      const n = ++appui, aJour = () => appui === n;
+      // The watchdog (2026-10-07): a press stuck for 30 s frees the pedal and says so. If that press
+      // ever wakes up, it is no longer aJour: it sends nothing and leaves occupe alone.
+      const chien = setTimeout(() => {
+        if (!aJour()) return;
+        appui++;
+        occupe = false;
+        montrer("La photo n'a pas abouti : appuyez de nouveau sur la pédale", 5000);
+        render();
+        accorder();
+      }, 30000);
       try {
-        if (etiquetteSuivante()) { await photoEtiquette(); return; }   // press 2: the label
+        if (etiquetteSuivante()) { await photoEtiquette(aJour); return; }   // press 2: the label
         if (cams[1].v.srcObject) couper(cams[1]);
         // not live (held by another window, plugged in late): asked again right now, not at the next reload
         if (!cams[0].v.srcObject) await ouvrirCam(0);
@@ -598,18 +710,22 @@
         if (!cams[0].v.videoWidth) { montrer(pourquoiCam(cams[0]), 5000); render(); return; }
         // press 1: the parcel; with a label camera the server then waits for its still (press 2)
         const jpeg = await cliche(cams[0]), petit = await apercu(jpeg);
+        if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
         const q = voulue(1) ? ["suite=etiquette"] : [];
         if (petit) q.push("apercu=" + petit.size);
         await envoyer("/poste/pedale" + (q.length ? "?" + q.join("&") : ""),
-                      petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg);
-      } finally { occupe = false; accorder(); }   // the label camera on now, ready for press 2
+                      petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
+      } finally {
+        clearTimeout(chien);
+        if (aJour()) { occupe = false; accorder(); }   // the label camera on now, ready for press 2
+      }
     };
 
     // Each camera's still settings, asked once when it starts instead of at every press.
     async function preparer(cam, piste) {
       if (!piste || !("ImageCapture" in window)) return;
       try {
-        const i = new ImageCapture(piste), cap = await i.getPhotoCapabilities();
+        const i = new ImageCapture(piste), cap = await limite(i.getPhotoCapabilities(), 5000, "getPhotoCapabilities");
         cam.taille = {imageWidth: cap.imageWidth.max, imageHeight: cap.imageHeight.max};
         cam.ic = i;
       } catch (e) { console.warn("takePhoto indisponible, image vidéo", e); }
@@ -623,11 +739,11 @@
       const v = cam.v;
       if (cam.ic && cam.ic.track.readyState === "live") {
         try {
-          const jpeg = await cam.ic.takePhoto(cam.taille);
+          const jpeg = await limite(cam.ic.takePhoto(cam.taille), 5000, "takePhoto");
           if (jpeg.type === "image/jpeg") {   // the server only takes JPEG
             // some webcams' "photo" is smaller than their own video (the 1080p label camera's
             // looked like 400p, 2026-10-05): the still is kept only if it is at least the video's size
-            const bmp = await createImageBitmap(jpeg), w = bmp.width;
+            const bmp = await limite(createImageBitmap(jpeg), 5000, "createImageBitmap", b => b.close()), w = bmp.width;
             bmp.close();
             if (w >= v.videoWidth) return jpeg;
             console.warn("photo " + w + " px < vidéo " + v.videoWidth + " px : image vidéo");
@@ -641,21 +757,22 @@
       return await new Promise(r => c.toBlob(r, "image/jpeg", 1.0));
     }
 
-    // The light copy the screens show (1600 px, ~150-300 KB), made here from the same still, so
-    // the packer checks what is archived: the tablet used to pull the 3-12 MB original over
-    // Wi-Fi to fill a 340 px box (2026-09-26). The original goes with it, untouched, for the
-    // control's zoom and the journal. In a worker: a page's canvas encodes only when the page is
+    // The light copy the screens show, made here from the same still, so the packer checks what
+    // is archived: the tablet used to pull the 3-12 MB original over Wi-Fi to fill a 340 px box
+    // (2026-09-26). 2560 px at 0.9 since 2026-10-07 (~0.5-1 MB, was 1600 px at 0.85): sharp in the
+    // card, the original only when the photo is opened (Saad). The original goes with it,
+    // untouched, for the zoom. In a worker: a page's canvas encodes only when the page is
     // idle, and a hidden one (the laptop's screen asleep) never is, which cost 1 s; the worker
     // took ~0.2 s either way. No answer in 3 s: sent without a copy, the screens load the original.
     const reducteur = new Worker(URL.createObjectURL(new Blob([`
       onmessage = async ({data: {n, jpeg}}) => {
         try {
-          const bmp = await createImageBitmap(jpeg), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+          const bmp = await createImageBitmap(jpeg), k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
           const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k)), g = c.getContext("2d");
           g.imageSmoothingQuality = "high";
           g.drawImage(bmp, 0, 0, c.width, c.height);
           bmp.close();
-          postMessage({n, petit: await c.convertToBlob({type: "image/jpeg", quality: 0.85})});
+          postMessage({n, petit: await c.convertToBlob({type: "image/jpeg", quality: 0.9})});
         } catch (err) { postMessage({n, petit: null}); }
       };`], {type: "text/javascript"})));
     let numero = 0;   // a copy that comes back after its 3 s must not pass for the next photo's
@@ -672,7 +789,7 @@
     // scanner meant. Both go to the server, which keeps whichever is a bin, so typing by hand on
     // the AZERTY keyboard (the e.key one) keeps working too.
     let buffer = "", physique = "", minuteur = null;
-    addEventListener("keydown", e => {
+    const clavier = e => {
       if (e.key === "F13") { e.preventDefault(); photo(); return; }
       if (e.key === "Enter") {
         e.preventDefault();   // or the scanner's Enter also presses whatever button has the focus
@@ -689,9 +806,44 @@
         clearTimeout(minuteur);
         minuteur = setTimeout(() => { buffer = physique = ""; }, 1500);
       }
-    });
-    $("#pedale-test").hidden = false;
-    $("#pedale-test").onclick = photo;
+    };
+
+    // What only THE bench window runs: the cameras, the QR loop, the scanner and the pedal.
+    function demarrer() {
+      accorder = accorderCams;
+      accorder();
+      setInterval(() => accorder(), 5000);   // a camera not live (busy, plugged in late) is asked again
+      if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+        navigator.mediaDevices.addEventListener("devicechange", () => { reprendre(); accorder(); });
+      addEventListener("visibilitychange", () => { if (!document.hidden) { reprendre(); accorder(); } });
+      boucleQR();
+      addEventListener("keydown", clavier);
+      $("#pedale-test").hidden = false;
+      $("#pedale-test").onclick = photo;
+    }
+    // ONE bench window (2026-10-07): the icon clicked again while the screen looked frozen stacked
+    // windows, each with its own cameras, QR loop and pedal, fighting over the cameras. The first
+    // holds this lock while it lives. A later one waits for it: no lock within 1 s (a window that
+    // just reloaded gets it in a moment) = the message; the lock later = a reload, which takes over.
+    if (navigator.locks) {
+      let tenu = false, message = null;
+      navigator.locks.request("cbdoo-poste-appareils", () => {
+        tenu = true;
+        if (message) location.reload();
+        else demarrer();
+        return new Promise(() => {});   // held until this window closes
+      }).catch(() => {   // locks refused here: as before the lock, this window runs the bench
+        if (tenu) return;
+        tenu = true;
+        if (message) message.remove();
+        demarrer();
+      });
+      setTimeout(() => {
+        if (tenu) return;
+        message = el("div", "double", "Le poste est déjà ouvert dans une autre fenêtre : utilisez l'autre fenêtre ou fermez-la");
+        document.body.append(message);
+      }, 1000);
+    } else demarrer();
   }
 
   render();

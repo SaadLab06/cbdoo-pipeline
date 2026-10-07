@@ -74,6 +74,24 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/IM cbdoo-station.exe /T /F"; Flags
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""CBDOO Station"""; Flags: runhidden; RunOnceId: "FirewallRule"; Check: IsAdminInstallMode
 
 [Code]
+// 2026-10-07: the station's own browser windows (bench, labels, devices), stopped after the
+// station. --app starts Chrome or Edge with the profile %LOCALAPPDATA%\cbdoo-station and exits,
+// so that window has no live parent and taskkill /T never reaches it: left open over an update,
+// the old page kept its cameras and QR loop running next to the new window. Only processes
+// started with that profile are stopped, never the person's own browser. Hidden, and a failure
+// only leaves the window open.
+procedure FermerFenetresPoste();
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -OperationTimeoutSec 20 ' +
+    '-Filter \"Name=''chrome.exe'' or Name=''msedge.exe''\" | ' +
+    'Where-Object { $_.CommandLine -like ''*--user-data-dir=*\cbdoo-station*'' } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 // A running station locks its files. /T: the one-file builds before 2026-09-24 ran as a parent
 // and a child, and an update may still find one of those running.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -81,6 +99,14 @@ var
   Code: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM cbdoo-station.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  FermerFenetresPoste();
   Sleep(1500);
   Result := '';
+end;
+
+// [UninstallRun] has stopped the station by now, so no --app is left to open a window again
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    FermerFenetresPoste();
 end;

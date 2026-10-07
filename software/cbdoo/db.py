@@ -102,7 +102,14 @@ def connect(path: str | Path = "cbdoo.db") -> sqlite3.Connection:
     parent = Path(path).parent
     if str(parent) not in ("", "."):
         parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
+    # A writer waits 5 s at most for another one (2026-10-07; the default, said here on purpose).
+    # The bench writes under Poste.lock and the journal under its own lock, which etat() also
+    # takes, so every second spent waiting here is a second both screens stand frozen: 30 s, as
+    # the slowdown report first suggested, would freeze them 30 s. Since every write now commits
+    # or rolls back on its own (no file I/O inside a transaction), a writer holds the database
+    # for milliseconds, and 5 s only runs out when something is really wrong: the write then
+    # fails, rolls back, and the next press or the journal's next pass works.
+    conn = sqlite3.connect(str(path), timeout=5.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
@@ -135,7 +142,7 @@ def add_order(
     source_id: str | None = None,
     carrier: str | None = None,
 ) -> None:
-    """Insert an order and its lines. Idempotent on order_no — the WooCommerce webhook
+    """Insert an order and its lines. Idempotent on order_no: the WooCommerce webhook
     fires more than once for the same order and must not duplicate pouches."""
     if conn.execute("SELECT 1 FROM orders WHERE order_no=?", (order_no,)).fetchone():
         return
@@ -208,7 +215,7 @@ def advance(conn: sqlite3.Connection, qr: str, nxt: Status, station: str,
 
 
 def occupied_slots(conn: sqlite3.Connection) -> frozenset[tuple[int, int]]:
-    """Bins currently holding a live order — never reassign these under an operator."""
+    """Bins currently holding a live order. Never reassign these under an operator."""
     return frozenset(
         (r["row"], r["col"])
         for r in conn.execute("SELECT row, col FROM bins WHERE order_no IS NOT NULL")
@@ -236,7 +243,7 @@ def set_bins(conn: sqlite3.Connection, allocations, clear_first: bool = False) -
 
 
 def bin_for_order(conn: sqlite3.Connection, order_no: str) -> sqlite3.Row | None:
-    """First (lowest) bin of an order — where the gantry drops the next pouch.
+    """First (lowest) bin of an order: where the gantry drops the next pouch.
 
     Multi-bin orders fill their first bin before spilling into the neighbour; `capacity`
     logic lives in api.py where the drop count is known.

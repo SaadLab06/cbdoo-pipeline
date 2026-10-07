@@ -9,12 +9,14 @@ have storage quota"), so the robot cannot upload a photo. The script runs as the
 that deployed it and stores with that account's quota.
 
 The bench never waits for Google. An event is written to SQLite first and a thread sends what is
-pending, again every 30 s after a failure (the Wi-Fi drops, Google has a bad minute). The ref
-("<order>-expedie" or "<order>-nepart") makes a resend harmless: the script updates its row.
+pending, again 30 s after a failure (the Wi-Fi drops, Google has a bad minute), then 60, 120, up to
+5 min while it keeps failing. The ref ("<order>-expedie" or "<order>-nepart") makes a resend
+harmless: the script updates its row.
 """
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import threading
 import urllib.request
@@ -27,6 +29,7 @@ from . import db
 
 EXPEDIE, NEPART = "Expédié", "Ne part pas"
 PAUSE_S = 30.0
+PAUSE_MAX_S = 300.0   # the longest wait between two tries while Google keeps refusing
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS poste_journal (
@@ -62,9 +65,11 @@ def poster(url: str, jeton: str, timeout: float = 60.0) -> Callable[[dict], None
     """Google answers a web app's POST with a redirect to the result; urllib follows it as a GET,
     which is what Apps Script expects."""
     def envoyer(c: dict) -> None:
-        req = urllib.request.Request(url, data=json.dumps(dict(c, jeton=jeton)).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        corps = json.dumps(dict(c, jeton=jeton)).encode()
+        req = urllib.request.Request(url, data=corps, headers={"Content-Type": "application/json"})
+        # the timeout caps the whole send of the body (2026-10-07): two 2560 px copies on the shop's
+        # uplink, shared with Catherine's 4K pulls, are slow, not dead. 40 KB/s at the least.
+        with urllib.request.urlopen(req, timeout=max(timeout, len(corps) / 40_000 + 30)) as r:
             texte = r.read()
         try:
             rep = json.loads(texte)
@@ -77,18 +82,30 @@ def poster(url: str, jeton: str, timeout: float = 60.0) -> Callable[[dict], None
 
 class Journal:
     def __init__(self, conn, photos_dir: str | Path, envoyer: Callable[[dict], None],
-                 pause: float = PAUSE_S):
+                 pause: float = PAUSE_S, pause_max: float = PAUSE_MAX_S):
         self.conn, self.photos, self.envoyer, self.pause = conn, Path(photos_dir), envoyer, pause
+        self.pause_max = pause_max
         self.lock = threading.Lock()
         self.reveil = threading.Event()
+        self.echecs = 0      # failed sends in a row: the wait doubles with each (attente)
+        self.panne = None    # the thread's own last error (the database), for the footer
         conn.executescript(SCHEMA)
 
+    def _ecrire(self, sql: str, args: tuple) -> None:
+        """One write, committed or rolled back (2026-10-07). A write that failed used to leave
+        the connection inside its transaction: the footer's next read pinned an old snapshot and
+        every later write failed at once ("database is locked") until the station restarted."""
+        with self.lock, self.conn:
+            self.conn.execute(sql, args)
+
     def noter(self, c: dict) -> None:
-        with self.lock:   # REPLACE: validated again (a new photo) is sent again, still one row
-            self.conn.execute("INSERT OR REPLACE INTO poste_journal (ref, charge) VALUES (?, ?)",
-                              (c["ref"], json.dumps(c, ensure_ascii=False)))
-            self.conn.commit()
-        self.reveil.set()
+        # REPLACE: validated again (a new photo) is sent again, still one row
+        self._ecrire("INSERT OR REPLACE INTO poste_journal (ref, charge) VALUES (?, ?)",
+                     (c["ref"], json.dumps(c, ensure_ascii=False)))
+        # a head that just failed waits out its pause: a new parcel never forces a resend
+        # (2026-10-07). Nothing failing, the parcel goes now.
+        if not self.echecs:
+            self.reveil.set()
 
     def envoyer_tout(self) -> int:
         """Oldest first, stopping at the first failure so the sheet keeps the packing order.
@@ -98,41 +115,70 @@ class Journal:
                 row = self.conn.execute("SELECT rowid, charge FROM poste_journal WHERE envoye IS NULL"
                                         " ORDER BY rowid LIMIT 1").fetchone()
             if row is None:
-                return 0
+                break
             c = json.loads(row["charge"])
             try:
                 for k in ("photo", "photo_etiquette"):   # a photo deleted by hand never blocks later parcels
                     if c.get(k):
-                        # the light copy the tablet shows (~1600 px), not the 4K original: two 4K stills
+                        # the light copy the tablet shows (~2560 px since 2026-10-07), not the 4K original: two 4K stills
                         # resent every 30 s while Google refused slowed the bench (2026-10-07). The
                         # original stays on the laptop for Catherine's zoom; no copy, the original goes.
                         f = self.photos / (c[k][:-4] + ".apercu.jpg")
                         f = f if f.exists() else self.photos / c[k]
                         c[k] = base64.b64encode(f.read_bytes()).decode() if f.exists() else None
                 self.envoyer(c)
-            except Exception as e:  # noqa: BLE001  the bench keeps packing; retried in 30 s
-                with self.lock:
-                    self.conn.execute("UPDATE poste_journal SET erreur=? WHERE rowid=?",
-                                      (f"{type(e).__name__}: {e}"[:300], row["rowid"]))
-                    self.conn.commit()
-                return self.statut()["attente"]
-            with self.lock:   # charge=? : a REPLACE during the send may reuse the rowid
-                self.conn.execute("UPDATE poste_journal SET envoye=?, erreur=NULL WHERE rowid=? AND charge=?",
-                                  (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), row["rowid"], row["charge"]))
-                self.conn.commit()
+            except Exception as e:  # noqa: BLE001  the bench keeps packing; retried after a pause
+                self.echecs += 1
+                self._ecrire("UPDATE poste_journal SET erreur=? WHERE rowid=?",
+                             (f"{type(e).__name__}: {e}"[:300], row["rowid"]))
+                break
+            self.echecs = 0
+            # charge=? : a REPLACE during the send may reuse the rowid
+            self._ecrire("UPDATE poste_journal SET envoye=?, erreur=NULL WHERE rowid=? AND charge=?",
+                         (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), row["rowid"], row["charge"]))
+        with self.lock:
+            reste = self.conn.execute("SELECT COUNT(*) FROM poste_journal WHERE envoye IS NULL").fetchone()[0]
+            if not reste:
+                # nothing pending is nothing failing (2026-10-07): a failing row deleted with « Test
+                # du poste », between two tries or during its send, left the count up, and noter
+                # never woke the thread again. Under the lock, so a parcel noted now sees 0.
+                self.echecs = 0
+        return reste
 
     def statut(self) -> dict:
         with self.lock:
             r = self.conn.execute(
                 "SELECT COUNT(*) AS n, (SELECT erreur FROM poste_journal WHERE envoye IS NULL"
                 " ORDER BY rowid LIMIT 1) AS erreur FROM poste_journal WHERE envoye IS NULL").fetchone()
-        return {"attente": r["n"], "erreur": r["erreur"]}
+        return {"attente": r["n"], "erreur": self.panne or r["erreur"]}
+
+    def attente(self) -> float:
+        """The wait after a failed send: 30 s, then 60, 120, 240, and 5 min at most (2026-10-07).
+        Google refusing for hours had the bench resend both photos every 30 s."""
+        k = min(max(self.echecs - 1, 0), 16)   # bounded: days of failures never overflow a float
+        return min(self.pause * 2 ** k, self.pause_max)
 
     def run(self) -> None:
+        """The sending thread, for as long as the station runs. It never dies (2026-10-07): an
+        UPDATE that found the database locked escaped from here, the thread stopped, the footer
+        froze and the parcels' rows piled up until a restart. Now the error is rolled back, said
+        on the footer, written to station.log, and the thread tries again after its pause."""
         while True:
             self.reveil.clear()
-            reste = self.envoyer_tout()
-            self.reveil.wait(self.pause if reste else None)
+            try:
+                attente = self.attente() if self.envoyer_tout() else None
+                self.panne = None
+            except Exception as e:  # noqa: BLE001  a dead thread sends nothing more
+                self.panne = f"{type(e).__name__}: {e}"[:300]
+                with contextlib.suppress(Exception), self.lock:
+                    self.conn.rollback()
+                # station.log on a full disk: print itself raised and killed the thread (2026-10-07)
+                with contextlib.suppress(Exception):
+                    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} journal : {self.panne}", flush=True)
+                attente = self.pause
+            if attente is not None:
+                self.reveil.clear()   # a parcel noted during a failed send does not cut the pause short
+            self.reveil.wait(attente)
 
 
 def journal_depuis_config(path: Path, db_path, photos_dir) -> Journal | None:
