@@ -46,6 +46,7 @@
   code, .val { font-family:ui-monospace,Consolas,monospace; background:var(--bg);
                border:1px solid var(--line); padding:.15rem .45rem; border-radius:6px; }
   video { width:320px; border-radius:10px; background:#000; margin-top:.6rem; display:block; }
+  video[hidden] { display:none; }   /* display:block above beat the hidden attribute: an empty black box looked like a black camera (2026-10-07) */
   a { color:var(--accent); }
   input[type=text] { font:inherit; background:#fff; color:var(--fg); border:1px solid var(--line);
                       border-radius:8px; padding:.5rem .7rem; width:100%; max-width:420px;
@@ -251,7 +252,8 @@ async function listerCameras2() {
   sel.append(aucune);
   cams.forEach((d, i) => {
     const o = document.createElement("option");
-    o.value = d.deviceId; o.textContent = d.label || "Caméra " + (i + 1);
+    // two cameras of the same model read the same name (2026-10-07: two UGREEN 4K): the parcel one is marked
+    o.value = d.deviceId; o.textContent = (d.label || "Caméra " + (i + 1)) + (d.deviceId === camGardee() ? " (caméra du colis)" : "");
     o.selected = d.deviceId === actuelle;
     sel.append(o);
   });

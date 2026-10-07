@@ -529,6 +529,23 @@ def test_the_list_is_the_labels_of_the_bin_one_line_per_bag():
         ("SUPREME 50%", "2 g", False), ("CHEESY ICEOLATOR", "2 g", False)]))  # the box's bags
     # what the packer counts: A11 = 2 SEED WEED + grinder + gift, A12 = the 🎁 bag + the box as one
     assert {c["e4"]: c["attendu"] for c in commandes_de_la_feuille(feuille)} == {"A11": 4, "A12": 2}
+    # the tablet's order (2026-10-07): smallest bag first, a box as one block after, no weight last
+    ordre = {c["e4"]: [l[0] for l in c["lignes"]] for c in commandes_de_la_feuille(feuille)}
+    assert ordre["A11"] == ["BIG BUDDHA CHEESE", "SEED WEED", "SEED WEED", "GRINDER CBDOO 420"]
+    assert ordre["A12"] == ["OLIVETTE AMNESIA", "BOX PARTAGE", "SUPREME 50%", "CHEESY ICEOLATOR"]
+
+
+def test_the_tablet_lists_the_smallest_bag_first():
+    """Saad, 2026-10-07: the labels come out by batch (Lukas's picking order), the tablet by grams."""
+    T = button.TABS
+    (c,) = commandes_de_la_feuille(Feuille({
+        T["paste"]: [["Order Number"], ["453615"]], T["first_bin"]: [], T["active_bins"]: [],
+        T["kdo"]: [], T["boxes"]: [["", "Produit report"]], T["order_bins"]: [["453615", "A11"]],
+        T["report"]: [["Emplacement"],
+                      ["A11", "AK-47 - 20 grammes", "1", "1000", "Fleur", "1", "CBD", "AK-47", "20"],
+                      ["A11", "GORILLA - 4 grammes", "1", "3000", "Fleur", "1", "CBD", "GORILLA", "4"],
+                      ["A11", "AMNESIA - 1 gramme", "1", "5000", "Fleur", "1", "CBD", "AMNESIA", "1"]]}))
+    assert [l[1] for l in c["lignes"]] == ["1 g", "4 g", "20 g"]
 
 
 def test_the_bench_keeps_what_the_labels_cannot_make():

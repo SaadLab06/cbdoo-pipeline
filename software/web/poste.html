@@ -163,19 +163,14 @@
   }
 
   let accorder = () => {};   // the laptop: which camera streams (set with the cameras below)
-  // The label photo opens full screen on the tablet the moment it arrives (Saad, 2026-10-05): a
-  // 166 px thumbnail cannot say whether the address and barcode are readable. Once per new photo,
-  // never on the first state read (a reload), never on the laptop (it takes the scanner and pedal).
-  let vueEtiquette;
+  // The label photo no longer opens full screen by itself (2026-10-05 to 2026-10-07, Saad asked
+  // to drop it): a tap on any photo still opens it full screen.
   function recevoir(etat) {
     E = etat;
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
     if (etat.mode !== "ouverte") { raisons = false; raison = null; }
     render();
     accorder();
-    const c = etat.commande, u = (c && c.photo_etiquette) || null;
-    if (!APPAREILS && vueEtiquette !== undefined && u && u !== vueEtiquette) zoomPhoto(u, c.photo_etiquette_hd);
-    vueEtiquette = u;
   }
 
   async function envoyer(path, body) {

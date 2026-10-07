@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
@@ -600,17 +601,20 @@ async def poste_pedale(request: Request, apercu: int = 0, etiquette: int = 0, et
     ?etiquette_apercu=A&etiquette=J, its A-byte light copy then its J-byte original, last."""
     corps = await request.body()
     n, a2, j2 = max(apercu, 0), max(etiquette_apercu, 0), max(etiquette, 0)
+    # the body is read here, the rest (files, the bench's lock) in a worker thread: the loop that
+    # pushes both screens must never wait on them (2026-10-07, both screens slow for minutes)
     if etiquette_seule:   # the second press: the label camera's still alone (2026-10-05)
         if n > len(corps):
             raise StationError("Photo coupée en route : appuyez de nouveau sur la pédale")
-        return _poste().pedale_etiquette(corps[n:], corps[:n] or None, etiquette_manque[:40])
+        return await run_in_threadpool(_poste().pedale_etiquette, corps[n:], corps[:n] or None,
+                                       etiquette_manque[:40])
     if n + a2 + j2 > len(corps):
         raise StationError("Photo coupée en route : appuyez de nouveau sur la pédale")
     fin = len(corps) - a2 - j2
-    return _poste().pedale(corps[n:fin], corps[:n] or None,
-                           corps[fin + a2:] if j2 else None, corps[fin:fin + a2] or None,
-                           etiquette_manque="" if j2 else etiquette_manque[:40],
-                           suite_etiquette=suite == "etiquette")
+    return await run_in_threadpool(_poste().pedale, corps[n:fin], corps[:n] or None,
+                                   corps[fin + a2:] if j2 else None, corps[fin:fin + a2] or None,
+                                   etiquette_manque="" if j2 else etiquette_manque[:40],
+                                   suite_etiquette=suite == "etiquette")
 
 
 @app.get("/poste/termines")
@@ -633,13 +637,17 @@ async def poste_qr(request: Request, w: int, h: int):
     """One camera frame from the laptop as raw grey pixels (w x h bytes): every doypack QR in
     it, and the open parcel ticked when all its bags are seen (Poste.camera)."""
     from . import qrcam
-    try:
-        lu = qrcam.lire(await request.body(), w, h)
-    except ValueError as e:
-        raise StationError(f"Image caméra illisible : {e}") from e
-    b = qrcam.bilan([c["texte"] for c in lu["codes"]])
-    _poste().camera(b)
-    return {**lu, "bilan": b}
+    gris = await request.body()
+
+    def lire():   # 4 frames a second: zxing and the bench's lock in a worker, never on the loop
+        try:
+            lu = qrcam.lire(gris, w, h)
+        except ValueError as e:
+            raise StationError(f"Image caméra illisible : {e}") from e
+        b = qrcam.bilan([c["texte"] for c in lu["codes"]])
+        _poste().camera(b)
+        return {**lu, "bilan": b}
+    return await run_in_threadpool(lire)
 
 
 @app.get("/camera")

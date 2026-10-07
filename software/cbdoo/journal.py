@@ -103,7 +103,11 @@ class Journal:
             try:
                 for k in ("photo", "photo_etiquette"):   # a photo deleted by hand never blocks later parcels
                     if c.get(k):
-                        f = self.photos / c[k]
+                        # the light copy the tablet shows (~1600 px), not the 4K original: two 4K stills
+                        # resent every 30 s while Google refused slowed the bench (2026-10-07). The
+                        # original stays on the laptop for Catherine's zoom; no copy, the original goes.
+                        f = self.photos / (c[k][:-4] + ".apercu.jpg")
+                        f = f if f.exists() else self.photos / c[k]
                         c[k] = base64.b64encode(f.read_bytes()).decode() if f.exists() else None
                 self.envoyer(c)
             except Exception as e:  # noqa: BLE001  the bench keeps packing; retried in 30 s

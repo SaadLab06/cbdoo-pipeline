@@ -86,3 +86,20 @@ def test_the_label_photo_goes_to_the_journal_with_its_parcel_photo(tmp_path):
     p.valider()
     j.envoyer_tout()
     assert sent[-1]["photo_etiquette"] is None and sent[-1]["etiquette_manque"] is True
+
+
+def test_the_journal_sends_the_light_copies_not_the_4k_originals(tmp_path):
+    """2026-10-07: Google refusing for a while made the bench resend two 4K stills every 30 s and
+    slowed both screens. Drive gets the ~1600 px copy the tablet shows; the original stays here."""
+    sent = []
+    p, j = station(tmp_path, sent.append)
+    p.scan("A11")
+    for i in range(3):
+        p.coche(i)
+    p.pedale(JPEG + b"4K", JPEG + b"light", suite_etiquette=True)
+    p.pedale_etiquette(JPEG + b"ETQ 4K", JPEG + b"ETQ light")
+    p.valider()
+    j.envoyer_tout()
+    c = sent[-1]
+    assert base64.b64decode(c["photo"]) == JPEG + b"light"
+    assert base64.b64decode(c["photo_etiquette"]) == JPEG + b"ETQ light"

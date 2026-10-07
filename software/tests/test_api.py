@@ -246,3 +246,39 @@ def test_held_lists_the_orders_the_line_cannot_run(client):
     held = client.get("/held").json()
     assert held and held[0]["order_no"] == "H1"
     assert any("2 g" in r for r in held[0]["reasons"])
+
+
+def test_a_slow_qr_frame_never_holds_up_the_screens(tmp_path, monkeypatch):
+    """2026-10-07: both screens slow for minutes. The QR reading (4 frames a second) and the pedal
+    photo ran on the loop that answers every screen: while one waited, nothing else moved."""
+    import asyncio
+    import time
+
+    import httpx
+
+    from cbdoo import api, db, qrcam
+    from cbdoo.poste import Poste
+
+    monkeypatch.setattr(api, "poste", Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos"))
+
+    def lente(gris, w, h):   # a frame that takes zxing (or the bench's lock) a whole second
+        time.sleep(1.0)
+        return {"codes": []}
+    monkeypatch.setattr(qrcam, "lire", lente)
+
+    async def course():
+        fini = []
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://t") as c:
+            async def qr():
+                await c.post("/poste/qr?w=2&h=2", content=b"\0" * 4)
+                fini.append("qr")
+
+            async def etat():
+                await c.get("/poste/etat")
+                fini.append("etat")
+            tache = asyncio.create_task(qr())
+            await asyncio.sleep(0.1)          # the frame is being read
+            await etat()
+            await tache
+        return fini
+    assert asyncio.run(course()) == ["etat", "qr"]   # the screens got their answer during the frame

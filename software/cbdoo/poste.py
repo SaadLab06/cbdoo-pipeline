@@ -180,7 +180,11 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         var = f"{poids} g" if re.fullmatch(r"\d+(?:[.,]\d+)?", poids) else ""
         # a product missing from the base has "#N/A" for its name: the tablet shows "Produit report"
         nom = lab[7] if button.cell_text(lab[7]) not in button.MISSING else lab[1]
-        par_bac[bac] += [[nom, var, button.GIFT in lab[0]] for _ in range(n)]
+        # the tablet lists the bin smallest bag first (Saad, 2026-10-07); a box stays one block (its
+        # name, then its bags, one code A13.BSD) after the bags; what has no weight (a grinder) last
+        g = re.fullmatch(r"(\d+(?:[.,]\d+)?) g", var)
+        rang = (1, code) if code and code != "nt" else (0, float(g[1].replace(",", "."))) if g else (2, "")
+        par_bac[bac] += [(rang, [nom, var, button.GIFT in lab[0]]) for _ in range(n)]
         # what the packer counts in the bin: a box is one thing (its own label, never its bags, even
         # a bag with no batch now that a missing batch no longer stops the labels), a gift note is
         # one more bag (Lukas, 2026-09-24)
@@ -208,7 +212,8 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     for o, b in bins.items():
         e1, e4 = button.cell_text(o), b.replace(button.GIFT, "")
         out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
-                    "lignes": par_bac.get(e4, []), "attendu": attendu.get(e4, 0),
+                    "lignes": [l for _, l in sorted(par_bac.get(e4, []), key=lambda x: x[0])],
+                    "attendu": attendu.get(e4, 0),
                     "note": notes.get(e1, ""), "client": clients.get(e1, "")})
     return out
 
