@@ -106,6 +106,7 @@
   <div class="title">6. Lien de Catherine (à distance) <span class="badge">…</span></div>
   <div class="note" id="n-lien"></div>
   <button id="btn-copier-lien" hidden>Copier le lien</button>
+  <button id="btn-copier-sav" hidden>Copier le lien de Jay</button>
   <div class="fix" id="f-lien" hidden></div>
 </div>
 
@@ -352,14 +353,20 @@ fetch("/net").then(r => r.json()).then(d => {
 // sert, son chemin est l'adresse publique Tailscale Funnel de ce portable, clé comprise.
 fetch("/lien").then(r => r.json()).then(d => {
   if (d.pret) {
-    mark("lien", "ok", "À envoyer à Catherine une seule fois, elle le met en favori :\n\n"
-      + d.url + "\n\nNe le publiez nulle part : ce lien est la clé.");
-    const b = $("#btn-copier-lien");
-    b.hidden = false;
+    // Jay's opens his SAV page only (2026-10-07): the last order he checked, nothing of the bench
+    mark("lien", "ok", "À envoyer à Catherine une seule fois, elle le met en favori :\n\n" + d.url
+      + (d.url_sav ? "\n\nÀ envoyer à Jay (vérification SAV, il n'ouvre que sa page) :\n\n" + d.url_sav : "")
+      + "\n\nNe les publiez nulle part : ces liens sont des clés.");
     // copier plutôt que sélectionner : une URL à moitié sélectionnée envoyée sur WhatsApp
     // donne une page « Lien invalide » que personne ne sait relire
-    b.onclick = () => navigator.clipboard.writeText(d.url)
-      .then(() => { b.textContent = "Copié"; setTimeout(() => b.textContent = "Copier le lien", 2000); });
+    const copier = (b, url) => {
+      const texte = b.textContent;
+      b.hidden = false;
+      b.onclick = () => navigator.clipboard.writeText(url)
+        .then(() => { b.textContent = "Copié"; setTimeout(() => b.textContent = texte, 2000); });
+    };
+    copier($("#btn-copier-lien"), d.url);
+    if (d.url_sav) copier($("#btn-copier-sav"), d.url_sav);
     return;
   }
   mark("lien", "bad", "Tailscale Funnel n'est pas encore en place sur ce portable.",

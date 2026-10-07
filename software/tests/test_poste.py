@@ -1038,6 +1038,105 @@ def test_labels_go_on_without_the_orders_the_shop_refuses_and_print_what_was_typ
     assert "batch « 4471 »" in journal[-1] and "fichier écrit" in journal[-1]
 
 
+# -- Jay's check before the export (Michal, 2026-10-06): said to Lukas, never a stop --
+
+def test_jays_number_and_the_payment_date_decide_which_orders_he_has_seen(monkeypatch):
+    """Woo numbers follow creation, not payment: 458310 was paid after Jay typed 458320, so he
+    cannot have seen it, lower number or not. The shop is asked once per order, then remembered."""
+    import types
+    from cbdoo import api
+
+    monkeypatch.setattr(api, "_payees", {})
+    paye = {"458300": "2026-10-07T07:00:00", "458310": "2026-10-07T09:30:00"}   # GMT
+    appels = []
+
+    def lire(path, **q):
+        appels.append(q["include"])
+        return [{"number": n, "date_paid_gmt": paye.get(n)} for n in q["include"].split(",")]
+
+    monkeypatch.setattr(api, "_boutique", lambda **kw: types.SimpleNamespace(_get=lire))
+    sav = {"numero": "458320", "quand": "2026-10-07T10:00:00+02:00"}   # 08:00 GMT
+    commandes = {"458300", "458310", "458321", "X1"}
+    assert api._sav_non_verifiees(commandes, sav) == ["X1", "458310", "458321"]
+    assert api._sav_non_verifiees(commandes, sav) == ["X1", "458310", "458321"] and len(appels) == 1
+    assert api._sav_non_verifiees(commandes, None) == ["X1", "458300", "458310", "458321"]   # never checked
+    monkeypatch.setattr(api, "_payees", {})
+
+    def en_panne(**kw):
+        raise OSError("site injoignable")
+
+    monkeypatch.setattr(api, "_boutique", en_panne)   # shop down: the number alone decides, never a crash
+    assert api._sav_non_verifiees(commandes, sav) == ["X1", "458321"]
+
+
+def test_an_export_is_judged_by_the_last_check_typed_before_its_file():
+    """Jay's gifts reach an export only if he wrote them before Lukas downloaded it."""
+    from datetime import datetime
+    from cbdoo import api
+    checks = [{"numero": "458300", "quand": "2026-10-07T09:00:00+02:00"},
+              {"numero": "458350", "quand": "2026-10-07T09:20:00+02:00"},
+              {"numero": "458320", "quand": "2026-10-07T09:40:00+02:00"}]   # a typo put right
+    a = lambda h: datetime.fromisoformat(f"2026-10-07T{h}:00+02:00").timestamp()  # noqa: E731
+    assert api._sav_avant(checks, a("08:59")) is None
+    assert api._sav_avant(checks, a("09:30"))["numero"] == "458350"
+    assert api._sav_avant(checks, a("10:00"))["numero"] == "458320"   # the latest, not the highest
+
+
+def test_jays_check_is_saved_and_the_export_counts_only_its_own_orders(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    import os
+    import time
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    monkeypatch.setattr(api, "_payees", {})
+    with TestClient(api.app) as c:
+        assert c.get("/etiquettes/export").json()["sav"] == {
+            "derniere": None, "apres_export": False, "non_verifiees": ["453614", "453615"]}
+        assert "Dernière commande vérifiée" in c.get("/sav").text
+        for faux in ["45361x", "453614²", "", "0"]:   # « ² »: the AZERTY key, a digit to Python, not to int()
+            assert c.post("/sav", json={"numero": faux}).json()["ok"] is False
+        ok = c.post("/sav", json={"numero": " #453 614 "}).json()
+        assert ok["ok"] and ok["derniere"]["numero"] == "453614" and ok["derniere"]["aujourdhui"]
+        assert c.get("/sav/etat").json()["derniere"] == ok["derniere"]
+        # typed after this file was downloaded: Jay's gifts are not in it, so nothing of it counts as checked
+        sav = c.get("/etiquettes/export").json()["sav"]
+        assert sav["apres_export"] is True and sav["non_verifiees"] == ["453614", "453615"]
+        plus_tard = time.time() + 60   # Lukas redoes the export once Jay is done
+        os.utime(tmp_path / "export.xlsx", (plus_tard, plus_tard))
+        sav = c.get("/etiquettes/export").json()["sav"]
+        assert sav["apres_export"] is False and sav["non_verifiees"] == ["453615"]   # above his number
+        assert c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["ok"] is True   # never a stop
+        # both prepared: nothing of this file is left to count
+        assert c.get("/etiquettes/export").json()["sav"]["non_verifiees"] == []
+    journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert journal[-1].endswith(";fichier écrit | SAV : 1 non vérifiée")
+
+
+def test_an_order_number_the_shop_does_not_know_is_refused(tmp_path, monkeypatch):
+    """A number typed too high would show every order as checked: the shop must know it. A shop
+    that does not answer keeps Jay's number all the same."""
+    pytest.importorskip("fastapi")
+    import types
+    import urllib.error
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+
+    def lire(path, **q):
+        raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+
+    monkeypatch.setenv("CBDOO_DB", str(tmp_path / "api.db"))
+    monkeypatch.setattr(api, "_boutique", lambda **kw: types.SimpleNamespace(_get=lire))
+    with TestClient(api.app) as c:
+        r = c.post("/sav", json={"numero": "458999"}).json()
+        assert r["ok"] is False and "n'existe pas" in r["probleme"]
+        assert c.get("/sav/etat").json()["derniere"] is None
+        monkeypatch.setattr(api, "_boutique", lambda **kw: types.SimpleNamespace(
+            _get=lambda path, **q: (_ for _ in ()).throw(TimeoutError("lent"))))
+        assert c.post("/sav", json={"numero": "458999"}).json()["ok"] is True
+
+
 def test_the_camera_ticks_the_parcel_once_every_bag_is_seen(tmp_path):
     from cbdoo.qrcam import bilan
     a11 = {**order("453615", "A11", [("SEED WEED", "10 g"), ("SEED WEED", "10 g")]), "attendu": 2}

@@ -17,6 +17,10 @@ proxied?", fails open the day the proxy stops setting the header it is sniffed b
 Her link:  https://<laptop>.<tailnet>.ts.net/controle?k=<key>
 She opens it once, the cookie is set, she bookmarks it and never thinks about it again.
 
+Jay's link:  https://<laptop>.<tailnet>.ts.net/sav?k=<his key>   (2026-10-07)
+A second key, cle_sav.txt, that opens his SAV page and nothing else: he types the last order he
+checked, he has no business validating parcels or reaching the bench.
+
     tailscale funnel --bg 8001     # once, on the bench laptop; it survives reboots
 """
 from __future__ import annotations
@@ -30,15 +34,22 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 COOKIE = "cbdoo_cle"
+COOKIE_SAV = "cbdoo_cle_sav"
 PARAM = "k"
 AN = 365 * 24 * 3600
 
 
-def fichier_cle() -> Path:
+def fichier_cle(nom: str = "cle_distante.txt") -> Path:
     """Beside the database, never in Program Files: an update replaces the program and leaves
-    the data alone, so Catherine's link survives every new version."""
+    the data alone, so Catherine's link survives every new version (and Jay's, cle_sav.txt)."""
     import os
-    return Path(os.environ.get("CBDOO_DB", "data/cbdoo.db")).parent / "cle_distante.txt"
+    return Path(os.environ.get("CBDOO_DB", "data/cbdoo.db")).parent / nom
+
+
+def pour_sav(chemin: str) -> bool:
+    """What Jay's key opens (Michal, 2026-10-06): his page and its two calls, nothing of the bench.
+    No « .. »: a path that climbs out of /sav is refused before the router ever sees it."""
+    return (chemin == "/sav" or chemin.startswith("/sav/")) and ".." not in chemin
 
 
 def cle(chemin: Path) -> str:
@@ -113,8 +124,8 @@ class Porte:
     /ws is what refreshes her screen; and it can swallow the lifespan, which matters because the
     application is already started by the server on 8000 and must not be started twice."""
 
-    def __init__(self, app, secret: str):
-        self.app, self.secret = app, secret
+    def __init__(self, app, secret: str, secret_sav: str | None = None):
+        self.app, self.secret, self.secret_sav = app, secret, secret_sav
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -122,10 +133,10 @@ class Porte:
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
 
-        ouvre, par_url = self._valide(scope)
+        ouvre, cookie = self._valide(scope)
         if not ouvre:
             return await self._refuser(scope, receive, send)
-        if not par_url or scope["type"] != "http":
+        if cookie is None or scope["type"] != "http":
             return await self.app(scope, receive, send)
 
         async def avec_cookie(message):
@@ -134,25 +145,33 @@ class Porte:
             if message["type"] == "http.response.start":
                 message = dict(message)
                 message["headers"] = list(message.get("headers", [])) + [
-                    (b"set-cookie", f"{COOKIE}={self.secret}; Path=/; Max-Age={AN};"
+                    (b"set-cookie", f"{cookie[0]}={cookie[1]}; Path=/; Max-Age={AN};"
                                     " HttpOnly; Secure; SameSite=Lax".encode("latin-1"))]
             await send(message)
 
         await self.app(scope, receive, avec_cookie)
 
-    def _valide(self, scope) -> tuple[bool, bool]:
-        """(the key is good, it came from the URL). compare_digest, not ==: a plain comparison
-        leaks the key one character at a time to anyone patient enough to time it."""
+    def _valide(self, scope) -> tuple[bool, tuple[str, str] | None]:
+        """(the key is good, the cookie to set when it came from the URL). Catherine's key opens
+        everything, Jay's only /sav, under its own cookie so neither link logs the other out.
+        compare_digest, not ==: a plain comparison leaks the key one character at a time to anyone
+        patient enough to time it; on bytes, so a stray accent in the URL is a 403, not a crash."""
         params = parse_qs(scope.get("query_string", b"").decode("latin-1"))
         depuis_url = params.get(PARAM, [None])[0]
-        if depuis_url is not None and secrets.compare_digest(depuis_url, self.secret):
-            return True, True
         entetes = {k.decode("latin-1").lower(): v.decode("latin-1")
                    for k, v in scope.get("headers", [])}
-        morceau = SimpleCookie(entetes.get("cookie", "")).get(COOKIE)
-        if morceau is not None and secrets.compare_digest(morceau.value, self.secret):
-            return True, False
-        return False, False
+        biscuits = SimpleCookie(entetes.get("cookie", ""))
+        cles = [(COOKIE, self.secret)]
+        if self.secret_sav and scope["type"] == "http" and pour_sav(scope.get("path", "")):
+            cles.append((COOKIE_SAV, self.secret_sav))
+        egal = lambda a, b: secrets.compare_digest(a.encode("utf-8"), b.encode("utf-8"))  # noqa: E731
+        for nom, secret in cles:
+            if depuis_url is not None and egal(depuis_url, secret):
+                return True, (nom, secret)
+            morceau = biscuits.get(nom)
+            if morceau is not None and egal(morceau.value, secret):
+                return True, None
+        return False, None
 
     async def _refuser(self, scope, receive, send):
         if scope["type"] == "websocket":

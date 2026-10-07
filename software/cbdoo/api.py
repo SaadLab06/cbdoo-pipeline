@@ -428,9 +428,11 @@ def lien():
 
     from .distant import PARAM, adresse_funnel
     secret = getattr(app.state, "cle_distante", None)
+    cle_sav = getattr(app.state, "cle_sav", None)   # Jay's: opens /sav only
     hote = adresse_funnel(int(os.environ.get("CBDOO_PORT_DISTANT", "8001")))
     return {"pret": bool(secret and hote), "hote": hote,
-            "url": f"https://{hote}/controle?{PARAM}={secret}" if secret and hote else None}
+            "url": f"https://{hote}/controle?{PARAM}={secret}" if secret and hote else None,
+            "url_sav": f"https://{hote}/sav?{PARAM}={cle_sav}" if cle_sav and hote else None}
 
 
 @app.get("/scale/{name}", response_class=PlainTextResponse)
@@ -805,6 +807,91 @@ def _downloads(cfg) -> Path:
     return Path(cfg.get("downloads") or Path.home() / "Downloads")
 
 
+# -- Jay's check before the export (Michal, 2026-10-06). Jay types the last order he checked (the
+# gifts added in the notes), the step that prepares the labels says how many of ITS orders he has
+# not seen yet. It informs Lukas, it never blocks him.
+
+def _sav_path() -> Path:
+    """Beside the database, as the memo: an update keeps it."""
+    import os
+    return Path(os.getenv("CBDOO_DB", line.cfg.db_path)).parent / "verification_sav.json"
+
+
+def _sav_lire() -> list[dict]:
+    """Jay's checks, oldest first, each {"numero", "quand"}; [] when he never typed one here."""
+    import json
+    from datetime import datetime
+    try:
+        brut = json.loads(_sav_path().read_text(encoding="utf-8"))["verifications"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    checks = []
+    for r in brut if isinstance(brut, list) else []:
+        try:
+            checks.append({"numero": str(int(r["numero"])),
+                           "quand": datetime.fromisoformat(r["quand"]).astimezone().isoformat()})
+        except (ValueError, KeyError, TypeError):
+            continue
+    return checks
+
+
+def _sav_avant(checks: list[dict], moment: float) -> dict | None:
+    """The check that holds for an export file written at `moment`: the last one typed before it.
+    One typed after the download cannot be in the file: the export read the notes before Jay's gifts."""
+    from datetime import datetime
+    avant = [c for c in checks if datetime.fromisoformat(c["quand"]).timestamp() <= moment]
+    return avant[-1] if avant else None
+
+
+def _sav_affiche(sav: dict | None) -> dict | None:
+    """What the pages print: « commande #458360 à 09h42 », the day too when it is not today."""
+    from datetime import datetime
+    if sav is None:
+        return None
+    t = datetime.fromisoformat(sav["quand"]).astimezone()
+    return {"numero": sav["numero"], "heure": f"{t:%H}h{t:%M}", "jour": f"{t:%d/%m}", "quand": sav["quand"],
+            "aujourdhui": t.date() == datetime.now().date()}
+
+
+#: order -> date_paid_gmt, read once from the shop: a paid order's payment date does not move
+_payees: dict[str, str] = {}
+
+
+def _noter_payees(commandes) -> None:
+    for o in commandes:
+        if o.get("date_paid_gmt"):
+            _payees[str(o.get("number") or o["id"])] = o["date_paid_gmt"]
+
+
+def _sav_non_verifiees(commandes, sav: dict | None) -> list[str]:
+    """The orders Jay has not checked: above his number, or paid after he typed it. Woo numbers
+    follow creation, not payment: an order on hold or waiting for a transfer is paid days later
+    with a LOWER number, and Jay could not have seen it (the CRM only validates paid orders)."""
+    from datetime import datetime, timezone
+    rang = lambda c: c.zfill(12)  # noqa: E731
+    if sav is None:
+        return sorted(commandes, key=rang)
+    n, quand = int(sav["numero"]), datetime.fromisoformat(sav["quand"])
+    dessous = [c for c in commandes if c.isdigit() and int(c) <= n]
+    manquent = [c for c in dessous if c not in _payees]
+    if manquent:
+        try:
+            shop = _boutique(timeout=4.0)
+            if shop is not None:
+                for i in range(0, len(manquent), 100):   # three fields, not whole orders: 4 s is plenty
+                    _noter_payees(shop._get("orders", include=",".join(manquent[i:i + 100]), per_page=100,
+                                            _fields="id,number,date_paid_gmt"))
+        except Exception:  # noqa: BLE001  ponytail: shop down, the number alone decides (Michal's rule)
+            pass
+
+    def payee_apres(c):
+        p = _payees.get(c)
+        return bool(p) and datetime.fromisoformat(p).replace(tzinfo=timezone.utc) > quand
+
+    vues = {c for c in dessous if not payee_apres(c)}
+    return sorted((c for c in commandes if c not in vues), key=rang)
+
+
 @app.get("/etiquettes/export")
 def etiquettes_export():
     """What the page shows before the click (spec steps 4 and 6): the newest WooCommerce export
@@ -816,11 +903,15 @@ def etiquettes_export():
         _, cfg, sheet, colle = _etiquettes_setup()
         if not colle:
             return {"ok": True, "version": "B"}
+        checks = _sav_lire()
+        derniere = checks[-1] if checks else None
         try:
             export = button.find_export(_downloads(cfg))
             rows = button.read_export(export)
         except button.LabelError as err:
-            return {"ok": True, "version": "A", "export": None, "problems": [str(err)]}
+            # no export yet: Jay's last check already tells Lukas whether to export now or ask him first
+            return {"ok": True, "version": "A", "export": None, "problems": [str(err)],
+                    "sav": {"derniere": _sav_affiche(derniere), "apres_export": False, "non_verifiees": None}}
         memo = button.load_printed(_memo_etiquettes())
         tabs = {k: button.resolve_tab(sheet.titles, n) for k, n in button.TABS.items()}
         active_rows, order_bins = sheet.get_many([(tabs["active_bins"], "A1:A"),
@@ -834,7 +925,8 @@ def etiquettes_export():
     # an order left out of THIS file (« Continuer sans ») is not to prepare again from it: it
     # comes back with a new export once the shop is corrected (2026-10-06, it looped otherwise)
     ecartees = toutes & set(memo["ecartees"].get(button.export_key(export), [])) - set(memo["commandes"])
-    neuves = len(toutes - set(memo["commandes"]) - ecartees)
+    a_preparer = toutes - set(memo["commandes"]) - ecartees
+    neuves = len(a_preparer)
     quand = export.stat().st_mtime
     return {"ok": True, "version": "A", "export": export.name,
             "heure": datetime.fromtimestamp(quand).strftime("%d/%m %H:%M"),
@@ -843,7 +935,12 @@ def etiquettes_export():
             "commandes": len(toutes), "deja": len(toutes) - neuves,
             "premier_bac": button.next_bin(active, last, max(neuves, 1)), "ecartees": sorted(ecartees),
             # shown beside « Premier bac » (asked 2026-10-06): why that bin is proposed
-            "dernier_utilise": last}
+            "dernier_utilise": last,
+            # only the orders this click would prepare count (Michal): not those done or left out before;
+            # and only a check typed before the file was downloaded, or Jay's gifts are not in it
+            "sav": {"derniere": _sav_affiche(derniere),
+                    "apres_export": derniere is not None and derniere is not _sav_avant(checks, quand),
+                    "non_verifiees": _sav_non_verifiees(a_preparer, _sav_avant(checks, quand))}}
 
 
 def _note_site():
@@ -882,6 +979,7 @@ def _verifier_site(button, todo, export, done):
         commandes = sorted(button.orders_in(todo))
         mine = [o for i in range(0, len(commandes), 100)
                 for o in shop._get("orders", include=",".join(commandes[i:i + 100]), per_page=100)]
+        _noter_payees(mine)   # the SAV count right after reads these instead of asking the shop again
         # ponytail: first 100 open orders only; enough for a day's export
         open_ = [o for o in shop._get("orders", status="processing", per_page=100)
                  if o["date_created"] <= f"{datetime.fromtimestamp(export.stat().st_mtime):%Y-%m-%dT%H:%M:%S}"]
@@ -908,7 +1006,7 @@ def etiquettes(body: EtiquettesIn | None = None):
         return {"ok": False, "problems": ["Déjà en cours, patientez."]}
     try:
         now = datetime.now()
-        cfg, trace, warnings, tapes = {}, None, [], []
+        cfg, trace, warnings, tapes, notes_sav = {}, None, [], [], []
         valeurs, sans = (body.valeurs, {s.strip() for s in body.sans}) if body else ({}, set())
         # a window left open over the Setup has no box to type in nor « Continuer sans »: it would loop
         f5 = [] if body and body.page >= 2 else [
@@ -920,7 +1018,7 @@ def etiquettes(body: EtiquettesIn | None = None):
             if trace is not None:
                 out_ = _etiquettes_out(cfg)
                 # what was typed on the page is in the journal: it is on the labels, not in the sheet
-                result = (" | ".join(["fichier écrit"] + tapes) if ok else
+                result = (" | ".join(["fichier écrit"] + notes_sav + tapes) if ok else
                           ("à compléter : " if "completer" in extra else "bloqué : ") + " | ".join(problems))[:300]
                 rows = button.journal_rows(f"{now:%Y-%m-%d %H:%M}", trace["export"],
                                            r["orders"] if r else trace["orders"],
@@ -964,6 +1062,13 @@ def etiquettes(body: EtiquettesIn | None = None):
                     reste = set(pas_bon) < button.orders_in(todo)
                     return fin(False, (f5 if reste else []) + ["Le site ne correspond pas à l'export :"] + problems,
                                ecarter=pas_bon if reste else [])
+                # the journal keeps whether Lukas went on before Jay had checked (never a stop); a
+                # station where Jay never typed a check says nothing, as before
+                checks = _sav_lire()
+                if checks:
+                    pas_vues = _sav_non_verifiees(button.orders_in(todo), _sav_avant(checks, export.stat().st_mtime))
+                    notes_sav = [f"SAV : {len(pas_vues)} non vérifiée{'s' if len(pas_vues) > 1 else ''}"
+                                 if pas_vues else "SAV : tout vérifié"]
                 # the team's export only takes orders whose « État d'export » is « - »: this one is not any more
                 warnings += [f"commande {o} écartée (le site ne correspond pas) : pas d'étiquettes. Une fois corrigée "
                              "sur le site, cochez-la dans WooCommerce même si son « État d'export » n'est plus « - », "
@@ -1014,6 +1119,61 @@ def etiquettes(body: EtiquettesIn | None = None):
 
 def _etiquettes_out(cfg) -> Path:
     return Path(cfg.get("etiquettes_dir") or Path.home() / "Desktop" / "Étiquettes du jour")
+
+
+# -- Jay's page: one box, one button. On the workshop network at :8000/sav, from outside through
+# the funnel with his own key, which opens /sav and nothing else (cbdoo/distant.py).
+
+@app.get("/sav")
+def sav_page():
+    return FileResponse(WEB / "sav.html")
+
+
+@app.get("/sav/etat")
+def sav_etat():
+    checks = _sav_lire()
+    return {"derniere": _sav_affiche(checks[-1] if checks else None)}
+
+
+class SavIn(BaseModel):
+    numero: str = ""
+
+
+@app.post("/sav")
+def sav_poser(body: SavIn):
+    """Jay's « Valider »: the number, and the time the station stamps itself. An order the shop
+    does not know is refused: a number typed too high would show every order as checked."""
+    import json
+    import os
+    import urllib.error
+    from datetime import datetime
+
+    numero = "".join(body.numero.split()).lstrip("#")
+    # ASCII digits only: « ² » (the AZERTY key left of 1) passes isdigit() and int() then fails
+    if not (numero.isascii() and numero.isdecimal()) or len(numero) > 9 or not int(numero):
+        return {"ok": False, "probleme": "Tapez le numéro de la commande en chiffres, par exemple 458360."}
+    numero = str(int(numero))
+    try:
+        shop = _boutique(timeout=6.0)
+        if shop is not None:
+            shop._get(f"orders/{numero}")
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            return {"ok": False, "probleme": f"La commande {numero} n'existe pas sur le site : vérifiez le numéro."}
+    except Exception:  # noqa: BLE001  site slow or down: Jay's number is kept all the same
+        pass
+    sav = {"numero": numero, "quand": datetime.now().astimezone().isoformat()}
+    p = _sav_path()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        # a short history: an export is judged by the check typed before its file, not the latest one
+        tmp.write_text(json.dumps({"verifications": (_sav_lire() + [sav])[-50:]}), encoding="utf-8")
+        os.replace(tmp, p)   # never half a file under the page that reads it
+    except OSError as err:
+        return {"ok": False, "probleme": f"Le poste n'a pas pu l'enregistrer ({err}). Réessayez dans une minute."}
+    print(f"{sav['quand']} SAV : vérifié jusqu'à la commande {numero}", flush=True)   # station.log
+    return {"ok": True, "derniere": _sav_affiche(sav)}
 
 
 # -- the labels straight to the Zebra: preview, then one click (Saad, 2026-09-26). No more

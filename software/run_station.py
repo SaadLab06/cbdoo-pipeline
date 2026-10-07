@@ -69,9 +69,11 @@ def porte_distante(uvicorn, api) -> None:
 
     secret = cle(fichier_cle())
     api.state.cle_distante = secret   # the install page prints the link to send her
+    secret_sav = cle(fichier_cle("cle_sav.txt"))   # Jay's, which opens /sav only (2026-10-07)
+    api.state.cle_sav = secret_sav
 
     def servir():
-        config = uvicorn.Config(Porte(api, secret), host="127.0.0.1", port=port,
+        config = uvicorn.Config(Porte(api, secret, secret_sav), host="127.0.0.1", port=port,
                                 log_level="warning")
         serveur = uvicorn.Server(config)
         serveur.install_signal_handlers = lambda: None   # uvicorn only does that in the main thread

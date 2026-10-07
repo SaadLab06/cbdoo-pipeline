@@ -108,6 +108,73 @@ def test_the_door_does_not_start_the_application_a_second_time():
     assert demarrages == [1], "et l'application elle-même doit toujours démarrer normalement"
 
 
+CLE_SAV = "la-cle-de-jay"
+
+
+@pytest.fixture
+def dehors_sav():
+    """The same door with Jay's key too: his opens /sav and nothing else (2026-10-07)."""
+    app = FastAPI()
+
+    @app.get("/sav")
+    def sav():
+        return {"page": True}
+
+    @app.get("/sav/etat")
+    def sav_etat():
+        return {"derniere": None}
+
+    @app.get("/controle")
+    def controle():
+        return {"ok": True}
+
+    @app.get("/poste/valider")
+    def valider():
+        return {"valide": True}
+
+    @app.websocket("/ws")
+    async def ws(sock: WebSocket):
+        await sock.accept()
+        await sock.send_json({"topic": "poste"})
+        try:
+            await sock.receive_text()
+        except WebSocketDisconnect:
+            pass
+
+    with TestClient(Porte(app, CLE, CLE_SAV)) as c:
+        yield c
+
+
+def test_jays_key_opens_his_page_and_nothing_of_the_bench(dehors_sav):
+    from cbdoo.distant import COOKIE_SAV
+    r = dehors_sav.get(f"/sav?{PARAM}={CLE_SAV}")
+    assert r.status_code == 200 and r.cookies[COOKIE_SAV] == CLE_SAV
+    dehors_sav.cookies.clear()   # Secure: the http test client never sends it back by itself
+    dehors_sav.cookies.set(COOKIE_SAV, CLE_SAV)
+    assert dehors_sav.get("/sav/etat").status_code == 200   # by the cookie now
+    assert dehors_sav.get("/controle").status_code == 403
+    assert dehors_sav.get("/poste/valider").status_code == 403
+    assert dehors_sav.get(f"/poste/valider?{PARAM}={CLE_SAV}").status_code == 403
+    with pytest.raises(WebSocketDisconnect):
+        with dehors_sav.websocket_connect("/ws") as sock:
+            sock.receive_json()
+
+
+def test_catherines_key_still_opens_everything_and_a_strange_key_is_a_403(dehors_sav):
+    r = dehors_sav.get(f"/sav?{PARAM}={CLE}")
+    assert r.status_code == 200 and r.cookies[COOKIE] == CLE   # her own cookie, not Jay's
+    dehors_sav.cookies.set(COOKIE, CLE)
+    assert dehors_sav.get("/poste/valider").status_code == 200
+    dehors_sav.cookies.clear()
+    assert dehors_sav.get("/controle?k=%C3%A9").status_code == 403   # an accent: refused, not a crash
+
+
+def test_jays_paths_never_climb_out_of_sav():
+    from cbdoo.distant import pour_sav
+    assert pour_sav("/sav") and pour_sav("/sav/etat")
+    assert not pour_sav("/savx") and not pour_sav("/sav/../poste/valider") and not pour_sav("/")
+
+
 def test_the_key_is_drawn_once_and_then_reread(tmp_path):
     """Her link must survive an update. Redrawing the key on every start would silently break
     the bookmark of someone 10 000 km away."""

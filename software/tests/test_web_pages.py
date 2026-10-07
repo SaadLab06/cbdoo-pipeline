@@ -87,6 +87,35 @@ def test_pages_are_still_light_themed(page):
     assert "--fg:#1a1d29" in src, f"{page}: not on the shared text colour"
 
 
+# Lukas's and Jay's pages wear the Lumecav CRM's look, not the bench's, and select by bare id
+LUMECAV = ["etiquettes.html", "sav.html"]
+
+
+@pytest.mark.parametrize("page", LUMECAV)
+def test_lumecav_pages_hold_together(page):
+    src = read(page)
+    have = ids_in(src)
+    missing = {i for i in re.findall(r'\$\("([A-Za-z0-9_-]+)"\)', src) if i not in have}
+    assert not missing, f"{page}: JS selects ids that no element has: {sorted(missing)}"
+    defined = set(re.findall(r'(--[a-z-]+)\s*:', src))
+    assert not (set(re.findall(r'var\((--[a-z-]+)\)', src)) - defined), f"{page}: undefined CSS vars"
+    body = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
+    assert body.count("{") == body.count("}"), f"{page}: unbalanced braces in <style>"
+
+
+def test_jays_check_never_locks_the_export():
+    """Michal, 2026-10-06: the SAV count only informs. Neither « Préparer » nor « Étape suivante »
+    may ever wait on it."""
+    src = read("etiquettes.html")
+    lock = re.search(r"go\.disabled = (.*);", src).group(1)
+    assert "sav" not in lock.lower()
+    suivre = src[src.index("function peutSuivre()"):]
+    assert "sav" not in suivre[:suivre.index("\n  }\n")].lower()
+    for phrase in ["Toutes les commandes ont été vérifiées par le SAV.", "pas encore été vérifiées par le SAV.",
+                   "Dernière vérification : commande #", "Préparer quand même les étiquettes"]:
+        assert phrase in src, f"etiquettes.html lost {phrase!r}"
+
+
 def test_the_bench_and_the_tablet_agree_on_what_to_do_next():
     """ship.html and view.html deliberately duplicate the same four-rule step logic.
     Duplication is the chosen tradeoff, so pin that they still say the same things:

@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérification SAV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
+<!--
+  Jay's page (Michal, 2026-10-06): once he has checked the latest orders and added the gifts in
+  the WooCommerce notes, he types the last order number he checked. The station stamps the time;
+  « Étiquettes du jour » then tells Lukas how many orders of HIS export Jay has not seen yet
+  (GET /etiquettes/export, "sav"). From outside, Jay's own link opens this page and nothing else.
+  Same look as etiquettes.html: one tool for the two of them.
+-->
+<style>
+  :root { --bg:#f4f6f3; --card:#fff; --ink:#1f2a1e; --muted:#66715f; --line:#dde3d8; --data:#3f7f8c; --auto:#c2452e;
+          --ok:#2e7d4f; --ok-bg:#e8f3ec; --pill:#eef2ea; --sel-line:#9fcdb0;
+          --btn:#fff3b8; --btn-line:#e0c65a; --btn-hover:#ffec95; --btn-ink:#3d3100; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Archivo', system-ui, sans-serif; background:var(--bg); color:var(--ink); font-size:15px; line-height:1.45; }
+  b { font-weight:600; }
+  input:focus, button:focus-visible { outline:2px solid var(--data); outline-offset:1px; }
+  #top { padding:10px 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  #top h1 { font-size:15px; font-weight:800; letter-spacing:-.01em; }
+  #main { padding:18px 16px; }
+  #screen { max-width:640px; margin:0 auto; }
+  h2 { font-size:21px; font-weight:800; letter-spacing:-.01em; margin-bottom:4px; }
+  .hdr { margin-bottom:12px; }
+  .lead { color:var(--muted); font-size:14px; }
+  .block { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .champ { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:16px; font-weight:600; }
+  .champ input { font:inherit; font-size:22px; font-weight:800; width:9ch; padding:6px 8px; text-align:center;
+                 border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  .actions { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:12px; }
+  .btn { font:inherit; font-size:17px; font-weight:600; padding:12px 22px; border:1px solid var(--btn-line); background:var(--btn);
+         color:var(--btn-ink); border-radius:7px; cursor:pointer; min-height:44px; }
+  .btn:hover:not(:disabled) { background:var(--btn-hover); }
+  .btn:disabled { background:#e9ece6; color:#9aa295; border-color:#e9ece6; cursor:not-allowed; }
+  .msg { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:0 0 14px; background:#fff; }
+  .msg:empty { display:none; }
+  .msg h3 { font-size:15px; margin:0 0 4px; }
+  .msg ul { margin:4px 0 0 18px; }
+  .msg.ok { background:var(--ok-bg); border-color:var(--sel-line); } .msg.ok h3 { color:var(--ok); }
+  .msg.err { background:#fdecea; border-color:var(--auto); } .msg.err h3 { color:var(--auto); }
+  .msg.info { background:#eef4f5; border-color:#cfe1e4; } .msg.info h3 { color:var(--data); }
+</style>
+
+<header id="top"><h1>CBDOO · VÉRIFICATION SAV</h1></header>
+<main id="main"><div id="screen">
+  <div class="hdr">
+    <h2>Dernière commande vérifiée</h2>
+    <p class="lead">Quand vous avez vérifié les commandes et ajouté les cadeaux dans les notes WooCommerce, tapez
+      le numéro de la dernière commande vérifiée. Lukas le voit avant de préparer les étiquettes.</p>
+  </div>
+  <div id="etat" class="msg" role="status"></div>
+  <form class="block" id="form">
+    <label class="champ" for="numero">Numéro de commande
+      <input id="numero" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="12" placeholder="458360"></label>
+    <div class="actions"><button id="valider" class="btn" type="submit">Valider</button></div>
+  </form>
+  <div id="res" class="msg" role="status"></div>
+</div></main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  function bloc(ou, kind, titre, lignes = []) {
+    ou.className = "msg " + kind;
+    ou.textContent = "";
+    const h = document.createElement("h3"); h.textContent = titre; ou.append(h);
+    if (lignes.length) {
+      const ul = document.createElement("ul");
+      for (const l of lignes) { const li = document.createElement("li"); li.textContent = l; ul.append(li); }
+      ou.append(ul);
+    }
+  }
+  const dit = (d) => `commande #${d.numero} ${d.aujourdhui ? "aujourd'hui" : "le " + d.jour} à ${d.heure}`;
+  function montrer(d) {
+    if (d) bloc($("etat"), "info", `Dernière vérification enregistrée : ${dit(d)}.`);
+    else bloc($("etat"), "info", "Aucune vérification enregistrée pour le moment.");
+  }
+  async function lire(url, opts) {
+    const r = await fetch(url, opts);
+    // 403: the link's key is no longer the station's (a new key was drawn): only a new link helps
+    if (r.status === 403) throw new Error("ce lien n'est plus valable : demandez le nouveau lien à Saad");
+    if (!r.ok) throw new Error(`le poste a répondu ${r.status}`);
+    return r.json();
+  }
+  async function etat() {
+    try { montrer((await lire("/sav/etat")).derniere); }
+    catch (e) { bloc($("etat"), "err", "Le poste ne répond pas", [String(e.message || e)]); }
+  }
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $("valider");
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      const r = await lire("/sav", {method: "POST", headers: {"Content-Type": "application/json"},
+                                    body: JSON.stringify({numero: $("numero").value})});
+      if (r.ok) {
+        bloc($("res"), "ok", `✓ Enregistré : ${dit(r.derniere)}`, ["Lukas le verra avant de préparer les étiquettes."]);
+        $("numero").value = "";
+        montrer(r.derniere);
+      } else {
+        bloc($("res"), "err", r.probleme);
+        $("numero").focus();
+      }
+    } catch (err) {
+      bloc($("res"), "err", "Pas enregistré", [String(err.message || err), "Réessayez dans une minute."]);
+    }
+    b.disabled = false;
+  };
+  etat();
+  $("numero").focus();
+</script>

@@ -221,6 +221,7 @@
       </ol>
     </div>
     <div id="etat1" class="msg" role="status"></div>
+    <div id="sav1" class="msg" role="status"></div>
     <div class="actions">
       <button id="verifier" class="btn sec" type="button" hidden>↻ Chercher l'export à nouveau</button>
       <button id="garder" class="btn sec" type="button" hidden>Utiliser quand même cet export</button>
@@ -238,6 +239,7 @@
         <input id="premier" autocomplete="off" spellcheck="false">
         <span class="dernier" id="dernier"></span>
         <small>Le poste a déjà mis le bon bac. Ne le changez pas, sauf si votre responsable vous donne un autre bac.</small></label>
+      <div id="sav2" class="msg" role="status"></div>
       <div class="actions"><div class="pile"><button id="go" class="btn big" type="button" disabled>Préparer les étiquettes</button>
         <span class="pourquoi" id="pourquoi2"></span></div></div>
       <div class="encours" id="encours" hidden><div class="anim"></div><p id="entexte"></p></div>
@@ -448,6 +450,9 @@
   // step 2 stopped on the sheet or the shop: « champs » = fields to type, « site » = orders to leave out, "" = none.
   // memoire = what the worker answered, for ONE export: the next click on it sends it back (2026-10-06)
   let suite = "", aEcarter = [], memoire = {export: "", valeurs: {}, sans: []}, ecartees1 = [];
+  // Jay's check (Michal, 2026-10-06): {derniere, non_verifiees} from /etiquettes/export, and what each box shows now
+  let sav = null;
+  const savVu = {};
   const CHAMPS = {"batch": "Batch", "catégorie": "Catégorie", "nom produit": "Nom du produit", "poids": "Poids (g)"};
   // the product base: a field filled there is fixed for every next export, not only on these labels (asked 2026-10-06)
   const BASE_PRODUITS = "https://docs.google.com/spreadsheets/d/1AO2gY3BpkpR_UWK5BY-H0t53CxY85xxCFVBU3eeJdDE/edit?gid=802456402#gid=802456402";
@@ -553,7 +558,7 @@
       if (suite) return [false, ($("continuer").disabled && $("pourquoiS").textContent)
         || (suite === "site" ? "Lisez le cadre rouge, puis cliquez sur le bouton jaune « Continuer sans… »."
                              : "Complétez les cases du cadre, puis cliquez sur le bouton jaune « Continuer ».")];
-      return [false, (go.disabled && $("pourquoi2").textContent) || "Cliquez d'abord sur le bouton jaune « Préparer les étiquettes »."];
+      return [false, (go.disabled && $("pourquoi2").textContent) || `Cliquez d'abord sur le bouton jaune « ${libelleGo()} ».`];
     }
     if (etape === 3) {
       if (!etiquettes.length) return [false, fait.has(2) ? "L'aperçu n'a pas pu se charger : cliquez sur « ↻ Actualiser » en haut."
@@ -665,6 +670,7 @@
       const r = await lire("/etiquettes/export");
       versionA = r.version === "A";
       probleme1 = r.problems || [];
+      sav = r.sav || null;
       if (!r.ok) {
         situation = "erreur";
         erreur1 = {titre: "Le poste n'arrive pas à lire la feuille", lignes: probleme1};
@@ -697,6 +703,7 @@
       const [titre, lignes] = panne(e);
       erreur1 = {titre, lignes};
       lu = Date.now(); pret = false;   // no read, no paste: « Préparer » would run blind (as version B)
+      sav = null;   // nothing read: no count rather than an old one
     } finally {
       lecture = false;
       // its question was about an export no longer on screen, or one another window already prepared
@@ -750,6 +757,54 @@
            avis.concat([`${nb(neuves, "commande")} à préparer` + (deja ? ` (${deja} déjà faite${deja > 1 ? "s" : ""} avant).` : "."),
                         "Cliquez sur le bouton jaune « Étape suivante »."]));
     }
+    savMontrer();
+  }
+  // -- Jay's check before the export (Michal, 2026-10-06): how many orders of THIS export the SAV has
+  // not seen yet. Said on step 1 and above « Préparer », never a lock: Lukas may always go on.
+  function savReste() {   // null: nothing to count (no export yet, version B); else the orders Jay has not checked
+    if (!sav || !sav.non_verifiees) return null;
+    const sans = memoire.export === cetExport ? memoire.sans : [];   // left out on this page: not in the export
+    return sav.non_verifiees.filter((o) => !sans.includes(o));
+  }
+  function savBloc(id, montrer) {
+    const reste = savReste(), d = sav && sav.derniere;
+    const derniere = d ? `Dernière vérification : commande #${d.numero} ${d.aujourdhui ? "" : `le ${d.jour} `}à ${d.heure}.`
+                       : "Aucune vérification SAV enregistrée pour le moment.";
+    let kind = "", titre = "", lignes = [];
+    if (montrer && sav && reste === null) {   // no export yet: Jay's last check tells whether to export now
+      kind = "info"; titre = derniere;
+    } else if (montrer && reste && !reste.length) {
+      kind = "ok"; titre = "✅ Toutes les commandes ont été vérifiées par le SAV."; lignes = [derniere];
+    } else if (montrer && reste) {
+      const n = reste.length;
+      kind = "note";
+      titre = n > 1 ? `⚠️ ${n} commandes n'ont pas encore été vérifiées par le SAV.`
+                    : "⚠️ 1 commande n'a pas encore été vérifiée par le SAV.";
+      lignes = [derniere, `${n > 1 ? "Commandes" : "Commande"} : ${reste.slice(0, 12).join(", ")}${n > 12 ? "…" : ""}`,
+                // Jay checked after the file was downloaded: his gifts are on the site, not in this export
+                sav.apres_export ? `Cette vérification date d'après l'export de ${heure} : refaites l'export WooCommerce ` +
+                                   "pour que les ajouts de Jay y soient. Ou continuez : rien n'est bloqué."
+                                 : "Pour attendre Jay : quand il a fini, refaites l'export WooCommerce (ses ajouts seront dedans). " +
+                                   "Sinon, continuez : rien n'est bloqué."];
+    }
+    const cle = JSON.stringify([kind, titre, lignes]);
+    if (savVu[id] === cle) return;   // unchanged: no flicker every 15 s, and a screen reader is not told twice
+    savVu[id] = cle;
+    if (kind) bloc($(id), kind, titre, lignes); else vider(id);
+  }
+  function savMontrer() {
+    savBloc("sav1", ["aucun", "pret", "vieux"].includes(situation));
+    savBloc("sav2", versionA && !prepareOk() && ["pret", "vieux"].includes(situation));
+  }
+  const savAttend = () => versionA && !prepareOk() && ["pret", "vieux"].includes(situation) && (savReste() || []).length > 0;
+  // the label « Préparer » has when idle: worded as Michal asked (« … quand même ») while orders are unchecked
+  const libelleGo = () => (savReste() || []).length ? "Préparer quand même les étiquettes" : "Préparer les étiquettes";
+  async function savSuivre() {   // Lukas waits for Jay: a new check typed on /sav reads the export once more
+    if (!savAttend() || lecture || occupe) return;
+    try {
+      const d = (await lire("/sav/etat")).derniere;   // a local file, no Google, no shop: cheap every 15 s
+      if (d && (!sav.derniere || d.quand !== sav.derniere.quand)) charger();
+    } catch (e) { /* the next tick tries again */ }
   }
   $("verifier").onclick = () => charger();
   $("garder").onclick = () => { accepte = cetExport; etat1(); verrou(); barre(); };
@@ -760,7 +815,8 @@
   };
   function auRetour() {   // back from WooCommerce: look at Downloads again without being asked
     if (document.visibilityState === "hidden") return;
-    if (etape === 1 ? !["pret", "B"].includes(situation) : versionA && Date.now() - lu > 20000) charger();
+    // a SAV warning on screen: Lukas may come back from a new export, or from asking Jay
+    if (etape === 1 ? !["pret", "B"].includes(situation) || savAttend() : versionA && Date.now() - lu > 20000) charger();
   }
   function verrou() {
     const depuis = lu ? (Date.now() - lu) / 60000 : 0;
@@ -787,7 +843,8 @@
     go.hidden = !!suite && !dejaFait;
     $("continuer").disabled = go.disabled;
     go.className = dejaFait ? "btn big fait" : "btn big";
-    go.textContent = dejaFait ? "✓ Étiquettes préparées" : occupe ? "Préparation en cours…" : "Préparer les étiquettes";
+    // orders Jay has not checked: the same button, worded as Michal asked (« … quand même »), never disabled for it
+    go.textContent = dejaFait ? "✓ Étiquettes préparées" : occupe ? "Préparation en cours…" : libelleGo();
     $("pourquoi2").textContent = dejaFait || occupe ? "" : lecture ? "Vérification de l'export…"
                                  : rienAColler ? "Cet export est déjà fait : rien à préparer (voir l'étape 1)."
                                  : pourquoi ? "Bloqué : cliquez sur « Actualiser » dans le cadre orange."
@@ -795,8 +852,9 @@
     // the reason goes with the button the worker sees: under « Continuer » while a question is open
     $("pourquoiS").textContent = occupe ? "Le poste travaille…" : $("pourquoi2").textContent;
     $("pourquoi2").hidden = go.hidden;
+    savMontrer();
   }
-  setInterval(() => { verrou(); barre(); dates(); }, 15000);
+  setInterval(() => { verrou(); barre(); dates(); savSuivre(); }, 15000);
   document.addEventListener("visibilitychange", () => { verrou(); barre(); auRetour(); });
   window.addEventListener("focus", auRetour);
 
@@ -945,7 +1003,7 @@
                ["Attendez 2 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
         } else {
           bloc(res, "err", "Ça n'a pas marché : lisez ce cadre",
-               r.problems.concat(avert, ditQuoiFaire ? [] : [`Corrigez, puis recliquez sur « ${suite ? $("continuer").textContent : "Préparer les étiquettes"} ».`],
+               r.problems.concat(avert, ditQuoiFaire ? [] : [`Corrigez, puis recliquez sur « ${suite ? $("continuer").textContent : libelleGo()} ».`],
                                  fichierEcrit ? ["Allez à l'étape 3 (« Étape suivante ») et imprimez ce fichier."] : []), true);
         }
       }
