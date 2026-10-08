@@ -832,6 +832,27 @@ test('« Nombre de produit ? » goes back to the ticked list and forth; « Valid
   sain(nav);
 });
 
+// 2026-10-08, Lukas's video: two of Catherine's bands pushed « Valider la photo » under the bottom row
+test('a parcel open: the other orders\' red bands are one short line; the scan screen keeps them whole and touchable', async () => {
+  const nav = navigateur();
+  const bandes = [{e1: '458620', e4: 'B31', client: 'Anthony LE GOFF', e9: 'Missing 1g WeNeed'},
+                  {e1: '458632', e4: 'C07', client: 'Nuno Oliveira', e9: 'Photo not clearly visible'}];
+  const ouvert = Object.assign(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg'}))), {bandes});
+  const f = nav.ouvrir({etat: ouvert});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const ecran = f.el('#screen'), les = (cls) => ecran.tous((n) => n.className.split(' ').includes(cls));
+  assert.strictEqual(les('bande').length, 1, 'one line for the other orders');
+  assert.ok(les('courte').length === 1 && /2 colis à corriger.*B31 \(458620\), C07 \(458632\)/.test(les('courte')[0].textContent));
+  assert.strictEqual(les('pb').length, 0, 'their notes wait for the scan screen');
+  f.pousser(Object.assign(etat(null), {bandes}));   // back to the scan screen
+  await nav.avancer(100);
+  assert.strictEqual(les('touchable').length, 2, 'each band whole, touchable to correct');
+  assert.strictEqual(les('pb').length, 2);
+  sain(nav);
+});
+
 (async () => {
   let echecs = 0;
   for (const t of tests) {
