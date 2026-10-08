@@ -3,6 +3,7 @@
 No Google, no camera: the sheet is a dict, the clock is a number, the photo is 3 bytes.
 """
 
+import re
 import sqlite3
 
 import pytest
@@ -1021,6 +1022,9 @@ def test_labels_version_a_pastes_once_and_remembers(tmp_path, monkeypatch):
         info = c.get("/etiquettes/export").json()
         assert (info["version"], info["deja"], info["premier_bac"]) == ("A", 2, "A13")
         assert info["dernier_utilise"] == "A12"   # shown beside « Premier bac »
+        # « déjà faite avant » says which, and the export that prepared it (Saad, 2026-10-08)
+        assert [x["commande"] for x in info["deja_liste"]] == ["453614", "453615"]
+        assert all(re.fullmatch(r"le \d\d/\d\d à \d\d:\d\d", x["quand"]) and not x["ecartee"] for x in info["deja_liste"])
         assert 0 <= info["age_min"] < 5   # the export was written moments ago: the page does not lock
         old = os.path.getmtime(tmp_path / "export.xlsx") - 45 * 60
         os.utime(tmp_path / "export.xlsx", (old, old))
@@ -1062,6 +1066,7 @@ def test_labels_go_on_without_the_orders_the_shop_refuses_and_print_what_was_typ
         # « Recommencer » or a reload on the same file: the order left out is not « à préparer » again
         info = c.get("/etiquettes/export").json()
         assert (info["ecartees"], info["deja"], info["commandes"]) == (["453614"], 2, 2)
+        assert [(x["commande"], x["ecartee"], bool(x["quand"])) for x in info["deja_liste"]] ==                [("453614", True, False), ("453615", False, True)]   # left out of this file / prepared
     memo = json.loads((tmp_path / "etiquettes_imprimees.json").read_text(encoding="utf-8"))
     assert set(memo["commandes"]) == {"453615"}   # the refused order comes back with a new export
     ws = load_workbook(tmp_path / "out" / "EXPORT ETIQUETTE.xlsx").active

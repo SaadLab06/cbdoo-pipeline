@@ -436,7 +436,7 @@
   const EXPORT_VIEUX = 30, PAGE_VIEILLE = 10;   // minutes
   let versionA = false, situation = "", lecture = false, erreur1 = {titre: "", lignes: []}, probleme1 = [];
   let lu = 0, pret = false, occupe = false, cetExport = "", accepte = "", age = 0, heure = "", quand = "";
-  let neuves = 0, deja = 0, total = 0;
+  let neuves = 0, deja = 0, total = 0, dejaListe = [];
   let prepare = "";   // the export this round pasted: « Préparer » does not run twice on it, a different one starts a new round
   let etiquettes = [], choisies = new Set(), imprime = false, cree = "";
   let aCreer = [];   // exactly what the carrier list shows: its button books these and nothing else
@@ -767,7 +767,7 @@
         if (cle !== cetExport || !premier.value) premier.value = r.premier_bac;   // never under a bin typed for this export
         // asked 2026-10-06: the last bin used, beside the proposed first one (why A01 after B44)
         $("dernier").textContent = r.dernier_utilise ? `Dernier bac utilisé : ${r.dernier_utilise}` : "";
-        neuves = r.commandes - r.deja; deja = r.deja; total = r.commandes; quand = r.heure;
+        neuves = r.commandes - r.deja; deja = r.deja; total = r.commandes; quand = r.heure; dejaListe = r.deja_liste || [];
         ecartees1 = r.ecartees || [];   // left out of this file with « Continuer sans »: counted as done here
         cetExport = cle; age = r.age_min || 0; heure = r.heure.split(" ").pop(); suivant = "";
         if (explicite && age >= EXPORT_VIEUX) accepte = cetExport;
@@ -832,10 +832,20 @@
                         "On vous a dit d'utiliser celui-ci ? Cliquez sur « Utiliser quand même cet export »."]));
     } else {
       bloc(e, "ok", `✓ Export trouvé : ${quand}`,
-           avis.concat([`${nb(neuves, "commande")} à préparer` + (deja ? ` (${deja} déjà faite${deja > 1 ? "s" : ""} avant).` : "."),
-                        "Cliquez sur le bouton jaune « Étape suivante »."]));
+           avis.concat([`${nb(neuves, "commande")} à préparer` + (deja ? ` (${deja} déjà faite${deja > 1 ? "s" : ""} avant, pas refaite${deja > 1 ? "s" : ""}) :` : ".")],
+                       dejaLignes(),
+                       ["Cliquez sur le bouton jaune « Étape suivante »."]));
     }
     savMontrer();
+  }
+  // « 1 déjà faite avant » says which (Saad, 2026-10-08): the order, the export that prepared it, its bin
+  function dejaLignes() {
+    const MAX = 8, reste = dejaListe.length - MAX;
+    const l = dejaListe.slice(0, MAX).map((c) => `Commande ${c.commande} : ` +
+      (c.ecartee ? "mise de côté sur ce fichier (« Continuer sans »)" : `déjà préparée avec l'export ${c.quand || "d'avant"}`) +
+      (c.bac ? `, bac ${c.bac}` : "") + ".");
+    if (reste > 0) l.push(`… et ${nb(reste, "autre")}.`);
+    return l;
   }
   // -- Jay's check before the export (Michal, 2026-10-06): how many orders of THIS export the SAV has
   // not seen yet. Said on step 1 and above « Préparer », never a lock: Lukas may always go on.

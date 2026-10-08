@@ -964,12 +964,18 @@ def etiquettes_export():
     ecartees = toutes & set(memo["ecartees"].get(button.export_key(export), [])) - set(memo["commandes"])
     a_preparer = toutes - set(memo["commandes"]) - ecartees
     neuves = len(a_preparer)
+    # which ones (Saad, 2026-10-08: « 1 déjà faite avant » did not say which): the click that
+    # prepared each one, and its bin while the sheet still has it
+    bac_de = {button.cell_text(r[0]): button.cell_text(r[1]).replace(button.GIFT, "")
+              for r in order_bins if len(r) > 1}
+    deja_liste = [{"commande": o, "quand": _quand_court(memo["commandes"].get(o, "")),
+                   "bac": bac_de.get(o, ""), "ecartee": o in ecartees} for o in sorted(toutes - a_preparer)]
     quand = export.stat().st_mtime
     return {"ok": True, "version": "A", "export": export.name,
             "heure": datetime.fromtimestamp(quand).strftime("%d/%m %H:%M"),
             # minutes, on the same PC as the file: the page locks the button past 30 (Saad, 2026-09-30)
             "age_min": max(0, int((datetime.now().timestamp() - quand) // 60)),
-            "commandes": len(toutes), "deja": len(toutes) - neuves,
+            "commandes": len(toutes), "deja": len(toutes) - neuves, "deja_liste": deja_liste,
             "premier_bac": button.next_bin(active, last, max(neuves, 1)), "ecartees": sorted(ecartees),
             # shown beside « Premier bac » (asked 2026-10-06): why that bin is proposed
             "dernier_utilise": last,
@@ -978,6 +984,15 @@ def etiquettes_export():
             "sav": {"derniere": _sav_affiche(derniere),
                     "apres_export": derniere is not None and derniere is not _sav_avant(checks, quand),
                     "non_verifiees": _sav_non_verifiees(a_preparer, _sav_avant(checks, quand))}}
+
+
+def _quand_court(quand: str) -> str:
+    """The label button's memo time "2026-10-07 14:32" -> "le 07/10 à 14:32"; anything else as it is."""
+    from datetime import datetime
+    try:
+        return datetime.strptime(quand, "%Y-%m-%d %H:%M").strftime("le %d/%m à %H:%M")
+    except ValueError:
+        return quand
 
 
 def _note_site():
