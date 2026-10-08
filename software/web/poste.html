@@ -61,7 +61,13 @@
   .pill { display:inline-block; padding:8px 22px; border-radius:999px; background:var(--gris-bg); color:var(--fg); font-size:26px; font-weight:700; }
 
   .corps { flex:1; min-height:0; display:flex; gap:24px; padding:12px 32px 0; }
-  .liste { flex:1; min-width:0; overflow:auto; }
+  .gauche { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:12px; }
+  .liste { flex:1; min-width:0; min-height:84px; overflow:auto; }
+  /* « Valider en gros bouton » (Lukas, 2026-10-08): under the products, never scrolled away;
+     it gives way first when Catherine's red bands stack up, the list keeps at least one line */
+  .btn.valider { flex:0 1 112px; height:auto; min-height:72px; font-size:46px; margin-bottom:10px; }
+  /* « ← Revoir les produits » / « Nombre de produit → »: a finger's size, not the small grey ones */
+  .btn.moyen { width:auto; height:56px; font-size:24px; padding:0 22px; }
   /* real variety names are longer than the mockup's: a name wraps, it is never cut */
   /* air between the lines: easier to read at arm's length on the tablet (Lukas, 2026-09-24) */
   .ligne { display:flex; align-items:center; gap:24px; min-height:84px; padding:12px 0; border-bottom:1px solid var(--line); }
@@ -155,6 +161,11 @@
   let E = null;                        // the last state the server sent
   let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
   let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
+  // « Nombre de produit ? » → back to the ticked list (Lukas, 2026-10-08): the order whose list is
+  // shown again on this screen. A tap on a line ends it, so the last tick leads to the count as before.
+  let revoir = "";
+  let listeDe = "", haut = 0;   // the order whose list was last drawn, and how far down it was scrolled
+  let dessine = "";   // the screen as last drawn: a push that changes nothing redraws nothing
   let enLigne = false;
 
   let flashInfo = false;   // an answer (« Commande … → bac B23 »), not a refusal: never drawn in red
@@ -169,9 +180,12 @@
   // The label photo no longer opens full screen by itself (2026-10-05 to 2026-10-07, Saad asked
   // to drop it): a tap on any photo still opens it full screen.
   function recevoir(etat) {
+    const autre = (E && E.commande ? E.commande.e1 : "") !== (etat.commande ? etat.commande.e1 : "");
     E = etat;
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
-    if (etat.mode !== "ouverte") { raisons = false; raison = null; }
+    if (etat.mode !== "ouverte" || autre) { raisons = false; raison = null; }
+    // the list seen again belongs to that open order: closed, or another bin, and the count comes first again
+    if (etat.mode !== "ouverte" || !etat.commande || etat.commande.e1 !== revoir) revoir = "";
     render();
     accorder();
   }
@@ -286,18 +300,22 @@
     if (c.correction) sous.append(el("span", "adef", "en correction (bac libéré)"));
 
     // "Nombre de produit ?" last (Saad, 2026-09-26): once every line is ticked, before the photo
-    if (tout && !c.compte.fait) {
+    const compter = tout && !c.compte.fait;
+    if (compter && revoir !== c.e1) {
+      raisons = false; raison = null;   // the grid hides the « Ne part pas » bar: its choice ends here
       const grille = el("div", "grille-compte");
       for (let n = 1; n <= 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
       const corpsN = el("div", "corps");
       corpsN.append(grille);
       return [sous, barre(c, tout), bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?",
-                            fl ? "" : "Tout est coché : comptez les produits dans le bac"), corpsN, pied([]), footer()];
+                            fl ? "" : "Tout est coché : comptez les produits dans le bac"), corpsN,
+              pied([bouton("btn choix moyen", "← Revoir les produits", {id: "b-revoir"})]), footer()];
     }
     const ecart = c.compte.ecart;
 
     let t, s = "";
     if (fl) t = fl;
+    else if (compter) { t = "Vérifiez les produits"; s = "Touchez la case ✓ pour la décocher, ou « Nombre de produit → »"; }
     else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Il en manque un ou il y en a un de trop : vérifiez, puis appuyez sur la pédale"; }
     else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
     else if (!tout) {
@@ -308,7 +326,7 @@
     else if (c.etiquette_attendue) { t = "APPUYEZ ENCORE SUR LA PÉDALE"; s = "2e photo : l'étiquette d'expédition, sous la caméra 2"; }
     else t = "Vérifiez la photo, puis validez";
 
-    const corps = el("div", "corps"), liste = el("div", "liste");
+    const corps = el("div", "corps"), gauche = el("div", "gauche"), liste = el("div", "liste");
     c.lignes.forEach((l, i) => {
       const ok = c.coches[i], ligne = el("div", "ligne" + (ok ? " ok" : ""));
       const cases = bouton("case", ok ? "✓" : "", {coche: String(i), disabled: c.correction});
@@ -316,7 +334,8 @@
       ligne.append(el("span", "nom", (l.cadeau ? "🎁 " : "") + l.nom), el("span", "var", l.var), cases);
       liste.append(ligne);
     });
-    corps.append(liste);
+    gauche.append(liste);
+    corps.append(gauche);
     if (c.photo) {   // the photo card appears only once a photo is taken
       const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!c.photo_etiquette || !!c.etiquette_attendue;
       const cadre = (url, hd, quoi) => {
@@ -339,11 +358,12 @@
       else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
       carte.append(el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS"), rang);
       // the label still first, when there is a label camera: « Valider » looks off but still answers,
-      // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing)
+      // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing).
+      // Big, under the products, always in view (Lukas, 2026-10-08: « Valider en gros bouton »)
       const ok = tout && !c.etiquette_attendue;
-      bas.append(carte, bouton("btn" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}),
-                 el("div", "astuce", c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
-                                                       : "Photo floue ? Appuyez de nouveau sur la pédale"));
+      gauche.append(bouton("btn valider" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
+      bas.append(carte, el("div", "astuce", c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
+                                                              : "Photo floue ? Appuyez de nouveau sur la pédale"));
       corps.append(bas);
     }
 
@@ -357,7 +377,9 @@
                bouton("btn choix", "Annuler", {id: "b-annuler"}));
       actions.append(r);
     } else {
-      actions = pied((c.etiquette ? etiquette(c.etiquette) : [])
+      // the review row has no room for the carrier label line: it shows before the last tick and after the count
+      actions = pied((compter ? [bouton("btn moyen", "Nombre de produit →", {id: "b-nombre"})] : [])
+        .concat(c.etiquette && !compter ? etiquette(c.etiquette) : [])
         .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]));
     }
     const ton = fl && flashInfo ? "orange" : fl || (ecart && !c.photo) ? "rouge" : c.etiquette_attendue && tout ? "rappel" : "orange";
@@ -395,6 +417,12 @@
 
   function render() {
     const fl = Date.now() < flashJusqua ? flash : null;
+    // A push that changes nothing (Catherine's checklist, the 15 s backstop) is not redrawn: the list
+    // under a finger that is scrolling is never swapped mid-swipe. E.flash is out of the key: its
+    // countdown differs every time and montrer() already took it (fl is in).
+    const vu = JSON.stringify([E && {...E, flash: null}, fl, flashInfo, enLigne, raisons, raison, revoir]);
+    if (vu === dessine) return;
+    dessine = vu;
     let nodes;
     if (!E) {
       nodes = [bandeau("blanc", "Connexion…"), el("div", "corps"), footer()];
@@ -416,7 +444,16 @@
                        fl ? "" : "Une commande ? Tapez son numéro sur le portable, puis Entrée : le poste dit son bac"),
                el("div", "corps"), footer()];
     }
+    // Every state (a tick, the camera, the other screen) redraws the screen, so the list was a new
+    // box at the top each time: a packer who scrolled down to tick a bag was sent back up (Lukas,
+    // 2026-10-08). The same order's list keeps its place, also across a screen without it (the
+    // count, « Passer au bac ? »); another order's starts at the top.
+    const avant = $("#screen .liste");
+    if (avant) haut = avant.scrollTop;
     $("#screen").replaceChildren(...bandes().concat(nodes));
+    const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
+    if (ordre !== listeDe) { listeDe = ordre; haut = 0; }
+    if (apres) apres.scrollTop = haut;
     zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette] : null);   // a new shot closes the old one
   }
 
@@ -430,7 +467,9 @@
     if (!b || b.disabled) return;
     b.blur();
     if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte);
-    else if (b.dataset.coche != null) envoyer("/poste/coche/" + b.dataset.coche);
+    else if (b.dataset.coche != null) { revoir = ""; envoyer("/poste/coche/" + b.dataset.coche); }
+    else if (b.id === "b-revoir") { revoir = E && E.commande ? E.commande.e1 : ""; render(); }
+    else if (b.id === "b-nombre") { revoir = ""; render(); }
     else if (b.id === "b-valider") envoyer("/poste/valider");
     else if (b.id === "b-retour") envoyer("/poste/quitter");
     else if (b.id === "b-bascule-oui") envoyer("/poste/basculer", {oui: true});

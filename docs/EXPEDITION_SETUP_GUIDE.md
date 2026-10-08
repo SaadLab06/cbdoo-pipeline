@@ -129,6 +129,16 @@ The check page distinguishes the scanner from the keyboard by timing: a scanner 
 12-character code in under a tenth of a second, a person cannot. If it reports *"lu :
 XYZ mais sans Entrée à la fin"*, the read is fine and only the suffix is missing.
 
+**Preferred since 2026-10-08: USB COM mode.** As a keyboard, the scanner types into whatever
+window is in front (a bin code once landed in WordPress while the bench saw nothing). Scan the
+manual's **USB COM / USB virtual serial** setup barcode once: the scanner becomes a serial port
+and the station reads it itself (`cbdoo/douchette.py`), with WordPress or anything else in front.
+The station exe takes the PC's only USB serial port by itself, and looks again every 5 s, so no
+restart is needed; `"douchette_port": "COM5"` in `label_button\config.json` names it when there
+are several, `""` switches it off. `station.log` says *"douchette lue sur COMx (mode COM)"*. In
+COM mode the scanner types nothing, so the keyboard check page above no longer sees it: test it on
+the bench instead (scan a bin, the tablet opens it).
+
 ### Pedal (E8): must send F13
 
 PCsensor pedals ship with their own configuration utility. Open it, set the single

@@ -52,6 +52,7 @@ class Noeud {
     this.hidden = false;
     this.ecouteurs = {};
     this.parent = null;
+    this.scrollTop = 0;
   }
   get textContent() { return [this._texte, ...this.enfants.map((e) => e.textContent)].join(' '); }
   set textContent(v) { this._texte = String(v); this.enfants = []; }
@@ -67,7 +68,11 @@ class Noeud {
   setAttribute(k, v) { this.attributs[k] = String(v); }
   addEventListener(t, f) { (this.ecouteurs[t] = this.ecouteurs[t] || []).push(f); }
   removeEventListener() {}
-  closest() { return null; }
+  closest(sel) {   // "button" or "[data-x]", the two forms the page asks
+    const m = String(sel).match(/^\[data-(\w+)\]$/);
+    for (let n = this; n; n = n.parent) if (m ? n.dataset[m[1]] != null : n.tagName === String(sel).toUpperCase()) return n;
+    return null;
+  }
   blur() {}
   tous(pred) {
     const r = [];
@@ -214,7 +219,11 @@ function fenetre(nav, {appareils = false, locks = true, imageCapture = true, sto
                'pedale-test': Object.assign(new Noeud('button'), {hidden: true})};
   const document = {
     hidden: false, body: new Noeud('body'), head: new Noeud('head'),
-    querySelector: (s) => { const m = String(s).match(/^#(.+)$/); return (m && ids[m[1]]) || null; },
+    querySelector: (s) => {   // "#id", or "#id .classe" (the first descendant with that class)
+      const m = String(s).match(/^#([\w-]+)(?: \.([\w-]+))?$/), racine = m && ids[m[1]];
+      if (!racine || !m[2]) return racine || null;
+      return racine.tous((n) => n !== racine && n.className.split(/\s+/).includes(m[2]))[0] || null;
+    },
     createElement: (tag) => (tag === 'canvas' ? canevas(nav) : new Noeud(tag)),
   };
   Object.assign(f, {
@@ -772,6 +781,54 @@ test('without Web Locks the bench window runs as before', async () => {
   assert.ok(nav.cameras.appels.some((x) => x.f === f), 'cameras');
   assert.strictEqual((f.ecouteurs.keydown || []).length, 1, 'scanner and pedal');
   assert.ok(!f.el('#pedale-test').hidden, 'test pedal');
+  sain(nav);
+});
+
+// 2026-10-08, Lukas: with many products, scrolling down to tick one sent the list back to the top
+test('the list keeps its place on a redraw of the same order, a new order starts at the top, a push with no change redraws nothing', async () => {
+  const nav = navigateur();
+  const lignes = Array.from({length: 14}, (_, i) => ({nom: 'Produit ' + i, var: '1g'}));
+  const c = (extra) => colis(Object.assign({lignes, coches: Array(14).fill(false)}, extra));
+  const f = nav.ouvrir({etat: etat(c())});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const liste = f.el('#screen .liste');
+  assert.ok(liste, 'the list is drawn');
+  liste.scrollTop = 640;
+  f.pousser(etat(c()));   // the same state again (the 15 s backstop, Catherine's checklist)
+  await nav.avancer(100);
+  assert.strictEqual(f.el('#screen .liste'), liste, 'a push that changes nothing keeps the very same list');
+  f.pousser(etat(c({coches: Array(14).fill(false).map((x, i) => i === 12)})));   // a tick far down
+  await nav.avancer(100);
+  assert.notStrictEqual(f.el('#screen .liste'), liste, 'a tick redraws');
+  assert.strictEqual(f.el('#screen .liste').scrollTop, 640, 'the list stays where the packer scrolled');
+  f.pousser(etat(c({e1: '453616', e4: 'B24'})));
+  await nav.avancer(100);
+  assert.strictEqual(f.el('#screen .liste').scrollTop, 0, 'another order starts at the top');
+  sain(nav);
+});
+
+// 2026-10-08, Lukas: back from « Nombre de produit ? » to the ticked list; « Valider » as a big button
+test('« Nombre de produit ? » goes back to the ticked list and forth; « Valider la photo » is the big button under the list', async () => {
+  const nav = navigateur();
+  const f = nav.ouvrir({etat: etat(colis({coches: [true]}))});   // all ticked, not counted yet
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const ecran = f.el('#screen'), un = (pred) => ecran.tous(pred)[0];
+  const clic = (id) => ecran.ecouteurs.click.forEach((h) => h({target: un((n) => n.id === id)}));
+  const grille = () => !!un((n) => n.className === 'grille-compte');
+  assert.ok(grille() && un((n) => n.id === 'b-revoir'), 'the count, with the way back');
+  clic('b-revoir');
+  assert.ok(!grille() && f.el('#screen .liste') && un((n) => n.id === 'b-nombre'), 'the ticked list, with the way to the count');
+  clic('b-nombre');
+  assert.ok(grille(), 'the count again');
+  f.pousser(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg'}))));
+  await nav.avancer(100);
+  const v = un((n) => n.id === 'b-valider');
+  assert.ok(v.className.split(' ').includes('valider') && v.parent.className === 'gauche', 'big, in the list column');
+  assert.ok(!v.disabled, 'ticked and counted: it answers');
   sain(nav);
 });
 

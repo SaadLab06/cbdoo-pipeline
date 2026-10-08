@@ -24,7 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import carrier, db, woo, zpl
+from . import carrier, db, douchette, woo, zpl
 from .journal import journal_depuis_config
 from .poste import Poste, source_depuis_config
 from .service import Config, LineService, StationError
@@ -73,6 +73,15 @@ async def lifespan(_: FastAPI):
             # A missing pyserial or an unplugged adapter must not stop the expedition
             # bench, which needs no scales at all.
             print(f"[cbdoo] scales not attached: {type(e).__name__}: {e}")
+
+    # The expedition scanner in USB COM mode (Lukas, 2026-10-08): read here, whichever window is
+    # in front. Automatic only in the station exe: a test or a run from source opens no port.
+    try:
+        reglage = _cfg_etiquettes().get("douchette_port", "auto" if getattr(sys, "frozen", False) else "")
+    except (OSError, ValueError) as e:
+        reglage = ""
+        print(f"[cbdoo] douchette : config.json illisible ({e}), seul le mode clavier marche")
+    douchette.demarrer(reglage, lambda code: _poste().scan(code), exclus={p for p, _ in ports.values()})
 
     # WooCommerce intake. The PC pulls; see cbdoo/woo.py for why there is no webhook.
     poller = woo.from_env(line.import_order, already_known=_order_exists)
