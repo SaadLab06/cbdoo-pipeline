@@ -154,6 +154,7 @@
   .etq .c { position:absolute; top:66cqh; left:0; right:0; text-align:center; font-size:10cqh; font-weight:400; }
   .etq .l, .etq .p { position:absolute; bottom:6cqh; font-size:16cqh; line-height:1; }
   .etq .l { left:6cqw; } .etq .p { right:6cqw; }
+  .etq .o { position:absolute; bottom:1cqh; left:0; right:0; text-align:center; font-size:8cqh; font-weight:400; }
   .etq .num { position:absolute; top:3cqh; left:4cqw; font:400 9cqh system-ui, sans-serif; color:#9ca3af; }
 
   /* carrier labels (Export 3): made once by the shop's plugin, printed on ZDesigner EXPÉDITION */
@@ -410,7 +411,7 @@
         <label for="uN">Étiquettes</label><input id="uN" type="number" min="1" max="20" value="1">
         <label for="uBac">Bac</label><input id="uBac" maxlength="8" autocomplete="off" spellcheck="false" placeholder="A35">
         <label for="uCmd">Commande</label><input id="uCmd" inputmode="numeric" autocomplete="off" placeholder="458185">
-        <small>Le bac s'imprime en haut à droite (facultatif). La commande est seulement notée, pour le suivi (facultatif).</small></div>
+        <small>Le bac s'imprime en haut à droite, la commande en bas (facultatifs). La commande se remplit toute seule depuis le bac : vérifiez-la, ou tapez la bonne.</small></div>
       <div id="uInfo" class="msg" role="status"></div>
       <div class="grille" id="uApercu"></div>
       <div class="actions"><div class="pile"><button id="uImprimer" class="btn big" type="button" disabled>Imprimer</button>
@@ -1130,7 +1131,7 @@
     d.style.aspectRatio = `${s.largeur} / ${s.hauteur / 2}`;   // two labels per sticker
     d.dataset.i = i;
     for (const [cls, v] of [["num", i + 1], ["b", (e.bac || "").includes("🎁") ? "CADEAU " + e.bac.replace("🎁", "").trim() : e.bac], ["n", e.nom], ["c", e.categorie],
-                            ["l", e.batch], ["p", e.poids]]) {
+                            ["l", e.batch], ["p", e.poids], ["o", e.commande ? `Commande ${e.commande}` : ""]]) {
       const x = document.createElement("span");
       x.className = cls;
       x.textContent = String(v ?? "").replace(/[\u{1F000}-\u{1FFFF}]/gu, "");   // as printed
@@ -1601,9 +1602,9 @@
     $("uOuvrir").textContent = oui ? "← Retour aux étapes" : "Imprimer une étiquette produit";
     if (oui) {   // each opening is a new sticker: nothing of the last one stays on screen
       for (const id of ["uNom", "uG", "uBac", "uCmd"]) $(id).value = "";
-      $("uN").value = 1;
+      $("uN").value = 1; uAuto = "";
       vider("uRes");
-      produits();
+      produits(); uBacs = {}; uLireBacs();   // never the last opening's bins: an export since may have moved them
     } else allerA(etape);   // the steps come back exactly where they were
     window.scrollTo(0, 0);
     if (oui) $("uNom").focus();
@@ -1649,7 +1650,8 @@
     $("uApercu").textContent = "";
     if (p && uStock) {
       $("uApercu").append(carte({bac: $("uBac").value.replace(/\s+/g, "").toUpperCase().slice(0, 8), nom: p.nom,
-                                 categorie: p.categorie, batch: p.batch, poids: g}, 0, uStock));
+                                 categorie: p.categorie, batch: p.batch, poids: g,
+                                 commande: ($("uCmd").value.match(/[0-9]{4,}/g) || []).join(" / ")}, 0, uStock));
     }
     const sansBatch = !!p && !p.batch;   // printable, but the base should say it
     if (sansBatch && !$("uInfo").textContent) {
@@ -1658,8 +1660,31 @@
     } else if (!sansBatch && /Pas de batch/.test($("uInfo").textContent)) vider("uInfo");
     $("uImprimer").disabled = !!pourquoi || uOccupe;
     $("uImprimer").textContent = Number.isInteger(n) && n > 1 && n <= 20 ? `Imprimer ${n} étiquettes` : "Imprimer l'étiquette";
-    $("uPourquoi").textContent = uOccupe ? "Impression…" : pourquoi;
+    // a number typed by hand is kept, but never silently on another order's bin
+    const b = $("uBac").value.replace(/\s+/g, "").toUpperCase().split(".")[0], k = String(uBacs[b] || "").replace(/\D/g, "");
+    const t = $("uCmd").value.match(/[0-9]{4,}/g) || [];
+    const autre = k && t.length && !t.includes(k) ? `Attention : le bac ${b} est la commande ${k} dans le dernier export préparé.` : "";
+    $("uPourquoi").textContent = uOccupe ? "Impression…" : pourquoi || autre;
   }
+  // the bin's order, filled by itself (Lukas, 2026-10-08: "not me to write it"): the newest prepared export
+  // holding that bin. A number typed by hand is never replaced; one the page filled follows the bin.
+  let uBacs = {}, uAuto = "";
+  async function uLireBacs() {
+    try {
+      const r = await lire("/etiquettes/fichiers"), m = {};
+      for (const f of r.fichiers || []) {   // newest first
+        const e = Object.entries(f.bacs || {});
+        if (!e.length) break;   // a click with no journal lines (journal.csv open in Excel) hides what older bins hold now
+        for (const [b, c] of e) if (!(b in m)) m[b] = c;
+      }
+      uBacs = m;
+      if ($("uBac").value.trim()) $("uBac").dispatchEvent(new Event("input"));   // a bin typed before the list came
+    } catch (e) { /* the order is typed by hand, as before */ }
+  }
+  $("uBac").addEventListener("input", () => {
+    const b = $("uBac").value.replace(/\s+/g, "").toUpperCase().split(".")[0], o = String(uBacs[b] || "").replace(/\D/g, "");
+    if (!$("uCmd").value.trim() || $("uCmd").value === uAuto) { $("uCmd").value = o; uAuto = o; }
+  });
   for (const id of ["uNom", "uG", "uN", "uBac", "uCmd"]) $(id).addEventListener("input", () => { vider("uRes"); uMaj(); });
   $("uForm").onsubmit = (ev) => ev.preventDefault();   // Entrée never prints: only the yellow button does
   $("uImprimer").onclick = async () => {
@@ -1776,7 +1801,7 @@
   function actualiser() {
     dates(); charger(etape === 2); apercu(false); transporteurs(); reglagesSachets();
     if (anciens) { aEtatCle = ""; fichiers(); }   // the chosen orders' carrier state is read again too
-    if (unique) produits();   // a batch just fixed in the base, or a base that could not be read
+    if (unique) { produits(); uLireBacs(); }   // a batch just fixed in the base, or a base or bins that could not be read
   }
   $("actualiser").onclick = actualiser;
   $("actu2").onclick = actualiser;

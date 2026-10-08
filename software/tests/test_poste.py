@@ -860,11 +860,13 @@ def test_one_cbdoo_sticker_prints_on_demand_with_the_bases_batch(tmp_path, monke
         r = c.post("/etiquettes/unique", json={"nom": "blue sherbet", "grammes": "4,0", "nombre": 2,
                                                "bac": " a35 ", "commande": "#458185"}).json()
         assert r["ok"] and r["imprimees"] == 2 and imprimees == [
-            {"bac": "A35", "nom": "BLUE SHERBET", "categorie": "Hydroponique", "batch": "4471", "poids": "4", "ddm": ""}] * 2
+            {"bac": "A35", "nom": "BLUE SHERBET", "categorie": "Hydroponique", "batch": "4471", "poids": "4", "ddm": "",
+             "commande": "458185"}] * 2   # the order printed on the sticker (Lukas, 2026-10-08)
         assert c.post("/etiquettes/unique", json={"nom": "WeNeed - Toad Venom", "grammes": "0.5"}).json()["etiquette"][
             "categorie"] == "AAAA+"
-        assert c.post("/etiquettes/unique", json={"nom": "BLUE SHERBET", "grammes": "04", "commande": "458185 / 458190"}
-                      ).json()["etiquette"]["poids"] == "4"   # as the preview shows it
+        deux = c.post("/etiquettes/unique", json={"nom": "BLUE SHERBET", "grammes": "04", "commande": "458185 / 458190"}
+                      ).json()["etiquette"]
+        assert deux["poids"] == "4" and deux["commande"] == "458185 / 458190"   # as the preview shows them
         for faux, mot in [({"nom": "BUBBLE GUM", "grammes": "4"}, "base produit"),
                           ({"nom": "BLUE SHERBET", "grammes": "quatre"}, "Grammes"),
                           ({"nom": "BLUE SHERBET", "grammes": "4", "nombre": 50}, "1 à 20")]:
@@ -903,9 +905,10 @@ def test_any_order_of_a_past_export_prints_again(tmp_path, monkeypatch):
     button.write_journal(out / "journal.csv", button.journal_rows(
         "2026-09-30 10:55", "orders-2026-09-28.xlsx", ["457745", "457748"],
         {"457745": "B25", "457748": "B26🎁"}, [], "OK", "fichier écrit"))
-    pris = []
+    pris, ordres = [], []
     monkeypatch.setattr(zpl, "build_etiquettes_sachets",
-                        lambda choix, *a: pris.append([e["nom"] for e in choix]) or "^XA^XZ")
+                        lambda choix, *a: ordres.append([e.get("commande", "") for e in choix])
+                        or pris.append([e["nom"] for e in choix]) or "^XA^XZ")
     cfg = {"etiquettes_dir": str(out), "etiquettes_imprimante": f"file:{tmp_path / 'zebra.zpl'}",
            "etiquettes_dpi": 203}
     monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
@@ -920,7 +923,9 @@ def test_any_order_of_a_past_export_prints_again(tmp_path, monkeypatch):
         assert a["fichier"] == str(ancien)
         r = c.post("/etiquettes/imprimer", json={"lignes": [1, 3, 4], "fichier": ancien.name}).json()
         assert r["ok"] and r["imprimees"] == 3 and pris[-1] == ["GORILLA GLUE", "GELATO", "GELATO"]
+        assert ordres[-1] == ["457748"] * 3   # a reprint says its order on each sticker (Lukas, 2026-10-08)
         assert c.post("/etiquettes/imprimer", json={"lignes": [0]}).json()["ok"] and pris[-1] == ["SEED WEED"]
+        assert ordres[-1] == [""]   # step 3, the day's labels: unchanged
         assert c.get("/etiquettes/apercu").json()["etiquettes"][0]["commande"] == ""   # step 3: unchanged
         for faux in ["notes.xlsx", f"../{button.LABEL_FILE}", f"..\\{button.LABEL_FILE}", str(ancien)]:
             assert c.get("/etiquettes/apercu", params={"fichier": faux}).status_code == 404

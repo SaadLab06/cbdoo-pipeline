@@ -347,6 +347,9 @@ CHAMPS = {
     "batch":     dict(police="arial.ttf", pt=12.7, largeur=1.0, ancre="centre", x=16.0, y=47.45),
     "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=61.53, y=47.95),
     "ddm":       dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
+    # the order on a sticker printed again or on demand (Lukas, 2026-10-08: "it should show which
+    # order it is, not me to write it"): the DDM's line, which no label fills today
+    "commande":  dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
 # QR payload: "<order>-<bag>/<bags in the order>", e.g. "453640-2/3". Uppercase, digits, "-" and
 # "/" are all QR alphanumerics, so up to 16 characters stay a version 1 code (21 x 21) at error
@@ -407,6 +410,8 @@ def _champ(nom: str, valeur) -> str:
         return f"DDM : {txt}"
     if nom == "bac" and txt and CADEAU in str(valeur):
         return f"CADEAU {txt}"
+    if nom == "commande" and txt:
+        return f"Commande {txt}"
     return txt
 
 
@@ -440,7 +445,7 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float
     img = Image.new("L", (W, H), 0)                        # 0 = blank, 255 = ink
     for nom, c in CHAMPS.items():
         txt = _champ(nom, e.get(nom))
-        if not txt:
+        if not txt or (nom == "commande" and _texte(e.get("ddm"))):   # one line: a DDM keeps it
             continue
         f = _police(c["police"], c["pt"], dpi, c.get("variation"))
         epais = 1 if c.get("gras") else 0   # 2 dots printed too bold (Saad, 2026-09-28)

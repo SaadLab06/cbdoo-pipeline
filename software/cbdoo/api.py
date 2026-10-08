@@ -1424,6 +1424,9 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
         [etiquettes[i] for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
     if not choix:
         return {"ok": False, "problems": ["Aucune étiquette à imprimer : cliquez d'abord sur « Étiquettes du jour »."]}
+    if body is not None and body.fichier:   # a reprint of a named export: its order on each sticker (Lukas, 2026-10-08)
+        commandes = _clics(cfg).get(chemin.name[:15], ("", {}))[1]
+        choix = [{**e, "commande": commandes.get(_bac_commande(e["bac"]), "")} for e in choix]
     return _imprimer_sachets(cfg, choix)
 
 
@@ -1481,7 +1484,7 @@ class UniqueIn(BaseModel):
     grammes: str
     nombre: int = 1
     bac: str = ""        # printed top right, as on the day's labels; may stay empty
-    commande: str = ""   # only for etiquettes_a_la_main.csv
+    commande: str = ""   # printed on the sticker (the DDM line) and written to etiquettes_a_la_main.csv
 
 
 @app.post("/etiquettes/unique")
@@ -1508,9 +1511,11 @@ def etiquettes_unique(body: UniqueIn):
     batch, _, t1, t2, nom, _ = p
     poids = f"{float(g):g}"   # "04", "4.0" print "4", as the page's preview shows it
     bac = "".join(c for c in re.sub(r"\s+", "", body.bac).upper() if ord(c) < 0x2000)[:8]   # what zpl prints
-    commande = " ".join(re.findall(r"[0-9]{4,}", body.commande))   # "458185 / 458190" stays two orders
+    nums = re.findall(r"[0-9]{4,}", body.commande)
+    commande = " ".join(nums)   # "458185 / 458190" stays two orders
     etiquette = {"bac": bac, "nom": nom, "categorie": button.type_label(t1, t2), "batch": batch,
-                 "poids": poids, "ddm": ""}   # no DDM: the day's labels print none either
+                 "poids": poids, "ddm": "",   # no DDM: the day's labels print none either
+                 "commande": " / ".join(nums)}   # printed on the sticker (Lukas, 2026-10-08)
     r = _imprimer_sachets(cfg, [etiquette] * body.nombre)
     if r["ok"]:
         journal = _etiquettes_out(cfg) / "etiquettes_a_la_main.csv"

@@ -408,6 +408,17 @@ def test_a_gift_bag_says_cadeau_left_of_its_bin():
     assert gift[3] / d < 8.0     # clear of the pre-printed CBDOO letters, about 9 mm down
 
 
+@pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\arial.ttf"), reason="Windows fonts")
+def test_a_reprinted_sticker_says_its_order_on_the_ddm_line():
+    # Lukas, 2026-10-08: a sticker printed again showed the bin, not the order, and he wrote it by hand
+    assert zpl._champ("commande", "458608") == "Commande 458608" and zpl._champ("commande", "") == ""
+    d = zpl.EQUIPE_DPI / 25.4
+    box = zpl.image_sachet({"commande": "458608"}).point(lambda v: 255 - v).getbbox()
+    assert abs((box[0] + box[2]) / 2 / d - zpl.CHAMPS["ddm"]["x"]) < 0.8 and abs((box[1] + box[3]) / 2 / d - zpl.CHAMPS["ddm"]["y"]) < 0.8
+    ddm = zpl.image_sachet({"ddm": "12/26"})
+    assert zpl.image_sachet({"ddm": "12/26", "commande": "458608"}).tobytes() == ddm.tobytes()   # one line: a DDM keeps it
+
+
 def test_doypacks_print_one_label_per_sticker_with_the_qr():
     job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 74 x 58
     assert job.count("^XA") == job.count("^XZ") == job.count("^GFA,") == 3
