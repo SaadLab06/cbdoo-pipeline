@@ -127,7 +127,10 @@ def _etapes(row) -> list[dict]:
     because the photo shows two bags and she has to see both."""
     lignes = json.loads(row["lignes"])
     total, vus = Counter(map(tuple, lignes)), Counter()
-    out = [{"q": f"Commande {row['e1']} ?", "n": ""},
+    # the customer's name too (Michal, 2026-10-08): on a far or blurred label photo the order
+    # number cannot be read, and Catherine checked the name instead
+    client = (row["client"] or "") if "client" in row.keys() else ""
+    out = [{"q": f"Commande {row['e1']}{' ' + client if client else ''} ?", "n": ""},
            {"q": f"Transporteur {row['e2']} ?", "n": ""},
            {"q": f"{len(lignes)} produit(s) sur la photo ?", "n": ""}]
     for ligne in lignes:

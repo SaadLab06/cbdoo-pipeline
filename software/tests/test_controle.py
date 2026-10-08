@@ -61,8 +61,8 @@ def test_un_colis_valide_arrive_chez_elle_avec_sa_photo(setup):
     assert e["colis"]["photo"].startswith("/photos/")
     # la commande, le transporteur, le nombre, puis un pas par produit
     assert [s["q"] for s in e["colis"]["etapes"]] == [
-        "Commande 453615 ?", "Transporteur GLS ?", "2 produit(s) sur la photo ?",
-        "SEED WEED 10 g", "SEED WEED 10 g"]
+        "Commande 453615 Marie Curie ?", "Transporteur GLS ?", "2 produit(s) sur la photo ?",
+        "SEED WEED 10 g", "SEED WEED 10 g"]   # the name too: a blurred label still shows it (Michal)
     assert [s["n"] for s in e["colis"]["etapes"][3:]] == ["1 sur 2", "2 sur 2"]
 
 
