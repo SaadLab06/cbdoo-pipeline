@@ -319,6 +319,10 @@ def test_one_refusal_goes_on_a_dead_shop_stops(route):
     assert r["ok"] is False and not r["rien_reserve"] and [f["commande"] for f in r["faites"]] == ["101"]
     assert "102 refused" in r["problems"][0] and "rien de réservé" in r["problems"][0]
     assert "ne répond plus" in r["problems"][1] and "PEUT-ÊTRE" in r["problems"][1]   # may still be booking
+    # the page's warning: each order with no label in the pile, its bin and why (Michal, 2026-10-08)
+    assert [(x["commande"], x["bac"]) for x in r["refusees"]] == [("102", "A12"), ("103", "B11")]
+    assert r["refusees"][0]["raison"].startswith("Order 102 refused") and "rien de réservé" in r["refusees"][0]["raison"]
+    assert r["problems"][0] == f"A12 · 102 : {r['refusees'][0]['raison']}"
     assert state["shop"].made == ["101"]                 # 104 never asked after the shop went quiet
     assert state["jobs"][0][1] == ["%PDF-101"]           # what was made still prints
 

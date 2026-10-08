@@ -1701,8 +1701,11 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                 fin = " → À VÉRIFIER (« Actualiser ») avant de recommencer"
             else:
                 fin = " → rien de réservé"
-            return f"{bacs.get(o, '?')} · {o} : {why}{fin}"
-        refus = [dit(o, why) for o, why in echecs]
+            return f"{why}{fin}"
+        # each order the shop refused or did not answer for, and why, for the page's warning (Michal, 2026-10-08);
+        # the page finds the other holes in the pile (never asked, no carrier, not printed) from its own state
+        refusees = [{"commande": o, "bac": bacs.get(o, "?"), "raison": dit(o, why)} for o, why in echecs]
+        refus = [f"{r['bac']} · {r['commande']} : {r['raison']}" for r in refusees]
         rien_reserve = not faites and (not body.creer or (apres is not None and not incertains
                                                           and not any(s.get("booked") for s in apres.values())))
         imprimees, rapport = 0, ""
@@ -1721,7 +1724,7 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
             rapport = f"Taille {reglages['taille']} %, décalage {reglages['droite_mm']} mm · {rapport}"
         return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom, "rapport": rapport,
                 "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
-                "problems": refus}
+                "refusees": refusees, "problems": refus}
     finally:
         _transporteur_lock.release()
 

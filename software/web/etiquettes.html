@@ -168,6 +168,13 @@
   .fin ul { list-style:none; margin:8px 0 10px; font-size:15px; }
   .fin li { padding:3px 0; }
 
+  /* the bins with no carrier label in the pile, read from across the table (Lukas, 2026-10-08) */
+  .msg.gros h3 { font-size:19px; }
+  .msg.gros li { font-size:21px; font-weight:800; padding:4px 0; }
+  .msg.gros li small { display:block; font-size:13.5px; font-weight:400; }
+  .msg.gros h3:not(:first-child) { margin-top:16px; }
+  .msg.gros p { font-size:15px; font-weight:600; margin-top:6px; }
+
   /* « Étape suivante » never scrolls away: always at the bottom of the screen */
   .navbas { position:sticky; bottom:0; z-index:3; display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px;
             margin-top:4px; padding:12px 0 16px; background:var(--bg); border-top:1px solid var(--line); }
@@ -319,6 +326,7 @@
       <p class="small muted" id="tinfo"></p>
       <div id="terr" class="msg" role="alert"></div>
       <div class="actions"><button id="tcreer" class="btn big" type="button" disabled></button></div>
+      <div id="manque5" class="msg" role="alert"></div>
       <div id="tres" class="msg" role="status"></div>
       <table class="t" id="tliste"></table>
       <details class="reglage"><summary>Réglage de l'impression (pour le responsable)</summary>
@@ -332,6 +340,7 @@
   </section>
 
   <section data-etape="6" hidden>
+    <div id="manque6" class="msg" role="alert"></div>
     <div id="fin6" class="msg ok fin">
       <h3 id="titre6"></h3>
       <ul id="bilan"></ul>
@@ -444,6 +453,13 @@
   let fichierTour = "";   // the label file's time right after this round's prepare: another window's file is not ours
   const incertains5 = new Set();   // orders a failed run left « PEUT-ÊTRE en cours de réservation »: not re-booked for 5 min
   let incertainT = 0;
+  let commandes5 = [];   // the carrier list as the station last read it, this round
+  const raisons5 = new Map();   // order -> why this round's runs left it without a label
+  const DOUTE = /RÉSERVÉE|PEUT-ÊTRE|À VÉRIFIER/;   // a reason saying the parcel is, or may be, booked
+  // The roll is one pile, filled in bin order: a label is in its place only when printed after every bin already
+  // placed (a second run picking up after « Arrêté ici » continues it); A16 fixed and printed after A30 is « à part »
+  const enPlace5 = new Set(), apart5 = new Set();
+  let premier5 = -1, rang5 = -1;   // positions in commandes5 of the pile's first and last label in place
   let reprise = false;   // step 3 reached through « Réimprimer les étiquettes de cet export »: a file made earlier
   let tape = false, avisNouveau = false;   // the planning number was typed by hand; a newer export cancelled a paste
   let suivant = "";   // the time of a newer export seen while this round is still being printed (it waits)
@@ -507,7 +523,7 @@
     if (n === 1) charger();   // step 1 always shows the export as it is now (a dot jump reads too)
     if (n === 3) boutons();
     if (n === 4) { plan4(); dates(); }
-    if (n === 6) { termine = toutFait(); bilan(); }   // an end screen with steps missing still holds a waiting export
+    if (n === 6) { termine = sansTrou(); bilan(); }   // an end screen with steps missing still holds a waiting export
     verrou(); barre();
     if (!anciens && !unique) window.scrollTo(0, 0);   // a new export seen behind another screen must not jump it
     // Lukas's spec: Entrée accepts the bin. Focus only, no selection: a stray key must not replace it
@@ -518,11 +534,12 @@
     avisNouveau = false; imprimees5.clear(); tentees5.clear(); tour++;
     termine = false; fichierTour = ""; incertains5.clear();
     // the carrier list was the previous export's: blank it and read it again, never leave its button live
-    transpOk = false; aCreer = []; reservees = []; boutonsLigne = [];
+    transpOk = false; aCreer = []; reservees = []; boutonsLigne = []; commandes5 = []; raisons5.clear();
+    enPlace5.clear(); apart5.clear(); premier5 = rang5 = -1;
     $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
     $("tliste").textContent = ""; $("tinfo").textContent = "";
     fermerSuite(); memoire = {export: "", valeurs: {}, sans: []};
-    vider("res", "imp3", "planres", "tres", "annonce", "terr");
+    vider("res", "imp3", "planres", "tres", "annonce", "terr", "manque5", "manque6");
     boutons(); plan4();
     transporteurs();
   }
@@ -577,13 +594,15 @@
   }
   // everything of this round done, and the station said whether it makes carrier labels
   const toutFait = () => etapes().every((k) => fait.has(k)) && transpLu;
+  // and no bin left without its carrier label: a hole is never « Bravo », and a newer export waits behind « Recommencer »
+  const sansTrou = () => toutFait() && !manquantes5().length;
   function barre() {
     const liste = etapes(), i = liste.indexOf(etape), fin = etape === 6, [ok, pourquoi] = peutSuivre();
-    $("numero").textContent = fin ? (toutFait() ? "Terminé" : "Fin") : `Étape ${i + 1} / ${liste.length}`;
+    $("numero").textContent = fin ? (sansTrou() ? "Terminé" : "Fin") : `Étape ${i + 1} / ${liste.length}`;
     const t = $("titre"), d = document.createElement("span");
-    d.className = fin ? (toutFait() ? "dot ok" : "dot cur") : fait.has(etape) ? "dot ok" : "dot cur";
+    d.className = fin ? (sansTrou() ? "dot ok" : "dot cur") : fait.has(etape) ? "dot ok" : "dot cur";
     t.textContent = "";
-    t.append(d, " " + (!fin ? NOMS[etape] : toutFait() ? "C'est fini"
+    t.append(d, " " + (!fin ? NOMS[etape] : sansTrou() ? "C'est fini" : toutFait() ? "Fin : des bacs sans étiquette transporteur"
                        : liste.every((k) => fait.has(k)) ? "Fin : une vérification manque" : "Fin : des étapes manquent"));
     $("detail").textContent = fin ? "" : fait.has(etape) ? "✓ Fait" : "À faire maintenant";
     $("prec").disabled = i === 0;   // at the end i is -1: back to the last step
@@ -632,10 +651,11 @@
   function bilan() {
     const liste = etapes(), etapesOk = liste.every((k) => fait.has(k)), ul = $("bilan");
     let premiere = true;   // the first missing step gets the yellow: it is the thing to do now, not « Recommencer »
-    $("fin6").className = toutFait() ? "msg ok fin" : "msg note fin";
-    $("titre6").textContent = toutFait() ? "✓ C'est fini pour cet export. Bravo !"
+    $("fin6").className = sansTrou() ? "msg ok fin" : "msg note fin";
+    $("titre6").textContent = sansTrou() ? "✓ C'est fini pour cet export. Bravo !"
+      : toutFait() ? "Attention : des bacs n'ont pas d'étiquette transporteur (voir ci-dessus)"
       : etapesOk ? "Attention : une vérification n'a pas pu se faire" : "Attention : il reste des étapes à faire";
-    $("nouveau").className = toutFait() ? "btn big" : "btn sec";
+    $("nouveau").className = sansTrou() ? "btn big" : "btn sec";
     ul.textContent = "";
     for (const k of liste) {
       const li = document.createElement("li");
@@ -653,6 +673,64 @@
       const li = document.createElement("li");
       li.textContent = "? Étiquettes transporteur : le poste n'a pas pu vérifier. Cliquez sur « ↻ Actualiser » en haut, et prévenez Saad.";
       ul.append(li);
+    }
+    avertir5();
+  }
+
+  // Michal, 2026-10-08: once the carrier run is done, the orders with no label in the printed pile, with their
+  // bins, in big. Lukas's morning: A16 (no street number) had none, so every label after it went into the bin
+  // before. A hole is any order of the export this round did not print. Nothing is blocked.
+  // Three groups, because a second booking is a second paid parcel: « non générée » (nothing booked: Michal's
+  // text, check WooCommerce), « déjà créée ou PEUT-ÊTRE » (never recreate it, here or in WordPress) and
+  // « imprimée à part » (its label came out after the pile: placed by hand, never reprinted again).
+  function manquantes5() {
+    if (!tentees5.size && !fait.has(5)) return [];   // before the click every order is « à créer »: no warning
+    // booked elsewhere and never tried here: a hole only inside this page's pile (a reopened page did not print the rest)
+    return commandes5.filter((c, k) => !enPlace5.has(c.commande)
+        && (!c.creee || tentees5.has(c.commande) || apart5.has(c.commande) || (premier5 < k && k < rang5))).map((c) => {
+      const o = {commande: c.commande, bac: c.bac};
+      if (apart5.has(c.commande)) return {...o, groupe: "apart", raison: "imprimée à part, après la pile : posez-la à la main dans ce bac"};
+      // the live state wins over an older run's reason: a booked order never reads « rien de réservé »
+      if (c.creee) return {...o, groupe: "paye", raison: tentees5.has(c.commande)
+        ? "créée mais pas imprimée : « Réimprimer » à l'étape Transporteur"
+        : "créée avant ce clic, pas dans cette pile : « Réimprimer » si son étiquette n'est pas déjà dans le bac"};
+      const r = raisons5.get(c.commande) || "";
+      return {...o, groupe: DOUTE.test(r) ? "paye" : "non", raison: r
+        || (!c.transporteur ? "aucun transporteur (Chronopost, Colissimo, GLS) sur la commande"
+            : "pas encore créée : « Créer et imprimer » à l'étape Transporteur")};
+    });
+  }
+  function avertir5() {
+    const m = manquantes5(), de = (g) => m.filter((c) => c.groupe === g);
+    const non = de("non"), paye = de("paye"), apart = de("apart");
+    const ces = (l) => l.length > 1 ? "ces commandes" : "cette commande";
+    function groupe(ou, liste, titre, consigne) {
+      if (!liste.length) return;
+      const h = document.createElement("h3"), ul = document.createElement("ul"), p = document.createElement("p");
+      h.textContent = titre;
+      for (const c of liste) {
+        const li = document.createElement("li"), s = document.createElement("small");
+        li.textContent = `Commande #${c.commande} · Bac ${c.bac}`;
+        s.textContent = c.raison;
+        li.append(s);
+        ul.append(li);
+      }
+      p.textContent = consigne;
+      ou.append(h, ul, p);
+    }
+    for (const id of ["manque5", "manque6"]) {
+      if (!m.length) { vider(id); continue; }
+      const ou = $(id), p = document.createElement("p");
+      ou.className = "msg note gros"; ou.textContent = "";
+      groupe(ou, non, `⚠️ Attention : étiquette de livraison non générée pour ${ces(non)} :`,
+             `Veuillez vérifier ${ces(non)} dans WooCommerce.`);
+      groupe(ou, paye, "⚠️ Étiquette déjà créée (ou PEUT-ÊTRE en cours), pas dans la pile : NE RIEN RECRÉER, ni ici ni dans WordPress :",
+             "Créée : « Réimprimer » à l'étape Transporteur. PEUT-ÊTRE : attendez 5 minutes, « ↻ Actualiser », puis suivez la liste de l'étape Transporteur.");
+      groupe(ou, apart, apart.length > 1 ? "⚠️ Étiquettes imprimées à part, après la pile :" : "⚠️ Étiquette imprimée à part, après la pile :",
+             apart.length > 1 ? "Posez chacune à la main dans son bac. Ne les réimprimez pas." : "Posez-la à la main dans son bac. Ne la réimprimez pas.");
+      p.textContent = m.length > 1 ? "Ces bacs n'ont pas d'étiquette dans la pile imprimée : sautez-les en rangeant les étiquettes."
+                                   : "Ce bac n'a pas d'étiquette dans la pile imprimée : sautez-le en rangeant les étiquettes.";
+      ou.append(p);
     }
   }
 
@@ -1015,13 +1093,15 @@
     if (ok || fichierEcrit) {
       fermerSuite(); memoire = {export: "", valeurs: {}, sans: []};   // answered and used: nothing left to ask
       fait.add(1); fait.add(2); fait.delete(3); fait.delete(4); fait.delete(5);   // a new file: none of it printed yet
+      tentees5.clear(); imprimees5.clear(); raisons5.clear();   // and none of its carrier labels tried yet
+      enPlace5.clear(); apart5.clear(); premier5 = rang5 = -1;
       prepare = versionA ? lequel : "";
       imprime = false; echec5 = false; reprise = false; transpOk = false; avisNouveau = false;
       // no re-read here: an export landing during the 2 minutes must not wipe this round before it is printed;
       // a later read shows it as waiting (« Un nouvel export est arrivé ») until « Recommencer »
       if (versionA && ok) { situation = "fait"; deja = total; neuves = 0; }
       etat1();
-      vider("imp3", "planres", "tres");
+      vider("imp3", "planres", "tres", "manque5", "manque6");
       plan4();
       await apercu(true);
       transporteurs();
@@ -1196,10 +1276,15 @@
       const t = $("tliste");
       t.textContent = "";
       if (!r.ok) { $("tinfo").textContent = ""; panne5("Les étiquettes transporteur ne marchent pas", r.problems); return; }
-      transpOk = true; imprimanteExp = r.imprimante || "";
+      transpOk = true; imprimanteExp = r.imprimante || ""; commandes5 = r.commandes;
       // an order a failed run left « PEUT-ÊTRE en cours de réservation » is not offered again for 5 minutes:
       // the shop may still be booking it, and a second booking is a second paid parcel
       const attente5 = incertains5.size && Date.now() - incertainT < 5 * 60000;
+      // the hold is over and the shop says not booked: the doubt is settled, the warning follows the list again
+      if (!attente5) for (const c of r.commandes) if (!c.creee && incertains5.has(c.commande)) {
+        incertains5.delete(c.commande);
+        if (DOUTE.test(raisons5.get(c.commande) || "")) raisons5.delete(c.commande);
+      }
       aCreer = r.commandes.filter((c) => c.transporteur && !c.creee && !(attente5 && incertains5.has(c.commande)))
                 .map((c) => c.commande);
       reservees = r.commandes.filter((c) => c.creee).map((c) => c.commande);
@@ -1242,6 +1327,7 @@
           boutonsLigne.push(b);
         }
       }
+      avertir5();
       barre();
     } catch (e) {
       if (transpActif) { const [titre, lignes] = panne(e); panne5(titre, [lignes[0]]); }   // panne5 gives the one instruction
@@ -1258,7 +1344,8 @@
                               "Chaque colis est réservé et payé chez Chronopost, Colissimo ou GLS, comme avec " +
                               "le bouton dans WordPress.")) return;
     enCours5 = true;
-    if (nouvelles) for (const o of commandes) tentees5.add(o);
+    const neuves5 = nouvelles ? commandes.filter((o) => !tentees5.has(o)) : [];   // what this click adds to the round's tries
+    for (const o of neuves5) tentees5.add(o);
     $("tcreer").disabled = true;
     for (const b of boutonsLigne) b.disabled = true;
     barre();
@@ -1280,14 +1367,27 @@
         for (const o of commandes) if (doute.some((p) => p.includes(` ${o} `))) { incertains5.add(o); incertainT = Date.now(); }
       }
       // what physically printed counts, even in a run where another order failed (the server says 0 when the job failed)
-      if (r.imprimees > 0) for (const f of r.faites || []) imprimees5.add(f.commande);
+      if (r.imprimees > 0) for (const f of r.faites || []) {
+        imprimees5.add(f.commande);
+        // the pile starts with the round's first booking run: a printer test before it is « à part » too
+        const k = commandes5.findIndex((c) => c.commande === f.commande);
+        if (tentees5.size && k > rang5) {
+          enPlace5.add(f.commande); apart5.delete(f.commande); rang5 = k;
+          if (premier5 < 0) premier5 = k;
+        } else if (!enPlace5.has(f.commande)) apart5.add(f.commande);
+      }
+      for (const x of r.refusees || []) raisons5.set(x.commande, x.raison);   // the warning's « why », per order
+      // booked by this run, printed or not: the warning knows it even if the list's next read fails (a choking shop)
+      const reservees5 = new Set((r.faites || []).map((f) => f.commande));
+      commandes5 = commandes5.map((c) => reservees5.has(c.commande) ? {...c, creee: true} : c);
       if (r.ok) {
         if (nouvelles) fait.add(5);
         bloc(tres, "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "imprimées" : "imprimée"} sur ${r.imprimante}`, lignes);
       } else {
         // a run that was attempted and failed lets the worker finish (step 5 stays « pas fait »);
-        // the server's « Déjà en cours » (another tab running) attempted nothing
-        if (nouvelles && !/Déjà en cours/.test(r.problems.join(" "))) echec5 = true;
+        // the server's « Déjà en cours » (another tab running) attempted nothing: this click tried nothing either
+        if (r.rien_reserve && /^Déjà en cours/.test(r.problems[0] || "")) for (const o of neuves5) tentees5.delete(o);
+        else if (nouvelles) echec5 = true;
         // "Rien n'est créé" only when the server checked it: a timeout can still be a paid parcel
         bloc(tres, "err", r.rien_reserve ? "Rien n'est créé" : "Vérifiez la liste ci-dessous avant de recommencer",
              r.problems.concat(lignes), true);
@@ -1296,13 +1396,17 @@
       if (ceTour !== tour) { enCours5 = false; barre(); transporteurs(); return; }
       if (nouvelles) {   // no answer at all: any of these may be booked, so none is offered again for 5 minutes
         echec5 = true;
-        for (const o of commandes) incertains5.add(o);
+        for (const o of commandes) {
+          incertains5.add(o);
+          raisons5.set(o, "le poste n'a pas répondu : PEUT-ÊTRE créée, ne rien refaire (ni ici ni dans WordPress) avant « ↻ Actualiser » dans 5 minutes");
+        }
         incertainT = Date.now();
       }
       const [titre, lignes] = panne(e);
       bloc(tres, "err", titre, [lignes[0], "Des colis ont peut-être été créés : vérifiez la liste ci-dessous avant de recommencer."], true);
     }
     enCours5 = false;
+    avertir5();   // now, from the run's own answer: the list's next read may fail, it redraws if it works
     barre();
     transporteurs();
   }
