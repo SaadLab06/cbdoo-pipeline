@@ -781,6 +781,25 @@ def test_jays_note_is_read_in_the_crms_own_grammar():
     assert lb.product_key("WeNeed | TARMAC") == lb.product_key("WENEED - TARMAC") == lb.product_key("weneed – Tarmac")
 
 
+def test_jays_comment_ends_his_line_and_a_crlf_note_reads_clean():
+    # after the CRM's dash, the rest of THAT line is Jay's words, never an order; the next line is read
+    note = ("Ajouter 4 g WHITE WIDOW V3 \u2014 merci. Retirer le grinder si possible\n"
+            "Ajouter 1 g GELATO.\r\nRetirer 2 g LIFTER USA.")
+    assert [l[:4] for l in lb.sav_lines(note)] == [
+        ("ajouter", 1, 4, "WHITE WIDOW V3"), ("ajouter", 1, 1, "GELATO"), ("retirer", 1, 2, "LIFTER USA")]
+    assert lb.sav_lines(note)[2][4] == "Retirer 2 g LIFTER USA"   # no "\r\n" left in the band's text
+    assert [l[:4] for l in lb.sav_lines("Ajouter 4 g GELATO -- ajouter 2 g quand payee")] == [
+        ("ajouter", 1, 4, "GELATO")]
+
+
+def test_a_brand_left_out_finds_the_product_only_when_one_matches():
+    noms = {lb.product_key(n): n for n in ["WeNeed | DRIZZLE IN DAM", "LIFTER USA", "WeNeed | GELATO", "Fleur - GELATO"]}
+    assert lb.same_product("Drizzle In Dam", noms) == lb.product_key("WeNeed | DRIZZLE IN DAM")   # 458488
+    assert lb.same_product("WENEED - LIFTER USA", noms) == lb.product_key("LIFTER USA")
+    assert lb.same_product("GELATO", noms) is None   # two products: never guessed
+    assert lb.same_product("KUSH", noms) is None
+
+
 def _bag(bin_, name, grams, qty="1", batch="4400", t1="Fleur", t2="CBD"):
     return [bin_, f"{name} - {grams} grammes", qty, batch, t1, "1", t2, name, grams, ""]
 
@@ -842,3 +861,40 @@ def test_the_notes_come_from_the_exports_customer_note_column():
               ["453615", "processing", "", "Ajouter 10 g WHITE WIDOW V3."],
               ["453615", "processing", "", ""], ["453614", "processing", "", ""]]
     assert lb.order_notes(export) == {"453615": "Ajouter 10 g WHITE WIDOW V3."}
+
+
+def test_a_removal_in_total_grams_takes_out_the_bags_that_make_it():
+    # since 2026-10-07 the CRM writes "Retirer 20 g X" for 2 × 10 g
+    assert lb.bags_to_remove(1, 20, {10.0: 2}) == (2, 10.0)
+    assert lb.bags_to_remove(1, 20, {10.0: 2, 20.0: 1}) == (1, 20)   # one bag of the total first
+    assert lb.bags_to_remove(2, 10, {10.0: 2, 20.0: 1}) == (2, 10)   # the old "2 × 10 g": as written
+    assert lb.bags_to_remove(1, 30, {10.0: 2}) is None and lb.bags_to_remove(1, 20, {}) is None
+    labels = [_bag("A11", "SEED WEED", "10", qty="2"), _bag("A11", "AMNESIA HAZE", "4"),
+              _bag("A11", "AMNESIA HAZE", "4"), _bag("A12", "SEED WEED", "10")]
+    out, warnings = lb.apply_sav(labels, {"1": "Retirer 20 g SEED WEED ; retirer 8 g AMNESIA HAZE ; "
+                                                "retirer 30 g SEED WEED."}, {"1": "A11"}, lambda: BASE)
+    assert [(l[0], l[7]) for l in out] == [("A12", "SEED WEED")]   # another order's bag: untouched
+    assert warnings == ["commande 1 : la note dit « retirer 30 g SEED WEED », mais ce sachet n'est pas dans la commande."]
+
+
+def test_a_note_added_with_the_brand_left_out_still_gets_its_label():
+    base = {lb.product_key("WeNeed | DRIZZLE IN DAM"): ["4500", "1", "Fleur", "CBD", "WeNeed | DRIZZLE IN DAM", ""]}
+    out, warnings = lb.apply_sav([], {"1": "Ajouter 4g Drizzle In Dam"}, {"1": "A11"}, lambda: base)   # 458488
+    assert warnings == [] and [(l[0], l[1], l[3]) for l in out] == [("A11", "WeNeed | DRIZZLE IN DAM - 4 grammes", "4500")]
+
+
+def test_the_shops_note_goes_on_every_row_of_its_order():
+    export = [["Order Number", "Order Status", "Order Date", "Customer Note"],
+              ["458625", "processing", "", ""], ["458625", "processing", "", ""],
+              ["458620", "processing", "", "Merci &amp; bonne journée"], ["458611", "processing", "", "Sonner"],
+              ["458600", "processing"]]
+    live = {"458625": "Ajouter 4 g White Widow V3.", "458620": "Merci & bonne\r\njournée",
+            "458600": "- KDO1: 2g Lifter USA;"}
+    rows, autres = lb.with_live_notes(export, live)
+    assert [r[3] for r in rows[1:]] == ["Ajouter 4 g White Widow V3."] * 2 + [
+        "Merci & bonne\r\njournée",   # same words, other spacing: pasted as the shop has it, not a change
+        "Sonner",                     # not read on the shop: the export's note stays
+        "'- KDO1: 2g Lifter USA;"]    # through the formula guard, or the sheet loses the gift
+    assert autres == ["458600", "458625"] and export[1][3] == "" and len(export[5]) == 2
+    assert lb.order_notes(rows)["458625"] == "Ajouter 4 g White Widow V3."
+    assert lb.with_live_notes(export, {"458611": ""})[0][4][3] == ""   # Jay emptied it: emptied here too

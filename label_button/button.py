@@ -712,8 +712,11 @@ def build_labels(report, kdo, boxes, box_suffixes=None):
 # (github SaadLab06/crm-cbdoo 7fd0383, a line rewrite once changed a paid total): "Modifier"
 # only appends a sentence to the customer note, redigerNoteModification's grammar, e.g.
 # "Ajouter 10 g WHITE WIDOW V3 ; échantillon 2 × 1 g GORILLA GLUE ; retirer 20 g AMNESIA HAZE."
+# Since 2026-10-07 (crm-cbdoo e9377f1) the grams are the line's TOTAL; "N ×" is left only on a
+# product without weight ("Retirer 2 × Grinder."). Jay's own comment follows a "\u2014".
 # So the export's lines are what was PAID and the note says what to SEND. A note already in the
-# export changes the labels (Lukasz, 2026-09-30); one written after it is the bench's to show.
+# export changes the labels (Lukasz, 2026-09-30); « Préparer » reads it on the shop (2026-10-08),
+# so one written before the click does too; one written after it is the bench's to show.
 # --------------------------------------------------------------------------------------
 
 NOTE_COL = 3                # "Customer Note" in the export
@@ -726,6 +729,8 @@ SAV = re.compile(r"(?:^|[;.!?|\n])\s*(ajouter|[ée]chantillon|[ée]change|retire
                  r"(?:(\d+)\s*[×x]\s*)?(?:(\d+)\s*g\s+)?"
                  r"([^;.!?|\n\u2014]+(?:\|(?!\s*(?:ajouter|[ée]chantillon|[ée]change|retirer)\b)[^;.!?|\n\u2014]+)*)",
                  re.IGNORECASE)
+# Jay's comment, to the end of ITS line: "\u2014 merci. Retirer le grinder si possible" is no order
+COMMENT = re.compile(r"(?:\u2014|[ \t]--[ \t])[^\n]*")
 
 
 def sav_lines(note) -> list[tuple]:
@@ -733,11 +738,11 @@ def sav_lines(note) -> list[tuple]:
     verb "ajouter" (ajouter, échantillon, échange) or "retirer". Only the CRM's own grammar at
     the start of a sentence; the team's gift lines ("Ajouter KDO1: 2g ...") are the sheet's."""
     out = []
-    for m in SAV.finditer(str(note or "")):
+    for m in SAV.finditer(COMMENT.sub("", str(note or ""))):
         verbe, n, g, nom = m.group(1).lower(), m.group(2), m.group(3), m.group(4).strip()
         if nom and not nom.upper().startswith("KDO"):
             out.append(("retirer" if verbe == "retirer" else "ajouter", int(n or 1),
-                        int(g) if g else None, nom, m.group(0).strip(" ;.!?|\n")))
+                        int(g) if g else None, nom, m.group(0).strip(" ;.!?|\r\n\t")))
     return out
 
 
@@ -747,6 +752,33 @@ def product_key(nom) -> str:
     return re.sub(r"[^A-Z0-9]", "", norm(html.unescape(str(nom))))
 
 
+def _sans_marque(nom) -> str:
+    """The key without the brand: "WeNeed | DRIZZLE IN DAM" -> "DRIZZLEINDAM"; "" when none is written."""
+    parts = re.split(r"\s*\|\s*|\s+[-–]\s+", html.unescape(str(nom)), maxsplit=1)
+    return product_key(parts[1]) if len(parts) == 2 else ""
+
+
+def same_product(nom, noms) -> str | None:
+    """The key, among {key: name}, of the product a note names: its own, else the ONE product left
+    when the brand is added or dropped (458488's "Drizzle In Dam" is "WeNeed | DRIZZLE IN DAM")."""
+    k, nu = product_key(nom), _sans_marque(nom)
+    if k in noms:
+        return k
+    hits = [c for c, n in noms.items() if _sans_marque(n) == k or nu and c == nu]
+    return hits[0] if len(hits) == 1 else None
+
+
+def bags_to_remove(n, g, present) -> tuple | None:
+    """(k, w): the k bags of w grams a "retirer n × g g" takes out of present = {w: bags}. Since
+    2026-10-07 the CRM writes the TOTAL ("Retirer 20 g X" for 2 × 10 g): the bags as written first
+    (one bag of the total), else k bags of ONE weight with k × w = the total, the heaviest first.
+    None: the order does not hold them."""
+    total = n * g
+    choix = [(n, g)] + [(int(total // w), w) for w in sorted((w for w in present if 0 < w < float("inf")),
+                                                           reverse=True) if w != g and total % w == 0]
+    return next(((k, w) for k, w in choix if 0 < k <= present.get(w, 0)), None)
+
+
 def order_notes(export_rows) -> dict[str, str]:
     """{order: its customer note} from the export (the note is on the order's first line)."""
     notes = {}
@@ -754,6 +786,28 @@ def order_notes(export_rows) -> dict[str, str]:
         if r and cell_text(r[0]) and len(r) > NOTE_COL and cell_text(r[NOTE_COL]).strip():
             notes.setdefault(cell_text(r[0]), cell_text(r[NOTE_COL]))
     return notes
+
+
+def with_live_notes(export_rows, live: dict) -> tuple[list, list]:
+    """(the export with each order's Customer Note replaced by the shop's on EVERY row of the
+    order, the orders whose note the export did not have). « Préparer » reads the shop anyway, so
+    a note Jay writes after the download reaches the labels, the sheet's gifts and the bench's
+    list (458625, 2026-10-08: written 15 min after the export, its bag was never printed). An
+    order the shop did not return keeps the export's note."""
+    # \r\n, spaces, entities: the same note on both sides is no change
+    plat = lambda s: " ".join(html.unescape(cell_text(s)).split())  # noqa: E731
+    avant, rows, autres = order_notes(export_rows), export_rows[:1], set()
+    for r in export_rows[1:]:
+        o = cell_text(r[0]) if r else ""
+        if o in live:
+            # as typed: an entity's ";" would cut the sheet's "KDO1: ..." gift; through the formula guard
+            note = _export_value(html.unescape(live[o]))
+            if plat(note) != plat(avant.get(o, "")):
+                autres.add(o)
+            r = pad(r, max(len(r), NOTE_COL + 1))
+            r[NOTE_COL] = note
+        rows.append(r)
+    return rows, sorted(autres)
 
 
 def read_products(sheet) -> dict:
@@ -769,10 +823,11 @@ def read_products(sheet) -> dict:
 
 def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
     """(labels, warnings) with each order's note applied to its bags: a bag added gets its
-    label from the product base, a bag removed loses one. `products` is called once, and only
-    if a note adds a bag (it reads the sheet). A line that matches nothing (a product unknown
-    to the base, a bag the order does not have, a base that cannot be read) is a warning: a
-    customer can write "ajouter ..." too, and printing nothing for it is what happens today."""
+    label from the product base, a removal takes its bags out (bags_to_remove). `products` is
+    called once, and only if a note adds a bag (it reads the sheet). A line that matches
+    nothing (a product unknown to the base, a bag the order does not have, a base that cannot
+    be read) is a warning: a customer can write "ajouter ..." too, and printing nothing for it
+    is what happens today."""
     bins = {cell_text(k): cell_text(v).replace(GIFT, "") for k, v in bins.items()}
     bac = lambda lab: lab[0].replace(GIFT, "").partition(".")[0]          # noqa: E731
     boite = lambda lab: lab[0].replace(GIFT, "").partition(".")[2] not in ("", "nt")  # noqa: E731
@@ -783,17 +838,26 @@ def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
         b = bins.get(order)
         for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
             dit = f"commande {order} : la note dit « {texte} »"
+            if verbe == "retirer":   # spelt as the order's own labels: a brand left out still finds it
+                ici = [lab for lab in (boxes if g is None else bags) if bac(lab) == b]
+                cle = same_product(nom, {product_key(lab[7] or lab[1]): lab[7] or lab[1] for lab in ici}) \
+                    or product_key(nom)
             if verbe == "retirer" and g is None:   # a box goes whole; an accessory has no label
                 titre = next((lab[0] for lab in boxes if bac(lab) == b and not lab[3]
-                              and product_key(lab[7] or lab[1]) == product_key(nom)), None)
+                              and product_key(lab[7] or lab[1]) == cle), None)
                 boxes = [lab for lab in boxes if lab[0] != titre]
             elif verbe == "retirer":
-                for _ in range(n):
-                    i = next((i for i, lab in enumerate(bags) if bac(lab) == b and _grams(lab[8]) == g
-                              and product_key(lab[7] or lab[1]) == product_key(nom)), None)
-                    if i is None:
-                        warnings.append(f"{dit}, mais ce sachet n'est pas dans la commande.")
-                        break
+                present = Counter()
+                for lab in ici:
+                    if product_key(lab[7] or lab[1]) == cle:
+                        present[_grams(lab[8])] += max(1, _qty(lab[2]))
+                kw = bags_to_remove(n, g, present)
+                if kw is None:
+                    warnings.append(f"{dit}, mais ce sachet n'est pas dans la commande.")
+                    continue
+                for _ in range(kw[0]):
+                    i = next(i for i, lab in enumerate(bags) if bac(lab) == b and _grams(lab[8]) == kw[1]
+                             and product_key(lab[7] or lab[1]) == cle)
                     q = _qty(bags[i][2])
                     bags[i:i + 1] = [bags[i][:2] + [str(q - 1)] + bags[i][3:]] if q > 1 else []
             elif g is None:   # an accessory, or a sample without its weight: done by hand
@@ -804,7 +868,7 @@ def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
                         db = products()
                     except LabelError as err:
                         db, illisible = {}, str(err)
-                p = db.get(product_key(nom))
+                p = db.get(same_product(nom, {k: r[4] for k, r in db.items()}))
                 if p is None:
                     warnings.append(f"{dit}, mais la base produit est illisible ({illisible}) : pas "
                                     "d'étiquette, à faire à la main." if illisible else

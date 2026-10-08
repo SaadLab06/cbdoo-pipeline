@@ -13,6 +13,7 @@ the sheet's, never one this station invents.
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import sqlite3
@@ -41,6 +42,8 @@ CTRL_VIDE = {"e1": None, "etape": 0, "erreur": False, "sel": [], "note": ""}
 FLASH_S = 3.0
 RECHARGE_S = 10.0      # an unknown bin re-reads the sheet at most this often
 RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets calls a minute of 60
+NOTES_S = 60.0         # the shop's notes of the day's lot, one batched call this often (suivre_notes)
+IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap and per this long (imprimer_sav)
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 
 
@@ -75,7 +78,8 @@ CREATE TABLE IF NOT EXISTS poste_photos (
     prise TEXT NOT NULL,
     validee INTEGER NOT NULL DEFAULT 0,  -- E6: every shot is kept, one is validated
     de INTEGER,            -- the shipping-label camera's shot: id of the parcel photo of the same press
-    sans_etiquette INTEGER -- 1 = the label camera gave no still; 2 = its still is the next pedal press
+    sans_etiquette INTEGER, -- 1 = the label camera gave no still; 2 = its still is the next pedal press
+    note TEXT              -- the note the parcel was packed from at the press (Jay's changes, 2026-10-08)
 );
 CREATE TABLE IF NOT EXISTS poste_numeros (
     e1 TEXT PRIMARY KEY,   -- the last photo number used for an order: kept when a test parcel is deleted,
@@ -89,7 +93,10 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      ("corrige", "INTEGER NOT NULL DEFAULT 0"), ("lu", "INTEGER"),
                      ("attendu", "INTEGER"),
                      ("note_export", "TEXT"),   # Jay's customer note as the export carried it
-                     ("client", "TEXT")]        # the name on the parcel, for Catherine's red band
+                     ("client", "TEXT"),        # the name on the parcel, for Catherine's red band
+                     # Jay's changes after the export (2026-10-08): the shop's note as last read
+                     # (NULL = never), the ticks of the bags he added, the note the parcel was validated with
+                     ("note_site", "TEXT"), ("sav_coches", "TEXT"), ("note_emballe", "TEXT")]
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -100,9 +107,10 @@ def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
         if nom not in a:
             conn.execute(f"ALTER TABLE poste_commandes ADD COLUMN {nom} {decl}")
     photos = {r["name"] for r in conn.execute("PRAGMA table_info(poste_photos)")}
-    for nom in ("de", "sans_etiquette"):   # the second camera, 2026-10-04
+    # the second camera, 2026-10-04; the note a photo was taken under, 2026-10-08
+    for nom, decl in (("de", "INTEGER"), ("sans_etiquette", "INTEGER"), ("note", "TEXT")):
         if nom not in photos:
-            conn.execute(f"ALTER TABLE poste_photos ADD COLUMN {nom} INTEGER")
+            conn.execute(f"ALTER TABLE poste_photos ADD COLUMN {nom} {decl}")
     conn.commit()
 
 
@@ -121,11 +129,160 @@ def _libelle(nom: str, var: str, cadeau: bool) -> str:
     return ("🎁 " if cadeau else "") + f"{nom} {var}".strip()
 
 
+def _nom_ligne(l) -> str:
+    """A line [name, weight, gift, sav] as Catherine and the journal read it."""
+    return _libelle(*l[:3]) + (" (ajouté par Jay)" if l[3:4] == ["ajout"] else "")
+
+
+# A team gift in the note, as the sheet's KDO tab reads it ("KDO1: ([^;]+)"): "Ajouter KDO1: 2g Lifter USA;"
+KDO = re.compile(r"KDO1:\s*([^;\n]+)", re.IGNORECASE)
+
+
+def _changements(note, cle=button.product_key) -> list[tuple]:
+    """A note's lines, each (verb, product, weighed, gift, gift grams, total, n, g, name, text): Jay's
+    CRM lines (button.sav_lines) and the team's gifts, which sav_lines leaves to the sheet. `cle` = the
+    product's key. A CRM line on a gift ("Retirer 🎁 SMALL BUD OG") is the gift's, not the paid bag's."""
+    out = []
+    for v, n, g, nom, texte in button.sav_lines(note):
+        cadeau = nom.startswith(button.GIFT)
+        nom = nom.replace(button.GIFT, "").strip(" -\u2013|") if cadeau else nom
+        out.append((v, cle(nom), g is not None, cadeau, None, n * (g or 1), n, g, nom, texte))
+    for m in KDO.finditer(button.COMMENT.sub("", str(note or ""))):
+        x = m.group(1).strip(" .!?\t\r")
+        p = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*g(?:rammes?)?\.?\s+(.+)", x, re.IGNORECASE)
+        g, nom = (float(p[1].replace(",", ".")), p[2]) if p else (None, x)
+        out.append(("ajouter", cle(nom), g is not None, True, g, 1, 1, g, nom, f"Cadeau : {x}"))
+    return out
+
+
+def _dire(verbe: str, n: int, g, nom: str) -> str:
+    """A change in the CRM's own words: "Ajouter 4 g X", "Retirer 2 × Grinder"."""
+    q = f"{g:g} g " if g is not None else f"{n} × " if n > 1 else ""
+    return f"{verbe.capitalize()} {q}{nom}"
+
+
+def sav_de(avant, maintenant, lignes) -> dict:
+    """What Jay changed between the note the labels were built from (`avant`, the export's) and the
+    shop's note now (`maintenant`; None = not read: nothing), against the parcel's `lignes`:
+    {"ajouts": [{nom, var, cadeau, texte, g, cle (product), id}] one per bag, "retraits": {line index: text},
+    "lignes": the band's texts, "delta": bags more (or fewer) in the bin}.
+    Per (verb, product) by TOTAL grams: the CRM's pencil rewrites the lines already there ("2 × 1 g"
+    becomes "2 g"), so only another total is a change. A line gone from the note (the pencil replaces
+    it whole) is undone: a cancelled ajouter takes its bag out, a cancelled retirer puts it back. A
+    removal takes only the bags the order has (button.bags_to_remove). A gift line new since the
+    export is a gift bag more; one the export had is the sheet's, already on the list. A product is the
+    parcel's own however the note spells it, brand or not (the pencil writes "WENEED - DRIZZLE IN DAM"
+    for "Drizzle In Dam"). An ajouter with no grams is Jay's comment (the CRM never writes one): band only.
+    A retirer takes back a bag he added after the export before any of the export's."""
+    s = {"ajouts": [], "retraits": {}, "lignes": [], "delta": 0}
+    if maintenant is None:
+        return s
+    noms = {button.product_key(l[0]): l[0] for l in lignes}
+    cle = lambda nom: (button.same_product(nom, noms) or button._sans_marque(nom)   # noqa: E731
+                       or button.product_key(nom))
+    groupes: dict = {}
+    for cote, note in ((1, maintenant), (0, avant)):   # the note's own order on the band
+        for l in _changements(note, cle):
+            groupes.setdefault(l[:5], ([], []))[cote].append(l)
+    faits = []   # (verb, n, g, name, gift, text, product, as Jay wrote it): what the packer does now
+    for (verbe, k, pese, cadeau, _), (av, ma) in groupes.items():
+        av, ma = list(av), list(ma)
+        for l in list(av):             # the same total on both sides is the same line, however spelt
+            j = next((j for j, x in enumerate(ma) if x[5] == l[5]), None)
+            if j is not None:
+                av.remove(l)
+                ma.pop(j)
+        autre = "retirer" if verbe == "ajouter" else "ajouter"
+        if not av:                     # new lines, as written: n bags of g, as apply_sav labels them
+            faits += [(verbe, x[6], x[7], x[8], cadeau, x[9], k, True) for x in ma]
+        elif not ma:                   # gone from the note: undone
+            faits += [(autre, x[6], x[7], x[8], cadeau, f"annulé : {x[9]}", k, False) for x in av]
+        else:                          # another total: the difference, one bag
+            d = sum(x[5] for x in ma) - sum(x[5] for x in av)
+            v, q = (verbe, d) if d > 0 else (autre, -d)
+            n, g = (1, q) if pese else (q, None)
+            if d:
+                faits.append((v, n, g, ma[0][8], cadeau, _dire(v, n, g, ma[0][8]), k, True))
+    poids = lambda v: button._grams(v[:-2]) if str(v).endswith(" g") else float("inf")   # noqa: E731
+    for verbe, n, g, nom, cadeau, texte, k, ecrit in faits:
+        s["lignes"].append(texte)
+        if verbe == "ajouter" and not (ecrit and g is None and not cadeau):
+            s["ajouts"] += [{"nom": nom, "var": f"{g:g} g" if g is not None else "", "cadeau": cadeau,
+                             "texte": texte, "g": g, "cle": k} for _ in range(n)]
+            s["delta"] += n
+    for verbe, n, g, nom, cadeau, texte, k, _ in faits:
+        if verbe != "retirer":
+            continue
+        # his own bag first: added after the export, taken back by a « Retirer » appended since
+        miens = sorted((a for a in s["ajouts"] if a["cle"] == k), key=lambda a: a["cadeau"] != cadeau)
+        kw = button.bags_to_remove(n, g, Counter(a["g"] for a in miens)) if g is not None else None
+        repris = miens[:n] if g is None else [a for a in miens if a["g"] == kw[1]][:kw[0]] if kw else []
+        for a in repris:
+            s["ajouts"].remove(a)
+        s["delta"] -= len(repris)
+        if repris:
+            continue
+        libres = sorted((i for i, l in enumerate(lignes) if i not in s["retraits"]
+                         and button.product_key(l[0]) == k), key=lambda i: lignes[i][2] != cadeau)
+        if g is None:                  # a box, a grinder: as many as the order has
+            pris = libres[:n]
+        else:
+            kw = button.bags_to_remove(n, g, Counter(poids(lignes[i][1]) for i in libres))
+            pris = [i for i in libres if poids(lignes[i][1]) == kw[1]][:kw[0]] if kw else []
+        for i in pris:
+            s["retraits"][i] = texte
+        s["delta"] -= len(pris)
+    vus = Counter()                    # a tick follows its bag, not its place in the list
+    for a in s["ajouts"]:
+        i = f"{a['cle']}|{a['var']}|{int(a['cadeau'])}"
+        a["id"] = f"{i}|{vus[i]}"
+        vus[i] += 1
+    return s
+
+
+def _vue(row, note) -> tuple[list, dict]:
+    """(the parcel's lines [name, weight, gift, sav], sav_de) with the shop's note `note`: the export's
+    lines, one Jay removed marked "retrait", then the bags he added, "ajout"."""
+    lignes = json.loads(row["lignes"])
+    s = sav_de(row["note_export"] or "", note, lignes)
+    return ([[n, v, g, "retrait" if i in s["retraits"] else None] for i, (n, v, g) in enumerate(lignes)]
+            + [[a["nom"], a["var"], a["cadeau"], "ajout"] for a in s["ajouts"]]), s
+
+
+def _note(row) -> str:
+    """The note the bench works from: the shop's as last read, else the export's."""
+    return row["note_site"] if row["note_site"] is not None else row["note_export"] or ""
+
+
+def _dans(row, note) -> Counter:
+    """What goes in the parcel with the shop's note `note`: its lines but those Jay removed."""
+    return Counter(tuple(l[:3]) for l in _vue(row, note)[0] if l[3] != "retrait")
+
+
+def _vue_emballe(row) -> tuple[list, dict]:
+    """_vue as the parcel was packed: Jay's changes as of the note it was validated with. Validated
+    before 2026-10-08 (no such note): packed from the export's. Not validated: the shop's now."""
+    if row["note_emballe"] is not None:
+        return _vue(row, row["note_emballe"])
+    return _vue(row, (row["note_export"] or "") if row["e7"] is not None else row["note_site"])
+
+
+def _emballe(row) -> list:
+    """The parcel as it was packed, for Catherine and the journal. Her answers index into this
+    list, on both sides."""
+    return _vue_emballe(row)[0]
+
+
+def _controle(row) -> list:
+    """What Catherine checks on the photo: the packed lines but those Jay removed."""
+    return [l for l in _emballe(row) if l[3] != "retrait"]
+
+
 def _etapes(row) -> list[dict]:
     """Catherine's checklist for one parcel: the order, the carrier, how many products, then
     one step per product. Two of the same product make two steps, "1 sur 2" and "2 sur 2",
     because the photo shows two bags and she has to see both."""
-    lignes = json.loads(row["lignes"])
+    lignes = _controle(row)
     total, vus = Counter(map(tuple, lignes)), Counter()
     # the customer's name too (Michal, 2026-10-08): on a far or blurred label photo the order
     # number cannot be read, and Catherine checked the name instead
@@ -136,7 +293,7 @@ def _etapes(row) -> list[dict]:
     for ligne in lignes:
         k = tuple(ligne)
         vus[k] += 1
-        out.append({"q": _libelle(*ligne),
+        out.append({"q": _nom_ligne(ligne),
                     "n": f"{vus[k]} sur {total[k]}" if total[k] > 1 else ""})
     return out
 
@@ -144,9 +301,9 @@ def _etapes(row) -> list[dict]:
 def _note_erreur(row, ctrl: dict) -> str:
     """What lands in the sheet's "Note d'erreur": the products she picked, plus her note.
     Stopped on a question rather than a product, the question itself is the note."""
-    lignes = json.loads(row["lignes"])
+    lignes = _controle(row)
     note = (ctrl["note"] or "").strip()
-    noms = [_libelle(*lignes[i]) for i in sorted(ctrl["sel"]) if 0 <= i < len(lignes)]
+    noms = [_nom_ligne(lignes[i]) for i in sorted(ctrl["sel"]) if 0 <= i < len(lignes)]
     if noms:
         manque = "il manque " + ", ".join(noms)
         return f"{', '.join(noms)} : {note}" if note else manque
@@ -242,7 +399,8 @@ class Poste:
                  etiquette: Callable[[str], str] | None = None,
                  imprimer: Callable[[str], None] = lambda z: None,
                  journal=None,
-                 note_site: Callable[[str], str] | None = None):
+                 note_site: Callable[[str], str] | None = None,
+                 notes_site: Callable[[list[str]], dict[str, str]] | None = None):
         self.conn, self.photos = conn, Path(photos_dir)
         self.source, self.publish, self.now = source, publish, now
         # v2 of Lukas's table: the carrier label prints on the bin scan. `etiquette` reads the
@@ -253,8 +411,10 @@ class Poste:
         self.journal = journal
         self.label = None      # the open parcel's label: {kind, raison}; None = nothing tried
         # Jay's changes AFTER the export (Lukasz, 2026-09-30: today a Signal message): note_site
-        # reads the shop's customer note for an order, sav is what it added for the open parcel
-        self.note_site, self.sav = note_site, None
+        # reads the shop's customer note of one order at its scan, notes_site those of the day's lot
+        # every minute (suivre_notes); what they say is kept per order (note_site column), never in memory
+        self.note_site, self.notes_site = note_site, notes_site
+        self._imprimes: dict[tuple, float] = {}   # (order, line key): when its sticker was sent (imprimer_sav)
         conn.executescript(SCHEMA)
         _ajouter_colonnes(conn)   # a bench installed before the control station
         # ponytail: the open parcel is kept in memory; after a restart the packer scans the
@@ -315,8 +475,8 @@ class Poste:
                                                c.get("client", ""), c["e1"]))
                         else:   # new lines for this order (a new export): old ticks no longer apply
                             self.conn.execute(
-                                "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, lot=?, lu=?,"
-                                " attendu=?, note_export=?, client=? WHERE e1=?",
+                                "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, sav_coches=NULL,"
+                                " lot=?, lu=?, attendu=?, note_export=?, client=? WHERE e1=?",
                                 (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c.get("note", ""),
                                  c.get("client", ""), c["e1"]))
                     self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
@@ -342,8 +502,9 @@ class Poste:
             if r["lu"] not in vieux:
                 continue
             if r["e1"] == self.cur:
-                if self.mode != "ouverte" or any(json.loads(r["coches"])) or self._photo(r["e1"]):
-                    continue              # ticks or a photo on it: the packer finishes what he started
+                if (self.mode != "ouverte" or any(json.loads(r["coches"])) or json.loads(r["sav_coches"] or "{}")
+                        or self._photo(r["e1"])):
+                    continue              # ticks (Jay's bags too) or a photo: the packer finishes what he started
                 self.mode, self.cur, self.label = "scan", None, None
                 self._flasher(f"Nouvelle commande dans le bac {r['e4']} : scannez-le à nouveau")
             self.conn.execute("UPDATE poste_commandes SET lot=0 WHERE e1=?", (r["e1"],))
@@ -362,6 +523,36 @@ class Poste:
                     self.charger()
                 except Exception as e:                  # noqa: BLE001  a dead thread reads no more
                     self.chargement["erreur"] = f"{type(e).__name__}: {e}"
+
+    def relire_notes(self) -> int:
+        """One batched reading of the shop's notes for the day's lot, unfinished parcels and those
+        packed today (2026-10-08): a note Jay writes later reaches a bin not scanned yet and a parcel
+        already packed. The shop is asked outside the lock, a scan never waits on it. Returns how
+        many notes changed."""
+        if self.notes_site is None:
+            return 0
+        with self.lock:
+            # packed TODAY: the sheet's paste of yesterday, read before the morning's, puts yesterday's
+            # shipped parcels in today's lot too, and Jay's after-sales notes on them are no packing
+            e1s = [r["e1"] for r in self.conn.execute(
+                "SELECT e1 FROM poste_commandes WHERE lot=? AND (e7 IS NULL OR substr(e7, 1, 10)=?)"
+                " ORDER BY e1", (self._lot(), self._jour()))]
+        notes = self.notes_site(e1s) if e1s else {}
+        with self.lock:
+            n = sum(self._noter_site(e1, note) for e1, note in notes.items())
+            if n:
+                self._change()
+        return n
+
+    def suivre_notes(self, dormir: Callable[[float], None] = time.sleep) -> None:
+        """relire_notes every NOTES_S, for as long as the station runs (a daemon thread, api.py). A
+        shop that fails is asked again the next minute; the scan's own reading stays."""
+        while True:
+            try:
+                self.relire_notes()
+            except Exception:                           # noqa: BLE001  a dead thread reads no more
+                pass
+            dormir(NOTES_S)
 
     # -- the packer's actions ---------------------------------------------------------
 
@@ -393,17 +584,17 @@ class Poste:
                 # a bin packed today, scanned again: the photo was not good enough (Saad,
                 # 2026-09-24). It reopens for a new photo only, like Catherine's red band; scanning
                 # another bin before a new photo leaves it as it was.
-                self.mode, self.cur, self.label, self.sav = "correction", fini["e1"], None, None
+                self.mode, self.cur, self.label = "correction", fini["e1"], None
                 self.compte = {"essais": 0, "fait": True, "ecart": None}
                 return self._change()
-            self.mode, self.cur, self.label, self.bascule, self.sav = "ouverte", row["e1"], None, None, None
-            # counted already if the parcel has a photo: the count comes before it, no recount
-            deja = self._photo(row["e1"]) is not None
+            self.mode, self.cur, self.label, self.bascule = "ouverte", row["e1"], None, None
+            # counted already if the parcel has a photo: the count comes before it, no recount. Not
+            # when Jay changed the order since that photo: what goes in changed, count again
+            deja = self._photo_vue(row) is not None
             self.compte = {"essais": 0, "fait": deja, "ecart": None}
             etat = self._change()            # the tablet shows the order before the shop answers
         if self.note_site is not None:       # the shop answers on its own time, never the scan's
-            threading.Thread(target=self._verifier_sav,
-                             args=(row["e1"], row["note_export"] or "", row["lignes"]), daemon=True).start()
+            threading.Thread(target=self._verifier_sav, args=(row["e1"],), daemon=True).start()
         if self.etiquette is None:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
@@ -456,45 +647,108 @@ class Poste:
                 self.label = {"kind": kind, "raison": raison}
             return self._change()
 
-    def _verifier_sav(self, e1: str, avant: str, lignes: str = "[]") -> None:
-        """Jay's lines in the shop's note NOW that the export did not carry: a red band on the
-        tablet, and the bag count follows them. Never raises: a shop that does not answer
-        leaves the parcel as the export made it."""
+    def _verifier_sav(self, e1: str) -> None:
+        """The shop's note of the order just scanned (sav_de says what changed since the export).
+        Never raises: a shop that does not answer leaves the parcel as the export made it."""
         try:
-            maintenant = self.note_site(e1)
+            note = self.note_site(e1)
         except Exception:                               # noqa: BLE001
             return
-        cle = lambda l: (l[0], l[1], l[2], button.product_key(l[3]))   # noqa: E731
-        deja = Counter(cle(l) for l in button.sav_lines(avant))
-        nouvelles = []
-        for l in button.sav_lines(maintenant):
-            if deja[cle(l)] > 0:
-                deja[cle(l)] -= 1
-            else:
-                nouvelles.append(l)
-        if not nouvelles:
-            return
-        # the packer counts everything in the bin, a box as one and a grinder as one (attendu):
-        # what is added counts, what is removed counts only if the order really has it
-        present = Counter(button.product_key(n) for n, _, _ in json.loads(lignes))
-        delta = 0
-        for verbe, n, _, nom, _ in nouvelles:
-            if verbe == "ajouter":
-                delta += n
-            else:
-                pris = min(n, present[button.product_key(nom)])
-                present[button.product_key(nom)] -= pris
-                delta -= pris
         with self.lock:
-            if self.cur == e1:
-                self.sav = {"lignes": [l[4] for l in nouvelles], "delta": delta}
+            if self._noter_site(e1, note):
                 self._change()
+
+    def _noter_site(self, e1: str, note) -> bool:
+        """Keeps the shop's note of an order, under the lock; True when it changed. A change of
+        Jay's lines landing on the open parcel once it is counted asks for the count again."""
+        note = html.unescape(str(note or ""))   # an entity's ";" would cut Jay's line in two
+        row = self._row(e1)
+        if row is None or row["note_site"] == note:
+            return False
+        avant = _vue(row, row["note_site"])[1]
+        with self.conn:
+            self.conn.execute("UPDATE poste_commandes SET note_site=? WHERE e1=?", (note, e1))
+        apres = _vue(row, note)[1]
+        if (e1 == self.cur and self.mode in ("ouverte", "vert") and self.compte and self.compte["fait"]
+                and row["attendu"] is not None and (apres["lignes"], apres["delta"]) != (avant["lignes"], avant["delta"])):
+            self.compte = {"essais": 0, "fait": False, "ecart": None}
+            if self.mode == "ouverte":   # validated already (green screen): his band says it, a retake recounts
+                self._flasher("Jay a modifié cette commande : recomptez", 8.0)
+        return True
+
+    def _liste(self, row) -> tuple[list[dict], dict]:
+        """(the open parcel's lines as the tablet shows them, sav_de with the shop's note as last read).
+        A line: {nom, var, cadeau, sav, texte, g, cle, i, coche}; `i` = its place in the export's ticks,
+        `cle` = its tick in sav_coches ({key: [name, weight, gift]}). The export's lines first (one Jay
+        removed: sav "retrait", done, nothing to put in), then the bags he added ("ajout", ticked by
+        their id), then a bag of his the packer put in the bin and Jay took back since ("sortir": to
+        take out, gone once touched). A parcel reopened in correction: _liste_correction."""
+        vue, s = _vue(row, row["note_site"])
+        faits = json.loads(row["sav_coches"] or "{}")
+        if self.mode == "correction" and row["e1"] == self.cur and row["e7"] is not None:
+            return self._liste_correction(row, faits, s), s
+        coches, n = json.loads(row["coches"]), len(vue) - len(s["ajouts"])
+        out = [{"nom": l[0], "var": l[1], "cadeau": l[2], "sav": l[3], "texte": s["retraits"].get(i), "g": None,
+                "cle": None, "i": i, "coche": l[3] == "retrait" or bool(coches[i])} for i, l in enumerate(vue[:n])]
+        out += [{"nom": a["nom"], "var": a["var"], "cadeau": a["cadeau"], "sav": "ajout", "texte": a["texte"],
+                 "g": a["g"], "cle": a["id"], "i": None, "coche": a["id"] in faits} for a in s["ajouts"]]
+        ids = {a["id"] for a in s["ajouts"]}
+        out += [{"nom": v[0], "var": v[1], "cadeau": v[2], "sav": "sortir", "texte": None, "g": None,
+                 "cle": k, "i": None, "coche": False}
+                for k, v in faits.items() if k not in ids and not k.startswith(("c|", "s|"))]
+        return out, s
+
+    def _liste_correction(self, row, faits: dict, s: dict) -> list[dict]:
+        """A packed parcel reopened: what is in it (read-only), and what Jay changed since its packing,
+        the parcel against what it must hold now: a bag off his list is to take out (sav "sortir",
+        ticked once out), one on it to put in ("ajout"). The band says it in his words. Packed before
+        2026-10-08 (no note kept): as it is."""
+        dans = [tuple(l[:3]) for l in _emballe(row) if l[3] != "retrait"]
+        voulu = _dans(row, row["note_site"]) if row["note_emballe"] is not None else Counter(dans)
+        sortir, mettre, vus = Counter(dans) - voulu, voulu - Counter(dans), Counter()
+        textes = {(a["nom"], a["var"], a["cadeau"]): a["texte"] for a in s["ajouts"]}
+        out = []
+        for t in dans:
+            vus[t] += 1
+            k = f"s|{button.product_key(t[0])}|{t[1]}|{int(t[2])}|{vus[t]}" if vus[t] <= sortir[t] else None
+            out.append({"nom": t[0], "var": t[1], "cadeau": t[2], "sav": "sortir" if k else None, "texte": None,
+                        "g": None, "cle": k, "i": None, "coche": (k in faits) if k else True})
+        for t, q in mettre.items():
+            g = button._grams(t[1][:-2]) if t[1].endswith(" g") else None
+            for j in range(q):
+                k = f"c|{button.product_key(t[0])}|{t[1]}|{int(t[2])}|{j}"
+                out.append({"nom": t[0], "var": t[1], "cadeau": t[2], "sav": "ajout", "texte": textes.get(t),
+                            "g": g, "cle": k, "i": None, "coche": k in faits})
+        return out
+
+    def _tout_coche(self, row) -> bool:
+        return all(l["coche"] for l in self._liste(row)[0])
+
+    def _photo_vue(self, row):
+        """The parcel's last photo, None when what goes in the parcel changed since it was taken (Jay,
+        after it): « Valider » then wants a new one. A photo from before 2026-10-08 has no note: as it was."""
+        p = self._photo(row["e1"])
+        if p is None or p["note"] is None:
+            return p
+        return p if _dans(row, p["note"]) == _dans(row, row["note_site"]) else None
+
+    def _apres_emballage(self, row) -> list[str]:
+        """Jay's lines since this parcel was validated TODAY: the note it was packed with against the
+        shop's now. [] when nothing changed, or the shop was never read."""
+        if (row["e7"] is None or row["note_emballe"] is None or row["note_site"] is None
+                or row["note_emballe"] == row["note_site"] or row["e7"][:10] != self._jour()):
+            return []
+        return sav_de(row["note_emballe"], row["note_site"], json.loads(row["lignes"]))["lignes"]
+
+    def _jay_emballe(self, row) -> str | None:
+        apres = self._apres_emballage(row)
+        return "Jay a modifié la commande après l'emballage : " + " ; ".join(apres) if apres else None
 
     def _attendu(self, row) -> int | None:
         """Bags to count in the bin: the export's, plus what Jay changed after it."""
         if row["attendu"] is None:
             return None
-        return row["attendu"] + (self.sav["delta"] if self.sav and self.cur == row["e1"] else 0)
+        return row["attendu"] + _vue(row, row["note_site"])[1]["delta"]
 
     def _autre_bac(self, code: str) -> dict | None:
         """One parcel at a time: with a parcel open, its own bin changes nothing and any
@@ -561,7 +815,7 @@ class Poste:
         with self.lock:
             row = self._ouverte()
             if (row is None or self.mode != "ouverte" or self._compte_fait(row)
-                    or not all(json.loads(row["coches"]))):
+                    or not self._tout_coche(row)):
                 return self.etat()
             self.compte["essais"] += 1
             if n == self._attendu(row):
@@ -577,19 +831,71 @@ class Poste:
         return row["attendu"] is None or not self.compte or self.compte["fait"]
 
     def coche(self, i: int) -> dict:
+        """Line i of the list the tablet shows (etat, _liste): the export's lines, then Jay's."""
         with self.lock:
             row = self._ouverte()
-            if row is None or self.mode != "ouverte":
-                return self.etat()   # in correction the list is read-only, as in the mockup
-            coches = json.loads(row["coches"])
-            if not 0 <= i < len(coches):
+            if row is None or self.mode not in ("ouverte", "correction"):
+                return self.etat()
+            liste = self._liste(row)[0]
+            if not 0 <= i < len(liste):
                 raise StationError(f"Ligne {i} inconnue")
-            coches[i] = not coches[i]                  # a second touch unticks
+            l = liste[i]
+            # in correction the list is read-only, as in the mockup, but for what Jay changed after the
+            # packing; a line he removed has nothing to tick
+            if l["cle"] is None and (l["sav"] == "retrait" or self.mode == "correction"):
+                return self.etat()
             # every write commits or rolls back on its own (2026-10-07): a write that failed left the
             # connection inside its transaction, and every later one failed until a restart
             with self.conn:
-                self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
-                                  (json.dumps(coches), row["e1"]))
+                if l["cle"] is None:
+                    coches = json.loads(row["coches"])
+                    coches[l["i"]] = not coches[l["i"]]          # a second touch unticks
+                    self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
+                                      (json.dumps(coches), row["e1"]))
+                else:   # his line, ticked by its key (a bag of his taken out of the bin leaves the list)
+                    faits = json.loads(row["sav_coches"] or "{}")
+                    if faits.pop(l["cle"], None) is None:
+                        faits[l["cle"]] = [l["nom"], l["var"], l["cadeau"]]
+                    self.conn.execute("UPDATE poste_commandes SET sav_coches=? WHERE e1=?",
+                                      (json.dumps(faits, ensure_ascii=False), row["e1"]))
+            return self._change()
+
+    def imprimer_sav(self, i: int, imprimer: Callable[[str, str, str, str], dict]) -> dict:
+        """« Imprimer l'étiquette » on line i, a bag Jay added after the export: one doypack sticker
+        through « Imprimer une étiquette produit »'s own code, imprimer(name, grams, bin, order)
+        (api._imprimer_unique). Outside the lock: the product base is a Google read. Never by itself. A
+        second tap within IMPRIME_S of the first prints nothing (the tablet gave up waiting at 30 s while
+        the first was still on its way: two stickers, 2026-10-08); a failed print can be tried again."""
+        with self.lock:
+            row = self._ouverte()
+            if row is None or self.mode not in ("ouverte", "correction"):
+                return self.etat()
+            liste = self._liste(row)[0]
+            if not 0 <= i < len(liste) or liste[i]["sav"] != "ajout":
+                raise StationError(f"Ligne {i} : pas un ajout de Jay")
+            a, e1 = liste[i], row["e1"]
+            e4 = row["e4"] + (button.GIFT if a["cadeau"] else "")   # a gift's sticker says CADEAU (zpl._champ)
+            if a["g"] is None:
+                self._flasher(f"« {a['nom']} » sans grammage : pas d'étiquette, à faire à la main", 8.0)
+                return self._change()
+            cle = (e1, a["cle"])
+            if self.now() - self._imprimes.get(cle, float("-inf")) < IMPRIME_S:
+                self._flasher("Étiquette déjà envoyée : regardez l'imprimante avant de réimprimer", 8.0)
+                return self._change()
+            self._imprimes[cle] = self.now()
+        try:
+            r = imprimer(a["nom"], f"{a['g']:g}", e4, e1)
+        except Exception as e:                          # noqa: BLE001  said on the tablet, never a 500
+            r = {"ok": False, "problems": [f"{type(e).__name__}: {e}"]}
+        with self.lock:
+            if r.get("ok"):
+                self._flasher(f"Étiquette imprimée : {a['nom']} {a['var']}", 8.0, info=True)
+                return self._change()
+            self._imprimes.pop(cle, None)
+            if r.get("inconnu"):
+                self._flasher(f"« {a['nom']} » n'est pas dans la base produit : pas d'étiquette, à faire à la main", 8.0)
+            else:
+                self._flasher("Étiquette non imprimée : " + " ".join(r.get("problems") or ["?"]), 8.0)
             return self._change()
 
     def camera(self, b: dict) -> dict | None:
@@ -597,10 +903,11 @@ class Poste:
         over the frames, so one the packer covers later still counts. Every bag of the open
         order seen, and its labels agree with the order's line count: all lines ticked and the
         count done, the packer goes straight to the photo. Returns the state only when something
-        changed: the laptop sends several frames a second and the tablet must not flicker."""
+        changed: the laptop sends several frames a second and the tablet must not flicker. An order
+        Jay changed after the export is never closed this way: his bags carry no QR of the order."""
         with self.lock:
             row = self._ouverte()
-            if row is None or self.mode != "ouverte" or all(json.loads(row["coches"])):
+            if row is None or self.mode != "ouverte" or self._tout_coche(row):
                 return None
             e1, n = row["e1"].upper(), len(json.loads(row["lignes"]))
             if self.qr is None or self.qr["e1"] != e1:
@@ -622,7 +929,8 @@ class Poste:
                 with self.conn:
                     self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
                                       (json.dumps([True] * n), row["e1"]))
-                if self.compte is not None:
+                liste, s = self._liste(row)
+                if self.compte is not None and not s["lignes"] and not any(l["sav"] for l in liste):
                     self.compte.update(fait=True, ecart=None)
             return self._change()
 
@@ -637,7 +945,7 @@ class Poste:
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
                 return self.etat()
-            if not all(json.loads(row["coches"])):
+            if not self._tout_coche(row):
                 self._flasher("Validez les produits de la commande d'abord !")
                 return self._change()
             if self.mode == "ouverte" and not self._compte_fait(row):
@@ -675,8 +983,9 @@ class Poste:
                     etiquette_manque = "illisible"
             with self.conn:   # committed together, or rolled back together
                 self.conn.execute("INSERT OR REPLACE INTO poste_numeros (e1, n) VALUES (?, ?)", (row["e1"], n))
-                cur = self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES (?, ?, ?)",
-                                        (row["e1"], fichier, self._heure()))
+                # the note it is taken under: Jay changing the order after it wants another (_photo_vue)
+                cur = self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, note) VALUES (?, ?, ?, ?)",
+                                        (row["e1"], fichier, self._heure(), _note(row)))
                 if f2 is not None:
                     self.conn.execute("INSERT INTO poste_photos (e1, fichier, prise, de) VALUES (?, ?, ?, ?)",
                                       (row["e1"], f2, self._heure(), cur.lastrowid))
@@ -703,7 +1012,7 @@ class Poste:
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
                 return self.etat()
-            photo = self._photo(row["e1"])
+            photo = self._photo_vue(row)
             if photo is None:
                 self._flasher("Prenez d'abord la photo du colis (pédale)")
                 return self._change()
@@ -731,24 +1040,38 @@ class Poste:
     def valider(self) -> dict:
         with self.lock:
             row = self._ouverte()
-            photo = self._photo(row["e1"]) if row is not None else None
-            if (row is None or self.mode not in ("ouverte", "correction") or photo is None
-                    or not all(json.loads(row["coches"]))):
+            photo = self._photo_vue(row) if row is not None else None
+            if row is None or self.mode not in ("ouverte", "correction") or not self._tout_coche(row):
                 return self.etat()
+            if photo is None:   # none, or one taken before Jay changed what goes in (the tablet hides it)
+                if self._photo(row["e1"]) is None:
+                    return self.etat()
+                self._flasher("Comptez les produits du bac d'abord !" if self.mode == "ouverte" and not
+                              self._compte_fait(row) else "Reprenez la photo : Jay a modifié la commande")
+                return self._change()
             if photo["sans_etiquette"] == 2:   # Catherine gets both photos, or a label camera said broken
                 self._flasher("Appuyez encore sur la pédale : il manque la photo de l'étiquette")
+                return self._change()
+            if self.mode == "ouverte" and not self._compte_fait(row):   # Jay changed it after the photo
+                self._flasher("Comptez les produits du bac d'abord !")
                 return self._change()
             correction = self.mode == "correction"
             # "Corrigé" and the front of Catherine's queue only for a parcel she sent back; a
             # packer's own retake just goes back into her queue with its new photo
             renvoye = 1 if correction and row["e8"] == ERREUR else 0
+            # the note it is packed with: a later one of Jay's is a band (_apres_emballage); the ticks of
+            # a correction's changes are done with, the parcel now holds them (_liste_correction)
+            faits = {k: v for k, v in json.loads(row["sav_coches"] or "{}").items() if not k.startswith(("c|", "s|"))}
+            # packed before 2026-10-08: its correction changed nothing of Jay's, it still holds the export's
+            note = None if correction and row["note_emballe"] is None else _note(row)
             with self.conn:
                 self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
                                   (photo["id"], row["e1"]))
                 self.conn.execute(
                     "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL,"
-                    " file_t = ?, prio = ?, corrige = ? WHERE e1=?",
-                    (self._heure(), self._heure(), renvoye, renvoye, row["e1"]))
+                    " file_t = ?, prio = ?, corrige = ?, note_emballe = ?, sav_coches = ? WHERE e1=?",
+                    (self._heure(), self._heure(), renvoye, renvoye, note,
+                     json.dumps(faits, ensure_ascii=False) if faits else None, row["e1"]))
             self._journal(self._row(row["e1"]), EXPEDIE, photo["fichier"])
             if correction:                 # the bin is already freed: back to scanning
                 self.mode, self.cur = "scan", None
@@ -835,8 +1158,11 @@ class Poste:
                 photo = self._photo_validee(row["e1"])
                 colis = {"e1": row["e1"], "e2": row["e2"], "e4": row["e4"], "corrige": bool(row["corrige"]),
                          **self._photos(photo),   # light copies; the originals for her zoom
-                         "lignes": [{"nom": n, "var": v, "cadeau": g}
-                                    for n, v, g in json.loads(row["lignes"])],
+                         # as packed, Jay's changes in (sav "ajout"); her picks index into this list
+                         "lignes": [{"nom": n, "var": v, "cadeau": g, "sav": k} for n, v, g, k in _controle(row)],
+                         # Jay's lines after the export, as packed: a bag he removed is off her list,
+                         # this says why (the tablet's band, same words)
+                         "sav": _vue_emballe(row)[1]["lignes"],
                          "etapes": _etapes(row)}
             erreurs = [{"e1": r["e1"], "e2": r["e2"], "e4": r["e4"], "e9": r["e9"], "corrige": bool(r["corrige"])}
                        for r in self.conn.execute(
@@ -885,7 +1211,7 @@ class Poste:
             self._ctrl_suivant(row)
             if row is None or not self.ctrl["erreur"]:
                 return self.controle_etat()
-            if not 0 <= i < len(json.loads(row["lignes"])):
+            if not 0 <= i < len(_controle(row)):
                 raise StationError(f"Produit {i} inconnu")
             sel = self.ctrl["sel"]
             sel.remove(i) if i in sel else sel.append(i)
@@ -925,16 +1251,20 @@ class Poste:
             return self._change_ctrl()
 
     def corriger(self, e1: str) -> dict:
-        """The packer touches the red band. The parcel reopens for a new photo only: its bin
-        was freed when it was validated, so the bags are wherever he put them."""
+        """The packer touches the red band, Catherine's or Jay's after the packing. The parcel
+        reopens for a new photo only: its bin was freed when it was validated, so the bags are
+        wherever he put them; a bag Jay added since is ticked there."""
         with self.lock:
             if self.mode in ("ouverte", "correction"):
                 self._flasher("Terminez le colis en cours")
                 return self._change()
             row = self._row(e1)
-            if row is None or row["e8"] != ERREUR:
+            if row is None or (row["e8"] != ERREUR and not self._apres_emballage(row)):
                 return self.etat()
             self.mode, self.cur, self.label = "correction", e1, None
+            # nothing counted nor read here: never the gap of the parcel validated before it, nor the
+            # camera's bags of its own packing (review 2026-10-08)
+            self.compte, self.qr = {"essais": 0, "fait": True, "ecart": None}, None
             return self._change()
 
     def _photo_validee(self, e1: str):
@@ -976,20 +1306,35 @@ class Poste:
             row = self._ouverte()
             commande = None
             if row is not None:
-                photo = self._photo(row["e1"])
+                # none when Jay changed what goes in since it was taken: the tablet asks for another
+                photo = self._photo_vue(row)
+                liste, s = self._liste(row)
+                # in correction, Jay's lines since the packing: with Catherine's note when she sent it back
+                jay = self._jay_emballe(row) if self.mode == "correction" else None
                 commande = {
                     "e1": row["e1"], "e2": row["e2"], "e4": row["e4"],
-                    "lignes": [{"nom": n, "var": v, "cadeau": g}
-                               for n, v, g in json.loads(row["lignes"])],
-                    "coches": json.loads(row["coches"]),
+                    # the export's lines (one Jay removed: sav "retrait", ticked, nothing to put in), then
+                    # the bags he added after it (sav "ajout", to tick; imprimable: a sticker can print),
+                    # then one of his to take out ("sortir"); in correction see _liste_correction
+                    "lignes": [{"nom": l["nom"], "var": l["var"], "cadeau": l["cadeau"], "sav": l["sav"],
+                                "texte": l["texte"], "imprimable": l["sav"] == "ajout" and l["g"] is not None}
+                               for l in liste],
+                    "coches": [l["coche"] for l in liste],
                     **self._photos(photo),   # parcel and label: light copies, originals for the zoom
-                    # the order's note as the export carried it (Saad, 2026-10-04): shown when there is one
-                    "note": (row["note_export"] or "").strip() or None,
+                    # the order's note (Saad, 2026-10-04), the shop's once read: Jay's comment after the
+                    # CRM's dash shows there
+                    "note": ((row["note_site"] if row["note_site"] is not None else row["note_export"])
+                             or "").strip() or None,
                     "termine": row["e7"] is not None,
                     "correction": self.mode == "correction",
-                    "e9": row["e9"] if self.mode == "correction" else None,
+                    "e9": (" ; ".join(filter(None, (row["e9"] if row["e8"] == ERREUR or not jay else None, jay)))
+                           or None) if self.mode == "correction" else None,
                     "etiquette": self.label,
-                    "sav": self.sav if self.cur == row["e1"] else None,
+                    # what Jay changed after the export: the band's lines, and the count follows
+                    "sav": {"lignes": s["lignes"], "delta": s["delta"]} if s["lignes"] else None,
+                    # None: no shop on this bench; False: its note not read yet
+                    "sav_lu": (None if self.note_site is None and self.notes_site is None
+                               else row["note_site"] is not None),
                     # a correction reopens a parcel already counted: no question then
                     "camera": ({"vus": sorted(self.qr["vus"]), "n": len(json.loads(row["lignes"]))}
                                if self.qr and self.qr["e1"] == row["e1"].upper() and self.qr["vus"]
@@ -1000,10 +1345,22 @@ class Poste:
             reste = self.flash[1] - self.now() if self.flash else 0
             # the red bands: what Catherine sent back, waiting for the packer to touch one; the bin
             # first, the team works by bin (Lukas, 2026-10-05: "which bin, which order, what problem")
-            bandes = [{"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "e9": r["e9"]}
-                      for r in self.conn.execute(
-                "SELECT e1, e4, client, e9 FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e8_a",
-                (self._lot(), ERREUR))]
+            # One band per order: Jay's lines since the packing join hers (two whole bands pushed
+            # « Valider la photo » off the screen, 2026-10-08)
+            bandes = [{"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "",
+                       "e9": " ; ".join(filter(None, (r["e9"], self._jay_emballe(r)))) or r["e9"]}
+                      for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e8_a",
+                                                 (self._lot(), ERREUR))]
+            # a parcel packed today that Jay changed since (2026-10-08): touched, it reopens in correction
+            for r in self.conn.execute(
+                    "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL AND note_emballe IS NOT NULL"
+                    " AND note_site IS NOT NULL AND note_site != note_emballe AND (e8 IS NULL OR e8 != ?)"
+                    " ORDER BY e7", (self._lot(), ERREUR)):
+                lignes = self._apres_emballage(r)
+                if lignes:
+                    bandes.append({"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "sav": lignes,
+                                   # bin and order are on the line already (Lukas, 2026-10-08)
+                                   "e9": "Jay a modifié la commande après l'emballage : " + " ; ".join(lignes)})
             return {"mode": self.mode if row is not None else "scan",
                     "bandes": bandes,
                     "flash": {"texte": self.flash[0], "ms": int(reste * 1000), "info": self.flash[2]} if reste > 0 else None,
@@ -1082,7 +1439,8 @@ class Poste:
         etq = self._etiquette_de(p)
         self.journal.noter(ligne_journal(row, statut, datetime.fromtimestamp(self.now()), n, photo, raison,
                                          etq["fichier"] if etq else None,
-                                         bool(p is not None and etq is None and p["sans_etiquette"] == 1)))
+                                         bool(p is not None and etq is None and p["sans_etiquette"] == 1),
+                                         lignes=_emballe(row)))   # Jay's changes in, as Catherine sees them
 
     def _jour(self) -> str:
         return datetime.fromtimestamp(self.now()).strftime("%Y-%m-%d")

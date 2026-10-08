@@ -103,6 +103,25 @@ def test_lumecav_pages_hold_together(page):
     assert body.count("{") == body.count("}"), f"{page}: unbalanced braces in <style>"
 
 
+def test_catherines_page_holds_together_and_says_jays_changes_as_the_server_does():
+    """controle.html selects by bare id. Her error note's preview is rebuilt on her page: a bag Jay
+    added after the export must read as the server's _nom_ligne writes it (2026-10-08), and his
+    changes in the tablet band's words."""
+    from cbdoo.poste import _nom_ligne
+    src = read("controle.html")
+    have = ids_in(src)
+    missing = {i for i in re.findall(r'\$\("([A-Za-z0-9_-]+)"\)', src) if i not in have}
+    assert not missing, f"controle.html: JS selects ids that no element has: {sorted(missing)}"
+    defined = set(re.findall(r'(--[a-z-]+)\s*:', src))
+    assert not (set(re.findall(r'var\((--[a-z-]+)\)', src)) - defined), "controle.html: undefined CSS vars"
+    body = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
+    assert body.count("{") == body.count("}"), "controle.html: unbalanced braces in <style>"
+    suffixe = _nom_ligne(["X", "4 g", False, "ajout"])[len("X 4 g"):]
+    assert f'"{suffixe}"' in src, f"controle.html no longer marks Jay's bags as the server does: {suffixe!r}"
+    phrase = "Jay a modifié cette commande après l'export : "
+    assert phrase in src and phrase in read("poste.html")
+
+
 def test_jays_check_never_locks_the_export():
     """Michal, 2026-10-06: the SAV count only informs. Neither « Préparer » nor « Étape suivante »
     may ever wait on it."""

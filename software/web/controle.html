@@ -110,6 +110,11 @@
   .pchip .box { width:26px; height:26px; border-radius:6px; border:2px solid #cfd3da; display:flex;
                 align-items:center; justify-content:center; font-weight:900; font-size:16px; }
   .pchip .fois { color:var(--muted); font-size:13px; }
+  /* Jay's changes after the export (2026-10-08): a bag he added is marked, one he removed is off the
+     list and this line says why, in the tablet's words */
+  .pchip .jay { color:var(--orange); font-size:13px; font-weight:700; }
+  .csav { flex:none; margin:0 0 6px; padding:6px 12px; border-radius:8px; border:1px solid #fdba74;
+          background:var(--orange-bg); color:var(--orange); font-size:16px; font-weight:700; }
   .pchip.on { border-color:var(--rouge); background:var(--rouge-bg); }
   .pchip.on .box { border-color:var(--rouge); background:var(--rouge); color:#fff; }
   .ligne2 { display:flex; gap:10px; align-items:center; }
@@ -210,6 +215,7 @@
     <span class="cpill" id="titre-tr"></span>
     <span class="corrige" id="titre-corrige" hidden>Corrigé</span>
   </div>
+  <div class="csav" id="sav" hidden></div>
   <div class="photos">
     <div class="cbig" id="photo" data-zoom="colis"><span id="photo-vide">pas de photo</span></div>
     <div class="cbig etq" id="photo-etq" data-zoom="etq" hidden></div>
@@ -296,7 +302,10 @@ async function charger() {
   catch (e) { lien(false); err("Le poste ne répond pas. La page réessaie toute seule."); }
 }
 
-function libelle(l) { return (l.cadeau ? "🎁 " : "") + (l.nom + " " + (l.var || "")).trim(); }
+// the server's _nom_ligne, word for word: the preview below is the note it writes
+function libelle(l) {
+  return (l.cadeau ? "🎁 " : "") + (l.nom + " " + (l.var || "")).trim() + (l.sav === "ajout" ? " (ajouté par Jay)" : "");
+}
 
 // l'aperçu, pendant qu'elle tape ; le serveur recalcule la même phrase à l'envoi
 function apercuNote() {
@@ -411,6 +420,7 @@ function rendreProduits(c) {
     b.appendChild(bout("span", "box", on ? "✓" : ""));
     b.appendChild(bout("b", null, l.nom));
     b.appendChild(bout("span", null, " " + (l.var || "")));
+    if (l.sav === "ajout") b.appendChild(bout("span", "jay", " ajouté par Jay"));
     if (total[k] > 1) b.appendChild(bout("span", "fois", " " + vus[k] + " sur " + total[k]));
     box.appendChild(b);
   });
@@ -456,6 +466,9 @@ function rendre() {
   $("titre-cmd").textContent = "Commande " + c.e1;
   $("titre-tr").textContent = c.e2;
   $("titre-corrige").hidden = !c.corrige;
+  var sav = c.sav || [];
+  $("sav").hidden = !sav.length;
+  $("sav").textContent = sav.length ? "Jay a modifié cette commande après l'export : " + sav.join(" ; ") : "";
   rendrePhoto(c, S.erreur || fini);
   rendreFaites(list, e, fini);
   rendreRecap(list, fini);

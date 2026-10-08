@@ -62,6 +62,18 @@ def test_rows_wait_out_an_outage_then_reach_the_sheet_in_packing_order(tmp_path)
     assert (b["ref"], b["statut"], b["raison"], b["photo"]) == ("453614-nepart", "Ne part pas", "Produit manquant", None)
 
 
+def test_jays_changes_after_the_export_are_in_the_products_text(tmp_path):
+    """2026-10-08: the parcel as packed, in the same "produits" text (the script is not redeployed)."""
+    sent = []
+    p, j = station(tmp_path, sent.append)
+    p.notes_site = lambda e1s: {"453614": "Retirer 6 g OLIVETTE AMNESIA ; ajouter 4 g WHITE WIDOW V3."}
+    p.relire_notes()
+    emballer(p, "A12", 2)                                  # the removed line has no tick, Jay's bag has one
+    j.envoyer_tout()
+    assert sent[-1]["produits"] == "1 × WHITE WIDOW V3 4 g (ajouté par Jay)\nretiré par Jay : 1 × OLIVETTE AMNESIA 6 g"
+    assert sent[-1]["articles"] == 1 and not sent[-1]["cadeau"]
+
+
 def test_a_parcel_validated_again_is_resent_under_the_same_ref(tmp_path):
     sent = []
     p, j = station(tmp_path, sent.append)

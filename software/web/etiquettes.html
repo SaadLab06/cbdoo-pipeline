@@ -870,8 +870,11 @@
       titre = n > 1 ? `⚠️ ${n} commandes n'ont pas encore été vérifiées par le SAV.`
                     : "⚠️ 1 commande n'a pas encore été vérifiée par le SAV.";
       lignes = [derniere, `${n > 1 ? "Commandes" : "Commande"} : ${reste.slice(0, 12).join(", ")}${n > 12 ? "…" : ""}`,
-                // Jay checked after the file was downloaded: his gifts are on the site, not in this export
-                sav.apres_export ? `Cette vérification date d'après l'export de ${heure} : refaites l'export WooCommerce ` +
+                // « Préparer » reads Jay's notes on the site (2026-10-08): waiting for him needs no new export
+                sav.relu ? "Pour attendre Jay : quand il a fini, cliquez sur « Préparer » (ses notes sont relues sur le site). " +
+                           "Sinon, continuez : rien n'est bloqué, ses notes d'après s'affichent sur la tablette."
+                // no shop set up: Jay checked after the file was downloaded, his gifts are not in this export
+                : sav.apres_export ? `Cette vérification date d'après l'export de ${heure} : refaites l'export WooCommerce ` +
                                    "pour que les ajouts de Jay y soient. Ou continuez : rien n'est bloqué."
                                  : "Pour attendre Jay : quand il a fini, refaites l'export WooCommerce (ses ajouts seront dedans). " +
                                    "Sinon, continuez : rien n'est bloqué."];

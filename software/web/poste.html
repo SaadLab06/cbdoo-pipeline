@@ -34,18 +34,31 @@
   .cadre { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
   .screen { position:relative; flex:none; width:1024px; height:768px; background:var(--white); overflow:hidden; display:flex; flex-direction:column; transform-origin:center center; }
 
-  /* ce que Catherine renvoie : au-dessus de tout, on ne peut pas ne pas la voir */
-  .bande { flex:none; background:#dc2626; color:#fff; font-size:30px; font-weight:800;
-           padding:12px 32px; border-bottom:2px solid #991b1b; }
-  .bande.touchable { cursor:pointer; }
-  /* a parcel open: the other orders' bands as one line, so they never push « Valider » off the screen */
-  .bande.courte { font-size:19px; padding:5px 32px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bande .pb { font-size:24px; font-weight:600; margin-top:4px; }
+  /* Catherine's errors and the parcels Jay changed since their packing: ONE icon top right, the list
+     on a touch (Lukas, 2026-10-08: the full red bands took the screen). Over the screen, so however
+     many there are they never push « Valider la photo » down; the top line keeps clear of the icon
+     (on an open parcel the bin line is that top line, render()) */
+  .screen.alertes-on > :first-child:not(.ecran-vert) { padding-right:150px; }
+  /* the laptop: « Pédale (test) » (.test, fixed, over the screen) sits in that corner, so the icon
+     and its list go left of it */
+  .screen.appareils .alertes, .screen.appareils .liste-alertes { right:180px; }
+  .screen.appareils.alertes-on > :first-child:not(.ecran-vert) { padding-right:320px; }
+  .alertes { position:absolute; top:10px; right:14px; z-index:20; height:56px; padding:0 20px; border-radius:999px;
+             border:2px solid #991b1b; background:#dc2626; color:#fff; font-size:28px; font-weight:900; white-space:nowrap; }
+  .liste-alertes { position:absolute; top:74px; right:14px; z-index:20; width:620px; max-height:600px; overflow:auto;
+                   background:var(--white); border:3px solid #dc2626; border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
+  .liste-alertes .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
+  .a-corriger { padding:12px 18px; border-bottom:2px solid var(--rouge-line); color:var(--rouge); font-size:24px; font-weight:800; }
+  .a-corriger.touchable { cursor:pointer; }
+  .a-corriger .pb { font-size:20px; font-weight:600; color:var(--fg); margin-top:4px; }
+  /* Jay's changes after the export on the open parcel: two lines at most, so « Valider la photo »
+     stays in view; his lines are on the list too */
+  .bande { flex:none; background:#dc2626; color:#fff; font-weight:800; border-bottom:2px solid #991b1b; }
+  .bande.jay { font-size:22px; padding:6px 32px; line-height:1.25;
+               display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .adef { display:inline-block; color:var(--orange); background:var(--orange-bg);
           border:1px solid var(--orange-line); padding:2px 8px; border-radius:6px;
           font-size:13px; font-weight:600; white-space:nowrap; vertical-align:middle; }
-  .bande.touchable::before { content:"toucher pour corriger"; float:right; font-size:16px;
-                            font-weight:600; opacity:.85; margin-top:8px; }
   .bandeau { flex:none; min-height:92px; padding:10px 32px; display:flex; flex-direction:column; justify-content:center; border-bottom:2px solid var(--line); }
   .bandeau .t { font-size:38px; font-weight:800; line-height:1.15; }
   .bandeau .s { font-size:22px; margin-top:2px; }
@@ -78,6 +91,19 @@
   .ligne .case { flex:none; width:56px; height:56px; margin-left:4px; border:3px solid var(--gris-line); border-radius:12px; background:var(--white); display:flex; align-items:center; justify-content:center; padding:0; }
   .ligne.ok .case { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); font-size:38px; font-weight:900; }
   .ligne.ok .nom, .ligne.ok .var { text-decoration:line-through; color:var(--gris-line); }
+  /* Jay's changes after the export (2026-10-08): the tag and the sticker button under the name, so a
+     long name never pushes the box out of the list. A bag he removed is not to tick: never crossed out
+     (crossed out means ticked here), red, its box off */
+  .ligne .jayq { min-width:0; display:flex; flex-direction:column; gap:8px; }
+  .ligne .jayt { display:flex; align-items:center; gap:24px; min-width:0; }
+  .ligne .jayp { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .ligne .jay { flex:none; font-size:20px; font-weight:800; padding:4px 12px; border-radius:8px; white-space:nowrap; }
+  .ligne .jay.ajout { color:var(--orange); background:var(--orange-bg); border:2px solid var(--orange-line); }
+  .ligne .jay.retrait { color:var(--rouge); background:var(--rouge-bg); border:2px solid var(--rouge-line); }
+  .ligne.retrait .nom, .ligne.retrait .var, .ligne.sortir:not(.ok) .nom, .ligne.sortir:not(.ok) .var { color:var(--rouge); }
+  .ligne.retrait .case { border-style:dashed; background:var(--bg); }
+  .ligne .btn.imprimer { flex:none; width:auto; height:52px; font-size:22px; padding:0 18px;
+                         background:var(--white); border-color:var(--gris-line); color:var(--fg); }
 
   /* "Nombre de produit ?": 20 big targets, a gloved finger must not hit the neighbour */
   .grille-compte { flex:1; display:grid; grid-template-columns:repeat(5, 1fr); grid-auto-rows:1fr; gap:12px; padding-bottom:12px; }
@@ -96,7 +122,7 @@
                    font-size:18px; font-weight:800; line-height:1.2; }
   .photo .quoi { position:absolute; left:6px; top:6px; padding:2px 8px; border-radius:6px; background:rgba(17,24,39,.72);
                  color:#fff; font-size:14px; font-weight:700; pointer-events:none; }
-  /* the order's note, as the export carried it: read before packing, never an alarm */
+  /* the order's note, the shop's once read (else the export's): read before packing, never an alarm */
   .notecmd { flex:none; background:var(--orange-bg); color:var(--orange); border-bottom:2px solid var(--orange-line);
              padding:8px 32px; font-size:22px; font-weight:700; line-height:1.25;
              display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
@@ -170,6 +196,8 @@
   let listeDe = "", haut = 0;   // the order whose list was last drawn, and how far down it was scrolled
   let dessine = "";   // the screen as last drawn: a push that changes nothing redraws nothing
   let enLigne = false;
+  let imprime = null;   // the line whose sticker is printing (D5): one at a time, a second tap prints nothing
+  let alertesOuvert = false, alertesDe = "";   // the icon's list is open, and on which screen
 
   let flashInfo = false;   // an answer (« Commande … → bac B23 »), not a refusal: never drawn in red
   function montrer(texte, ms, info) {
@@ -194,7 +222,8 @@
   }
 
   // `ms`: a limit (the pedal's, 2026-10-07). A station that never answered held the press for good.
-  async function envoyer(path, body, ms) {
+  // `lent`: what to say when the station did not answer within ms (by default: try again)
+  async function envoyer(path, body, ms, lent) {
     const photo = body instanceof Blob;
     const ctl = ms ? new AbortController() : null, t = ms ? setTimeout(() => ctl.abort(), ms) : 0;
     try {
@@ -207,7 +236,7 @@
       recevoir(d);
     } catch (ex) {
       clearTimeout(t);
-      montrer(ex.name === "AbortError" ? "Le poste n'a pas répondu à temps : recommencez" : ex.message, 3000);
+      montrer(ex.name === "AbortError" ? lent || "Le poste n'a pas répondu à temps : recommencez" : ex.message, 3000);
       render();
     }
   }
@@ -227,6 +256,7 @@
     if (opts.coche != null) b.dataset.coche = opts.coche;
     if (opts.raison) b.dataset.raison = opts.raison;
     if (opts.compte) b.dataset.compte = opts.compte;
+    if (opts.imprimer != null) b.dataset.imprimer = opts.imprimer;
     return b;
   }
 
@@ -250,6 +280,8 @@
     const alerte = !enLigne ? "hors ligne"
                  : E && E.chargement.erreur ? "Feuille : " + E.chargement.erreur
                  : E && E.journal && E.journal.erreur ? "Journal : " + E.journal.attente + " colis pas encore envoyé(s)"
+                 // the shop's note of the open parcel not read yet (slow or down): Jay's changes may be missing
+                 : E && E.mode === "ouverte" && E.commande && E.commande.sav_lu === false ? "Note SAV non vérifiée sur le site"
                  : "";
     if (alerte) f.append(el("span", "alerte", alerte));
     return f;
@@ -314,27 +346,52 @@
                             fl ? "" : "Tout est coché : comptez les produits dans le bac"), corpsN,
               pied([bouton("btn choix moyen", "← Revoir les produits", {id: "b-revoir"})]), footer()];
     }
-    const ecart = c.compte.ecart;
+    // a correction counts nothing (the station refuses it): a gap here is another parcel's, never said
+    const ecart = c.correction ? null : c.compte.ecart;
 
     let t, s = "";
     if (fl) t = fl;
     else if (compter) { t = "Vérifiez les produits"; s = "Touchez la case ✓ pour la décocher, ou « Nombre de produit → »"; }
     else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Il en manque un ou il y en a un de trop : vérifiez, puis appuyez sur la pédale"; }
-    else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
+    // a correction of Jay's change: his lines first, then the new photo
     else if (!tout) {
       t = reste + " produit(s) à valider";
-      if (c.camera) s = "📷 Caméra : " + c.camera.vus.length + " / " + c.camera.n + " sachets lus";
+      // the QR loop never runs in correction: what to fix, never a camera count
+      if (c.correction) s = c.e9 || "";
+      else if (c.camera) s = "📷 Caméra : " + c.camera.vus.length + " / " + c.camera.n + " sachets lus";
     }
+    else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
     else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
     else if (c.etiquette_attendue) { t = "APPUYEZ ENCORE SUR LA PÉDALE"; s = "2e photo : l'étiquette d'expédition, sous la caméra 2"; }
-    else t = "Vérifiez la photo, puis validez";
+    // a correction: what to fix stays in view, the icon's list is closed most of the time
+    else { t = "Vérifiez la photo, puis validez"; if (c.correction) s = c.e9 || ""; }
 
     const corps = el("div", "corps"), gauche = el("div", "gauche"), liste = el("div", "liste");
     c.lignes.forEach((l, i) => {
-      const ok = c.coches[i], ligne = el("div", "ligne" + (ok ? " ok" : ""));
-      const cases = bouton("case", ok ? "✓" : "", {coche: String(i), disabled: c.correction});
-      cases.setAttribute("aria-label", "Cocher " + l.nom + " " + l.var);
-      ligne.append(el("span", "nom", (l.cadeau ? "🎁 " : "") + l.nom), el("span", "var", l.var), cases);
+      // Jay's changes after the export (2026-10-08): a bag he added is a line to tick, one he removed
+      // is not (the server counts it done, its box is off). One of his already in the bin or the parcel
+      // and off his list since (sav "sortir"): to take out, its box ticked once it is out
+      const retire = l.sav === "retrait", sortir = l.sav === "sortir", ok = c.coches[i] && !retire;
+      const ligne = el("div", "ligne" + (ok ? " ok" : "") + (retire ? " retrait" : "") + (sortir ? " sortir" : ""));
+      // in correction the packed list is read-only, but for what Jay changed since
+      const cases = bouton("case", ok ? "✓" : "", {coche: String(i), disabled: retire || (c.correction && !l.sav)});
+      cases.setAttribute("aria-label", (retire ? "Retiré par Jay : " : sortir ? "Sorti : " : "Cocher ") + l.nom + " " + l.var);
+      const nom = el("span", "nom", (l.cadeau ? "🎁 " : "") + l.nom), poids = el("span", "var", l.var);
+      if (!l.sav) ligne.append(nom, poids);
+      else {
+        const quoi = el("div", "jayq"), titre = el("div", "jayt"), pied = el("div", "jayp");
+        const tag = el("span", "jay " + (sortir ? "retrait" : l.sav), retire ? "retiré par Jay : ne pas mettre"
+          : sortir ? "retiré par Jay : à sortir du " + (c.correction ? "colis" : "bac") : "ajouté par Jay");
+        if (l.texte) tag.title = l.texte;
+        titre.append(nom, poids);
+        pied.append(tag);
+        // his bag has no sticker: printed on a tap only, never by itself
+        if (l.imprimable) pied.append(bouton("btn imprimer", imprime === String(i) ? "Impression…" : "Imprimer l'étiquette",
+                                             {imprimer: String(i), disabled: imprime !== null}));
+        quoi.append(titre, pied);
+        ligne.append(quoi);
+      }
+      ligne.append(cases);
       liste.append(ligne);
     });
     gauche.append(liste);
@@ -389,40 +446,44 @@
     return [sous].concat(c.correction ? [] : [barre(c, tout)], [bandeau(ton, t, s), corps, actions, footer()]);
   }
 
-  // ce que Catherine a renvoyé : une bande rouge par commande, touchable entre deux colis
-  function bandes() {
+  // what Catherine sent back, and the parcels Jay changed since their packing (b.sav): ONE red icon top
+  // right with their number, the list on a touch (Lukas, 2026-10-08: the full bands took the screen and
+  // pushed « Valider la photo » off it). Touched between two parcels, one reopens in correction; with a
+  // parcel open its own problem is in the orange header (ouverte()), the list only reads
+  function alertes() {
     if (!E || !E.bandes || !E.bandes.length) return [];
-    const ouvert = E.mode === "ouverte" || E.mode === "correction";
-    // A parcel open: the OTHER orders' bands are one short line. Two full bands pushed « Valider la
-    // photo » under the bottom row, where no tap reached it (Lukas's video, 2026-10-08: "on ne peut
-    // pas cliquer"). The open order's own band stays whole: in correction it carries Catherine's note.
-    const cur = ouvert && E.commande ? E.commande.e1 : null;
-    const autres = ouvert ? E.bandes.filter(b => b.e1 !== cur) : [];
-    if (autres.length) {
-      return E.bandes.filter(b => b.e1 === cur).map(bande).concat([el("div", "bande courte",
-        "ERREUR · " + (autres.length > 1 ? autres.length + " colis à corriger" : "1 colis à corriger") + " après celui-ci : " +
-        autres.map(b => (b.e4 || "?") + " (" + b.e1 + ")").join(", "))]);
-    }
-    return E.bandes.map(bande);
-  }
-  function bande(b) {   // one order's band, in full
-    const ouvert = E.mode === "ouverte" || E.mode === "correction";
-    // Lukas, 2026-10-05: bin, customer, order, then the problem on its own line
-    const d = el("div", "bande" + (ouvert ? "" : " touchable"),
-                 ["ERREUR", b.e4 && "BAC " + b.e4, b.client, "commande " + b.e1].filter(Boolean).join(" · "));
-    d.append(el("div", "pb", b.e9 || "(pas de note)"));
-    if (!ouvert) d.dataset.bande = b.e1;
-    return d;
+    const ouvert = E.mode === "ouverte" || E.mode === "correction", cur = E.commande ? E.commande.e1 : null;
+    const icone = bouton("alertes", "⚠ " + E.bandes.length, {id: "b-alertes"});
+    icone.setAttribute("aria-label", E.bandes.length + " colis à corriger");
+    if (!alertesOuvert) return [icone];
+    const liste = el("div", "liste-alertes");
+    liste.dataset.alertes = "1";
+    liste.append(el("div", "q", ouvert ? "Terminez le colis en cours, puis touchez-en un pour le corriger"
+                                       : "Touchez-en un pour le corriger"));
+    E.bandes.forEach(b => {
+      // Lukas, 2026-10-05: bin, customer, order, then the problem on its own line; 2026-10-08: without
+      // the words « bac » and « commande »
+      const d = el("div", "a-corriger" + (ouvert ? "" : " touchable"),
+                   [b.sav ? "SAV" : "ERREUR", b.e4, b.client, b.e1 + (b.e1 === cur ? " (en cours)" : "")].filter(Boolean).join(" · "));
+      d.append(el("div", "pb", b.e9 || "(pas de note)"));
+      if (!ouvert) d.dataset.bande = b.e1;
+      liste.append(d);
+    });
+    return [icone, liste];
   }
 
-  // Jay's changes made AFTER the export (the CRM writes them in the shop's note only): the
-  // packer does them by hand, no label was printed for them (Lukasz, 2026-09-30)
+  // Jay's changes made AFTER the export (the CRM writes them in the shop's note only, read at the scan
+  // and every minute, 2026-10-08): his lines are on the list too, « ajouté par Jay » / « retiré par
+  // Jay ». In correction the band of the packing says what changed since.
   function sav(c) {
-    if (!c || !c.sav || !c.sav.lignes.length) return [];
-    return [el("div", "bande", "SAV après l'export, à faire à la main : " + c.sav.lignes.join(" ; "))];
+    if (!c || c.correction || !c.sav || !c.sav.lignes.length) return [];
+    const t = "Jay a modifié cette commande après l'export : " + c.sav.lignes.join(" ; "), d = el("div", "bande jay", t);
+    d.title = t;
+    return [d];
   }
 
-  // the customer's note from the export (Saad, 2026-10-04): shown on the tablet when there is one
+  // the order's note (Saad, 2026-10-04): the shop's once read, so Jay's comment after the CRM's dash
+  // shows here (2026-10-08), else the export's
   function noteCmd(c) {
     if (!c || !c.note) return [];
     const d = el("div", "notecmd", "Note de commande : " + c.note);
@@ -432,12 +493,16 @@
 
   function render() {
     const fl = Date.now() < flashJusqua ? flash : null;
+    // the icon's list closes on another screen or another order, and when nothing is left in it
+    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") : "";
+    if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
     // A push that changes nothing (Catherine's checklist, the 15 s backstop) is not redrawn: the list
     // under a finger that is scrolling is never swapped mid-swipe. E.flash is out of the key: its
     // countdown differs every time and montrer() already took it (fl is in).
-    const vu = JSON.stringify([E && {...E, flash: null}, fl, flashInfo, enLigne, raisons, raison, revoir]);
+    const vu = JSON.stringify([E && {...E, flash: null}, fl, flashInfo, enLigne, raisons, raison, revoir, imprime, alertesOuvert]);
     if (vu === dessine) return;
     dessine = vu;
+    const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
     let nodes;
     if (!E) {
       nodes = [bandeau("blanc", "Connexion…"), el("div", "corps"), footer()];
@@ -453,7 +518,10 @@
       }
       nodes = (fl ? [bandeau("rouge", fl)] : []).concat([vert, footer()]);
     } else if ((E.mode === "ouverte" || E.mode === "correction") && E.commande) {
-      nodes = sav(E.commande).concat(noteCmd(E.commande), ouverte(E.commande, fl));
+      const o = ouverte(E.commande, fl), dessus = sav(E.commande).concat(noteCmd(E.commande));
+      // the bin line (or « Passer au bac ? ») first, 80-92 px tall and empty on its right: the icon
+      // never sits on Jay's band or the note, and the screen never jumps when an error comes in
+      nodes = o.slice(0, 1).concat(dessus, o.slice(1));
     } else {
       nodes = [bandeau(fl ? (flashInfo ? "orange" : "rouge") : "blanc", fl || "Scannez un bac",
                        fl ? "" : "Une commande ? Tapez son numéro sur le portable, puis Entrée : le poste dit son bac"),
@@ -463,26 +531,43 @@
     // box at the top each time: a packer who scrolled down to tick a bag was sent back up (Lukas,
     // 2026-10-08). The same order's list keeps its place, also across a screen without it (the
     // count, « Passer au bac ? »); another order's starts at the top.
-    const avant = $("#screen .liste");
+    // The icon's open list too, while it stays open (closed, it opens again at the top).
+    const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
     if (avant) haut = avant.scrollTop;
-    $("#screen").replaceChildren(...bandes().concat(nodes));
+    $("#screen").replaceChildren(...nodes.concat(alertes()));
+    $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
     if (ordre !== listeDe) { listeDe = ordre; haut = 0; }
     if (apres) apres.scrollTop = haut;
+    const apresA = $("#screen .liste-alertes");
+    if (apresA) apresA.scrollTop = hautA;
     zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette] : null);   // a new shot closes the old one
   }
 
   // -- the finger -------------------------------------------------------------------
   $("#screen").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    // the icon opens and closes its list; a touch beside the open list only closes it (the photo too)
+    if (b && b.id === "b-alertes") { b.blur(); alertesOuvert = !alertesOuvert; render(); return; }
+    if (alertesOuvert && !e.target.closest("[data-alertes]")) { alertesOuvert = false; render(); return; }
     const ph = e.target.closest("[data-photo]");
     if (ph) { zoomPhoto(ph.dataset.photo, ph.dataset.hd); return; }
     const bande = e.target.closest("[data-bande]");
-    if (bande) { envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
-    const b = e.target.closest("button");
+    if (bande) { alertesOuvert = false; envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
     if (!b || b.disabled) return;
     b.blur();
     if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte);
     else if (b.dataset.coche != null) { revoir = ""; envoyer("/poste/coche/" + b.dataset.coche); }
+    else if (b.dataset.imprimer != null) {   // the station answers once the sticker is out (the base, the Zebra)
+      if (imprime !== null) return;
+      imprime = b.dataset.imprimer;
+      render();
+      // given up at 30 s, the sticker may still be on its way: look before a second one (the station
+      // refuses one within a minute anyway)
+      envoyer("/poste/sav/etiquette/" + imprime, {}, 30000,
+              "Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer")
+        .finally(() => { imprime = null; render(); });
+    }
     else if (b.id === "b-revoir") { revoir = E && E.commande ? E.commande.e1 : ""; render(); }
     else if (b.id === "b-nombre") { revoir = ""; render(); }
     else if (b.id === "b-valider") envoyer("/poste/valider");

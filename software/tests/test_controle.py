@@ -70,6 +70,7 @@ def test_un_colis_valide_arrive_chez_elle_avec_sa_photo(setup):
         "Commande 453615 Marie Curie ?", "Transporteur GLS ?", "2 produit(s) sur la photo ?",
         "SEED WEED 10 g", "SEED WEED 10 g"]   # the name too: a blurred label still shows it (Michal)
     assert [s["n"] for s in e["colis"]["etapes"][3:]] == ["1 sur 2", "2 sur 2"]
+    assert e["colis"]["sav"] == []              # no shop on this bench: nothing from Jay
 
 
 def test_sa_reponse_ne_compte_que_sur_le_colis_qu_elle_a_parcouru(setup):
@@ -214,7 +215,48 @@ def test_les_colonnes_du_controle_s_ajoutent_a_une_base_existante(tmp_path):
     p = Poste(conn, tmp_path / "photos", now=Clock())
     colonnes = {r["name"] for r in conn.execute("PRAGMA table_info(poste_commandes)")}
     assert {"e8", "e9", "e8_a", "file_t", "prio", "corrige"} <= colonnes
+    assert {"note_site", "sav_coches", "note_emballe"} <= colonnes   # Jay's changes after the export
     assert p.controle_etat()["attente"] == 0     # et la vieille ligne ne gêne pas
+
+
+def test_sa_liste_suit_les_changements_de_jay_apres_l_export(tmp_path):
+    """2026-10-08 : un sachet ajouté par Jay après l'export est une étape « (ajouté par Jay) », un
+    sachet retiré n'en est plus une ; ses choix pointent dans cette même liste."""
+    commandes = [dict(order("453615", "A11", [("SEED WEED", "10 g"), ("OLIVETTE AMNESIA", "6 g")]), note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=Clock(),
+              notes_site=lambda e1s: {"453615": "Retirer 6 g OLIVETTE AMNESIA ; ajouter 4 g WHITE WIDOW V3."})
+    p.charger()
+    p.relire_notes()
+    emballer(p, "A11")
+    e = p.controle_etat()["colis"]
+    assert [s["q"] for s in e["etapes"]][2:] == ["2 produit(s) sur la photo ?", "SEED WEED 10 g",
+                                                 "WHITE WIDOW V3 4 g (ajouté par Jay)"]
+    assert [(l["nom"], l["sav"]) for l in e["lignes"]] == [("SEED WEED", None), ("WHITE WIDOW V3", "ajout")]
+    # what Jay changed, in the tablet band's words: the bag he removed is off her list, this says why
+    assert e["sav"] == ["Retirer 6 g OLIVETTE AMNESIA", "ajouter 4 g WHITE WIDOW V3"]
+    for _ in range(4):
+        p.ctrl_cocher()                          # arrêtée sur le sachet de Jay
+    assert p.ctrl_erreur()["sel"] == [1]
+    p.ctrl_repondre(ERREUR)
+    assert p._row("453615")["e9"] == "il manque WHITE WIDOW V3 4 g (ajouté par Jay)"
+
+
+def test_un_colis_emballe_avant_la_mise_a_jour_garde_la_liste_de_l_export(tmp_path):
+    """Revue 2026-10-08 : un colis validé par l'ancienne version (pas de note d'emballage) suivait la
+    note du site lue depuis, et Catherine cherchait sur la photo un sachet de Jay jamais mis."""
+    site = {"453615": ""}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(),
+              source=lambda: [dict(order("453615", "A11", [("SEED WEED", "10 g")]), note="")],
+              notes_site=lambda e1s: dict(site))
+    p.charger()
+    emballer(p, "A11")
+    with p.conn:   # ce que l'ancienne version laisse : ni note d'emballage, ni note du site, ni note de photo
+        p.conn.execute("UPDATE poste_commandes SET note_emballe=NULL, note_site=NULL")
+        p.conn.execute("UPDATE poste_photos SET note=NULL")
+    site["453615"] = "Ajouter 4 g WHITE WIDOW V3."     # écrit après l'emballage
+    p.relire_notes()
+    e = p.controle_etat()["colis"]
+    assert [l["nom"] for l in e["lignes"]] == ["SEED WEED"] and e["etapes"][2]["q"] == "1 produit(s) sur la photo ?"
 
 
 def test_le_controle_par_http(tmp_path):

@@ -3,13 +3,14 @@
 No Google, no camera: the sheet is a dict, the clock is a number, the photo is 3 bytes.
 """
 
+import json
 import re
 import sqlite3
 
 import pytest
 
 from cbdoo import db
-from cbdoo.poste import Poste, commandes_de_la_feuille, transporteur, button
+from cbdoo.poste import ERREUR, OK, Poste, commandes_de_la_feuille, transporteur, button
 from cbdoo.service import StationError
 
 JPEG = bytes((0xFF, 0xD8, 0xFF))
@@ -977,12 +978,12 @@ def _version_a(tmp_path, monkeypatch):
     monkeypatch.setattr(button, "read_export", lambda path: export)
     monkeypatch.setattr(button, "run", run)
     monkeypatch.setattr(os, "startfile", lambda p: None, raising=False)
-    shop = {"statut": "processing", "annulees": set()}
+    shop = {"statut": "processing", "annulees": set(), "notes": {}}
 
     class Shop:   # the website, read only: never the real one in a test
         def _get(self, path, **q):
             if "include" in q:
-                return [{"number": n, "line_items": [],
+                return [{"number": n, "line_items": [], "customer_note": shop["notes"].get(n, ""),
                          "status": "cancelled" if n in shop["annulees"] else shop["statut"]}
                         for n in q["include"].split(",")]
             return [{"number": "453999", "date_created": "2000-01-01T00:00:00"}]
@@ -1135,25 +1136,71 @@ def test_jays_check_is_saved_and_the_export_counts_only_its_own_orders(tmp_path,
     monkeypatch.setattr(api, "_payees", {})
     with TestClient(api.app) as c:
         assert c.get("/etiquettes/export").json()["sav"] == {
-            "derniere": None, "apres_export": False, "non_verifiees": ["453614", "453615"]}
+            "derniere": None, "apres_export": False, "non_verifiees": ["453614", "453615"], "relu": True}
         assert "Dernière commande vérifiée" in c.get("/sav").text
         for faux in ["45361x", "453614²", "", "0"]:   # « ² »: the AZERTY key, a digit to Python, not to int()
             assert c.post("/sav", json={"numero": faux}).json()["ok"] is False
         ok = c.post("/sav", json={"numero": " #453 614 "}).json()
         assert ok["ok"] and ok["derniere"]["numero"] == "453614" and ok["derniere"]["aujourdhui"]
         assert c.get("/sav/etat").json()["derniere"] == ok["derniere"]
-        # typed after this file was downloaded: Jay's gifts are not in it, so nothing of it counts as checked
+        # typed after this file was downloaded: « Préparer » reads his notes on the shop (2026-10-08), so it counts
         sav = c.get("/etiquettes/export").json()["sav"]
-        assert sav["apres_export"] is True and sav["non_verifiees"] == ["453614", "453615"]
-        plus_tard = time.time() + 60   # Lukas redoes the export once Jay is done
-        os.utime(tmp_path / "export.xlsx", (plus_tard, plus_tard))
-        sav = c.get("/etiquettes/export").json()["sav"]
-        assert sav["apres_export"] is False and sav["non_verifiees"] == ["453615"]   # above his number
+        assert (sav["relu"], sav["apres_export"], sav["non_verifiees"]) == (True, False, ["453615"])   # above his number
+        with monkeypatch.context() as m:   # no shop set up: only the file has his gifts, and it is older
+            m.setattr(api, "_boutique", lambda **kw: None)
+            sav = c.get("/etiquettes/export").json()["sav"]
+            assert (sav["relu"], sav["apres_export"], sav["non_verifiees"]) == (False, True, ["453614", "453615"])
+            plus_tard = time.time() + 60   # Lukas redoes the export once Jay is done
+            os.utime(tmp_path / "export.xlsx", (plus_tard, plus_tard))
+            sav = c.get("/etiquettes/export").json()["sav"]
+            assert sav["apres_export"] is False and sav["non_verifiees"] == ["453615"]
+        avant = time.time() - 3600   # a file from before his check: the click reads the shop, judged at the click
+        os.utime(tmp_path / "export.xlsx", (avant, avant))
         assert c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["ok"] is True   # never a stop
         # both prepared: nothing of this file is left to count
         assert c.get("/etiquettes/export").json()["sav"]["non_verifiees"] == []
     journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
     assert journal[-1].endswith(";fichier écrit | SAV : 1 non vérifiée")
+
+
+def test_the_click_pastes_jays_note_as_the_shop_has_it_now(tmp_path, monkeypatch):
+    """458625 (2026-10-08): « Ajouter 4 g White Widow V3. » written 15 min after the download, its
+    bag never printed. « Préparer » reads every order on the shop anyway: the note as it is at the
+    click goes into the paste, on every row of the order, and the page and the journal say which
+    orders it changed. A shop that does not answer leaves the export's note, as before."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    vide = [""] * 40
+    export = [["Order Number", "Order Status", "Order Date", "Customer Note"] + vide,
+              ["453615", "processing", "", "Merci"] + vide, ["453615", "processing", "", "Merci"] + vide,
+              ["453614", "processing", "", "'- KDO1: 2g Lifter USA;"] + vide]   # as read_export guards it
+    monkeypatch.setattr(button, "read_export", lambda path: export)
+    collees, faux = [], button.run
+    monkeypatch.setattr(button, "run", lambda sheet, rows, *a: collees.append(rows) or faux(sheet, rows, *a))
+    shop["notes"] = {"453615": "Merci\r\nAjouter 4 g White Widow V3.", "453614": "- KDO1: 2g Lifter USA;"}
+    with TestClient(api.app) as c:
+        ok = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
+        assert ok["ok"] is True and export[1][3] == "Merci"   # the export itself is left as read
+        assert [r[3] for r in collees[-1][1:]] == ["Merci\r\nAjouter 4 g White Widow V3."] * 2 + [
+            "'- KDO1: 2g Lifter USA;"]   # the same gift note: unchanged, never a formula
+        assert [a for a in ok["avertissements"] if "relue" in a] == [
+            "Note SAV relue sur le site : commande 453615 (changée après l'export téléchargé : "
+            "ces étiquettes suivent le site)."]
+        (tmp_path / "etiquettes_imprimees.json").unlink()   # the same export once more, the shop down
+
+        class EnPanne:
+            def _get(self, path, **q):
+                raise OSError("site injoignable")
+
+        monkeypatch.setattr(api, "_boutique", EnPanne)
+        ok = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
+        assert ok["ok"] is True and "Site non vérifié" in ok["avertissements"][0]
+        assert [r[3] for r in collees[-1][1:]] == ["Merci", "Merci", "'- KDO1: 2g Lifter USA;"]
+    journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert journal[2].endswith(";fichier écrit | Note SAV relue sur le site : commande 453615")
+    assert journal[-1].endswith(";non vérifié;fichier écrit")
 
 
 def test_an_order_number_the_shop_does_not_know_is_refused(tmp_path, monkeypatch):
@@ -1247,16 +1294,33 @@ def test_a_note_written_after_the_export_is_a_red_band_and_the_count_follows(tmp
     assert p.etat()["commande"]["sav"] is None                    # the export had it: nothing new
     p.quitter()
     p.scan("A12")
+    # +1 bag, -1 bag; an ajouter with no grams is Jay's comment, never a bag (the CRM refuses an ajout
+    # without a weight, so "ajouter un mot pour son anniversaire" is no grinder): the band says it
     sav = {"lignes": ["Ajouter 10 g WHITE WIDOW V3", "Retirer 6 g OLIVETTE AMNESIA", "ajouter Grinder"],
-           "delta": 1}                                            # +1 bag, -1 bag, +1 grinder (counted too)
-    assert p.etat()["commande"]["sav"] == sav and published[-1]["commande"]["sav"] == sav
-    p.coche(0)
-    assert p.compter(2)["commande"]["compte"]["fait"] is True
+           "delta": 0}
+    e = p.etat()["commande"]
+    assert e["sav"] == sav and published[-1]["commande"]["sav"] == sav
+    # 2026-10-08: the list follows. The removed line is ticked with nothing to tick, the added one is to tick
+    assert [(l["nom"], l["var"], l["sav"], l["imprimable"]) for l in e["lignes"]] == [
+        ("OLIVETTE AMNESIA", "6 g", "retrait", False), ("WHITE WIDOW V3", "10 g", "ajout", True)]
+    assert e["coches"] == [True, False] and e["lignes"][0]["texte"] == "Retirer 6 g OLIVETTE AMNESIA"
+    assert p.coche(0)["commande"]["coches"] == [True, False]      # « ne pas mettre »: no tick
+    assert p.compter(1)["commande"]["compte"]["fait"] is False    # Jay's bag is not ticked yet
+    p.coche(1)
+    assert p.compter(1)["commande"]["compte"]["fait"] is True
 
     p.quitter()
-    site["453614"] = "Ajouter 2 × 1 g GORILLA GLUE."
-    p.scan("A12")                                                 # still ticked from before
-    assert p.etat()["commande"]["sav"]["delta"] == 2
+    site["453614"] = "Ajouter 2 × 1 g GORILLA GLUE."               # the pencil replaced the note
+    p.scan("A12")
+    e = p.etat()["commande"]
+    # his WHITE WIDOW is in the bin and off his list now: to take out, not silently gone (2026-10-08)
+    assert [(l["nom"], l["sav"]) for l in e["lignes"]] == [("OLIVETTE AMNESIA", None), ("GORILLA GLUE", "ajout"),
+                                                            ("GORILLA GLUE", "ajout"), ("WHITE WIDOW V3", "sortir")]
+    assert e["sav"]["delta"] == 2 and e["coches"] == [False, False, False, False]   # other bags: ticked again
+    for i in range(3):
+        p.coche(i)
+    assert p.compter(3)["commande"]["compte"]["fait"] is False    # not before the bag is out
+    assert [l["nom"] for l in p.coche(3)["commande"]["lignes"]] == ["OLIVETTE AMNESIA", "GORILLA GLUE", "GORILLA GLUE"]
     assert p.compter(1)["commande"]["compte"]["fait"] is False    # the export's 1 bag is no longer right
     assert p.compter(3)["commande"]["compte"]["fait"] is True
 
@@ -1271,7 +1335,367 @@ def test_a_note_written_after_the_export_is_a_red_band_and_the_count_follows(tmp
     p.quitter()
     p.note_site = lambda e1: (_ for _ in ()).throw(OSError("timeout"))
     p.scan("A12")
-    assert p.etat()["commande"]["sav"] is None                    # a shop that does not answer: as exported
+    assert p.etat()["commande"]["sav"]["delta"] == -1             # a shop that does not answer: what it said last
+    p.quitter()
+    p.scan("A11")
+    assert p.etat()["commande"]["sav"] is None                    # never another order's (it leaked, 2026-10-08)
+    commandes.append(dict(order("453616", "A13", [("SEED WEED", "10 g")]), attendu=1, note=""))
+    p.quitter()
+    p.charger()
+    e = p.scan("A13")["commande"]
+    assert e["sav"] is None and e["sav_lu"] is False              # never read: as exported, and said so
+
+
+def test_jays_change_is_kept_per_order_and_shows_the_live_note(tmp_path):
+    """The shop's note is in the database (it was in memory, lost at a restart, 2026-10-08), and the
+    « Note de commande » box shows it once read, Jay's comment after the CRM's dash included."""
+    dash = "\u2014"
+    site = {"453614": f"Ajouter 4 g White Widow V3. {dash} pas de feuilles"}
+    commandes = [dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), attendu=1, note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, notes_site=lambda e1s: {
+        e: site[e] for e in e1s if e in site})
+    p.charger()
+    assert p.relire_notes() == 1 and p.relire_notes() == 0        # read, then nothing new
+    e = p.scan("A12")["commande"]
+    assert e["note"] == site["453614"] and e["sav"] == {"lignes": ["Ajouter 4 g White Widow V3"], "delta": 1}
+    p.coche(1)
+    p2 = Poste(p.conn, tmp_path / "photos", source=lambda: commandes, notes_site=lambda e1s: {})
+    e = p2.scan("A12")["commande"]                                # a restart: the change and its tick stay
+    assert e["sav"]["delta"] == 1 and e["coches"] == [False, True] and e["sav_lu"] is True
+
+
+def test_sav_de_counts_totals_undoes_what_is_gone_and_adds_new_gifts():
+    from cbdoo.poste import sav_de
+    deux = [["SEED WEED", "10 g", False], ["SEED WEED", "10 g", False]]
+    # the pencil's rewrite of a line the labels already have is no change (2 × 1 g -> 2 g)
+    assert sav_de("Ajouter 2 × 1 g X.", "Ajouter 2 g X.\nSonner.", deux)["lignes"] == []
+    assert sav_de("", None, deux)["lignes"] == []                 # the shop not read: nothing
+    # a removal in total grams takes out the bags that make it (CRM 07/10: "Retirer 20 g" for 2 × 10 g)
+    s = sav_de("", "Retirer 20 g SEED WEED.", deux)
+    assert s["retraits"] == {0: "Retirer 20 g SEED WEED", 1: "Retirer 20 g SEED WEED"} and s["delta"] == -2
+    assert sav_de("", "Retirer 30 g SEED WEED.", deux)["delta"] == 0   # more than the order has: said, nothing out
+    # gone from the note (the pencil replaced it): an ajouter undone takes its bag out, a retirer puts it back
+    s = sav_de("Ajouter 10 g SEED WEED ; retirer 6 g OLIVETTE AMNESIA.", "", deux)
+    assert s["lignes"] == ["annulé : Ajouter 10 g SEED WEED", "annulé : retirer 6 g OLIVETTE AMNESIA"]
+    assert [(a["nom"], a["var"]) for a in s["ajouts"]] == [("OLIVETTE AMNESIA", "6 g")] and s["delta"] == 0
+    assert list(s["retraits"]) == [0]
+    # another total: the difference, in one bag; a second line: as Jay wrote it
+    assert sav_de("Ajouter 2 g X.", "Ajouter 6 g X.", [])["lignes"] == ["Ajouter 4 g X"]
+    s = sav_de("Ajouter 2 g X.", "Ajouter 2 g X.\nAjouter 4 g X.", [])
+    assert s["lignes"] == ["Ajouter 4 g X"] and s["delta"] == 1
+    # a team gift written after the export is a gift bag more; one the export had is the sheet's
+    s = sav_de("", "Ajouter KDO1: 2g Lifter USA;", deux)
+    assert [(a["nom"], a["var"], a["cadeau"]) for a in s["ajouts"]] == [("Lifter USA", "2 g", True)]
+    assert sav_de("Ajouter KDO1: 2g Lifter USA;", "Ajouter KDO1: 2g Lifter USA;", deux)["lignes"] == []
+    # two bags of the same product: two ticks of their own
+    s = sav_de("", "Ajouter 2 × 1 g GORILLA GLUE.", [])
+    assert [a["id"] for a in s["ajouts"]] == ["GORILLAGLUE|1 g|0|0", "GORILLAGLUE|1 g|0|1"]
+    # the pencil's CRM spelling of a line the labels have, brand added: the same bag, no change; and
+    # the same id for one of his after the export, so its tick stays
+    drizzle = [["WeNeed | DRIZZLE IN DAM", "4 g", False], ["SEED WEED", "10 g", False]]
+    assert sav_de("Ajouter 4g Drizzle In Dam.", "Ajouter 4 g WENEED - DRIZZLE IN DAM.", drizzle)["lignes"] == []
+    assert sav_de("", "Ajouter 4g Drizzle In Dam.", deux)["ajouts"][0]["id"] == \
+        sav_de("", "Ajouter 4 g WENEED - DRIZZLE IN DAM.", deux)["ajouts"][0]["id"]
+    # « Retirer 🎁 X »: the gift, never the paid bag of X
+    s = sav_de("", "Retirer \U0001F381 SMALL BUD OG.", [["SMALL BUD OG", "4 g", False], ["SMALL BUD OG", "2 g", True]])
+    assert list(s["retraits"]) == [1] and s["delta"] == -1
+    # a bag he added after the export and took back with an appended « Retirer »: nothing to put in
+    s = sav_de("", "Ajouter 4 g WHITE WIDOW V3.\nRetirer 4 g WHITE WIDOW V3.", deux)
+    assert s["ajouts"] == [] and s["retraits"] == {} and s["delta"] == 0 and len(s["lignes"]) == 2
+    # Jay's comment on a line of its own, a verb first and no grams: the band says it, no bag
+    s = sav_de("", "Ajouter 4 g WHITE WIDOW V3 \u2014 client fidele\najouter un mot pour son anniversaire.", deux)
+    assert [a["nom"] for a in s["ajouts"]] == ["WHITE WIDOW V3"] and s["delta"] == 1
+    assert s["lignes"] == ["Ajouter 4 g WHITE WIDOW V3", "ajouter un mot pour son anniversaire"]
+
+
+def test_jays_change_during_the_packing_asks_for_the_count_again_and_the_camera_never_closes_it(tmp_path):
+    from cbdoo.qrcam import bilan
+    site = {"453614": ""}
+    commandes = [dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), attendu=1, note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=Clock(),
+              notes_site=lambda e1s: dict(site))
+    p.charger()
+    p.relire_notes()
+    p.scan("A12")
+    p.coche(0)
+    assert p.compter(1)["commande"]["compte"]["fait"] is True
+    site["453614"] = "Retirer 6 g OLIVETTE AMNESIA ; ajouter 4 g WHITE WIDOW V3."
+    p.relire_notes()                                              # the minute's reading, the parcel open
+    e = p.etat()
+    assert e["flash"]["texte"] == "Jay a modifié cette commande : recomptez"
+    assert e["commande"]["compte"]["fait"] is False and e["commande"]["coches"] == [True, False]
+    e = p.camera(bilan(["453614-1/1"]))                           # the export's bag seen: never the count
+    assert e["commande"]["compte"]["fait"] is False
+    p.coche(1)
+    assert p.pedale(JPEG)["flash"]["texte"] == "Comptez les produits du bac d'abord !"
+    assert p.compter(1)["commande"]["compte"]["fait"] is True     # -1 +1
+    assert p.pedale(JPEG)["commande"]["photo"]
+
+    site["453614"] += " Ajouter 1 g GORILLA GLUE."                # once more, after the photo
+    p.relire_notes()
+    assert p.etat()["commande"]["photo"] is None                  # it shows no GORILLA GLUE: the tablet asks for one
+    p.coche(2)
+    assert p.valider()["flash"]["texte"] == "Comptez les produits du bac d'abord !"
+    p.compter(2)
+    assert p.valider()["flash"]["texte"] == "Reprenez la photo : Jay a modifié la commande"
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "vert" and p._photo_validee("453614")["fichier"] == "453614_2.jpg"
+
+
+def test_a_parcel_jay_changes_after_its_packing_gets_a_band_that_reopens_it(tmp_path):
+    """D7: the minute's reading reaches parcels already packed. Touching the band opens it in the
+    correction mode; the bag he added is ticked there, and the new photo clears the band."""
+    site = {"453614": ""}
+    published = []
+    commandes = [dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), attendu=1, note="", client="Marie Curie")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=Clock(),
+              publish=published.append, notes_site=lambda e1s: dict(site))
+    p.charger()
+    p.relire_notes()
+    p.scan("A12"); p.coche(0); p.compter(1); p.pedale(JPEG); p.valider()
+    assert p.etat()["bandes"] == [] and p._row("453614")["note_emballe"] == ""
+
+    site["453614"] = "Ajouter 4 g WHITE WIDOW V3."
+    assert p.relire_notes() == 1 and p.etat()["flash"] is None   # the green screen: the band says it
+    texte = "Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3"
+    assert published[-1]["bandes"] == [{"e1": "453614", "e4": "A12", "client": "Marie Curie", "e9": texte,
+                                        "sav": ["Ajouter 4 g WHITE WIDOW V3"]}]
+    assert p.corriger("999999")["mode"] == "vert"                 # no band, nothing opens
+    p.quitter()
+    e = p.corriger("453614")
+    assert e["mode"] == "correction" and e["commande"]["e9"].startswith("Jay a modifié la commande après l'emballage")
+    assert e["commande"]["coches"] == [True, False]
+    assert p.coche(0)["commande"]["coches"] == [True, False]      # the packed list stays read-only
+    assert p.pedale(JPEG)["flash"]["texte"] == "Validez les produits de la commande d'abord !"
+    p.coche(1)                                                    # his bag, now in the parcel
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "scan"
+    assert p.etat()["bandes"] == [] and p._row("453614")["e8"] is None   # back in Catherine's queue
+
+
+def test_a_correction_starts_with_no_count_gap_and_no_camera_of_another_packing(tmp_path):
+    """Review 2026-10-08 (the icon): touched on the green screen of a parcel counted wrong twice, Jay's
+    change on the parcel before it reopened with « Compté 4, attendu 3 » and its own packing's
+    « Caméra : 1 / 2 », in place of what to fix. A correction counts nothing and reads no QR."""
+    from cbdoo.qrcam import bilan
+    site = {"453614": "", "453700": ""}
+    commandes = [dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g"), ("SEED WEED", "10 g")]), attendu=2, note=""),
+                 dict(order("453700", "A20", [("AK-47", "20 g"), ("TROPICAL LEMON", "20 g"), ("GORILLA GLUE", "4 g")]),
+                      attendu=3, note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=Clock(),
+              notes_site=lambda e1s: {e: site[e] for e in e1s if e in site})
+    p.charger(); p.relire_notes()
+    p.scan("A12")
+    assert p.camera(bilan(["453614-1/2"]))["commande"]["camera"] == {"vus": [1], "n": 2}
+    p.coche(0); p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()
+    p.scan("A20")
+    for i in range(3):
+        p.coche(i)
+    p.compter(2)
+    assert p.compter(4)["commande"]["compte"]["ecart"] == {"compte": 4, "attendu": 3}
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "vert"
+    site["453614"] = "Ajouter 4 g WHITE WIDOW V3."
+    p.relire_notes()
+    e = p.corriger("453614")["commande"]                          # touched on the green screen
+    assert e["correction"] and e["photo"] is None
+    assert e["compte"]["ecart"] is None and e["camera"] is None
+
+
+def _jay(tmp_path, site, lignes, clock=None):
+    """A bench whose shop's notes are `site`, one order 453614 in A12, its notes read once."""
+    commandes = [dict(order("453614", "A12", lignes), attendu=len(lignes), note="", client="Marie Curie")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=clock or Clock(),
+              notes_site=lambda e1s: {e: site[e] for e in e1s if e in site})
+    p.charger()
+    p.relire_notes()
+    return p, commandes
+
+
+def test_a_photo_taken_before_jays_change_is_never_the_one_validated(tmp_path):
+    """Review 2026-10-08: « Valider » took the photo of before Jay's bag (and a rescan skipped the count),
+    so Catherine checked a photo that cannot show it. A photo keeps the note it was taken under: Jay
+    changing what goes in since hides it, a rescan counts again, « Valider » wants a new photo."""
+    site = {"453614": ""}
+    p, _ = _jay(tmp_path, site, [("OLIVETTE AMNESIA", "6 g")])
+    p.scan("A12"); p.coche(0); p.compter(1); p.pedale(JPEG)
+    p.quitter()                                                   # « Retour au scan », the photo taken
+    site["453614"] = "Ajouter 4 g WHITE WIDOW V3."
+    p.relire_notes()
+    e = p.scan("A12")["commande"]
+    assert e["compte"]["fait"] is False and e["photo"] is None    # count again; that photo shows no WHITE WIDOW
+    p.coche(1)
+    p.compter(2)
+    assert p.valider()["flash"]["texte"] == "Reprenez la photo : Jay a modifié la commande"
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "vert"
+
+    site["453614"] += " Ajouter 1 g GORILLA GLUE."               # once more, after the packing
+    p.relire_notes()
+    e = p.corriger("453614")
+    assert e["mode"] == "correction" and e["commande"]["photo"] is None
+    assert [(l["nom"], l["sav"]) for l in e["commande"]["lignes"]] == [
+        ("OLIVETTE AMNESIA", None), ("WHITE WIDOW V3", None), ("GORILLA GLUE", "ajout")]   # packed, then his
+    p.coche(2)
+    assert p.valider()["flash"]["texte"] == "Reprenez la photo : Jay a modifié la commande"
+    assert p.etat()["bandes"]                                     # the band stays until the new photo
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "scan" and p.etat()["bandes"] == []
+    assert p.controle_etat()["colis"]["photo_hd"] == "/photos/453614_3.jpg"   # Catherine gets the new one
+
+
+def test_a_correction_for_jays_change_lists_the_bags_to_take_out_and_to_put_in(tmp_path):
+    """Review 2026-10-08: after the packing Jay's pencil made his 4 g an 8 g (the band said +4 g, the list
+    an 8 g bag beside the 4 g: 12 g shipped) and removed a bag already in the parcel (« ne pas mettre »,
+    counted done, Valider at once). The correction lists the parcel against what it must hold now."""
+    site = {"453614": "Ajouter 4 g WHITE WIDOW V3."}
+    p, _ = _jay(tmp_path, site, [("SEED WEED", "10 g"), ("SEED WEED", "10 g")])
+    p.scan("A12")
+    for i in range(3):
+        p.coche(i)
+    p.compter(3); p.pedale(JPEG); p.valider()
+    site["453614"] = "Ajouter 8 g WHITE WIDOW V3. Retirer 10 g SEED WEED."
+    p.relire_notes()
+    e = p.corriger("453614")["commande"]
+    assert [(l["nom"], l["var"], l["sav"]) for l in e["lignes"]] == [
+        ("SEED WEED", "10 g", "sortir"), ("SEED WEED", "10 g", None),
+        ("WHITE WIDOW V3", "4 g", "sortir"), ("WHITE WIDOW V3", "8 g", "ajout")]
+    assert e["coches"] == [False, True, False, False] and e["lignes"][3]["imprimable"]   # nothing done by itself
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "correction"                    # the bags first
+    for i in (0, 2, 3):
+        p.coche(i)
+    assert p.etat()["commande"]["coches"] == [True, True, True, True]
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "scan"
+    c = p.controle_etat()["colis"]                                # what the new photo shows
+    assert [(l["nom"], l["var"]) for l in c["lignes"]] == [("SEED WEED", "10 g"), ("WHITE WIDOW V3", "8 g")]
+    assert json.loads(p._row("453614")["sav_coches"]) == {"WHITEWIDOWV3|4 g|0|0": ["WHITE WIDOW V3", "4 g", False]}
+
+
+def test_catherines_error_and_jays_change_on_one_order_are_one_band(tmp_path):
+    """Review 2026-10-08: two whole bands for one order pushed « Valider la photo » off the screen."""
+    site = {"453614": ""}
+    p, _ = _jay(tmp_path, site, [("OLIVETTE AMNESIA", "6 g")])
+    p.scan("A12"); p.coche(0); p.compter(1); p.pedale(JPEG); p.valider()
+    p.ctrl_erreur(); p.ctrl_note("photo floue"); p.ctrl_repondre(ERREUR)
+    site["453614"] = "Ajouter 4 g WHITE WIDOW V3."
+    p.relire_notes()
+    jay = "Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3"
+    assert p.etat()["bandes"] == [{"e1": "453614", "e4": "A12", "client": "Marie Curie",
+                                   "e9": f"ce n'est pas la commande 453614 : photo floue ; {jay}"}]
+    e = p.corriger("453614")
+    assert len(e["bandes"]) == 1 and e["commande"]["e9"] == f"ce n'est pas la commande 453614 : photo floue ; {jay}"
+
+
+def test_yesterdays_shipped_parcel_gets_no_band_from_jays_after_sales_note(tmp_path):
+    """Review 2026-10-08: the sheet's paste of yesterday, read before the morning's, puts yesterday's
+    shipped parcels in today's lot; Jay's after-sales note on one gave it a band, and reopening it erased
+    Catherine's OK. Only parcels packed today are read and banded."""
+    clock, site, lus = Clock(), {"453614": ""}, []
+    sheet = {"orders": [dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), attendu=1, note="")]}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: sheet["orders"], now=clock,
+              notes_site=lambda e1s: lus.append(list(e1s)) or dict(site))
+    p.charger(); p.relire_notes()
+    p.scan("A12"); p.coche(0); p.compter(1); p.pedale(JPEG); p.valider()
+    for _ in range(4):
+        p.ctrl_cocher()
+    p.ctrl_repondre(OK)
+    clock.t += DAY                                                # the next morning, yesterday's paste still there
+    p2 = Poste(p.conn, tmp_path / "photos", source=lambda: sheet["orders"], now=clock,
+               notes_site=lambda e1s: lus.append(list(e1s)) or dict(site))
+    p2.charger()
+    sheet["orders"] = [dict(order("454100", "A11", [("BIG BUDDHA", "2 g")]), attendu=1, note="")]
+    p2.charger()
+    site.update({"453614": "Retirer 6 g OLIVETTE AMNESIA.", "454100": ""})
+    p2.relire_notes()
+    assert lus[-1] == ["454100"] and p2.etat()["bandes"] == []
+    assert p2.corriger("453614")["mode"] == "scan" and p2._row("453614")["e8"] == OK
+
+
+def test_a_new_paste_keeps_an_open_parcel_whose_only_ticks_are_jays_bags(tmp_path):
+    """Review 2026-10-08: the packer ticked Jay's bag first, a new paste reusing the bin closed the
+    parcel and dropped the order from the day."""
+    clock = Clock()
+    p, commandes = _jay(tmp_path, {"453614": "Ajouter 4 g WHITE WIDOW V3."}, [("OLIVETTE AMNESIA", "6 g")], clock)
+    p.scan("A12")
+    assert p.coche(1)["commande"]["coches"] == [False, True]
+    commandes[:] = [dict(order("457347", "A12", [("BIG BUDDHA", "2 g")]), attendu=1, note="")]
+    clock.t += 60
+    e = p.charger()
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "453614" and p._row("453614")["lot"] != 0
+
+
+def test_the_notes_are_read_again_every_minute_and_a_failing_shop_waits_for_the_next(tmp_path):
+    naps, appels = [], []
+
+    def lire(e1s):
+        appels.append(list(e1s))
+        if len(appels) == 1:
+            raise OSError("site lent")
+        return {"453614": "Ajouter 4 g WHITE WIDOW V3."}
+
+    def dormir(s):
+        naps.append(s)
+        if len(naps) == 2:
+            raise StopIteration
+
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(), notes_site=lire,
+              source=lambda: [dict(order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), attendu=1, note="")])
+    p.charger()
+    with pytest.raises(StopIteration):
+        p.suivre_notes(dormir)
+    assert naps == [60.0, 60.0] and appels == [["453614"], ["453614"]]   # one batched call a minute
+    assert p._row("453614")["note_site"] == "Ajouter 4 g WHITE WIDOW V3."
+
+
+def test_the_tablet_prints_the_sticker_of_a_bag_jay_added(tmp_path, monkeypatch):
+    """D5: « Imprimer l'étiquette » on an added line prints through « Imprimer une étiquette produit »'s
+    own code: the base's batch, the bin, the order on the sticker, the line in etiquettes_a_la_main.csv."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api, zpl
+
+    class Base:
+        titles = [button.PRODUCT_DB_TAB]
+
+        def get(self, tab, cells):
+            return [["4475", "1", "Fleur", "CBD", "WeNeed | DRIZZLE IN DAM", ""]]
+
+    cfg = {"etiquettes_dir": str(tmp_path / "out"), "etiquettes_imprimante": f"file:{tmp_path / 'z.zpl'}",
+           "etiquettes_dpi": 203}
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, cfg, Base(), True))
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    imprimees = []
+    monkeypatch.setattr(zpl, "build_etiquettes_sachets", lambda e, *a: imprimees.extend(e) or "^XA^XZ")
+    site = {"458488": "Ajouter 4g Drizzle In Dam ; ajouter 2 g BUBBLE GUM ; ajouter Grinder. "
+                      "Ajouter KDO1: Lifter USA; Ajouter KDO1: 2g Drizzle In Dam;"}
+    api.poste = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos", notes_site=lambda e1s: dict(site),
+                      source=lambda: [dict(order("458488", "B12", [("SEED WEED", "10 g")]), attendu=1, note="")])
+    api.poste.charger()
+    api.poste.relire_notes()
+    try:
+        with TestClient(api.app) as c:
+            assert [l["imprimable"] for l in c.post("/poste/scan", json={"code": "B12"}).json()["commande"]["lignes"]] \
+                == [False, True, True, False, True]                # the grinder is a comment, the band's only
+            e = c.post("/poste/sav/etiquette/1").json()
+            assert e["flash"]["texte"] == "Étiquette imprimée : Drizzle In Dam 4 g" and e["flash"]["info"]
+            assert imprimees == [{"bac": "B12", "nom": "WeNeed | DRIZZLE IN DAM", "batch": "4475",
+                                  "categorie": button.type_label("Fleur", "CBD"), "poids": "4", "ddm": "",
+                                  "commande": "458488"}]
+            # a second tap (the tablet gave up at 30 s, the first was on its way): nothing more prints
+            assert "déjà envoyée" in c.post("/poste/sav/etiquette/1").json()["flash"]["texte"]
+            for _ in range(2):                                     # a failed one can be tried again at once
+                assert "à faire à la main" in c.post("/poste/sav/etiquette/2").json()["flash"]["texte"]   # not in the base
+            assert "sans grammage" in c.post("/poste/sav/etiquette/3").json()["flash"]["texte"]
+            c.post("/poste/sav/etiquette/4")                       # a team gift: its sticker says CADEAU
+            assert imprimees[-1]["bac"] == "B12🎁" and zpl._champ("bac", imprimees[-1]["bac"]) == "CADEAU B12"
+            assert c.post("/poste/sav/etiquette/0").status_code == 409     # the export's own line: its sticker exists
+    finally:
+        api.poste = None
+    assert len(imprimees) == 2
+    journal = (tmp_path / "out" / "etiquettes_a_la_main.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert journal[1].endswith(";458488;B12;WeNeed | DRIZZLE IN DAM;4;4475;1")
 
 
 def test_the_zebra_prints_one_label_per_bag(tmp_path, monkeypatch):

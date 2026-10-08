@@ -13,6 +13,8 @@
  *     a new parcel), and a camera only slow to start is kept, never next to the other one;
  *   - a second bench window runs nothing and says so; the one bench window keeps reading QRs
  *     while hidden (the laptop's screen asleep), at 1 frame/s instead of 4.
+ * And Jay's changes after the export (2026-10-08): his added bags to tick and print, his removed ones
+ * not to tick, his bands short over an open parcel.
  *
  *   node software/tests/test_poste_page.js [path/to/poste.html]
  */
@@ -32,12 +34,24 @@ const JAMAIS = Symbol('jamais');   // a fake answer that never comes
 const etat = (commande) => ({mode: commande ? 'ouverte' : 'attente', commande: commande || null,
   compteur: {fait: 0, total: 3, transporteurs: {}}, chargement: {erreur: null},
   journal: {attente: 0, erreur: null}, bandes: [], bascule: null, flash: null});
+const ligne = (nom, v, extra) => Object.assign({nom, var: v, cadeau: false, sav: null, texte: null, imprimable: false}, extra);
 const colis = (extra) => Object.assign({e1: '453615', e2: 'Colissimo', e4: 'B23',
-  lignes: [{nom: 'Amnesia', var: '5g'}], coches: [false], compte: {fait: false, ecart: null},
+  lignes: [ligne('Amnesia', '5g')], coches: [false], compte: {fait: false, ecart: null},
   photo: null, photo_hd: null, photo_etiquette: null, photo_etiquette_hd: null,
-  etiquette_attendue: false, etiquette_manque: false, etiquette: null, correction: false,
-  termine: false, sav: null, note: '', camera: null}, extra);
+  etiquette_attendue: false, etiquette_manque: false, etiquette: null, correction: false, e9: null,
+  termine: false, sav: null, sav_lu: null, note: '', camera: null}, extra);
 const PRET = {coches: [true], compte: {fait: true, ecart: null}};   // ticked and counted: the pedal is next
+// Jay changed the order after the export (2026-10-08): one bag removed, two added (one with grams,
+// so its sticker can print), his comment after the CRM's dash in the shop's note
+const JAY = {
+  lignes: [ligne('SEED WEED', '10 g', {sav: 'retrait', texte: 'Retirer 10 g SEED WEED'}), ligne('SEED WEED', '10 g'),
+           ligne('White Widow V3', '4 g', {sav: 'ajout', texte: 'Ajouter 4 g White Widow V3', imprimable: true}),
+           ligne('Grinder', '', {sav: 'ajout', texte: 'ajouter Grinder'})],
+  coches: [true, false, true, false],   // a removed line comes ticked: nothing to put in
+  note: 'Ajouter 4 g White Widow V3. Retirer 10 g SEED WEED ; ajouter Grinder. \u2014 pas de feuilles',
+  sav: {lignes: ['Ajouter 4 g White Widow V3', 'Retirer 10 g SEED WEED', 'ajouter Grinder'], delta: 1},
+  sav_lu: true,
+};
 
 // -- a tiny DOM: nodes and text, nothing rendered --------------------------------------------
 class Noeud {
@@ -213,7 +227,7 @@ function getUserMedia(nav, f, c) {
 }
 
 function fenetre(nav, {appareils = false, locks = true, imageCapture = true, stockage = {}, etat: e0 = etat(null)}) {
-  const f = {nav, appareils, sockets: [], appels: [], images: [], ecouteurs: {}, routes: {}, recharges: 0,
+  const f = {nav, appareils, sockets: [], appels: [], images: [], zooms: [], ecouteurs: {}, routes: {}, recharges: 0,
              ferme: false, etat: e0, workerBlob: null};
   const ids = {screen: new Noeud('div'), cam: video(), cam2: video(),
                'pedale-test': Object.assign(new Noeud('button'), {hidden: true})};
@@ -286,7 +300,7 @@ function fenetre(nav, {appareils = false, locks = true, imageCapture = true, sto
     URL: {createObjectURL: (b) => { f.workerBlob = b; return 'blob:reducteur'; }},
     Image: class { constructor() { f.images.push(this); } },
     createImageBitmap: () => Promise.resolve({width: 4000, height: 3000, close() {}}),
-    zoomPhoto: Object.assign(() => {}, {garder() {}}),
+    zoomPhoto: Object.assign((url) => { f.zooms.push(url); }, {garder() {}}),   // f.zooms: the photos opened full screen
     innerWidth: 1024, innerHeight: 768,
     addEventListener: (t, h) => { (f.ecouteurs[t] = f.ecouteurs[t] || []).push(h); },
     removeEventListener() {},
@@ -832,8 +846,10 @@ test('« Nombre de produit ? » goes back to the ticked list and forth; « Valid
   sain(nav);
 });
 
-// 2026-10-08, Lukas's video: two of Catherine's bands pushed « Valider la photo » under the bottom row
-test('a parcel open: the other orders\' red bands are one short line; the scan screen keeps them whole and touchable', async () => {
+// 2026-10-08, Lukas: the full red bands took the screen (his video: « Valider la photo » pushed under
+// the bottom row). One icon top right with their number; a touch shows the list, without « bac » and
+// « commande »; touched between two parcels a line reopens its parcel
+test('Catherine\'s errors: one icon top right with their number, the list on a touch, a line reopens its parcel only between two parcels', async () => {
   const nav = navigateur();
   const bandes = [{e1: '458620', e4: 'B31', client: 'Anthony LE GOFF', e9: 'Missing 1g WeNeed'},
                   {e1: '458632', e4: 'C07', client: 'Nuno Oliveira', e9: 'Photo not clearly visible'}];
@@ -843,14 +859,319 @@ test('a parcel open: the other orders\' red bands are one short line; the scan s
   f.sockets[0].ouvrir();
   await nav.avancer(100);
   const ecran = f.el('#screen'), les = (cls) => ecran.tous((n) => n.className.split(' ').includes(cls));
-  assert.strictEqual(les('bande').length, 1, 'one line for the other orders');
-  assert.ok(les('courte').length === 1 && /2 colis à corriger.*B31 \(458620\), C07 \(458632\)/.test(les('courte')[0].textContent));
-  assert.strictEqual(les('pb').length, 0, 'their notes wait for the scan screen');
+  const clic = (n) => ecran.ecouteurs.click.forEach((h) => h({target: n}));
+  const icone = () => les('alertes')[0];
+  assert.strictEqual(les('bande').length, 0, 'no red band over the parcel');
+  assert.ok(icone() && icone().textContent.includes('⚠ 2') && icone().tagName === 'BUTTON', 'one icon, the number');
+  assert.ok(ecran.enfants[ecran.enfants.length - 1] === icone(), 'drawn over the screen, after it');
+  assert.ok(ecran.className.split(' ').includes('alertes-on'), 'the top line keeps clear of it');
+  assert.strictEqual(les('a-corriger').length, 0, 'the list waits for a touch');
+  assert.ok(!f.texte().includes('Missing 1g WeNeed'));
+  clic(icone());
+  await nav.avancer(100);
+  const lignes = les('a-corriger');
+  assert.strictEqual(lignes.length, 2);
+  assert.ok(lignes[0].textContent.startsWith('ERREUR · B31 · Anthony LE GOFF · 458620') && lignes[0].textContent.includes('Missing 1g WeNeed'));
+  assert.ok(!/BAC|commande/.test(lignes.map((l) => l.textContent).join(' ')), 'without « bac » and « commande »');
+  assert.ok(f.texte().includes('Terminez le colis en cours') && !lignes.some((l) => l.className.includes('touchable')),
+    'a parcel open: the list only reads');
+  clic(lignes[0].enfants.find((x) => x.className === 'pb'));
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/corriger/').length, 0, 'nothing reopens over an open parcel');
+  clic(les('valider')[0]);   // a touch beside the open list only closes it
+  await nav.avancer(100);
+  assert.strictEqual(les('a-corriger').length, 0, 'closed');
+  assert.strictEqual(f.appelsVers('/poste/valider').length, 0, 'and does nothing else');
   f.pousser(Object.assign(etat(null), {bandes}));   // back to the scan screen
   await nav.avancer(100);
-  assert.strictEqual(les('touchable').length, 2, 'each band whole, touchable to correct');
-  assert.strictEqual(les('pb').length, 2);
+  clic(icone());
+  await nav.avancer(100);
+  assert.strictEqual(les('touchable').length, 2, 'between two parcels each line reopens its parcel');
+  clic(les('touchable')[1].enfants.find((x) => x.className === 'pb'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/corriger/').map((a) => a.url), ['/poste/corriger/458632']);
+  assert.strictEqual(les('a-corriger').length, 0, 'the list closes with it');
+  clic(icone());
+  await nav.avancer(100);
+  clic(icone());   // the icon closes it too
+  await nav.avancer(100);
+  assert.strictEqual(les('a-corriger').length, 0);
+  clic(icone());
+  await nav.avancer(100);
+  f.pousser(etat(colis()));   // another screen: the list closes by itself
+  await nav.avancer(100);
+  assert.strictEqual(les('a-corriger').length, 0, 'another screen: the list closed');
+  f.pousser(etat(null));   // nothing left to correct: no icon
+  await nav.avancer(100);
+  assert.ok(!icone() && !ecran.className.split(' ').includes('alertes-on'));
   sain(nav);
+});
+
+// -- Jay's changes after the export (2026-10-08) ----------------------------------------------
+const ecranDe = (f) => {
+  const ecran = f.el('#screen');
+  const les = (cls) => ecran.tous((n) => n.className.split(/\s+/).includes(cls));
+  const clic = (n) => ecran.ecouteurs.click.forEach((h) => h({target: n}));
+  return {ecran, les, clic};
+};
+const ouvrirEnLigne = async (nav, e) => {   // a tablet with its line open: the footer says no « hors ligne »
+  const f = nav.ouvrir({etat: e});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  return f;
+};
+
+test('Jay\'s changes on the list: an added bag is a line to tick « ajouté par Jay », a removed one « retiré par Jay : ne pas mettre », its box off, never crossed out', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis(JAY)));
+  const {les, clic} = ecranDe(f);
+  const lignes = les('ligne'), cases = les('case');
+  assert.strictEqual(lignes.length, 4);
+  const [retire, , ajoute, grinder] = lignes;
+  assert.ok(retire.className.includes('retrait') && !retire.className.split(' ').includes('ok'), 'removed: not drawn as ticked');
+  assert.ok(retire.textContent.includes('retiré par Jay : ne pas mettre') && cases[0].disabled && cases[0].textContent.trim() === '');
+  assert.ok(ajoute.className.split(' ').includes('ok') && ajoute.textContent.includes('ajouté par Jay') && !cases[2].disabled);
+  assert.ok(grinder.textContent.includes('ajouté par Jay') && !cases[3].disabled);
+  assert.ok(!lignes[1].textContent.includes('par Jay'), 'the export\'s own line is plain');
+  assert.ok(f.texte().includes('2 produit(s) à valider'), 'the removed line counts as done');
+  clic(cases[0]);
+  clic(cases[3]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/coche/').map((a) => a.url), ['/poste/coche/3'], 'only the added line ticks');
+  // the band: Jay's words, short (never Catherine's 30 px, « Valider » stays in view); the shop's note
+  const [bande] = les('jay').filter((n) => n.className.split(' ').includes('bande'));
+  assert.ok(bande && bande.textContent.includes(
+    "Jay a modifié cette commande après l'export : Ajouter 4 g White Widow V3 ; Retirer 10 g SEED WEED ; ajouter Grinder"));
+  assert.ok(!f.texte().includes("SAV après l'export"), 'the old wording is gone');
+  assert.ok(les('notecmd')[0].textContent.includes('\u2014 pas de feuilles'), 'Jay\'s comment shows in the note box');
+  f.pousser(etat(colis(Object.assign({}, JAY, {coches: [true, true, true, true]}))));   // his bags ticked too
+  await nav.avancer(100);
+  assert.strictEqual(les('grille-compte').length, 1, 'every line done: the count comes');
+  sain(nav);
+});
+
+test('« Imprimer l\'étiquette » on a bag Jay added: one call with its line, a second tap while it prints prints nothing, the answer is said', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis(JAY)));
+  const {les, clic} = ecranDe(f);
+  let n = 0;
+  const imprimee = Object.assign(etat(colis(JAY)), {flash: {texte: 'Étiquette imprimée : White Widow V3 4 g', ms: 8000, info: true}});
+  f.routes['/poste/sav/etiquette/'] = () => (n++ === 0 ? JAMAIS : {status: 200, body: imprimee});
+  const boutons = () => les('imprimer');
+  assert.strictEqual(boutons().length, 1, 'only the added bag with grams has the button');
+  assert.ok(les('ligne')[2].tous((x) => x === boutons()[0]).length === 1, 'on its own line');
+  clic(boutons()[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/sav/etiquette/').map((a) => a.url), ['/poste/sav/etiquette/2']);
+  assert.ok(boutons()[0].disabled && boutons()[0].textContent.includes('Impression'), 'said while it prints');
+  clic(boutons()[0]);
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/sav/etiquette/').length, 1, 'a second tap prints nothing');
+  await nav.avancer(30500);   // the station never answered: given up, the button back, but the sticker
+  // may still be on its way: never « recommencez » (two stickers, 2026-10-08)
+  assert.ok(f.texte().includes("Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer"));
+  assert.ok(!f.texte().includes('recommencez'));
+  assert.ok(!boutons()[0].disabled && boutons()[0].textContent.includes("Imprimer l'étiquette"));
+  clic(boutons()[0]);
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/sav/etiquette/').length, 2);
+  assert.ok(f.texte().includes('Étiquette imprimée : White Widow V3 4 g') && les('bandeau')[0].className.includes('orange'),
+    'the answer, not in red');
+  sain(nav);
+});
+
+test('a parcel Jay changed after its packing: « SAV » in the icon\'s list after Catherine\'s, it reopens the parcel; over an open parcel only the icon', async () => {
+  const nav = navigateur();
+  const cath = {e1: '458620', e4: 'B31', client: 'Anthony LE GOFF', e9: 'Missing 1g WeNeed'};
+  const jay = {e1: '458600', e4: 'B11', client: 'Jean Dupont', sav: ['Cadeau : 2g Lifter USA'],
+               e9: "Jay a modifié la commande après l'emballage : Cadeau : 2g Lifter USA"};
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {bandes: [cath, jay]}));
+  const {les, clic} = ecranDe(f);
+  assert.ok(les('alertes')[0].textContent.includes('⚠ 2'), 'one icon for both');
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  const [, b] = les('touchable');
+  assert.strictEqual(les('touchable').length, 2, 'ordered like Catherine\'s, after hers');
+  assert.ok(b.textContent.startsWith('SAV · B11 · Jean Dupont · 458600') && b.textContent.includes(jay.e9));
+  clic(b.enfants.find((x) => x.className === 'pb'));   // a touch anywhere on it
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/corriger/').map((a) => a.url), ['/poste/corriger/458600'], 'it reopens the parcel');
+  f.pousser(Object.assign(etat(colis()), {bandes: [cath, jay]}));
+  await nav.avancer(100);
+  assert.ok(les('bande').length === 0 && les('alertes')[0].textContent.includes('⚠ 2'), 'a parcel open: only the icon');
+  // a retake of that very parcel (the pedal on the green screen): its export band says it, once, short
+  f.pousser(Object.assign(etat(colis({e1: '458600', e4: 'B11', termine: true, sav: {lignes: jay.sav, delta: 1}})), {bandes: [jay]}));
+  await nav.avancer(100);
+  assert.ok(les('bande').length === 1 && les('jay').length === 1, 'his export band, never a second one');
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  assert.ok(les('a-corriger')[0].textContent.includes('458600 (en cours)'), 'the open one is said in the list');
+  sain(nav);
+});
+
+test('correction of a parcel Jay changed: only his bag ticks and prints, what changed is in the header, the export band is not drawn twice', async () => {
+  const nav = navigateur();
+  const e9 = "Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3";
+  const c = colis({correction: true, termine: true, e9: "Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3",
+    lignes: [ligne('OLIVETTE AMNESIA', '6 g'), ligne('WHITE WIDOW V3', '4 g', {sav: 'ajout', texte: 'Ajouter 4 g WHITE WIDOW V3', imprimable: true})],
+    coches: [true, false], compte: {fait: true, ecart: null}, photo: '/photos/1.apercu.jpg', sav_lu: true,
+    sav: {lignes: ['Ajouter 4 g WHITE WIDOW V3'], delta: 1}});
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(c), {mode: 'correction',
+    bandes: [{e1: '453615', e4: 'B23', client: 'Marie Curie', sav: ['Ajouter 4 g WHITE WIDOW V3'], e9}]}));
+  const {les, clic} = ecranDe(f);
+  const cases = les('case');
+  assert.ok(cases[0].disabled && !cases[1].disabled, 'the packed list read-only, his bag to tick');
+  assert.strictEqual(les('imprimer').length, 1);
+  assert.strictEqual(les('bande').length, 0, 'no band: the icon, and what to fix in the header');
+  assert.ok(les('alertes')[0].textContent.includes('⚠ 1'));
+  assert.ok(les('bandeau')[0].textContent.includes(e9));
+  assert.ok(f.texte().includes('1 produit(s) à valider'));
+  assert.ok(les('valider')[0].disabled, '« Valider » waits for his bag');
+  clic(cases[0]);
+  clic(cases[1]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/coche/').map((a) => a.url), ['/poste/coche/1']);
+  // every bag in, the photo on screen (Lukas's photo, 2026-10-08): what to fix still says why
+  f.pousser(Object.assign(etat(Object.assign({}, c, {coches: [true, true]})), {mode: 'correction'}));
+  await nav.avancer(100);
+  assert.ok(les('bandeau')[0].textContent.includes('Vérifiez la photo, puis validez') &&
+    les('bandeau')[0].textContent.includes(e9));
+  sain(nav);
+});
+
+test('a bag of Jay\'s to take out: « à sortir du colis » in correction, « du bac » on the open parcel, its box live; the icon and its list never push « Valider » down', async () => {
+  const nav = navigateur();
+  const c = colis({correction: true, termine: true, compte: {fait: true, ecart: null}, sav_lu: true,
+    e9: "Jay a modifié la commande après l'emballage : Retirer 10 g SEED WEED",
+    lignes: [ligne('SEED WEED', '10 g', {sav: 'sortir'}), ligne('SEED WEED', '10 g')], coches: [false, true]});
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(c), {mode: 'correction'}));
+  const {les, clic} = ecranDe(f);
+  const [sortir] = les('ligne'), cases = les('case');
+  assert.ok(sortir.textContent.includes('retiré par Jay : à sortir du colis') && !sortir.textContent.includes('ne pas mettre'));
+  assert.ok(!cases[0].disabled && cases[1].disabled, 'his bag to take out is ticked once out, the packed one read-only');
+  assert.ok(f.texte().includes('1 produit(s) à valider'), 'not done until it is out');
+  clic(cases[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/coche/').map((a) => a.url), ['/poste/coche/0']);
+  f.pousser(etat(colis({lignes: [ligne('Amnesia', '5g'), ligne('WHITE WIDOW V3', '4 g', {sav: 'sortir'})], coches: [true, false]})));
+  await nav.avancer(100);
+  assert.ok(les('ligne')[1].textContent.includes('retiré par Jay : à sortir du bac') && !les('case')[1].disabled);
+  const css = fs.readFileSync(PAGE, 'utf8');
+  assert.ok(/\.alertes \{[^}]*position:absolute/.test(css) && /\.liste-alertes \{[^}]*position:absolute[^}]*overflow:auto/.test(css),
+    'the icon and its list are over the screen: they never push « Valider » down');
+  sain(nav);
+});
+
+// -- the icon's review (2026-10-08) -----------------------------------------------------------
+const huit = Array.from({length: 8}, (_, i) => ({e1: '45862' + i, e4: 'B3' + i, client: 'Client ' + i, e9: 'Missing 1g WeNeed'}));
+
+test('an open parcel: the bin line first, Jay\'s band and the note under it at full width, with or without the icon', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(colis(JAY)), {bandes: huit.slice(0, 1)}));
+  const {ecran} = ecranDe(f);
+  const ordre = () => ecran.enfants.slice(0, 3).map((n) => n.className);
+  // the bin line is 80-90 px tall with nothing on its right: the icon (y 10-66) never sits on the band
+  // or the note, and the 150 px clearance never narrows their lines
+  assert.deepStrictEqual(ordre(), ['sous', 'bande jay', 'notecmd']);
+  f.pousser(Object.assign(etat(colis(Object.assign({}, JAY, {sav: null}))), {bandes: huit.slice(0, 1)}));   // the note alone
+  await nav.avancer(100);
+  assert.deepStrictEqual(ordre().slice(0, 2), ['sous', 'notecmd']);
+  f.pousser(Object.assign(etat(colis(JAY)), {bandes: huit.slice(0, 1), bascule: 'B24'}));   // « Passer au bac ? »
+  await nav.avancer(100);
+  assert.deepStrictEqual(ordre(), ['bandeau orange', 'bande jay', 'notecmd']);
+  f.pousser(etat(colis(JAY)));   // nothing to correct: the same order, nothing jumps
+  await nav.avancer(100);
+  assert.deepStrictEqual(ordre(), ['sous', 'bande jay', 'notecmd']);
+  sain(nav);
+});
+
+test('the laptop: the icon and its list move left of « Pédale (test) », which sits over that corner', async () => {
+  const nav = navigateur();
+  const e = Object.assign(etat(null), {bandes: huit.slice(0, 2)});
+  const portable = nav.ouvrir({appareils: true, etat: e});
+  await nav.avancer(1000);
+  portable.sockets[0].ouvrir();
+  await nav.avancer(100);
+  assert.ok(!portable.el('#pedale-test').hidden, 'the test pedal is shown');
+  assert.deepStrictEqual(portable.el('#screen').className.split(' ').sort(), ['alertes-on', 'appareils', 'screen']);
+  const tablette = await ouvrirEnLigne(nav, e);
+  assert.deepStrictEqual(tablette.el('#screen').className.split(' ').sort(), ['alertes-on', 'screen'], 'the tablet keeps its corner');
+  const css = fs.readFileSync(PAGE, 'utf8');
+  // « Pédale (test) »: fixed, 10 px from the right, ~110 px wide (viewport px): the icon's right edge at
+  // 180 screen px clears it down to a scale of 0.66
+  assert.ok(/\.test \{[^}]*position:fixed; top:8px; right:10px/.test(css), 'the test pedal where this check assumes it');
+  assert.ok(/\.screen\.appareils \.alertes, \.screen\.appareils \.liste-alertes \{ right:180px; \}/.test(css));
+  assert.ok(/\.screen\.appareils\.alertes-on > :first-child:not\(\.ecran-vert\) \{ padding-right:320px; \}/.test(css));
+  sain(nav);
+});
+
+test('a correction says what to fix, never the parcel before it: no count gap in red, no camera count', async () => {
+  const nav = navigateur();
+  const e9 = "Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3";
+  // what the station sent before its fix: the gap of the parcel validated before, its own packing's QRs
+  const c = colis({correction: true, termine: true, e9, sav_lu: true, camera: {vus: [1], n: 1},
+    compte: {fait: true, ecart: {compte: 4, attendu: 3}},
+    lignes: [ligne('OLIVETTE AMNESIA', '6 g'), ligne('WHITE WIDOW V3', '4 g', {sav: 'ajout', imprimable: true})],
+    coches: [true, false]});
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(c), {mode: 'correction'}));
+  const {les} = ecranDe(f);
+  const tete = () => les('bandeau')[0];
+  assert.ok(tete().textContent.includes('1 produit(s) à valider') && tete().textContent.includes(e9), tete().textContent);
+  assert.ok(!f.texte().includes('Compté 4') && !f.texte().includes('Caméra'));
+  assert.ok(!tete().className.includes('rouge'));
+  f.pousser(Object.assign(etat(Object.assign({}, c, {coches: [true, true]})), {mode: 'correction'}));   // his bag in, no photo yet
+  await nav.avancer(100);
+  assert.ok(tete().textContent.includes('Correction : prenez une nouvelle photo') && tete().textContent.includes(e9));
+  assert.ok(!f.texte().includes('Compté 4') && !tete().className.includes('rouge'));
+  // the open parcel's own gap is still said, in red
+  f.pousser(etat(colis({compte: {fait: true, ecart: {compte: 4, attendu: 3}}, coches: [true]})));
+  await nav.avancer(100);
+  assert.ok(tete().textContent.includes('Compté 4, attendu 3') && tete().className.includes('rouge'));
+  sain(nav);
+});
+
+test('the open list keeps its place on a redraw; a touch on the photo with the list open only closes it', async () => {
+  const nav = navigateur();
+  const scan = (a) => Object.assign(etat(null), {bandes: huit, chargement: {erreur: null, a}});
+  const f = await ouvrirEnLigne(nav, scan('14:04'));
+  const {les, clic} = ecranDe(f);
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  const liste = les('liste-alertes')[0];
+  liste.scrollTop = 400;   // down to the 7th line
+  f.pousser(scan('14:05'));   // the sheet read again: a redraw
+  await nav.avancer(100);
+  assert.notStrictEqual(les('liste-alertes')[0], liste, 'redrawn');
+  assert.strictEqual(les('liste-alertes')[0].scrollTop, 400, 'where he scrolled');
+  clic(les('alertes')[0]);   // closed, opened again: from the top
+  await nav.avancer(100);
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('liste-alertes')[0].scrollTop, 0);
+  // a parcel with its photo, the list open: a touch on the photo closes the list, nothing else
+  f.pousser(Object.assign(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg', photo_hd: '/photos/1.jpg'}))),
+    {bandes: huit.slice(0, 2)}));
+  await nav.avancer(100);
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('liste-alertes').length, 1);
+  clic(les('photo')[0].enfants[0]);   // its picture
+  await nav.avancer(100);
+  assert.strictEqual(les('liste-alertes').length, 0, 'the list closed');
+  assert.deepStrictEqual(f.zooms, [], 'and the photo did not open');
+  clic(les('photo')[0].enfants[0]);
+  assert.deepStrictEqual(f.zooms, ['/photos/1.apercu.jpg'], 'the list closed, the photo opens');
+  sain(nav);
+});
+
+test('the shop\'s note not read yet: a quiet word in the footer, never on a bench with no shop', async () => {
+  for (const [lu, dit] of [[false, true], [true, false], [null, false]]) {
+    const nav = navigateur();
+    const f = await ouvrirEnLigne(nav, etat(colis({sav_lu: lu})));
+    assert.strictEqual(f.texte().includes('Note SAV non vérifiée sur le site'), dit, 'sav_lu ' + lu);
+    sain(nav);
+  }
 });
 
 (async () => {

@@ -590,9 +590,11 @@ def _poste() -> Poste:
                           etiquette=labels.zpl_for if labels is not None else None,
                           imprimer=lambda z: line.printer(z),  # the devices page's printer
                           journal=journal,
-                          note_site=_note_site())
+                          note_site=_note_site(), notes_site=_notes_site())
             if poste.source is not None:
                 threading.Thread(target=poste.suivre, daemon=True).start()
+            if poste.notes_site is not None:   # Jay's notes written after the export, every minute
+                threading.Thread(target=poste.suivre_notes, daemon=True).start()
             if journal is not None:
                 threading.Thread(target=journal.run, daemon=True).start()
             # the 18h recap to Lukasz (D col 33): Slack when "recap_slack" is set, else a file
@@ -733,6 +735,14 @@ def poste_etiquette():
 def poste_corriger(e1: str):
     """The packer touches a red band: the parcel reopens for a new photo."""
     return _poste().corriger(e1)
+
+
+@app.post("/poste/sav/etiquette/{i}")
+def poste_sav_etiquette(i: int):
+    """« Imprimer l'étiquette » on line i of the open parcel, a bag Jay added after the export: one
+    sticker on the doypack Zebra, as « Imprimer une étiquette produit » prints it. The tablet's state
+    back, the result said in its flash."""
+    return _poste().imprimer_sav(i, lambda nom, g, bac, commande: _imprimer_unique(nom, g, 1, bac, commande))
 
 
 # -- Étiquettes du jour: the label button, one click on the laptop (label_button/button.py)
@@ -977,6 +987,10 @@ def etiquettes_export():
     deja_liste = [{"commande": o, "quand": _quand_court(memo["commandes"].get(o, "")),
                    "bac": bac_de.get(o, ""), "ecartee": o in ecartees} for o in sorted(toutes - a_preparer)]
     quand = export.stat().st_mtime
+    # « Préparer » reads Jay's notes on the shop when it is set up: then a check typed after the
+    # download counts too, and nothing asks for a new export to wait for him (2026-10-08)
+    relu = _site_lu()
+    moment = datetime.now().timestamp() if relu else quand
     return {"ok": True, "version": "A", "export": export.name,
             "heure": datetime.fromtimestamp(quand).strftime("%d/%m %H:%M"),
             # minutes, on the same PC as the file: the page locks the button past 30 (Saad, 2026-09-30)
@@ -986,10 +1000,10 @@ def etiquettes_export():
             # shown beside « Premier bac » (asked 2026-10-06): why that bin is proposed
             "dernier_utilise": last,
             # only the orders this click would prepare count (Michal): not those done or left out before;
-            # and only a check typed before the file was downloaded, or Jay's gifts are not in it
+            # and, the shop not set up, only a check typed before the file was downloaded
             "sav": {"derniere": _sav_affiche(derniere),
-                    "apres_export": derniere is not None and derniere is not _sav_avant(checks, quand),
-                    "non_verifiees": _sav_non_verifiees(a_preparer, _sav_avant(checks, quand))}}
+                    "apres_export": derniere is not None and derniere is not _sav_avant(checks, moment),
+                    "non_verifiees": _sav_non_verifiees(a_preparer, _sav_avant(checks, moment)), "relu": relu}}
 
 
 def _quand_court(quand: str) -> str:
@@ -1007,7 +1021,31 @@ def _note_site():
     shop = _boutique(timeout=4.0)
     if shop is None:
         return None
-    return lambda e1: str(shop._get(f"orders/{e1}").get("customer_note") or "")
+    return lambda e1: str(shop._get(f"orders/{e1}", _fields="customer_note").get("customer_note") or "")
+
+
+def _notes_site():
+    """The customer notes of the day's lot, one shop call per 100 orders and only these fields:
+    the bench's minute reading (Poste.suivre_notes), never in front of a scan."""
+    shop = _boutique(timeout=10.0)
+    if shop is None:
+        return None
+
+    def lire(e1s):
+        e1s = [e for e in e1s if e.isdigit()]   # the shop's ids: a test parcel "X1" is none
+        return {str(o.get("number") or o["id"]): str(o.get("customer_note") or "")
+                for i in range(0, len(e1s), 100)
+                for o in shop._get("orders", include=",".join(e1s[i:i + 100]), per_page=100,
+                                   _fields="id,number,customer_note")}
+    return lire
+
+
+def _site_lu() -> bool:
+    """Whether « Préparer » reads the shop (label_button/private/woo.json); nothing is asked of it."""
+    try:
+        return _boutique() is not None
+    except Exception:  # noqa: BLE001  a broken woo.json: the click says it, not this page
+        return False
 
 
 def _boutique(timeout: float = 20.0):
@@ -1023,14 +1061,15 @@ def _boutique(timeout: float = 20.0):
 
 
 def _verifier_site(button, todo, export, done):
-    """(problems, warnings, what the journal says, the orders the problems are about) of the
-    export against the shop. A shop that does not answer only warns: the team must never be
-    stuck because the site is slow."""
+    """(problems, warnings, what the journal says, the orders the problems are about, {order: its
+    customer note on the shop now}, None when the shop was not read) of the export against the
+    shop. A shop that does not answer only warns: the team must never be stuck because the site
+    is slow."""
     from datetime import datetime
 
     shop = _boutique()
     if shop is None:
-        return [], [], "non configuré", []
+        return [], [], "non configuré", [], None
     try:
         # the shop answers 100 orders per call at most: past 100, valid orders came back « introuvable »
         # and the page would now offer to leave them out (2026-10-06)
@@ -1042,9 +1081,11 @@ def _verifier_site(button, todo, export, done):
         open_ = [o for o in shop._get("orders", status="processing", per_page=100)
                  if o["date_created"] <= f"{datetime.fromtimestamp(export.stat().st_mtime):%Y-%m-%dT%H:%M:%S}"]
     except Exception as err:  # noqa: BLE001  URLError, timeout, a 401 from a revoked key
-        return [], [f"Site non vérifié ({err}) : les étiquettes suivent l'export seul."], "non vérifié", []
+        return [], [f"Site non vérifié ({err}) : les étiquettes suivent l'export seul."], "non vérifié", [], None
     problems, warnings, ecartees = button.check_website(todo, mine, open_, done)
-    return problems, warnings, ("différent" if problems else "à vérifier" if warnings else "OK"), ecartees
+    # whole orders already: Jay's note as it is at this click, not as the downloaded file had it
+    notes = {str(o.get("number") or o["id"]): str(o.get("customer_note") or "") for o in mine}
+    return problems, warnings, ("différent" if problems else "à vérifier" if warnings else "OK"), ecartees, notes
 
 
 @app.post("/etiquettes")
@@ -1114,7 +1155,8 @@ def etiquettes(body: EtiquettesIn | None = None):
                         "étiquettes : faire d'abord un nouvel export dans WooCommerce."]}
                 trace = {"export": export.name, "orders": button.orders_in(todo), "site": ""}
                 # an order left out is no « En cours » order missing from the export
-                problems, warnings[:], trace["site"], pas_bon = _verifier_site(button, todo, export, set(done) | sans)
+                problems, warnings[:], trace["site"], pas_bon, notes_site = _verifier_site(
+                    button, todo, export, set(done) | sans)
                 if problems:   # nothing pasted: the sheet keeps what it had; the page offers to go on
                     # without them, unless that leaves nothing (then: fix the site, redo the export)
                     reste = set(pas_bon) < button.orders_in(todo)
@@ -1124,9 +1166,17 @@ def etiquettes(body: EtiquettesIn | None = None):
                 # station where Jay never typed a check says nothing, as before
                 checks = _sav_lire()
                 if checks:
-                    pas_vues = _sav_non_verifiees(button.orders_in(todo), _sav_avant(checks, export.stat().st_mtime))
+                    # Jay's notes read on the shop at this click: a check typed after the download counts too
+                    moment = now.timestamp() if notes_site is not None else export.stat().st_mtime
+                    pas_vues = _sav_non_verifiees(button.orders_in(todo), _sav_avant(checks, moment))
                     notes_sav = [f"SAV : {len(pas_vues)} non vérifiée{'s' if len(pas_vues) > 1 else ''}"
                                  if pas_vues else "SAV : tout vérifié"]
+                if notes_site is not None:   # pasted as the shop has it; a silent shop: the export's, as before
+                    todo, relues = button.with_live_notes(todo, notes_site)
+                    if relues:   # said, never a stop: those lines are on these labels
+                        dit = f"Note SAV relue sur le site : commande{'s' if len(relues) > 1 else ''} {', '.join(relues)}"
+                        notes_sav.append(dit)
+                        warnings.append(f"{dit} (changée après l'export téléchargé : ces étiquettes suivent le site).")
                 # the team's export only takes orders whose « État d'export » is « - »: this one is not any more
                 warnings += [f"commande {o} écartée (le site ne correspond pas) : pas d'étiquettes. Une fois corrigée "
                              "sur le site, cochez-la dans WooCommerce même si son « État d'export » n'est plus « - », "
@@ -1134,6 +1184,9 @@ def etiquettes(body: EtiquettesIn | None = None):
                 r = button.run(sheet, todo, premier, cfg.get("box_suffixes"))
             else:
                 memo_path = None
+                # ponytail: version B reads the team's paste only, so a note Jay writes after THEIR
+                # export is never on these labels (the bench shows it); if B ships again, read the
+                # shop here and keep {order: note} beside the memo for the bench to prefer
                 r = button.from_sheet(sheet, cfg.get("box_suffixes"))
         except button.LabelError as err:
             return fin(False, [str(err)])
@@ -1496,33 +1549,42 @@ class UniqueIn(BaseModel):
 @app.post("/etiquettes/unique")
 def etiquettes_unique(body: UniqueIn):
     """`nombre` stickers of one variety and weight, each print written to etiquettes_a_la_main.csv."""
+    return _imprimer_unique(body.nom, body.grammes, body.nombre, body.bac, body.commande)
+
+
+def _imprimer_unique(nom_page: str, grammes: str, nombre: int = 1, bac_page: str = "", commande_page: str = "") -> dict:
+    """The page's sticker, and the bench's for a bag Jay added after the export (/poste/sav/etiquette).
+    "inconnu": the product is not in the base (the bench says « à faire à la main »)."""
     import csv
     import re
     from datetime import datetime
     from .poste import button
 
-    g = body.grammes.strip().replace(",", ".")
+    g = grammes.strip().replace(",", ".")
     if not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,2})?", g) or float(g) <= 0:
         return {"ok": False, "problems": ["Grammes : un nombre, par exemple 4 ou 0,5."]}
-    if not 1 <= body.nombre <= 20:
+    if not 1 <= nombre <= 20:
         return {"ok": False, "problems": ["De 1 à 20 étiquettes à la fois."]}
     try:
         cfg, base = _base_produits()
     except button.LabelError as err:
         return {"ok": False, "problems": [str(err)]}
-    p = base.get(button.product_key(body.nom))
+    # Jay's spelling may leave the brand out (458488 "Drizzle In Dam"): found when one product only matches
+    p = base.get(button.same_product(nom_page, {k: r[4] for k, r in base.items()}))
     if p is None:
-        return {"ok": False, "problems": [f"« {body.nom.strip()} » n'est pas dans la base produit : "
-                                          "choisissez la variété dans la liste."]}
+        return {"ok": False, "inconnu": True, "problems": [f"« {nom_page.strip()} » n'est pas dans la base produit : "
+                                                           "choisissez la variété dans la liste."]}
     batch, _, t1, t2, nom, _ = p
     poids = f"{float(g):g}"   # "04", "4.0" print "4", as the page's preview shows it
-    bac = "".join(c for c in re.sub(r"\s+", "", body.bac).upper() if ord(c) < 0x2000)[:8]   # what zpl prints
-    nums = re.findall(r"[0-9]{4,}", body.commande)
+    bac = "".join(c for c in re.sub(r"\s+", "", bac_page).upper() if ord(c) < 0x2000)[:8]   # what zpl prints
+    # the bench's sticker of a gift Jay added: "B12🎁" prints « CADEAU B12 », as the day's (zpl._champ)
+    cadeau = button.GIFT if button.GIFT in bac_page else ""
+    nums = re.findall(r"[0-9]{4,}", commande_page)
     commande = " ".join(nums)   # "458185 / 458190" stays two orders
-    etiquette = {"bac": bac, "nom": nom, "categorie": button.type_label(t1, t2), "batch": batch,
+    etiquette = {"bac": bac + cadeau, "nom": nom, "categorie": button.type_label(t1, t2), "batch": batch,
                  "poids": poids, "ddm": "",   # no DDM: the day's labels print none either
                  "commande": " / ".join(nums)}   # printed on the sticker (Lukas, 2026-10-08)
-    r = _imprimer_sachets(cfg, [etiquette] * body.nombre)
+    r = _imprimer_sachets(cfg, [etiquette] * nombre)
     if r["ok"]:
         journal = _etiquettes_out(cfg) / "etiquettes_a_la_main.csv"
         try:
@@ -1532,7 +1594,7 @@ def etiquettes_unique(body: UniqueIn):
                 w = csv.writer(f, delimiter=";")
                 if neuf:
                     w.writerow(["date", "commande", "bac", "produit", "grammes", "batch", "étiquettes"])
-                w.writerow([f"{datetime.now():%Y-%m-%d %H:%M}", commande, bac, nom, poids, batch, body.nombre])
+                w.writerow([f"{datetime.now():%Y-%m-%d %H:%M}", commande, bac, nom, poids, batch, nombre])
         except OSError:
             r["avertissements"] = ["etiquettes_a_la_main.csv est ouvert dans Excel : cette impression n'y est pas notée."]
     return {**r, "etiquette": etiquette}

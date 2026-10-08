@@ -43,19 +43,26 @@ CREATE TABLE IF NOT EXISTS poste_journal (
 
 def charge(row, statut: str, quand: datetime, photos_prises: int = 0,
            photo: str | None = None, raison: str = "", photo_etiquette: str | None = None,
-           etiquette_manque: bool = False) -> dict:
+           etiquette_manque: bool = False, lignes: list | None = None) -> dict:
     """One sheet row from a poste_commandes row. The products read the way the packer ticked
-    them: one line per product, the count in front."""
-    lignes = json.loads(row["lignes"])
-    n = Counter(("🎁 " if g else "") + f"{nom} {var}".strip() for nom, var, g in lignes)
+    them: one line per product, the count in front. `lignes` = the parcel as packed, [name, weight,
+    gift, sav] (poste._emballe): a bag Jay added is said so, one he removed is listed apart, in the
+    same "produits" text (no new column, the script stays as deployed)."""
+    lignes = json.loads(row["lignes"]) if lignes is None else lignes
+    nom = lambda l: (("🎁 " if l[2] else "") + f"{l[0]} {l[1]}".strip()       # noqa: E731
+                     + (" (ajouté par Jay)" if l[3:4] == ["ajout"] else ""))
+    retires = Counter(nom(l) for l in lignes if l[3:4] == ["retrait"])
+    lignes = [l for l in lignes if l[3:4] != ["retrait"]]
+    n = Counter(nom(l) for l in lignes)
     champs = set(row.keys())   # a bench database from before the control station has neither
     return {"ref": f"{row['e1']}-{'expedie' if statut == EXPEDIE else 'nepart'}", "statut": statut,
             "controle": row["e8"] if "e8" in champs else None,
             "note_erreur": (row["e9"] or "") if "e9" in champs else "",
             "date": quand.strftime("%Y-%m-%d"), "heure": quand.strftime("%H:%M:%S"),
             "commande": row["e1"], "bac": row["e4"], "transporteur": row["e2"],
-            "produits": "\n".join(f"{q} × {p}" for p, q in n.items()),
-            "articles": len(lignes), "cadeau": any(g for *_, g in lignes),
+            "produits": "\n".join([f"{q} × {p}" for p, q in n.items()]
+                                  + [f"retiré par Jay : {q} × {p}" for p, q in retires.items()]),
+            "articles": len(lignes), "cadeau": any(l[2] for l in lignes),
             "photos_prises": photos_prises, "raison": raison, "photo": photo,
             # the second camera's still of the shipping label (2026-10-05); manque = it gave none
             "photo_etiquette": photo_etiquette, "etiquette_manque": etiquette_manque}
