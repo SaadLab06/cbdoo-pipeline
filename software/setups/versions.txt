@@ -24,3 +24,4 @@
 2026.10.08.1325  creer-ancienne            ee0f2ce  « Réimprimer une ancienne commande » can create the carrier label of a (version A, transporteur)
 2026.10.08.1355  commande-sticker          03be329  Stickers printed again or on demand say « Commande 458608 », filled fr (version A, transporteur)
 2026.10.08.1406  bandes-courtes            2a0a11d  Tablet: Catherine's red bands never push « Valider la photo » off the  (version A, transporteur)
+2026.10.08.1420  weneed-nom-client         763f689  Jay's notes: a WeNeed name keeps its « | », so its gift gets a sticker (version A, transporteur)
