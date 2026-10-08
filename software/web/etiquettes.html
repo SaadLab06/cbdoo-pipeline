@@ -1731,7 +1731,11 @@
       const lignes = aGroupes.get(bac) || [];
       for (const i of lignes) aChoix.add(i);
       aBoutons();
-      bloc($("aTrouve"), "ok", `Commande ${num} → bac ${bac}`, [`Export du ${f.quand}${f.export ? " · " + f.export : ""}`,
+      // the customer's name beside the bin (Saad, 2026-10-08): a bonus, never a reason for the search to fail
+      let client = "";
+      try { client = (await lire("/poste/client/" + num)).client || ""; } catch (e) { /* the bin is enough */ }
+      if (aCherche !== bac || aNom !== f.nom) return;   // another search took the screen meanwhile
+      bloc($("aTrouve"), "ok", `Commande ${num} → bac ${bac}${client ? " · " + client : ""}`, [`Export du ${f.quand}${f.export ? " · " + f.export : ""}`,
         lignes.length ? `${nb(lignes.length, "étiquette")} ${lignes.length > 1 ? "cochées" : "cochée"} : cliquez sur « ${$("aImprimer").textContent} ».`
                       : "Pas d'étiquette sachet pour cette commande dans cet export."]);
     } catch (e) { const [titre, l] = panne(e); bloc($("aTrouve"), "err", titre, l, true); }

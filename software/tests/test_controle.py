@@ -46,6 +46,12 @@ def emballer(p, bac):
     return p.valider()
 
 
+def test_le_nom_du_client_pour_la_recherche(setup):
+    """« Réimprimer une ancienne commande » shows the customer beside the bin (Saad, 2026-10-08)."""
+    p, *_ = setup
+    assert p.client("453615") == "Marie Curie" and p.client("453614") == "" and p.client("999999") == ""
+
+
 def test_rien_a_controler_au_depart(setup):
     p, *_ = setup
     e = p.controle_etat()

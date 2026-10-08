@@ -615,6 +615,12 @@ def poste_etat():
     return _poste().etat()
 
 
+@app.get("/poste/client/{e1}")
+def poste_client(e1: str):
+    """The customer's name of an order the station loaded, for the reprint screen's search."""
+    return {"commande": e1, "client": _poste().client(e1.strip())}
+
+
 @app.post("/poste/scan")
 def poste_scan(body: PosteScanIn):
     return _poste().scan(body.code, body.alt)

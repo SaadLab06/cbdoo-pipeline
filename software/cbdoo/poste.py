@@ -408,6 +408,13 @@ class Poste:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
 
+    def client(self, e1: str) -> str:
+        """The name on the parcel as the sheet gave it, "" when unknown (« Réimprimer une ancienne
+        commande » shows it beside the bin, Saad 2026-10-08)."""
+        with self.lock:
+            row = self._row(e1)
+        return (row["client"] or "") if row is not None else ""
+
     def quel_bac(self, e1: str) -> dict:
         """« Commande 458298 → bac B23 », 8 s on the tablet and the laptop, the open parcel untouched."""
         with self.lock:
