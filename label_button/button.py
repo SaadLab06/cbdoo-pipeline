@@ -720,8 +720,12 @@ NOTE_COL = 3                # "Customer Note" in the export
 # The sheet's IMPORTRANGE of the product base: batch, VT, types, name, DDM. It was "Sheet70" until
 # it was renamed on 2026-09-30 (real sheet and copy); the old name is still accepted.
 PRODUCT_DB_TAB = "Report note -Base de donnée produit -"
+# A "|" ends a line only when a verb follows it: WeNeed names carry one ("WeNeed | LEGENDARY SKUNK"),
+# and cutting there made "WeNeed" alone, unknown to the base, so 458620's gift got no sticker (2026-10-08)
 SAV = re.compile(r"(?:^|[;.!?|\n])\s*(ajouter|[ée]chantillon|[ée]change|retirer)\s+"
-                 r"(?:(\d+)\s*[×x]\s*)?(?:(\d+)\s*g\s+)?([^;.!?|\n\u2014]+)", re.IGNORECASE)
+                 r"(?:(\d+)\s*[×x]\s*)?(?:(\d+)\s*g\s+)?"
+                 r"([^;.!?|\n\u2014]+(?:\|(?!\s*(?:ajouter|[ée]chantillon|[ée]change|retirer)\b)[^;.!?|\n\u2014]+)*)",
+                 re.IGNORECASE)
 
 
 def sav_lines(note) -> list[tuple]:

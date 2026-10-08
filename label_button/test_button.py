@@ -768,6 +768,13 @@ def test_jays_note_is_read_in_the_crms_own_grammar():
     # appended after the customer's own words, with Jay's comment after the dash
     assert [l[:4] for l in lb.sav_lines("Merci ! Ajouter 10 g WHITE WIDOW V3 \u2014 pour l anniversaire.")] == [
         ("ajouter", 1, 10, "WHITE WIDOW V3")]
+    # a WeNeed name keeps its "|" (2026-10-08, 458620: cut to "WeNeed", its gift got no sticker);
+    # a "|" before a verb still starts a new line
+    assert [l[:4] for l in lb.sav_lines("Ajouter 1 g WeNeed | LEGENDARY SKUNK")] == [
+        ("ajouter", 1, 1, "WeNeed | LEGENDARY SKUNK")]
+    assert [l[:4] for l in lb.sav_lines("Ajouter 1 g WeNeed | LEGENDARY SKUNK | Retirer 4 g LIFTER USA")] == [
+        ("ajouter", 1, 1, "WeNeed | LEGENDARY SKUNK"), ("retirer", 1, 4, "LIFTER USA")]
+    assert lb.product_key(lb.sav_lines("Ajouter 1 g WeNeed | LEGENDARY SKUNK")[0][3]) == lb.product_key("WENEED - LEGENDARY SKUNK")
     assert lb.sav_lines("Ajouter KDO1: 2g Lifter USA;") == []            # the team's gifts: the sheet's
     assert lb.sav_lines("pouvez-vous ajouter un petit mot svp") == []    # mid-sentence: the customer
     assert lb.sav_lines(None) == [] and lb.sav_lines("") == []
