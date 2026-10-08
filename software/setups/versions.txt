@@ -20,3 +20,4 @@
 2026.10.07.2008  stable                    -        moved from the Desktop on 2026-10-08
 2026.10.08.1112  avertissement-douchette   287ccbb  carrier-label warning, tablet fixes, scanner COM mode (version A, transporteur)
 2026.10.08.1132  deja-faite                95f988e  + step 1 names each « déjà faite » order (version A, transporteur)
+2026.10.08.1219  nom-client                f9746db  Catherine's check asks « Commande 458608 Marie Curie ? »: the name wit (version A, transporteur)

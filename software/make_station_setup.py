@@ -70,7 +70,9 @@ def archiver(setup: Path, version: str, nom: str, reglages: str) -> Path:
                                     encoding="utf-8").stdout.strip()
     commit = git("log", "-1", "--format=%h") or "-"
     sujet = git("log", "-1", "--format=%s")[:70]
-    sale = " + uncommitted changes" if git("status", "--porcelain", "--untracked-files=no") else ""
+    # versions.txt itself changes at every build: it never counts as an uncommitted change
+    sale = " + uncommitted changes" if git("status", "--porcelain", "--untracked-files=no", "--", ".",
+                                           ":(exclude)setups/versions.txt") else ""
     with (SETUPS / "versions.txt").open("a", encoding="utf-8") as f:
         f.write(f"{version}  {nom or '-':<24}  {commit:<7}  {sujet} ({reglages}){sale}\n")
     return copie
