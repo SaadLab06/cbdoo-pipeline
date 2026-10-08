@@ -25,3 +25,4 @@
 2026.10.08.1355  commande-sticker          03be329  Stickers printed again or on demand say « Commande 458608 », filled fr (version A, transporteur)
 2026.10.08.1406  bandes-courtes            2a0a11d  Tablet: Catherine's red bands never push « Valider la photo » off the  (version A, transporteur)
 2026.10.08.1420  weneed-nom-client         763f689  Jay's notes: a WeNeed name keeps its « | », so its gift gets a sticker (version A, transporteur)
+2026.10.08.1723  notes-jay-icone           93c65ba  Jay's notes count even after the export; Catherine's red bands become  (version A, transporteur)
