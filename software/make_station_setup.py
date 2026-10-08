@@ -9,6 +9,7 @@ config.json can stay on his copy for the label button's trial.
 """
 import argparse
 import json
+import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 SW = Path(__file__).resolve().parent
 KEY = "private/service_account.json"
 ISCC = Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe")
+SETUPS = SW / "setups"   # every version built, named by version, listed in versions.txt
 
 
 def main(argv=None) -> int:
@@ -29,6 +31,7 @@ def main(argv=None) -> int:
     # the carrier-label button books real, paid parcels through the shop's plugin: same rule
     ap.add_argument("--transporteur", action="store_true",
                     help="the config has \"transporteur\": true: the bench creates carrier labels")
+    ap.add_argument("--nom", default="", help="a short name for this version in setups/, e.g. deja-faite")
     args = ap.parse_args(argv)
     cfg = json.loads(args.config.read_text(encoding="utf-8"))
     if bool(cfg.get("transporteur")) != args.transporteur:
@@ -48,9 +51,29 @@ def main(argv=None) -> int:
     subprocess.run([str(ISCC), "/Q", f"/DConfig={args.config.resolve()}", f"/DVersion={version}",
                     str(SW / "cbdoo-station.iss")], check=True)
     out = SW / "CBDOO-Station-Setup.exe"
+    copie = archiver(out, version, args.nom, ", ".join(["version A" if args.version_a else "version B"]
+                                                       + (["transporteur"] if args.transporteur else [])))
     print(f"setup OK, {out.stat().st_size / 1e6:.1f} MB, version {version}, sheet {cfg['spreadsheet_id']}, "
-          + ("VERSION A (pastes into the sheet)" if args.version_a else "version B (reads only)"))
+          + ("VERSION A (pastes into the sheet)" if args.version_a else "version B (reads only)")
+          + f"\nkept as {copie}")
     return 0
+
+
+def archiver(setup: Path, version: str, nom: str, reglages: str) -> Path:
+    """Every Setup kept in setups/ under its version, with its line in setups/versions.txt: the
+    commit it was built from, and whether uncommitted changes went in too. Never on the Desktop
+    (Saad, 2026-10-08: one folder keeps track of the versions)."""
+    SETUPS.mkdir(exist_ok=True)
+    copie = SETUPS / f"CBDOO-Station-Setup {version}{' ' + nom if nom else ''}.exe"
+    shutil.copy2(setup, copie)
+    git = lambda *a: subprocess.run(["git", "-C", str(SW), *a], capture_output=True, text=True,  # noqa: E731
+                                    encoding="utf-8").stdout.strip()
+    commit = git("log", "-1", "--format=%h") or "-"
+    sujet = git("log", "-1", "--format=%s")[:70]
+    sale = " + uncommitted changes" if git("status", "--porcelain", "--untracked-files=no") else ""
+    with (SETUPS / "versions.txt").open("a", encoding="utf-8") as f:
+        f.write(f"{version}  {nom or '-':<24}  {commit:<7}  {sujet} ({reglages}){sale}\n")
+    return copie
 
 
 if __name__ == "__main__":

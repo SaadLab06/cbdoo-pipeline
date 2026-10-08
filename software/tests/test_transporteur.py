@@ -257,6 +257,21 @@ def test_the_setup_never_ships_the_button_by_accident(tmp_path):
         m.main(["--config", str(cfg)])
 
 
+def test_every_setup_is_kept_in_setups_under_its_version(tmp_path, monkeypatch):
+    """Saad, 2026-10-08: never on the Desktop, one folder keeps every version and its commit."""
+    import make_station_setup as m
+
+    monkeypatch.setattr(m, "SETUPS", tmp_path / "setups")
+    setup = tmp_path / "CBDOO-Station-Setup.exe"
+    setup.write_bytes(b"MZ")
+    copie = m.archiver(setup, "2026.10.08.1200", "deja-faite", "version A, transporteur")
+    assert copie.name == "CBDOO-Station-Setup 2026.10.08.1200 deja-faite.exe" and copie.read_bytes() == b"MZ"
+    m.archiver(setup, "2026.10.08.1300", "", "version B")
+    lignes = (tmp_path / "setups" / "versions.txt").read_text(encoding="utf-8").splitlines()
+    assert [ligne.split()[:2] for ligne in lignes] == [["2026.10.08.1200", "deja-faite"], ["2026.10.08.1300", "-"]]
+    assert "(version A, transporteur)" in lignes[0] and (tmp_path / "setups" / "CBDOO-Station-Setup 2026.10.08.1300.exe").exists()
+
+
 def test_etat_lists_the_export_with_each_label_state(route):
     c, state, _ = route
     state["shop"].booked.add("101")

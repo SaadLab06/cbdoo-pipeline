@@ -47,6 +47,8 @@ desktop.ini
 # and the command in software/README.md, then re-zip; see that section)
 software/CBDOO-Station.zip
 software/CBDOO-Station-Setup.exe
+# every Setup built, kept by version (make_station_setup.py); setups/versions.txt stays in git
+software/setups/*.exe
 software/CBDOO-Station-Setup.zip
 software/dist_package/
 software/cbdoo-station.exe

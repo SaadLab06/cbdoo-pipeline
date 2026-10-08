@@ -1,0 +1,22 @@
+# One line per Setup built: version (= build date and time)  name  commit  what it carries.
+# make_station_setup.py adds the line and puts the Setup in this folder by itself.
+# The newest one is also software/CBDOO-Station-Setup.exe (the one to upload).
+2026.10.04.2134  camera-fix                -        moved from the Desktop on 2026-10-08
+2026.10.05.0729  2-appuis                  -        moved from the Desktop on 2026-10-08
+2026.10.05.0801  rappel-pedale             -        moved from the Desktop on 2026-10-08
+2026.10.05.0816  accessoires               -        moved from the Desktop on 2026-10-08
+2026.10.05.0822  sans-poids                -        moved from the Desktop on 2026-10-08
+2026.10.05.0829  bac-catherine             -        moved from the Desktop on 2026-10-08
+2026.10.05.0854  batch-camera2             -        moved from the Desktop on 2026-10-08
+2026.10.05.0932  journal-2-photos          -        moved from the Desktop on 2026-10-08
+2026.10.05.1149  quel-bac                  -        moved from the Desktop on 2026-10-08
+2026.10.05.1434  recherche-commande        -        moved from the Desktop on 2026-10-08
+2026.10.05.1445  bac-erreur                -        moved from the Desktop on 2026-10-08
+2026.10.05.1511  erreur-client             -        moved from the Desktop on 2026-10-08
+2026.10.05.1919  planning-recto            -        moved from the Desktop on 2026-10-08
+2026.10.07.1008  rapide                    -        moved from the Desktop on 2026-10-08
+2026.10.07.1047  verif-sav                 -        moved from the Desktop on 2026-10-08
+2026.10.07.1112  tablette                  -        moved from the Desktop on 2026-10-08
+2026.10.07.2008  stable                    -        moved from the Desktop on 2026-10-08
+2026.10.08.1112  avertissement-douchette   287ccbb  carrier-label warning, tablet fixes, scanner COM mode (version A, transporteur)
+2026.10.08.1132  deja-faite                95f988e  + step 1 names each « déjà faite » order (version A, transporteur)
