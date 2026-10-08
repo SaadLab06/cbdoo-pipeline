@@ -1601,15 +1601,27 @@ def transporteur_reglages_poser(body: ReglagesIn):
 
 
 @app.get("/transporteur/etat")
-def transporteur_etat():
+def transporteur_etat(commandes: str | None = None):
     """The export's orders, each with its carrier and whether its label is made yet: one call to
-    the shop, nothing booked. actif False = the plugin is not set up on this station."""
+    the shop, nothing booked. actif False = the plugin is not set up on this station.
+    ?commandes=458527,... asks about orders of an OLDER export instead (« Réimprimer une ancienne
+    commande »), without reading the sheet."""
     from . import transporteur
     from .poste import button
 
     shop = _boutique_etiquettes()
     if shop is None:
         return {"ok": True, "actif": False}
+    if commandes is not None:   # even empty: never the whole export's sheet and shop read by accident
+        voulues = [o for o in dict.fromkeys(x.strip() for x in commandes.split(",")) if o.isdigit()][:20]
+        try:
+            etat = shop.etat(voulues) if voulues else {}
+        except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
+            return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
+        return {"ok": True, "actif": True,
+                "commandes": [{"commande": o, "transporteur": s.get("carrier", ""), "creee": bool(s.get("booked")),
+                               "suivi": s.get("tracking", ""), "statut": s.get("status", "")}
+                              for o in voulues for s in [etat.get(o, {})]]}
     try:
         cfg, commandes = _commandes_du_jour()
         etat = shop.etat([o for o, _ in commandes]) if commandes else {}
@@ -1629,6 +1641,9 @@ def transporteur_etat():
 class TransporteurIn(BaseModel):
     commandes: list[str] = []   # exactly the orders the page showed and the user confirmed
     creer: bool = False         # True books what has no label yet; False only reprints, never books
+    # « Réimprimer une ancienne commande » (Lukas, 2026-10-08: A16's address fixed after its export):
+    # ONE order that is not in the current export, booked only if it has no label yet
+    hors_export: bool = False
 
 
 @app.post("/transporteur/imprimer")
@@ -1668,15 +1683,29 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         bacs = dict(commandes)
         if body.creer:
             partie = [o for o in voulues if o not in bacs]
-            if partie:
+            if body.hors_export:
+                # one order at a time, and never one of the current export: those go through the step's list
+                if len(voulues) != 1 or not partie:
+                    return avant("Une seule commande à la fois, et pas une de l'export en cours "
+                                 "(celles-là : étape « Étiquettes transporteur »). Rien n'est créé.")
+            elif partie:
                 return avant(f"L'export a changé depuis l'affichage ({', '.join(partie)} n'y est plus) : "
                              "« Actualiser », puis recliquer. Rien n'est créé.")
             try:
                 etat = shop.etat(voulues)
             except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
                 return avant(f"La boutique ne répond pas ({err}) : rien n'est créé.")
-            choix = [o for o, _ in commandes if o in voulues
-                     and etat.get(o, {}).get("carrier") and not etat[o].get("booked")]
+            if body.hors_export:
+                o, s = voulues[0], etat.get(voulues[0], {})
+                if s.get("booked"):
+                    return avant(f"Commande {o} : son étiquette existe déjà, rien n'est recréé. "
+                                 "« Réimprimer l'étiquette transporteur » la ressort.")
+                if not s.get("carrier"):
+                    return avant(f"Commande {o} : aucun transporteur (Chronopost, Colissimo, GLS) sur la commande.")
+                choix = [o]
+            else:
+                choix = [o for o, _ in commandes if o in voulues
+                         and etat.get(o, {}).get("carrier") and not etat[o].get("booked")]
         else:   # a reprint reads only: any order, the export's in bin order first
             choix = [o for o, _ in commandes if o in voulues] + [o for o in voulues if o not in bacs]
         if not choix:

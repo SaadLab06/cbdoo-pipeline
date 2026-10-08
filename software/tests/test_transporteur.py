@@ -407,6 +407,32 @@ def test_reprint_reads_only_in_bin_order(route):
     assert r["ok"] is False and state["shop"].made == []     # an old order never booked: still nothing booked
 
 
+def test_an_older_exports_order_can_be_booked_alone_once_fixed(route):
+    """Lukas, 2026-10-08: A16 (458527) was refused for its address, fixed later, and by then a newer
+    export was on: « Réimprimer une ancienne commande » could only reprint. Now it can book ONE order
+    that is not in the current export, only if it has a carrier and no label yet."""
+    c, state, _ = route
+    vu = c.get("/transporteur/etat", params={"commandes": "458527,abc,300"}).json()
+    assert [(x["commande"], x["transporteur"], x["creee"]) for x in vu["commandes"]] == \
+           [("458527", "chronopost", False), ("300", "", False)]   # digits only, the sheet never read
+    assert c.get("/transporteur/etat", params={"commandes": ""}).json()["commandes"] == []   # never the whole export
+    r = c.post("/transporteur/imprimer", json={"commandes": ["458527"], "creer": True, "hors_export": True}).json()
+    assert r["ok"] and state["shop"].made == ["458527"] and state["jobs"][-1][1] == ["%PDF-458527"]
+    again = c.post("/transporteur/imprimer", json={"commandes": ["458527"], "creer": True, "hors_export": True}).json()
+    assert again["ok"] is False and again["rien_reserve"] and "existe déjà" in again["problems"][0]
+    assert state["shop"].made == ["458527"]                    # never a second parcel
+    for refus in ({"commandes": ["458528", "458529"]},          # two at once
+                  {"commandes": ["102"]},                      # one of the current export: the step's own list
+                  {"commandes": ["300"]}):                     # in the export AND no carrier
+        r = c.post("/transporteur/imprimer", json=dict(refus, creer=True, hors_export=True)).json()
+        assert r["ok"] is False and r["rien_reserve"]
+    state["orders"] = [("101", "A11")]
+    r = c.post("/transporteur/imprimer", json={"commandes": ["300"], "creer": True, "hors_export": True}).json()
+    assert "aucun transporteur" in r["problems"][0] and state["shop"].made == ["458527"]
+    r = c.post("/transporteur/imprimer", json={"commandes": ["458530"], "creer": True}).json()
+    assert r["ok"] is False and "n'y est plus" in r["problems"][0]   # without the flag: as before
+
+
 def test_two_clicks_at_once_book_once(route):
     c, state, _ = route
     assert api._transporteur_lock.acquire(blocking=False)

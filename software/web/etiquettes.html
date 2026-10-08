@@ -1461,6 +1461,10 @@
   // of one of them again, and the carrier label of orders already booked (a reprint books nothing).
   let anciens = false, aNom = "", aEtiq = [], aGroupes = new Map(), aCles = [], aOccupe = false, aLu = 0;
   let aCherche = "";   // the bin « Chercher une commande » found: only its order shows, until « Voir toutes les commandes »
+  // its carrier label (Lukas, 2026-10-08: A16 fixed after its export could not get one): what the shop says
+  // of the chosen orders, read when the choice changes; and those a create left in doubt, held 5 min
+  let aEtat = {}, aEtatCle = "", aEtatN = 0;
+  const aDoute = new Map();
   const aChoix = new Set();   // lines of the file on screen, as the server numbers them
   const parBac = (x, y) => x.localeCompare(y, "fr", {numeric: true});   // A9 before A11
   function modeAnciens(oui) {
@@ -1553,8 +1557,34 @@
     $("aAucune").hidden = !n;
     $("aTout").hidden = !aCherche;
     $("aTransp").hidden = !transpActif || !cmds.length;
-    $("aTransp").disabled = aOccupe;
-    $("aTransp").textContent = `Réimprimer l'étiquette transporteur (${nb(cmds.length, "commande")})`;
+    // a hold that just ran out: ask the shop again, never decide from the read taken right after the doubt
+    const fini = cmds.length === 1 && aDoute.has(cmds[0]) && !aEnDoute(cmds[0]);
+    if (fini) aDoute.delete(cmds[0]);
+    if (transpActif && (fini || cmds.join(",") !== aEtatCle)) aLireEtat(cmds);
+    const creer = aCreerTransp(cmds), doute = cmds.length === 1 && aEnDoute(cmds[0]);
+    $("aTransp").disabled = aOccupe || doute;
+    $("aTransp").className = creer ? "btn" : "btn sec";
+    $("aTransp").textContent = doute ? "Étiquette transporteur en vérification : « ↻ Actualiser » dans 5 minutes"
+      : creer ? `Créer l'étiquette transporteur (commande ${cmds[0]})`
+      : `Réimprimer l'étiquette transporteur (${nb(cmds.length, "commande")})`;
+  }
+  // one order, a carrier, no label yet, not in the current export (that one is made at the step): offer to make it
+  function aCreerTransp(cmds) {
+    if (cmds.length !== 1) return false;
+    const s = aEtat[cmds[0]];
+    return !!(s && s.transporteur && !s.creee) && !commandes5.some((c) => c.commande === cmds[0]) && !aEnDoute(cmds[0]);
+  }
+  const aEnDoute = (o) => aDoute.has(o) && Date.now() - aDoute.get(o) < 5 * 60000;
+  async function aLireEtat(cmds) {
+    const n = ++aEtatN;
+    aEtatCle = cmds.join(","); aEtat = {};   // until the shop answers: « Réimprimer », which never books
+    if (!cmds.length) return;   // nothing chosen, nothing to ask
+    try {
+      const r = await lire("/transporteur/etat?commandes=" + encodeURIComponent(aEtatCle));
+      if (n !== aEtatN || !r.ok) return;
+      for (const c of r.commandes || []) aEtat[c.commande] = c;
+      aBoutons();
+    } catch (e) { /* the button stays « Réimprimer »: nothing is booked from an unknown state */ }
   }
   $("aFichier").onchange = () => { aCherche = ""; vider("aTrouve"); ouvrir($("aFichier").value); };
   $("aTout").onclick = () => { aCherche = ""; vider("aTrouve"); ouvrir(aNom); };   // same file: the ticks stay
@@ -1716,23 +1746,36 @@
   $("aTransp").onclick = async () => {
     const commandes = aCommandes();
     if (!commandes.length || aOccupe) return;
+    const creer = aCreerTransp(commandes), o = commandes[0];
+    // its bin now, before any wait: a search typed during the booking changes the screen, never this line
+    const bac = aCles.find((k) => k !== "?" && aEtiq[aGroupes.get(k)[0]].commande === o) || "";
+    const pose = `Posez-la à la main dans le bac ${bac || "de la commande"} (commande ${o}).`;
+    if (creer && !confirm(`Créer l'étiquette transporteur de la commande ${o} ? Le colis est réservé et payé chez ` +
+                          `${aEtat[o].transporteur.replace(/^./, (x) => x.toUpperCase())}, comme avec le bouton dans WordPress.`)) return;
     aOccupe = true; aBoutons();
-    bloc($("aRes"), "info", "Réimpression des étiquettes transporteur…");
+    bloc($("aRes"), "info", creer ? "Création chez le transporteur (environ 5 s)…" : "Réimpression des étiquettes transporteur…");
     try {
       const r = await lire("/transporteur/imprimer", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({commandes, creer: false})});   // creer false: only labels already made, never a booking
+        // creer false: only labels already made, never a booking; creer: this ONE order, outside the current export
+        body: JSON.stringify(creer ? {commandes, creer: true, hors_export: true} : {commandes, creer: false})});
       const lignes = (r.faites || []).map((f) => `${f.commande} · ${f.transporteur} ${f.suivi}`);
       if (r.rapport) lignes.push(r.rapport);
+      if (creer && (r.faites || []).length) lignes.push(pose);
+      if (creer && /PEUT-ÊTRE|À VÉRIFIER/.test((r.problems || []).join(" "))) aDoute.set(o, Date.now());
       if (r.ok) bloc($("aRes"), "ok", `✓ ${nb(r.imprimees, "étiquette")} transporteur sur ${r.imprimante}`, lignes);
       else bloc($("aRes"), "err", (r.faites || []).length ? "Pas tout imprimé" : "Rien n'est imprimé", r.problems.concat(lignes), true);
-    } catch (e) { const [titre, l] = panne(e); bloc($("aRes"), "err", titre, l, true); }
-    aOccupe = false; aBoutons();
+    } catch (e) {
+      if (creer) aDoute.set(o, Date.now());   // no answer: it may be booked, never offered again for 5 minutes
+      const [titre, l] = panne(e);
+      bloc($("aRes"), "err", titre, creer ? [l[0], "Le colis a peut-être été créé : « ↻ Actualiser » dans 5 minutes avant de recommencer."] : l, true);
+    }
+    aOccupe = false; aEtatCle = ""; aBoutons();   // read its state again: made now, the button reprints
   };
 
   // -- refresh and start over
   function actualiser() {
     dates(); charger(etape === 2); apercu(false); transporteurs(); reglagesSachets();
-    if (anciens) fichiers();
+    if (anciens) { aEtatCle = ""; fichiers(); }   // the chosen orders' carrier state is read again too
     if (unique) produits();   // a batch just fixed in the base, or a base that could not be read
   }
   $("actualiser").onclick = actualiser;
