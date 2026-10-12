@@ -558,17 +558,18 @@ class Poste:
                             # holding that paste at the morning's first reading, a restore, a hand paste): it
                             # left with its day. Moved into today's lot, 12 Oct's 80 parcels made 13 Oct's
                             # footer say 80 / 81 before anything was packed, « Test du poste » offered them and
-                            # the recap counted them (verdict #23). Its day, bin and lines stay; the reading
-                            # number says it was read. Not answered yet or sent back, it still joins today
-                            # below: her queue, her red bands and the retake by bin only look at today's lot
-                            # (458169, packed 4 Oct at 20:53, read into 5 Oct and checked there at 07:43).
+                            # the recap counted them (verdict #23). Its day and lines stay; the bin and the
+                            # reading number are the sheet's, as ever (every bin lookup is of today's lot).
+                            # Not answered yet or sent back, it still joins today below: her queue, her red
+                            # bands and the retake by bin only look at today's lot (458169, packed 4 Oct at
+                            # 20:53, read into 5 Oct and checked there at 07:43).
                             # Cleared before today and in today's lot all the same: the build before this one
                             # moved it (it read all night). Back to the day she cleared it, the lot her queue
                             # had it in then; one cleared today stays, an older lot is history
                             rendre = row["lot"] == lot and row["e8_a"] and row["e8_a"][:10] < jour
-                            self.conn.execute("UPDATE poste_commandes SET lot=?, lu=? WHERE e1=?",
-                                              (datetime.fromisoformat(row["e8_a"][:10]).toordinal() if rendre
-                                               else row["lot"], n, c["e1"]))
+                            self.conn.execute("UPDATE poste_commandes SET e4=?, lot=?, lu=? WHERE e1=?",
+                                              (c["e4"], datetime.fromisoformat(row["e8_a"][:10]).toordinal()
+                                               if rendre else row["lot"], n, c["e1"]))
                         elif not _prendre_note(row, c.get("note", "")):
                             # a paste the labels were not made from: the note the bench first saw stays,
                             # and so do the lines, the ticks and the count built from it (the reading's

@@ -2306,7 +2306,7 @@ def test_a_parcel_packed_on_an_earlier_day_and_listed_again_stays_in_its_day(set
     assert p.termines() == []                                           # « Test du poste » offers nothing
     assert p.scan("A11")["mode"] == p.scan("B40")["mode"] == "vert"   # nothing opens, no retake of yesterday's
     row = p._row("453614")
-    assert (row["lot"], row["e4"], row["e8"]) == (hier, "A12", OK) and row["lu"] > lu
+    assert (row["lot"], row["e4"], row["e8"]) == (hier, "B40", OK) and row["lu"] > lu   # the sheet's bin, as ever
     assert recap.texte(p.conn, datetime.fromtimestamp(clock.t)).splitlines()[1] == "Colis terminés : 0"
     assert recap.texte(p.conn, datetime.fromtimestamp(clock.t - DAY)).splitlines()[1] == \
         "Colis terminés : 2 (Chronopost 1, GLS 1)"                      # yesterday's recap keeps them
