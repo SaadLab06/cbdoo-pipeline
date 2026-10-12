@@ -45,6 +45,7 @@ RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets ca
 NOTES_S = 60.0         # the shop's notes of the day's lot, one batched call this often (suivre_notes)
 IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap and per this long (imprimer_sav)
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
+VEILLE_S = 600.0       # Catherine's page silent this long while parcels wait for her: said on the bench
 
 
 def _apercu(fichier: str) -> str:
@@ -85,6 +86,11 @@ CREATE TABLE IF NOT EXISTS poste_numeros (
     e1 TEXT PRIMARY KEY,   -- the last photo number used for an order: kept when a test parcel is deleted,
     n INTEGER NOT NULL     -- or the repacked order's photos would reuse its names (and its cached pictures)
 );
+CREATE TABLE IF NOT EXISTS poste_jour (
+    jour TEXT PRIMARY KEY, -- « Fin de journée » (Michal, 2026-10-12): one row per day, so tomorrow starts open
+    fin TEXT NOT NULL,     -- when the team tapped it
+    commandes TEXT NOT NULL  -- JSON: the day's orders then; a new one (a late export) reopens the day
+);
 """
 
 
@@ -96,7 +102,9 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      ("client", "TEXT"),        # the name on the parcel, for Catherine's red band
                      # Jay's changes after the export (2026-10-08): the shop's note as last read
                      # (NULL = never), the ticks of the bags he added, the note the parcel was validated with
-                     ("note_site", "TEXT"), ("sav_coches", "TEXT"), ("note_emballe", "TEXT")]
+                     ("note_site", "TEXT"), ("sav_coches", "TEXT"), ("note_emballe", "TEXT"),
+                     # JSON: the names (_nom_ligne) of the lines she picked at her last « Erreur »
+                     ("e9_sel", "TEXT")]
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -280,22 +288,34 @@ def _controle(row) -> list:
 
 def _etapes(row) -> list[dict]:
     """Catherine's checklist for one parcel: the order, the carrier, how many products, then
-    one step per product. Two of the same product make two steps, "1 sur 2" and "2 sur 2",
-    because the photo shows two bags and she has to see both."""
+    one step per product. The same product five times is ONE step, « 5 × NAME » (Catherine,
+    2026-10-12: the total once, not « 1 sur 5 », « 2 sur 5 »); a gift, or a bag Jay added, stays
+    apart from a bought bag of the same product. "i" are the step's lines in _controle, the list
+    her « Erreur » picker indexes. The count question stays the bags on the photo."""
     lignes = _controle(row)
-    total, vus = Counter(map(tuple, lignes)), Counter()
+    groupes: dict[tuple, list[int]] = {}
+    for i, ligne in enumerate(lignes):
+        groupes.setdefault(tuple(ligne), []).append(i)
     # the customer's name too (Michal, 2026-10-08): on a far or blurred label photo the order
     # number cannot be read, and Catherine checked the name instead
     client = (row["client"] or "") if "client" in row.keys() else ""
     out = [{"q": f"Commande {row['e1']}{' ' + client if client else ''} ?", "n": ""},
            {"q": f"Transporteur {row['e2']} ?", "n": ""},
            {"q": f"{len(lignes)} produit(s) sur la photo ?", "n": ""}]
-    for ligne in lignes:
-        k = tuple(ligne)
-        vus[k] += 1
-        out.append({"q": _nom_ligne(ligne),
-                    "n": f"{vus[k]} sur {total[k]}" if total[k] > 1 else ""})
+    for ii in groupes.values():
+        out.append({"q": _fois(len(ii), _nom_ligne(lignes[ii[0]])), "n": "", "i": ii})
     return out
+
+
+def _fois(n: int, nom: str) -> str:
+    return f"{n} × {nom}" if n > 1 else nom
+
+
+def _choisis(lignes, sel) -> list[str]:
+    """The names (_nom_ligne) of the lines of _controle she picked, in list order: her note, and what
+    a corrected parcel tags. Kept by name, never by place: Jay changing the order before the
+    correction is validated moves the lines (note_emballe)."""
+    return [_nom_ligne(lignes[i]) for i in sorted(sel) if 0 <= i < len(lignes)]
 
 
 def _note_erreur(row, ctrl: dict) -> str:
@@ -303,7 +323,8 @@ def _note_erreur(row, ctrl: dict) -> str:
     Stopped on a question rather than a product, the question itself is the note."""
     lignes = _controle(row)
     note = (ctrl["note"] or "").strip()
-    noms = [_nom_ligne(lignes[i]) for i in sorted(ctrl["sel"]) if 0 <= i < len(lignes)]
+    pris = Counter(_choisis(lignes, ctrl["sel"]))
+    noms = [_fois(n, nom) for nom, n in pris.items()]   # two of five picked: « 2 × NAME »
     if noms:
         manque = "il manque " + ", ".join(noms)
         return f"{', '.join(noms)} : {note}" if note else manque
@@ -428,6 +449,8 @@ class Poste:
         # ponytail: Catherine's cursor is in memory like the packer's open parcel. A restart
         # restarts her checklist on the same parcel; nothing is committed before she answers.
         self.ctrl = dict(CTRL_VIDE)
+        # her page's last question to the station (controle_vu): in memory, her open page asks every 5 s
+        self._vue, self._demarre = None, now()
         self.chargement = {"commandes": None, "a": None,
                            "erreur": None if source else "feuille non configurée"}
         self._essai = float("-inf")
@@ -1156,14 +1179,23 @@ class Poste:
             colis = None
             if row is not None:
                 photo = self._photo_validee(row["e1"])
+                lignes, etapes = _controle(row), _etapes(row)
+                # back after her « Erreur »: her note and the products she picked are shown again, so she
+                # checks what was corrected (Catherine, 2026-10-12: she re-ticked everything blind)
+                if row["corrige"]:
+                    pris = set(json.loads(row["e9_sel"] or "[]"))
+                    for st in etapes[3:]:
+                        if _nom_ligne(lignes[st["i"][0]]) in pris:
+                            st.update(n="vous l'aviez signalé", signale=True)
                 colis = {"e1": row["e1"], "e2": row["e2"], "e4": row["e4"], "corrige": bool(row["corrige"]),
+                         "e9": (row["e9"] or "") if row["corrige"] else "",
                          **self._photos(photo),   # light copies; the originals for her zoom
                          # as packed, Jay's changes in (sav "ajout"); her picks index into this list
-                         "lignes": [{"nom": n, "var": v, "cadeau": g, "sav": k} for n, v, g, k in _controle(row)],
+                         "lignes": [{"nom": n, "var": v, "cadeau": g, "sav": k} for n, v, g, k in lignes],
                          # Jay's lines after the export, as packed: a bag he removed is off her list,
                          # this says why (the tablet's band, same words)
                          "sav": _vue_emballe(row)[1]["lignes"],
-                         "etapes": _etapes(row)}
+                         "etapes": etapes}
             erreurs = [{"e1": r["e1"], "e2": r["e2"], "e4": r["e4"], "e9": r["e9"], "corrige": bool(r["corrige"])}
                        for r in self.conn.execute(
                            "SELECT * FROM poste_commandes WHERE lot=? AND e8='Erreur' ORDER BY e8_a",
@@ -1178,7 +1210,77 @@ class Poste:
             return {"attente": len(file), "colis": colis, "suivante": nxt.get("photo"),
                     "suivante_etiquette": nxt.get("photo_etiquette"), "etape": self.ctrl["etape"],
                     "erreur": self.ctrl["erreur"], "sel": list(self.ctrl["sel"]),
-                    "note": self.ctrl["note"], "en_erreur": erreurs, "journal": faits}
+                    "note": self.ctrl["note"], "en_erreur": erreurs, "journal": faits,
+                    "fin_journee": self._fin_du_jour()}
+
+    def controle_vu(self) -> None:
+        """Her page asked for its state (GET /controle/etat): the bench says when it stops asking."""
+        with self.lock:
+            self._vue = self.now()
+
+    def _veille(self) -> dict | None:
+        """Catherine's page silent VEILLE_S or more while parcels wait for her (9 Oct: her link was
+        down all morning and nobody knew). "depuis" in minutes, None = not once since the station
+        started; None when all is well."""
+        attente = len(self._file())
+        depuis = self._demarre if self._vue is None else self._vue
+        if not attente or self.now() - depuis < VEILLE_S:
+            return None
+        return {"depuis": None if self._vue is None else int((self.now() - self._vue) // 60),
+                "attente": attente}
+
+    # -- « Fin de journée » (Michal, 2026-10-12): the team says the last parcel is packed -------
+
+    def fin_journee(self, forcer: bool = False) -> dict:
+        """Catherine's page then says no more parcels are coming today. Orders of the day not
+        validated yet, sent back by her and not corrected, or packed then changed by Jay (the
+        tablet's icon list) are named first and closing waits for « Oui » (forcer). Nothing is
+        validated or set aside here: the bench never decides that for the packer."""
+        with self.lock:
+            lot, jour = self._lot(), self._jour()
+            restes = [{"e1": r["e1"], "e4": r["e4"]} for r in self.conn.execute(
+                "SELECT e1, e4, e10, e10_jour FROM poste_commandes WHERE lot=? AND e7 IS NULL ORDER BY e4",
+                (lot,)) if not (r["e10"] and r["e10_jour"] == jour)]
+            corriger = [{"e1": r["e1"], "e4": r["e4"]} for r in self.conn.execute(
+                "SELECT e1, e4 FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e4", (lot, ERREUR))]
+            # the same parcels as Jay's bands in etat()
+            jay = [{"e1": r["e1"], "e4": r["e4"]} for r in self.conn.execute(
+                "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL AND note_emballe IS NOT NULL"
+                " AND note_site IS NOT NULL AND note_site != note_emballe AND (e8 IS NULL OR e8 != ?)"
+                " ORDER BY e4", (lot, ERREUR)) if self._apres_emballage(r)]
+            if (restes or corriger or jay) and not forcer:
+                return {**self.etat(), "fin_refus": {"restes": restes, "corriger": corriger, "jay": jay}}
+            commandes = [r["e1"] for r in self.conn.execute("SELECT e1 FROM poste_commandes WHERE lot=?", (lot,))]
+            with self.conn:
+                self.conn.execute("INSERT OR REPLACE INTO poste_jour (jour, fin, commandes) VALUES (?, ?, ?)",
+                                  (jour, self._heure(), json.dumps(commandes)))
+            if self.mode == "vert":
+                self._fermer()        # the last green screen goes: the day is over
+            return self._change()
+
+    def rouvrir_journee(self) -> dict:
+        """« Rouvrir la journée »: a tap too early, or a parcel after all."""
+        with self.lock:
+            with self.conn:
+                self.conn.execute("DELETE FROM poste_jour WHERE jour=?", (self._jour(),))
+            return self._change()
+
+    def _fin_du_jour(self) -> str | None:
+        """"HH:MM" when the team closed today, None while the day is open. A parcel validated after
+        the close (a late one, a correction) or an order the close did not know (a late export)
+        reopens it by itself; tomorrow has no row, so it starts open."""
+        r = self.conn.execute("SELECT fin, commandes FROM poste_jour WHERE jour=?", (self._jour(),)).fetchone()
+        if r is None:
+            return None
+        lot = self._lot()
+        if self.conn.execute("SELECT 1 FROM poste_commandes WHERE lot=? AND file_t > ?",
+                             (lot, r["fin"])).fetchone() is not None:
+            return None
+        connues = set(json.loads(r["commandes"]))
+        if any(e1 not in connues for (e1,) in self.conn.execute(
+                "SELECT e1 FROM poste_commandes WHERE lot=?", (lot,))):
+            return None
+        return r["fin"][11:16]
 
     def ctrl_cocher(self) -> dict:
         """One step answered yes. Past the last one she gets the recap and the last word."""
@@ -1201,8 +1303,8 @@ class Poste:
             etapes, i = _etapes(row), self.ctrl["etape"]
             self.ctrl["erreur"] = bool(ouvrir)
             self.ctrl["note"] = ""
-            # stopped on a product: that product is pre-picked, as in the mockup
-            self.ctrl["sel"] = [i - 3] if ouvrir and 3 <= i < len(etapes) else []
+            # stopped on a product: one bag of it is pre-picked, as in the mockup
+            self.ctrl["sel"] = etapes[i]["i"][:1] if ouvrir and 3 <= i < len(etapes) else []
             return self._change_ctrl()
 
     def ctrl_choisir(self, i: int) -> dict:
@@ -1241,11 +1343,15 @@ class Poste:
             if verdict == ERREUR and not note:
                 self._flasher("Dites ce qui ne va pas")
                 return self._change_ctrl()
+            # the lines she picked, by name, shown again when the corrected parcel comes back (Catherine, 2026-10-12)
+            sel = (json.dumps(_choisis(_controle(row), self.ctrl["sel"]), ensure_ascii=False)
+                   if verdict == ERREUR else None)
             # an OK keeps the last error note: the 18h recap lists the parcels corrected today
             with self.conn:
                 self.conn.execute(
-                    "UPDATE poste_commandes SET e8=?, e9=COALESCE(?, e9), e8_a=?, corrige=? WHERE e1=?",
-                    (verdict, note, self._heure(), 0, row["e1"]))
+                    "UPDATE poste_commandes SET e8=?, e9=COALESCE(?, e9), e9_sel=COALESCE(?, e9_sel), e8_a=?,"
+                    " corrige=? WHERE e1=?",
+                    (verdict, note, sel, self._heure(), 0, row["e1"]))
             self._journal(self._row(row["e1"]), EXPEDIE, self._nom_photo(row["e1"]))
             self.ctrl = dict(CTRL_VIDE)
             return self._change_ctrl()
@@ -1296,6 +1402,7 @@ class Poste:
     def _change_ctrl(self) -> dict:
         """Her own screen gets the answer it just asked for; the push is for the tablet,
         whose red bands change the moment she sends an error."""
+        self._vue = self.now()   # her red panel open, her page stops asking: her clicks say she is there
         self.publish(self.etat())
         return self.controle_etat()
 
@@ -1367,7 +1474,8 @@ class Poste:
                     "commande": commande, "compteur": self._compteur(),
                     "bascule": self.bascule if self.mode == "ouverte" and row is not None else None,
                     "chargement": dict(self.chargement),
-                    "journal": self.journal.statut() if self.journal else None}
+                    "journal": self.journal.statut() if self.journal else None,
+                    "fin_journee": self._fin_du_jour(), "catherine": self._veille()}
 
     def _compteur(self) -> dict:
         par = {t: {"fait": 0, "total": 0} for t in TRANSPORTEURS}

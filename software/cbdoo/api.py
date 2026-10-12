@@ -745,6 +745,23 @@ def poste_sav_etiquette(i: int):
     return _poste().imprimer_sav(i, lambda nom, g, bac, commande: _imprimer_unique(nom, g, 1, bac, commande))
 
 
+class FinJourneeIn(BaseModel):
+    forcer: bool = False
+
+
+@app.post("/poste/fin_journee")
+def poste_fin_journee(body: FinJourneeIn):
+    """« Fin de journée »: Catherine's page says no more parcels today. Orders not validated yet
+    come back as "fin_refus" first; {"forcer": true} is the team's « Oui, fin de journée »."""
+    return _poste().fin_journee(body.forcer)
+
+
+@app.post("/poste/rouvrir")
+def poste_rouvrir():
+    """« Rouvrir la journée »."""
+    return _poste().rouvrir_journee()
+
+
 # -- Étiquettes du jour: the label button, one click on the laptop (label_button/button.py)
 
 _etiquettes_lock = threading.Lock()
@@ -2018,8 +2035,14 @@ def zoom_js():
 
 
 @app.get("/controle/etat")
-def controle_etat():
-    return _poste().controle_etat()
+def controle_etat(request: Request):
+    p = _poste()
+    etat = p.controle_etat()
+    # her open page asks every 5 s: the bench says when it stops (Poste._veille). Only an answer through
+    # her door (8001, distant.py) counts: a /controle tab left open on the workshop LAN never hides it
+    if (request.scope.get("server") or ("", 0))[1] == int(os.environ.get("CBDOO_PORT_DISTANT", "8001")):
+        p.controle_vu()
+    return etat
 
 
 @app.post("/controle/cocher")

@@ -9,7 +9,8 @@
 
   Un colis à la fois, le plus ancien d'abord ; un colis corrigé repasse en premier.
   Elle répond à une question à la fois : la commande, le transporteur, le nombre de
-  produits, puis chaque produit. À la fin, un récapitulatif et une dernière validation.
+  produits, puis chaque produit (le même produit plusieurs fois : une seule question,
+  « 5 × NOM »). À la fin, un récapitulatif et une dernière validation.
   « Erreur » à n'importe quel moment : elle coche les produits en cause, ajoute une note
   si elle veut, et le colis repart en rouge sur la tablette du préparateur.
 
@@ -50,6 +51,8 @@
   .badge.err { border-color:#fca5a5; background:var(--rouge-bg); color:var(--rouge); }
 
   .cvide { flex:1; display:flex; align-items:center; justify-content:center; font-size:26px; color:var(--muted); }
+  /* « Fin de journée » tapped on the bench (Michal, 2026-10-12): nothing more is coming today */
+  .cvide.fin { color:var(--vert); font-weight:700; text-align:center; padding:0 28px; }
   .cplein { flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 28px 14px; }
   .ctitre { display:flex; align-items:center; gap:14px; font-size:24px; font-weight:800; margin-bottom:6px; }
   /* the bin, as on the packer's tablet (Lukas, 2026-10-05) */
@@ -57,6 +60,11 @@
   .cpill { padding:4px 14px; border-radius:999px; background:var(--gris-bg); font-size:18px; font-weight:700; }
   .corrige { padding:4px 12px; border-radius:6px; background:var(--orange-bg); color:var(--orange);
              border:1px solid #fdba74; font-size:16px; font-weight:800; }
+  /* a corrected parcel: what she said the first time, on the title line, two lines at most (as tall as
+     the bin, so no height is taken from the photo; the whole note on hover) */
+  .signale { min-width:0; overflow:hidden; font-size:16px; font-weight:700; line-height:1.15; color:var(--orange);
+             display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .check .n.sig { color:var(--orange); font-weight:800; }   /* over .etape .n, .cur .n and .rl .n below */
   .cbig { position:relative; width:100%; height:460px; border-radius:10px; background:#eceff3; display:flex;
           align-items:center; justify-content:center; color:var(--muted); font-size:20px;
           overflow:hidden; cursor:zoom-in; flex:none; }
@@ -164,6 +172,7 @@
     .cvide { padding:40px 16px; font-size:20px; text-align:center; }
     .cplein { flex:none; padding:8px 12px 24px; }
     .ctitre { flex-wrap:wrap; gap:6px 10px; font-size:18px; }
+    .signale { flex:1 1 100%; display:block; font-size:15px; }   /* the phone: the whole note, under the title */
     .cbac { font-size:28px; }
     .cpill { font-size:15px; padding:3px 10px; }
     /* both photos full width, one under the other, 16:9 like the cameras */
@@ -214,6 +223,7 @@
     <span id="titre-cmd"></span>
     <span class="cpill" id="titre-tr"></span>
     <span class="corrige" id="titre-corrige" hidden>Corrigé</span>
+    <span class="signale" id="titre-signale" hidden></span>
   </div>
   <div class="csav" id="sav" hidden></div>
   <div class="photos">
@@ -309,9 +319,14 @@ function libelle(l) {
 
 // l'aperçu, pendant qu'elle tape ; le serveur recalcule la même phrase à l'envoi
 function apercuNote() {
-  var c = S.colis;
-  var noms = S.sel.slice().sort(function (a, b) { return a - b; })
-    .map(function (i) { return libelle(c.lignes[i]); });
+  var c = S.colis, fois = {}, noms = [];
+  // two bags of the same product picked: « 2 × NOM », as the server writes it
+  S.sel.slice().sort(function (a, b) { return a - b; }).forEach(function (i) {
+    var k = libelle(c.lignes[i]);
+    if (!fois[k]) noms.push(k);
+    fois[k] = (fois[k] || 0) + 1;
+  });
+  noms = noms.map(function (k) { return fois[k] > 1 ? fois[k] + " × " + k : k; });
   var note = (S.note || "").trim();
   if (noms.length) return note ? noms.join(", ") + " : " + note : "il manque " + noms.join(", ");
   if (S.etape >= c.etapes.length) return note;
@@ -328,7 +343,7 @@ function peutEnvoyer() {
 
 function rendreEntete() {
   $("reste").hidden = !S.attente;
-  $("reste").textContent = "reste " + S.attente + " à contrôler";
+  $("reste").textContent = "reste " + S.attente + " à contrôler" + (S.fin_journee ? ", les derniers du jour" : "");
   $("b-erreurs").hidden = !S.en_erreur.length;
   $("b-erreurs").textContent = "En erreur : " + S.en_erreur.length;
   $("b-faits").textContent = "Contrôlés aujourd'hui : " + S.journal.length;
@@ -386,10 +401,12 @@ function rendreFaites(list, e, fini) {
     var d = bout("div", "etape");
     d.appendChild(bout("span", "v", "✓"));
     d.appendChild(bout("span", "q", list[i].q));
-    if (list[i].n) d.appendChild(bout("span", "n", list[i].n));
+    if (list[i].n) d.appendChild(bout("span", nClasse(list[i]), list[i].n));
     box.appendChild(d);
   }
 }
+// « vous l'aviez signalé »: the product she picked at her « Erreur », on the corrected parcel
+function nClasse(st) { return st.signale ? "n sig" : "n"; }
 
 function rendreRecap(list, fini) {
   var box = $("recap");
@@ -401,7 +418,7 @@ function rendreRecap(list, fini) {
     var d = bout("div", "rl");
     d.appendChild(bout("span", "v", "✓"));
     d.appendChild(bout("span", null, st.q.replace(/ \?$/, "")));
-    if (st.n) d.appendChild(bout("span", "n", st.n));
+    if (st.n) d.appendChild(bout("span", nClasse(st), st.n));
     box.appendChild(d);
   });
 }
@@ -457,6 +474,11 @@ function rendre() {
   rendreTiroir();
   var c = S.colis;
   $("vide").hidden = !!c;
+  // the team tapped « Fin de journée » on the bench: say it, instead of a queue that may still fill
+  $("vide").classList.toggle("fin", !!S.fin_journee);
+  $("vide").textContent = S.fin_journee
+    ? "Fin de journée : plus aucun colis aujourd'hui (le poste a terminé à " + S.fin_journee + ", heure de France)."
+    : "Rien à contrôler pour le moment.";
   $("plein").hidden = !c;
   zoomPhoto.garder(c ? [c.photo, c.photo_etiquette] : null);   // le colis suivant ferme la photo du précédent
   if (!c) return;
@@ -469,6 +491,9 @@ function rendre() {
   var sav = c.sav || [];
   $("sav").hidden = !sav.length;
   $("sav").textContent = sav.length ? "Jay a modifié cette commande après l'export : " + sav.join(" ; ") : "";
+  $("titre-signale").hidden = !c.e9;
+  $("titre-signale").textContent = c.e9 ? "Vous aviez signalé : " + c.e9 : "";
+  $("titre-signale").title = c.e9 || "";
   rendrePhoto(c, S.erreur || fini);
   rendreFaites(list, e, fini);
   rendreRecap(list, fini);
@@ -478,6 +503,7 @@ function rendre() {
   if (!fini) {
     $("pas-q").textContent = list[e].q;
     $("pas-n").textContent = list[e].n || "";
+    $("pas-n").className = nClasse(list[e]);
   }
   // pendant que le panneau rouge est ouvert, la checklist ne bouge plus
   Array.prototype.forEach.call(document.querySelectorAll(".cur button"), function (b) {

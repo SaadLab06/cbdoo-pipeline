@@ -152,6 +152,14 @@
 
   .footer { flex:none; height:52px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:28px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
   .footer .alerte { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:15px; color:var(--rouge); }
+  /* « Fin de journée » / « Rouvrir la journée » (Michal, 2026-10-12): between two parcels only */
+  .footer .fin { flex:none; }
+  .footer .alerte + .fin { margin-left:0; }
+  .question { flex:1; display:flex; gap:24px; align-items:center; padding-bottom:24px; }
+  .question .btn { height:160px; font-size:40px; }
+  /* Catherine's page silent while parcels wait for her: one slim line, never an alarm */
+  .veille { flex:none; background:var(--orange-bg); color:var(--orange); border-bottom:2px solid var(--orange-line);
+            padding:5px 32px; font-size:19px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
   .ecran-vert { flex:1; background:var(--vert-bg); color:var(--vert); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
   .ecran-vert .tr { font-size:150px; font-weight:900; line-height:1; letter-spacing:4px; }
@@ -198,6 +206,8 @@
   let enLigne = false;
   let imprime = null;   // the line whose sticker is printing (D5): one at a time, a second tap prints nothing
   let alertesOuvert = false, alertesDe = "";   // the icon's list is open, and on which screen
+  // « Fin de journée ? »: what the station named as not done yet, until « Oui » or « Non » (this screen's)
+  let finQuestion = null;
 
   let flashInfo = false;   // an answer (« Commande … → bac B23 »), not a refusal: never drawn in red
   function montrer(texte, ms, info) {
@@ -212,11 +222,18 @@
   // to drop it): a tap on any photo still opens it full screen.
   function recevoir(etat) {
     const autre = (E && E.commande ? E.commande.e1 : "") !== (etat.commande ? etat.commande.e1 : "");
+    // the day closed, then open again (« Rouvrir », a parcel validated after it, a late export): said,
+    // or nobody taps « Fin de journée » again and Catherine's page no longer says it
+    const rouverte = !!(E && E.fin_journee) && !etat.fin_journee;
     E = etat;
+    if (rouverte) montrer("Journée rouverte : touchez « Fin de journée » après le dernier colis", 5000, true);
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
     if (etat.mode !== "ouverte" || autre) { raisons = false; raison = null; }
     // the list seen again belongs to that open order: closed, or another bin, and the count comes first again
     if (etat.mode !== "ouverte" || !etat.commande || etat.commande.e1 !== revoir) revoir = "";
+    // the station named what is not done yet: ask; a bin scanned meanwhile and the question goes
+    if (etat.fin_refus) finQuestion = etat.fin_refus;
+    else if (etat.mode === "ouverte" || etat.mode === "correction") finQuestion = null;
     render();
     accorder();
   }
@@ -277,14 +294,41 @@
                  return t + " " + p.fait + "/" + p.total;
                }).join(" · ")));
     }
+    const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const alerte = !enLigne ? "hors ligne"
                  : E && E.chargement.erreur ? "Feuille : " + E.chargement.erreur
                  : E && E.journal && E.journal.erreur ? "Journal : " + E.journal.attente + " colis pas encore envoyé(s)"
                  // the shop's note of the open parcel not read yet (slow or down): Jay's changes may be missing
                  : E && E.mode === "ouverte" && E.commande && E.commande.sav_lu === false ? "Note SAV non vérifiée sur le site"
+                 : ouvert && E.catherine ? veille(E.catherine)   // a parcel open: its own line stays out of the way
                  : "";
     if (alerte) f.append(el("span", "alerte", alerte));
+    // between two parcels: the end of the day, or opening it again
+    if (E && !ouvert && !finQuestion) {
+      f.append(E.fin_journee ? bouton("btn petit fin", "Rouvrir la journée", {id: "b-rouvrir"})
+                             : bouton("btn petit fin", "Fin de journée", {id: "b-fin"}));
+    }
     return f;
+  }
+
+  // Catherine's page has asked nothing for 10 min while parcels wait for her (9 Oct: her link was
+  // down all morning and nobody knew): said on the bench, so someone tells Michal
+  function veille(c) {
+    const d = c.depuis == null ? "n'a pas ouvert sa page depuis le démarrage du poste"
+            : "ne contrôle plus depuis " + (c.depuis < 60 ? c.depuis + " min"
+                                            : Math.floor(c.depuis / 60) + " h " + String(c.depuis % 60).padStart(2, "0"));
+    return "Catherine " + d + " · " + c.attente + " colis en attente";
+  }
+
+  // « Fin de journée ? »: the orders not validated yet, the parcels she sent back and those Jay changed
+  // after their packing (the icon's list), by bin
+  function pasFini(q) {
+    const liste = xs => xs.slice(0, 8).map(x => (x.e4 || "?") + " (" + x.e1 + ")").join(", ") + (xs.length > 8 ? "…" : "");
+    const jay = q.jay || [];
+    return [q.restes.length ? q.restes.length + " commande(s) pas validée(s) : " + liste(q.restes) : "",
+            q.corriger.length ? q.corriger.length + " colis renvoyé(s) par Catherine pas corrigé(s) : " + liste(q.corriger) : "",
+            jay.length ? jay.length + " colis modifié(s) par Jay après l'emballage : " + liste(jay) : ""]
+      .filter(Boolean).join(" · ");
   }
 
   // The carrier label the scan printed: the shop's own, a marked placeholder, or nothing
@@ -498,14 +542,23 @@
     if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
     // A push that changes nothing (Catherine's checklist, the 15 s backstop) is not redrawn: the list
     // under a finger that is scrolling is never swapped mid-swipe. E.flash is out of the key: its
-    // countdown differs every time and montrer() already took it (fl is in).
-    const vu = JSON.stringify([E && {...E, flash: null}, fl, flashInfo, enLigne, raisons, raison, revoir, imprime, alertesOuvert]);
+    // countdown differs every time and montrer() already took it (fl is in). With a parcel open,
+    // Catherine's silence (footer()) is in the key as on or off only: its minutes never redraw the list.
+    const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
+    const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
+                               enLigne, raisons, raison, revoir, imprime, alertesOuvert, finQuestion]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
     let nodes;
     if (!E) {
       nodes = [bandeau("blanc", "Connexion…"), el("div", "corps"), footer()];
+    } else if (finQuestion) {   // « Fin de journée » tapped with orders not validated yet: ask first
+      const choix = el("div", "question"), corpsF = el("div", "corps");
+      choix.append(bouton("btn", "Oui, fin de journée", {id: "b-fin-oui"}),
+                   bouton("btn choix", "Non, je continue", {id: "b-fin-non"}));
+      corpsF.append(choix);
+      nodes = [bandeau(fl ? "rouge" : "orange", fl || "Fin de journée ?", pasFini(finQuestion)), corpsF, footer()];
     } else if (E.mode === "vert" && E.commande) {
       const tr = E.commande.e2, vert = el("div", "ecran-vert");
       vert.append(el("div", "tr" + (tr.length > 9 ? " long" : ""), tr.toUpperCase()),
@@ -516,12 +569,16 @@
         ligne.append(...etiquette(x));
         vert.append(ligne);
       }
-      nodes = (fl ? [bandeau("rouge", fl)] : []).concat([vert, footer()]);
+      nodes = (fl ? [bandeau(flashInfo ? "orange" : "rouge", fl)] : []).concat([vert, footer()]);
     } else if ((E.mode === "ouverte" || E.mode === "correction") && E.commande) {
       const o = ouverte(E.commande, fl), dessus = sav(E.commande).concat(noteCmd(E.commande));
       // the bin line (or « Passer au bac ? ») first, 80-92 px tall and empty on its right: the icon
       // never sits on Jay's band or the note, and the screen never jumps when an error comes in
       nodes = o.slice(0, 1).concat(dessus, o.slice(1));
+    } else if (E.fin_journee && !fl) {   // Catherine's page says no more parcels today
+      nodes = [bandeau("blanc", "Journée terminée à " + E.fin_journee,
+                       "Catherine est prévenue : plus aucun colis aujourd'hui. Un colis validé rouvre la journée"),
+               el("div", "corps"), footer()];
     } else {
       nodes = [bandeau(fl ? (flashInfo ? "orange" : "rouge") : "blanc", fl || "Scannez un bac",
                        fl ? "" : "Une commande ? Tapez son numéro sur le portable, puis Entrée : le poste dit son bac"),
@@ -534,6 +591,9 @@
     // The icon's open list too, while it stays open (closed, it opens again at the top).
     const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
     if (avant) haut = avant.scrollTop;
+    // Catherine silent: a slim line between two parcels, under the top line so the icon never sits on
+    // it; with one open it is in the footer (footer())
+    if (E && E.catherine && !ouvert) nodes.splice(1, 0, el("div", "veille", veille(E.catherine)));
     $("#screen").replaceChildren(...nodes.concat(alertes()));
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
@@ -579,6 +639,10 @@
     else if (b.dataset.raison) { raison = b.dataset.raison; render(); }
     else if (b.id === "b-confirmer") { const r = raison; raisons = false; raison = null; envoyer("/poste/nepart", {raison: r}); }
     else if (b.id === "b-annuler") { raisons = false; raison = null; render(); }
+    else if (b.id === "b-fin") envoyer("/poste/fin_journee", {forcer: false});
+    else if (b.id === "b-fin-oui") { finQuestion = null; envoyer("/poste/fin_journee", {forcer: true}); }
+    else if (b.id === "b-fin-non") { finQuestion = null; render(); }
+    else if (b.id === "b-rouvrir") envoyer("/poste/rouvrir");
   });
 
   // -- the scale of the 1024 x 768 screen ---------------------------------------------
