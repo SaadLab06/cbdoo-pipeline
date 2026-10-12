@@ -1240,7 +1240,8 @@ test('the parcels not validated: « ⚠ 2 pas validés » by the counter, the li
   const f = await ouvrirEnLigne(nav, Object.assign(etat(colis()), {oublies}));
   const {les, clic} = ecranDe(f);
   const puce = () => les('oublies-n')[0];
-  assert.ok(puce() && puce().tagName === 'BUTTON' && puce().parent.className === 'footer');
+  assert.ok(puce() && puce().tagName === 'BUTTON' && puce().parent.className === 'liens', 'under the day\'s count');
+  assert.ok(puce().className.split(' ').includes('rouge'));
   assert.ok(puce().textContent.includes('⚠ 2 pas validés'));
   assert.strictEqual(les('liste-oublies').length, 0, 'the list waits for a touch');
   clic(puce());
@@ -1297,9 +1298,12 @@ test('the footer: each sack\'s packed over « contrôlés N », « À garder » 
   assert.ok(cases[1].textContent.includes('Colissimo 19/19') && cases[1].textContent.includes('contrôlés 18'),
     'a full sack with one parcel not checked shows it');
   assert.ok(cases[2].textContent.includes('Chronopost 1/3') && cases[2].textContent.includes('contrôlés 0'));
-  const [garder, pasValides] = les('lien');
+  const [garder, ...autres] = les('lien');
   assert.ok(garder.textContent.includes('À garder : 2') && garder.className.split(' ').includes('rouge'));
-  assert.ok(pasValides.textContent.includes('Pas validés : 3') && !pasValides.className.includes('rouge'), 'the gap, 23 - 20');
+  assert.strictEqual(autres.length, 0, 'the gap has no count of its own: the day\'s count is its button');
+  assert.ok(!f.texte().includes('Pas validés'), 'one « pas validés » in the footer at most: the red one of the photos');
+  const jour = les('jour')[0];
+  assert.ok(jour.tagName === 'BUTTON' && jour.parent === cases[0] && jour.textContent.startsWith("Aujourd'hui : 20 / 23 colis"));
   f.pousser(Object.assign({}, e, {garder: []}));
   await nav.avancer(100);
   assert.ok(les('lien')[0].textContent.includes('À garder : 0') && !les('lien')[0].className.includes('rouge'));
@@ -1349,7 +1353,7 @@ test('« À garder » opens its list from the footer on any screen: by sack, bin
   sain(nav);
 });
 
-test('« Pas validés » asks the station for its list when opened, says how far each order got, again when the count moves', async () => {
+test('the day\'s count asks the station for its gap when touched, says how far each order got, again when the count moves', async () => {
   const nav = navigateur();
   const compteur = {fait: 98, total: 101, controle: 98, transporteurs: {}};
   const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur}));
@@ -1359,10 +1363,10 @@ test('« Pas validés » asks the station for its list when opened, says how far
     {transporteur: 'GLS', colis: [{e1: '458883', e4: 'B47', e2: 'GLS', client: '', etape: 'pas commencé'},
                                   {e1: '458910', e4: 'C13', e2: 'GLS', client: 'Jean Petit', etape: 'photo prise, pas validée'}]},
     {transporteur: '?', colis: [{e1: '458922', e4: 'C25', e2: 'Point retrait', client: '', etape: 'pas commencé'}]}]}});
-  clic(les('lien')[1]);
+  clic(les('jour')[0]);
   await nav.avancer(100);
   assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 1);
-  assert.ok(f.texte().includes('Pas validés sur le poste : pas comptés dans « Aujourd\'hui »'));
+  assert.ok(f.texte().includes('Pas comptés dans « Aujourd\'hui » : où en est chaque commande'));
   assert.deepStrictEqual(les('sac').map((n) => n.textContent.trim()), ['GLS · 2', '? (transporteur inconnu) · 1']);
   const lignes = les('col');
   assert.ok(lignes[1].textContent.startsWith('C13 · Jean Petit · 458910') && lignes[1].textContent.includes('photo prise, pas validée'));
@@ -1374,12 +1378,55 @@ test('« Pas validés » asks the station for its list when opened, says how far
   await nav.avancer(100);
   assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 2, 'the count moved: asked again');
   f.routes['/poste/pas-valides'] = () => ({status: 500, body: {}});
-  clic(les('lien')[1]);                            // closes
+  clic(les('jour')[0]);                            // closes
   await nav.avancer(100);
-  clic(les('lien')[1]);                            // opens again: asked again, and the station fails
+  clic(les('jour')[0]);                            // opens again: asked again, and the station fails
   await nav.avancer(100);
   assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 3);
   assert.ok(les('panneau')[0].textContent.includes('Liste indisponible : réessayez'));
+  sain(nav);
+});
+
+test('one list open at a time: the red « pas validés », « À garder » and the day\'s gap close each other', async () => {
+  const nav = navigateur();
+  const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: 'Marie Curie', prise: '14:12'}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur: COMPTEUR, garder: GARDER, oublies}));
+  const {les, clic} = ecranDe(f);
+  f.routes['/poste/pas-valides'] = () => ({status: 200, body: {total: 0, transporteurs: []}});
+  const ouvertes = () => ({panneau: les('panneau').length, oublies: les('liste-oublies').length});
+  clic(les('oublies-n')[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 0, oublies: 1});
+  clic(les('lien')[0]);                            // « À garder » over the oublies list: it takes its place
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 1, oublies: 0}, 'the two open on the same spot: never both');
+  clic(les('oublies-n')[0]);                       // a touch beside the open list only closes it
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 0, oublies: 0});
+  clic(les('oublies-n')[0]);
+  await nav.avancer(100);
+  clic(les('jour')[0]);                            // the day's count: its gap takes the oublies list's place
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 1, oublies: 0});
+  assert.ok(f.texte().includes('Tous les colis du jour sont validés'));
+  sain(nav);
+});
+
+test('the footer at 1024 px: its counters leave the alert and « Fin de journée » their room', async () => {
+  // what the footer holds side by side: the day's box, three sacks, the alert, the end of the day's button
+  // (setup1/catherine). The red « pas validés » rides under the day's count, never a box of its own
+  const nav = navigateur();
+  const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: '', prise: '14:12'}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur: COMPTEUR, garder: GARDER, oublies,
+    chargement: {erreur: 'Le PC n\'a pas internet'}}));
+  const {les} = ecranDe(f);
+  const pied = les('footer')[0];
+  assert.deepStrictEqual(pied.enfants.map((n) => n.className), ['pied-c', 'pied-c transp', 'pied-c transp', 'pied-c transp', 'alerte']);
+  assert.ok(les('alerte')[0].textContent.includes('Feuille : Le PC'));
+  const css = fs.readFileSync(PAGE, 'utf8');
+  assert.ok(/\.footer \{[^}]*gap:20px/.test(css), 'gaps of 20 px, not 28');
+  assert.ok(/\.footer \.alerte \{[^}]*min-width:5em/.test(css), '« hors ligne » always whole');
+  assert.ok(/\.footer \.pied-c\.transp \{[^}]*min-width:0[^}]*font-size:18px/.test(css), 'a sack gives way before the alert');
   sain(nav);
 });
 
