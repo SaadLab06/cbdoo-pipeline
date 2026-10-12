@@ -1286,6 +1286,112 @@ def test_labels_go_on_without_the_orders_the_shop_refuses_and_print_what_was_typ
     assert "batch « 4471 »" in journal[-1] and "fichier écrit" in journal[-1]
 
 
+def test_step_1_says_which_orders_done_before_still_have_no_carrier_label(tmp_path, monkeypatch):
+    """Bug 5 (12 Oct): 458921 (C23) was refused at the carrier step at 13:36, prepared all the same, then
+    skipped by the 14:03 export as « déjà faite » with nothing on screen; 458883 (B47) the same after 12:09.
+    Step 1 asks the shop's plugin, in one short status read, which « déjà faites » have no carrier label.
+    A shop that does not answer only leaves that out: step 1 never waits on it, never stops."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+
+    class Plugin:   # its status read: 453615 booked, 453614 still without its Colissimo label
+        timeout, appels, panne = 90.0, [], False
+
+        def etat(self, orders):
+            self.appels.append((list(orders), self.timeout))
+            if self.panne:
+                raise TimeoutError("timed out")
+            return {o: {"carrier": "colissimo", "booked": o == "453615"} for o in orders}
+
+    plugin = Plugin()
+    monkeypatch.setattr(api, "_boutique_etiquettes", lambda: plugin)
+    with TestClient(api.app) as c:
+        assert c.get("/etiquettes/export").json()["deja_liste"] == [] and plugin.appels == []   # nothing done: no call
+        assert c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["ok"]
+        deja = c.get("/etiquettes/export").json()["deja_liste"]
+        assert [(x["commande"], x.get("sans_etiquette"), x.get("transporteur"), x.get("dans_feuille")) for x in deja] == \
+               [("453614", True, "colissimo", False), ("453615", None, None, None)]
+        assert plugin.appels == [(["453614", "453615"], 5.0)]   # one call, 5 s at most: never a booking's 90 s
+
+        class Feuille:   # the sheet still holds 453614's export: the carrier step can book it
+            titles = list(button.TABS.values())
+
+            def get_many(self, ranges):
+                return [[["453614", "A12"]] if cells == "A2:B" else [["A11"], ["A12"], ["A13"]] for _, cells in ranges]
+
+        monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, {"downloads": str(tmp_path)}, Feuille(), True))
+        x = c.get("/etiquettes/export").json()["deja_liste"][0]
+        assert (x["commande"], x["bac"], x["dans_feuille"]) == ("453614", "A12", True)
+
+        plugin.panne = True   # the shop is down: the list as before, no warning invented, no error
+        info = c.get("/etiquettes/export").json()
+        assert info["ok"] and [x["commande"] for x in info["deja_liste"]] == ["453614", "453615"]
+        assert not any("sans_etiquette" in x for x in info["deja_liste"])
+        monkeypatch.setattr(api, "_boutique_etiquettes", lambda: None)   # carrier labels off: never asked
+        assert c.get("/etiquettes/export").json()["ok"] and len(plugin.appels) == 3
+
+
+def test_every_sticker_sent_is_written_down_and_a_reprint_knows_when_it_first_printed(tmp_path, monkeypatch, capsys):
+    """Bug 7, 458757 (9 Oct): B34's labels printed at step 3 after the 13:34 click, and its gift sticker
+    again at 14:14 from « Réimprimer une ancienne commande »: no question, no trace, a sixth bag. Every
+    sticker /etiquettes/imprimer sends is now a line of impressions.csv, the step-3 print under the click's
+    dated copy so the later reprint finds it; the preview says when each first printed. A journal that
+    cannot be written never stops a print."""
+    pytest.importorskip("fastapi")
+    import shutil
+    from fastapi.testclient import TestClient
+    from cbdoo import api, zpl
+
+    out, hist = tmp_path / "out", tmp_path / "out" / "historique"
+    # B34 as the 13:34 click wrote it (History: historique\2026-10-09 1334, journal.csv line 651)
+    button.write_label_file(HEADER_ETQ, [
+        ["B34", "ICE O LATOR HASH - 4 grammes", "2", "2251", "Résine", "1", "CBD", "ICE O LATOR HASH", "4", ""],
+        ["B34🎁", "AMNESIA HAZE - 8 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "8", ""],
+        ["B34", "SUPER ROYAL HAZE - 10 grammes", "1", "4458", "Fleur", "1", "CBD", "SUPER ROYAL HAZE", "10", ""],
+        ["B34", "SNOW WHITE - 10 grammes", "1", "4487", "Fleur", "2", "CBD", "SNOW WHITE", "10", ""]], out)
+    hist.mkdir()
+    copie = hist / f"2026-10-09 1334 {button.LABEL_FILE}"
+    shutil.copy2(out / button.LABEL_FILE, copie)   # as POST /etiquettes keeps every click's file
+    button.write_journal(out / "journal.csv", button.journal_rows(
+        "2026-10-09 13:34", "orders-2026-10-09-13-34-07.xlsx", ["458757"], {"458757": "B34"}, [], "OK", "fichier écrit"))
+    cfg = {"etiquettes_dir": str(out), "etiquettes_imprimante": f"file:{tmp_path / 'zebra.zpl'}", "etiquettes_dpi": 203}
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    monkeypatch.setattr(zpl, "build_etiquettes_sachets", lambda choix, *a: "^XA^XZ")
+    quand = r"le \d\d/\d\d à \d\d:\d\d"
+    with TestClient(api.app) as c:
+        a = c.get("/etiquettes/apercu").json()["etiquettes"]
+        assert {(e["imprimee"], e["derniere"]) for e in a} == {("", "")}   # nothing printed yet
+        assert c.post("/etiquettes/imprimer", json={"lignes": None}).json()["imprimees"] == 5   # step 3: the roll
+        a = c.get("/etiquettes/apercu", params={"fichier": copie.name}).json()["etiquettes"]
+        assert all(re.fullmatch(quand, e["imprimee"]) and e["derniere"] == e["imprimee"] for e in a)
+        assert a[2]["bac"] == "B34🎁" and a[2]["commande"] == "458757"
+        assert c.post("/etiquettes/imprimer", json={"lignes": [2], "fichier": copie.name}).json()["ok"]   # 14:14
+        assert c.post("/etiquettes/imprimer", json={"lignes": [4]}).json()["ok"]   # step 3: one torn label
+        assert re.fullmatch(quand, c.get("/etiquettes/apercu").json()["etiquettes"][4]["imprimee"])
+    lignes = (out / "impressions.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert lignes[0] == "date;fichier;bac;commande;produit;grammes;motif"
+    rows = [ligne.split(";") for ligne in lignes[1:]]
+    assert len(rows) == 7 and {r[1] for r in rows} == {copie.name}   # the current file is its click's copy
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", r[0]) for r in rows)
+    assert [r[2:] for r in rows[:3]] == [["B34", "458757", "ICE O LATOR HASH", "4", "impression (fichier entier)"]] * 2 \
+        + [["B34🎁", "458757", "AMNESIA HAZE", "8", "impression (fichier entier)"]]
+    assert rows[5][2:] == ["B34🎁", "458757", "AMNESIA HAZE", "8", "réimpression (ancienne commande)"]
+    assert rows[6][2:] == ["B34", "458757", "SNOW WHITE", "10", "réimpression (sélection)"]
+    log = [ligne for ligne in capsys.readouterr().out.splitlines() if " etiquettes : " in ligne]
+    assert len(log) == 3 and log[0].endswith(f"etiquettes : 5 envoyées à la Zebra, {copie.name}, fichier entier")
+    assert log[1].endswith(f"etiquettes : 1 envoyée à la Zebra, {copie.name}, ancienne commande, n° 3")
+
+    (out / "impressions.csv").unlink()
+    (out / "impressions.csv").mkdir()   # open in Excel: unreadable and unwritable
+    with TestClient(api.app) as c:
+        assert c.get("/etiquettes/apercu").json()["etiquettes"][0]["imprimee"] == ""   # the page goes by the file's time
+        assert c.post("/etiquettes/imprimer", json={"lignes": [0]}).json() == {
+            "ok": True, "imprimees": 1, "imprimante": f"file:{tmp_path / 'zebra.zpl'}"}   # printed all the same
+    assert "impressions.csv pas écrit" in capsys.readouterr().out
+
+
 # -- Jay's check before the export (Michal, 2026-10-06): said to Lukas, never a stop --
 
 def test_jays_number_and_the_payment_date_decide_which_orders_he_has_seen(monkeypatch):

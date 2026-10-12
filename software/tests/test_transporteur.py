@@ -172,17 +172,20 @@ def test_the_pdf_renders_black_and_white_upside_down_at_the_printers_resolution(
 # -- the routes, with a fake shop and a fake printer
 
 class FakeShop:
-    def __init__(self, booked=(), refuse=(), dead=(), booked_then_dead=(), proxy=(), busy=(), etat_dies=False):
+    def __init__(self, booked=(), refuse=(), dead=(), booked_then_dead=(), proxy=(), busy=(), etat_dies=False,
+                 raisons=None, carriers=None):
         self.booked, self.refuse, self.dead, self.made = set(booked), set(refuse), set(dead), []
         self.booked_then_dead = set(booked_then_dead)   # PHP books on after the station gave up
         self.proxy, self.busy, self.etat_dies, self.etats = set(proxy), set(busy), etat_dies, 0
+        self.raisons, self.carriers = raisons or {}, carriers or {}   # the carrier's own words, per order
 
     def etat(self, orders):
         self.etats += 1
         if self.etat_dies and self.etats > 1:   # the re-check after the run
             raise TimeoutError("timed out")
-        return {o: {"id": int(o), "carrier": "" if o == "300" else "chronopost", "booked": o in self.booked,
-                    "tracking": f"XT{o}" if o in self.booked else "", "status": "processing"} for o in orders}
+        return {o: {"id": int(o), "carrier": "" if o == "300" else self.carriers.get(o, "chronopost"),
+                    "booked": o in self.booked, "tracking": f"XT{o}" if o in self.booked else "",
+                    "status": "processing"} for o in orders}
 
     def etiquette(self, o, creer=False):
         if creer and o in self.booked_then_dead:
@@ -192,7 +195,7 @@ class FakeShop:
         if o in self.dead:
             raise TimeoutError("timed out")
         if o in self.refuse:
-            raise transporteur.EtiquetteRefusee(f"Order {o} refused", 502, "chronopost")
+            raise transporteur.EtiquetteRefusee(self.raisons.get(o, f"Order {o} refused"), 502, "chronopost")
         if o in self.proxy:
             raise transporteur.EtiquetteRefusee("HTTP 504 <html>Gateway Time-out", 504, None)
         if o in self.busy:
@@ -212,7 +215,7 @@ class FakeShop:
 def route(monkeypatch, tmp_path):
     state = {"shop": FakeShop(), "printer": "ZDesigner EXPÉDITION", "jobs": [], "print_fails": False,
              "orders": [("101", "A11"), ("102", "A12"), ("300", "A13"), ("103", "B11")]}
-    cfg = {}
+    cfg = {"etiquettes_dir": str(tmp_path / "out")}   # the run's journal: never the real Desktop
     monkeypatch.setattr(api, "_boutique_etiquettes", lambda: state["shop"])
     monkeypatch.setattr(api, "_commandes_du_jour", lambda: (cfg, state["orders"]))
     monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
@@ -441,6 +444,83 @@ def test_two_clicks_at_once_book_once(route):
     finally:
         api._transporteur_lock.release()
     assert r["ok"] is False and "Déjà en cours" in r["problems"][0] and state["shop"].made == []
+
+
+REFUS_30312 = ("CURL error: (400) 30312 : Aucune route n'est disponible, veuillez vérifier les données du "
+               "destinataire et le code produit")   # 458921, the 12 Oct 13:36 run (WhatsApp L057)
+
+
+def journal_transporteur(tmp_path):
+    lignes = (tmp_path / "out" / "transporteur_journal.csv").read_text(encoding="utf-8-sig").splitlines()
+    return lignes[0], [ligne.split(";") for ligne in lignes[1:]]
+
+
+def test_every_order_of_a_run_is_dated_in_station_log_and_the_carrier_journal(route, tmp_path, capsys):
+    """Bug 5 (12 Oct): 458921 (C23) was refused at 13:36 and the refusal lived in the page's memory only:
+    station.log had no 30312, and once the page reloaded nothing said C23 had no label. Each order of a
+    run is now one dated station.log line and one transporteur_journal.csv row, its export read back
+    from journal.csv: made, refused with the carrier's reason, maybe booked, never asked."""
+    from cbdoo.poste import button
+
+    c, state, _ = route
+    state["orders"] = [("458919", "C21"), ("458921", "C23"), ("458923", "C24"), ("458924", "C25")]
+    button.write_journal(tmp_path / "out" / "journal.csv", button.journal_rows(
+        "2026-10-12 13:36", "orders-2026-10-12-13-29-03.xlsx", [o for o, _ in state["orders"]],
+        dict(state["orders"]), [], "OK", "fichier écrit"))
+    state["shop"] = FakeShop(refuse={"458921"}, dead={"458923"}, raisons={"458921": REFUS_30312},
+                             carriers={"458921": "colissimo"})
+    r = c.post("/transporteur/imprimer", json={"commandes": [o for o, _ in state["orders"]], "creer": True}).json()
+    assert [f["commande"] for f in r["faites"]] == ["458919"] and "30312" in r["problems"][0]   # the page: as before
+    tete, rows = journal_transporteur(tmp_path)
+    assert tete == "date;export;commande;bac;transporteur;résultat;suivi;raison"
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", x[0]) and x[1] == "orders-2026-10-12-13-29-03.xlsx"
+               for x in rows)
+    assert [x[2:] for x in rows] == [
+        ["458919", "C21", "chronopost", "créée", "XT458919", ""],
+        ["458921", "C23", "colissimo", "refusée", "", REFUS_30312],
+        ["458923", "C24", "chronopost", "peut-être réservée", "", "la boutique ne répond plus (timed out). Arrêté ici"],
+        ["458924", "C25", "chronopost", "pas demandée", "", "la boutique ne répondait plus : arrêté avant elle"]]
+    log = [ligne for ligne in capsys.readouterr().out.splitlines() if " transporteur : " in ligne]
+    assert len(log) == 4 and all(re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d transporteur : commande ", x) for x in log)
+    assert log[1].endswith(f"commande 458921 bac C23 colissimo : refusée ({REFUS_30312})")
+    assert "suivi XT458919" in log[0]
+
+    # a reprint, and a booking whose label did not come out: each its own row
+    state["shop"] = FakeShop(booked={"458919"})
+    c.post("/transporteur/imprimer", json={"commandes": ["458919"], "creer": False})
+    state["print_fails"] = True
+    c.post("/transporteur/imprimer", json={"commandes": ["458924"], "creer": True})
+    assert [x[2:6] for x in journal_transporteur(tmp_path)[1][4:]] == [
+        ["458919", "C21", "chronopost", "réimprimée"], ["458924", "C25", "chronopost", "créée, PAS imprimée"]]
+
+
+def test_an_order_out_of_the_sheet_gets_its_export_and_bin_from_journal_csv(route, tmp_path):
+    """« Réimprimer une ancienne commande » books one order the sheet no longer holds: its row still says
+    which export prepared it and its bin."""
+    from cbdoo.poste import button
+
+    c, state, _ = route
+    button.write_journal(tmp_path / "out" / "journal.csv", button.journal_rows(
+        "2026-10-12 07:36", "orders-2026-10-12-07-27-49.xlsx", ["458883"], {"458883": "B47"}, [], "OK", "fichier écrit"))
+    state["shop"] = FakeShop(carriers={"458883": "gls"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["458883"], "creer": True, "hors_export": True}).json()
+    assert r["ok"]
+    assert [x[1:6] for x in journal_transporteur(tmp_path)[1]] == [
+        ["orders-2026-10-12-07-27-49.xlsx", "458883", "B47", "chronopost", "créée"]]
+
+
+def test_a_journal_that_cannot_be_written_never_fails_the_booking(route, tmp_path, capsys):
+    """transporteur_journal.csv open in Excel (here: a folder in its place): the parcels are booked and
+    printed as before, station.log says the journal missed them."""
+    c, state, _ = route
+    (tmp_path / "out" / "transporteur_journal.csv").mkdir(parents=True)
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert r["ok"] and r["problems"] == [] and state["shop"].made == ["101", "102"] and len(state["jobs"]) == 1
+    out = capsys.readouterr().out
+    assert "commande 101 bac A11 chronopost : créée" in out and "transporteur_journal.csv pas écrit" in out
+    state["printer"] = None   # refused before anything is booked: said in station.log too
+    assert c.post("/transporteur/imprimer", json={"commandes": ["103"], "creer": True}).json()["rien_reserve"]
+    assert "transporteur : rien de créé pour 103 : Imprimante EXPÉDITION introuvable" in capsys.readouterr().out
 
 
 def test_orders_come_from_the_sheet_in_active_bin_order(monkeypatch):
