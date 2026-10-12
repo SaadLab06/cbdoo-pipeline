@@ -219,12 +219,13 @@ def test_the_health_line_says_internet_and_why_the_sheet_was_not_read(monkeypatc
                                            "erreur": "gaierror: [Errno 11001] getaddrinfo failed"})
     ligne = api._ligne_sante()
     assert f", feuille lue 07:37 ({erreur[:60]}), boucle " in ligne, ligne
-    assert ligne.endswith(", internet KO depuis 07:41:02 (gaierror: [Errno 11001] getaddrinfo failed)"), ligne
+    # Tailscale follows it (test_sante_tailscale.py)
+    assert ", internet KO depuis 07:41:02 (gaierror: [Errno 11001] getaddrinfo failed), tailscale " in ligne, ligne
     for etat, dit in [({"ok": True, "depuis": None, "erreur": ""}, "internet ok"),
                       ({"ok": True, "depuis": "09:31:10", "erreur": ""}, "internet ok depuis 09:31:10"),
                       ({"ok": None, "depuis": None, "erreur": ""}, "internet ?")]:
         monkeypatch.setattr(api, "_internet", etat)
-        assert api._ligne_sante().endswith(", " + dit)
+        assert f", {dit}, tailscale " in api._ligne_sante()
     monkeypatch.setattr(api, "poste", SimpleNamespace(journal=None, chargement={"a": "09:31", "erreur": None}))
     assert ", feuille lue 09:31, boucle " in api._ligne_sante()   # read again: no error left on the line
 
