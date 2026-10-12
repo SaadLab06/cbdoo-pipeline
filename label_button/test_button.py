@@ -621,6 +621,124 @@ def test_a_refused_key_points_at_the_pc_clock():
         lb.google_call(BadClock(), "label-button@proj.iam.gserviceaccount.com")
 
 
+def _coupure():
+    """What every Google call raised on 2026-10-12 from 07:41 to 09:31 (station.log 306676-306741):
+    socket.gaierror, then httplib2's ServerNotFoundError, then google.auth's TransportError."""
+    import socket
+
+    import httplib2
+    from google.auth.exceptions import TransportError
+
+    gai = socket.gaierror(11001, "getaddrinfo failed")
+    introuvable = httplib2.ServerNotFoundError("Unable to find the server at oauth2.googleapis.com")
+    introuvable.__context__ = gai
+    err = TransportError("Unable to find the server at oauth2.googleapis.com")
+    err.__cause__ = introuvable
+    return err
+
+
+@pytest.mark.parametrize("cas", ["TransportError", "ServerNotFoundError", "gaierror", "TimeoutError",
+                                 "ConnectionError", "OSError"])
+def test_no_network_is_sans_internet_and_never_a_label_error(cas):
+    """The laptop without DNS: each call was a bare 500 for two hours. Now one plain French message,
+    and NOT a LabelError: apply_sav and read_listing carry on past those."""
+    import socket
+
+    import httplib2
+
+    err = {"TransportError": _coupure(),
+           "ServerNotFoundError": httplib2.ServerNotFoundError("Unable to find the server at sheets.googleapis.com"),
+           "gaierror": socket.gaierror(11001, "getaddrinfo failed"),
+           "TimeoutError": TimeoutError("timed out"),
+           "ConnectionError": ConnectionResetError(10054, "connexion fermée par l'hôte distant"),
+           "OSError": OSError(10065, "hôte inaccessible")}[cas]
+
+    class Coupe:
+        def execute(self):
+            raise err
+
+    with pytest.raises(lb.SansInternet) as e:
+        lb.google_call(Coupe(), "label-button@proj.iam.gserviceaccount.com")
+    assert type(e.value) is lb.SansInternet and not isinstance(e.value, lb.LabelError)
+    assert e.value.titre == "Le PC n'a pas internet" and e.value.__cause__ is err
+    dit = str(e.value)
+    assert "Wi-Fi" in dit and "Livebox" in dit and "Rien n'est perdu" in dit
+    assert "« Chercher l'export à nouveau »" in dit and "ne collez rien à la main" in dit
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_google_too_busy_or_down_is_said_apart_from_the_wifi(status):
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    class Occupe:
+        def execute(self):
+            raise HttpError(httplib2.Response({"status": status}), b'{"error": {"message": "Quota exceeded"}}')
+
+    with pytest.raises(lb.GoogleNeRepondPas, match=f"erreur {status}") as e:
+        lb.google_call(Occupe(), "label-button@proj.iam.gserviceaccount.com")
+    assert isinstance(e.value, lb.SansInternet) and not isinstance(e.value, lb.LabelError)
+    assert e.value.titre == "Google ne répond pas" and "Wi-Fi" not in str(e.value)
+    assert "Rien n'est perdu" in str(e.value)
+
+
+def test_a_request_google_refuses_for_another_reason_is_raised_as_it_was():
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    class Mauvaise:
+        def execute(self):
+            raise HttpError(httplib2.Response({"status": 400}), b'{"error": {"message": "Unable to parse range"}}')
+
+    with pytest.raises(HttpError):
+        lb.google_call(Mauvaise(), "label-button@proj.iam.gserviceaccount.com")
+
+
+def test_a_blip_never_silently_drops_jays_bags_or_the_box_catalogue():
+    """Why SansInternet is not a LabelError (report 2026-10-12, bug 4): a LabelError while the product
+    base or the box catalogue is read only warns, so a blip there would print the labels without the
+    bag Jay added, and the planning without its boxes. The whole read stops instead: nothing is written,
+    and the next read heals."""
+    T = lb.TABS
+    export = [pad44(["Order Number", "", "", "Customer Note"]),
+              pad44(["453615", "", "", "Ajouter 10 g WHITE WIDOW V3."]), pad44(["453614"]), pad44(["453613"])]
+    state = {T["active_bins"]: ACTIVE, T["report"]: REPORT, T["kdo"]: KDO, T["boxes"]: BOXES,
+             T["order_bins"]: ORDER_BINS}
+
+    class Coupe:
+        def execute(self):
+            raise _coupure()
+
+    class SansReseau(FakeSheet):
+        """The tabs answer, then the network drops on one of them, through the real google_call."""
+        titles = list(lb.TABS.values()) + [lb.PRODUCT_DB_TAB, lb.LISTING_TAB]
+
+        def __init__(self, coupe):
+            super().__init__(state, state)
+            self.coupe = coupe
+
+        def get_many(self, ranges):
+            if any(t == self.coupe for t, _ in ranges):
+                return lb.google_call(Coupe(), "label-button@proj.iam.gserviceaccount.com")
+            return super().get_many(ranges)
+
+    with pytest.raises(lb.SansInternet):   # Jay's « Ajouter » needs the base: the labels stop, nothing written
+        lb.run(SansReseau(lb.PRODUCT_DB_TAB), export, "A11", wait=_no_wait(iter(range(100))))
+    with pytest.raises(lb.SansInternet):   # the planning never loses its boxes to a blip
+        lb.read_listing(SansReseau(T["boxes"]))
+
+
+def test_the_command_line_says_no_internet_instead_of_a_traceback(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"spreadsheet_id": "x", "credentials": str(tmp_path / "key.json")}), encoding="utf-8")
+
+    def coupe(*a):
+        raise lb.SansInternet("Le PC n'arrive pas à joindre Google.")
+    monkeypatch.setattr(lb, "GoogleSheet", coupe)
+    assert lb.main(["--listing", "--config", str(config)]) == 1
+    assert "RIEN N'EST PRODUIT : Le PC n'arrive pas à joindre Google." in capsys.readouterr().out
+
+
 def test_who_prints_the_buttons_own_google_address(tmp_path, capsys):
     key = tmp_path / "key.json"
     key.write_text(json.dumps({"client_email": "label-button@proj.iam.gserviceaccount.com"}),

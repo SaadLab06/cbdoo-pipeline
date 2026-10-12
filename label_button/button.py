@@ -80,6 +80,21 @@ class LabelError(Exception):
     """A reason to stop before anything is produced, worded for the operator."""
 
 
+class SansInternet(Exception):
+    """Google cannot be reached: no Wi-Fi, the Livebox down, no DNS (2026-10-12, 07:41 to 09:31, every
+    click a bare « 500 »). NOT a LabelError on purpose: apply_sav and read_listing carry on past a
+    LabelError, so a short blip would silently drop Jay's bags from the bench or the box catalogue
+    from the planning. Each caller says it instead, and the next read heals. `titre` is what the
+    page puts on top."""
+    titre = "Le PC n'a pas internet"
+
+
+class GoogleNeRepondPas(SansInternet):
+    """Google itself answered 429 (too many reads) or 5xx (its own outage): the same « try again in a
+    moment », but never « check the Wi-Fi »."""
+    titre = "Google ne répond pas"
+
+
 class BoxTitle(list):
     """A box's own label (C26.BSD, the box's name): asked without batch, it has none. A bag of
     the box with its batch missing must still be asked, so no "no batch = title" guess.
@@ -226,9 +241,15 @@ def robot_email(credentials: Path) -> str:
     return json.loads(credentials.read_text(encoding="utf-8"))["client_email"]
 
 
+REESSAYER = ("Rien n'est perdu : ne redémarrez pas le poste et ne collez rien à la main. {quand}, cliquez sur "
+             "« Chercher l'export à nouveau » (ou recliquez sur le même bouton).")
+
+
 def google_call(request, email: str):
-    """Send one Sheets API request, and turn "no access" into what to do about it."""
-    from google.auth.exceptions import RefreshError
+    """Send one Sheets API request, and turn "no access" into what to do about it, and "no network"
+    into SansInternet."""
+    import httplib2
+    from google.auth.exceptions import RefreshError, TransportError
     from googleapiclient.errors import HttpError
 
     try:
@@ -248,7 +269,16 @@ def google_call(request, email: str):
                 f"Google refuse l'accès ({err.resp.status}). Vérifiez : la copie est partagée avec "
                 f"{email} en Éditeur, l'ID dans config.json est celui de la copie, et « Google "
                 "Sheets API » est activée dans le projet Google Cloud.") from err
+        if err.resp.status == 429 or err.resp.status >= 500:
+            raise GoogleNeRepondPas(f"Google ne répond pas pour le moment (erreur {err.resp.status}). "
+                                    + REESSAYER.format(quand="Dans quelques minutes")) from err
         raise
+    except (TransportError, httplib2.HttpLib2Error, OSError) as err:
+        # the 2026-10-12 chain: socket.gaierror, then httplib2's ServerNotFoundError, then google.auth's
+        # TransportError while fetching the token; a timeout or a refused connection is an OSError too
+        raise SansInternet("Le PC n'arrive pas à joindre Google : vérifiez son Wi-Fi ou la Livebox (google.fr "
+                           "doit s'ouvrir sur ce PC). "
+                           + REESSAYER.format(quand="Quand internet revient")) from err
 
 
 # One Sheets client for the whole process, and one Sheets request at a time. build() leaves about
@@ -1349,7 +1379,7 @@ def main(argv=None) -> int:
         print(f"Export : {source}, {len(orders_in(export_rows))} commande(s)")
         first_bin = args.first_bin or ask_first_bin(sheet, resolve_tab(sheet.titles, TABS["first_bin"]))
         result = run(sheet, export_rows, first_bin.strip().upper(), cfg.get("box_suffixes"))
-    except LabelError as err:
+    except (LabelError, SansInternet) as err:
         print(f"\nRIEN N'EST PRODUIT : {err}")
         return 1
     for warning in result["warnings"]:

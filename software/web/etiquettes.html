@@ -430,12 +430,16 @@
   const COURTS = {1: "Export", 2: "Préparer", 3: "Étiquettes", 4: "Planning", 5: "Transporteur"};
   const AIDE = "Vous ne savez pas quoi faire ? Faites une capture d'écran (touches Windows + Maj + S) et envoyez-la à Saad.";
   const fait = new Set();   // the steps done in this round: the green dots, and what lets « Étape suivante » through
-  let etape = 1, transpActif = false, chrono = 0;
+  // transpActif null = the station has not said yet whether it makes carrier labels: step 5 stays in the bar
+  // until it says « off » (2026-10-12: a laptop without internet hid it, and the team never saw it was missing)
+  let etape = 1, transpActif = null, chrono = 0;
   // What the page read can go stale: it stays open between exports (Saad, 2026-09-30). A read
   // older than 10 min, or an export older than 30 min, locks « Préparer » until « Actualiser ».
   // An old export someone chose to keep (« Utiliser quand même », or a refresh on step 2) is allowed.
   const EXPORT_VIEUX = 30, PAGE_VIEILLE = 10;   // minutes
-  let versionA = false, situation = "", lecture = false, erreur1 = {titre: "", lignes: []}, probleme1 = [];
+  // versionA null = not known yet: only the station saying « B » shows the paste-by-hand steps (2026-10-12: a
+  // read that failed showed them, « Collez l'export dans la feuille », on a station that pastes by itself)
+  let versionA = null, situation = "", lecture = false, erreur1 = {titre: "", lignes: []}, probleme1 = [];
   let lu = 0, pret = false, occupe = false, cetExport = "", accepte = "", age = 0, heure = "", quand = "";
   let neuves = 0, deja = 0, total = 0, dejaListe = [];
   let prepare = "";   // the export this round pasted: « Préparer » does not run twice on it, a different one starts a new round
@@ -500,10 +504,21 @@
   const nb = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;   // "1 étiquette", "52 étiquettes"
   async function lire(url, opts) {   // an HTTP error is the station's own fault, not a station that is off
     const r = await fetch(url, opts);
-    if (!r.ok) throw new Error(`le poste a répondu ${r.status}`);
+    if (!r.ok) {   // with what it said, when it said something (2026-10-12: « 500 » alone told nobody anything)
+      let dit = await r.text().catch(() => "");
+      try {   // {problems: [...]} or FastAPI's {detail: ...}; anything else stays as it came
+        const j = JSON.parse(dit), d = [].concat(j.problems || j.detail || []).map((x) => (x && x.msg) || x).join(" ");
+        if (d) dit = d;
+      } catch (e) { /* plain text */ }
+      dit = String(dit).trim().slice(0, 300);
+      throw new Error(`le poste a répondu ${r.status}` + (dit ? ` : ${dit}` : ""));
+    }
     return r.json();
   }
-  function panne(e) {   // [title, lines] for a call that failed
+  // [title, lines] for a call that failed, or for the station's answer that the PC cannot reach Google
+  // (sans_internet, 2026-10-12): said as it is, never « attendez une minute, puis recliquez »
+  function panne(e) {
+    if (e && e.sans_internet) return [e.titre || "Le PC n'a pas internet", e.problems || []];
     return e && e.name === "TypeError"   // what fetch throws when nothing answers
       ? ["Le poste ne répond pas", [String(e.message || e),
          "Fermez cette fenêtre, rouvrez « Étiquettes du jour » depuis le bureau, puis recommencez."]]
@@ -517,7 +532,7 @@
 
   // -- the steps: the CRM's step bar and dots on top, one section at a time, and at the bottom
   // « Étape suivante », which only lets through once the step is done (and says why not).
-  function etapes() { return transpActif ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]; }
+  function etapes() { return transpActif !== false ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]; }
   function allerA(n) {   // 1 to 5, or 6: the end
     etape = n;
     document.querySelectorAll("[data-etape]").forEach((p) => { p.hidden = +p.dataset.etape !== n; });
@@ -634,7 +649,7 @@
     if (etape === 1) await charger();   // the export may have been made, or changed, since the page read it
     if (!peutSuivre()[0]) return;
     // version B cannot see a hand paste: ask, rather than wipe a round someone only came back to look at
-    if (etape === 1 && !versionA && fait.has(2)
+    if (etape === 1 && versionA === false && fait.has(2)
         && confirm("Avez-vous collé un NOUVEL export dans la feuille ? (OK = oui, on recommence les étapes)")) nouvelleTournee();
     if (etape === 1) avisNouveau = false;
     if (etape !== 5 || fini5()) fait.add(etape);
@@ -747,13 +762,15 @@
     verrou(); barre();
     try {
       const r = await lire("/etiquettes/export");
-      versionA = r.version === "A";
+      if (r.version) versionA = r.version === "A";   // an answer without it keeps the one the page knew
       probleme1 = r.problems || [];
       sav = r.sav || null;
       if (!r.ok) {
         situation = "erreur";
-        erreur1 = {titre: "Le poste n'arrive pas à lire la feuille", lignes: probleme1};
-      } else if (!versionA) {
+        const [titre] = r.sans_internet ? panne(r) : ["Le poste n'arrive pas à lire la feuille"];
+        // nobody can fix the internet from afar: no « envoyez-la à Saad » under it
+        erreur1 = {titre, lignes: probleme1, aide: !r.sans_internet};
+      } else if (versionA === false) {
         situation = "B";
       } else if (!r.export) {
         situation = "aucun"; ecartees1 = [];
@@ -776,7 +793,7 @@
         situation = !neuves || cle === bloque ? "fait" : age >= EXPORT_VIEUX ? "vieux" : "pret";
         tournee = !!prepare && prepare !== cetExport;   // another export than the one pasted, whatever its age
       }
-      lu = Date.now(); pret = r.ok && (!versionA || !!r.export);
+      lu = Date.now(); pret = r.ok && versionA !== null && (!versionA || !!r.export);
     } catch (e) {
       situation = "erreur";
       const [titre, lignes] = panne(e);
@@ -796,10 +813,11 @@
   }
   function etat1() {
     const e = $("etat1"), garde = accepte === cetExport;
-    $("faireA").hidden = !versionA;
-    $("faireB").hidden = versionA;
+    // the paste-by-hand steps only when the station said B; not known yet, the station's own steps
+    $("faireA").hidden = versionA === false;
+    $("faireB").hidden = versionA !== false;
     $("bac").hidden = !versionA;
-    $("consigne2").textContent = versionA
+    $("consigne2").textContent = versionA !== false
       ? "Le poste met l'export dans le Google Sheet, le sheet calcule les bacs, puis le poste prépare les étiquettes. Ça prend jusqu'à 2 minutes."
       : "Le poste lit ce que la feuille a calculé et prépare le fichier des étiquettes.";
     $("export2").textContent = !versionA || !cetExport ? "" : prepareOk() ? `Export de ${heure} · préparé`
@@ -813,7 +831,7 @@
     $("verifier").hidden = !["aucun", "vieux", "fait", "erreur"].includes(situation);
     $("garder").hidden = !(situation === "vieux" && !garde);
     $("vers3").hidden = !(situation === "fait" && prepare !== cetExport);
-    if (situation === "erreur") bloc(e, "err", erreur1.titre, erreur1.lignes, true);
+    if (situation === "erreur") bloc(e, "err", erreur1.titre, erreur1.lignes, erreur1.aide !== false);
     else if (situation === "B") vider("etat1");
     else if (situation === "aucun") {
       bloc(e, "note", "Pas encore d'export dans Téléchargements",
@@ -1093,6 +1111,9 @@
         if (r.problems.some((p) => /Déjà en cours/.test(p))) {   // another window is pasting: nothing to fix
           bloc(res, "note", "Le poste prépare déjà ces étiquettes (une autre fenêtre est ouverte)",
                ["Attendez 2 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
+        } else if (r.sans_internet) {   // nothing written, nothing marked: the same click works once it is back
+          const [titre, lignes] = panne(r);
+          bloc(res, "err", titre, lignes.concat(avert));
         } else {
           bloc(res, "err", "Ça n'a pas marché : lisez ce cadre",
                r.problems.concat(avert, ditQuoiFaire ? [] : [`Corrigez, puis recliquez sur « ${suite ? $("continuer").textContent : libelleGo()} ».`],
@@ -1258,6 +1279,9 @@
         bloc($("planres"), "ok", `✓ Planning imprimé : ${nb(r.pages, "page")}`,
              [`Postes : ${r.postes.join(", ")}. Prenez les feuilles sur l'imprimante (${r.imprimante}).`,
               "Cliquez sur le bouton jaune « " + (etapes().length === 5 ? "Étape suivante" : "Terminer") + " »."]);
+      } else if (r.sans_internet) {   // the printer is not the problem: never send them to it
+        const [titre, lignes] = panne(r);
+        bloc($("planres"), "err", titre, lignes);
       } else {
         bloc($("planres"), "err", "Rien n'est imprimé",
              r.problems.concat(["Vérifiez que l'Imprimante Logistique est allumée, puis recliquez."]), true);
@@ -1274,10 +1298,11 @@
   // Chronopost / Colissimo / GLS's own plugins (a second ask returns the same label, never a
   // second parcel), the station prints them on ZDesigner EXPÉDITION in bin order. The step only
   // exists once this station has the plugin's key (label_button\private\woo.json).
-  function panne5(titre, lignes) {   // in its own box, never over #tres: the last run's lines stay readable
+  function panne5(titre, lignes, horsLigne = false) {   // in its own box, never over #tres: the last run's lines stay readable
     transpOk = false; aCreer = [];
     $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
-    bloc($("terr"), "err", titre, lignes.concat(["Cliquez sur « ↻ Actualiser » en haut. Si rien ne change : « Terminer », et prévenez Saad."]), true);
+    bloc($("terr"), "err", titre, lignes.concat([horsLigne ? "Cette étape se remet à jour toute seule quand internet revient."
+      : "Cliquez sur « ↻ Actualiser » en haut. Si rien ne change : « Terminer », et prévenez Saad."]), !horsLigne);
     barre();
   }
   async function transporteurs() {
@@ -1289,7 +1314,15 @@
       if (!r.actif) return;
       const t = $("tliste");
       t.textContent = "";
-      if (!r.ok) { $("tinfo").textContent = ""; panne5("Les étiquettes transporteur ne marchent pas", r.problems); return; }
+      if (!r.ok) {
+        $("tinfo").textContent = "";
+        if (r.sans_internet) panne5(...panne(r), true);
+        else panne5("Les étiquettes transporteur ne marchent pas", r.problems);
+        // the step is on, only unreadable now (no internet, a silent shop): asked again every 15 s, so it comes
+        // back by itself (2026-10-12: it waited for someone to click « Actualiser »)
+        retry5 = setTimeout(transporteurs, 15000);
+        return;
+      }
       transpOk = true; imprimanteExp = r.imprimante || ""; commandes5 = r.commandes;
       // an order a failed run left « PEUT-ÊTRE en cours de réservation » is not offered again for 5 minutes:
       // the shop may still be booking it, and a second booking is a second paid parcel
@@ -1623,7 +1656,8 @@
       if (n !== uLu) return;
       if (!r.ok) {
         uProduits = [];
-        bloc($("uInfo"), "err", "La base produit n'a pas pu être lue", r.problems, true);
+        if (r.sans_internet) bloc($("uInfo"), "err", ...panne(r));
+        else bloc($("uInfo"), "err", "La base produit n'a pas pu être lue", r.problems, true);
       } else {
         uProduits = r.produits; uStock = r.stock;
         const dl = $("uProduits");
@@ -1702,6 +1736,8 @@
         const e = r.etiquette;
         bloc($("uRes"), "ok", `✓ Imprimé : ${nb(r.imprimees, "étiquette")} ${e.nom} ${e.poids} g · batch ${e.batch || "vide"}`,
              (r.avertissements || []).map((a) => "⚠ " + a));
+      } else if (r.sans_internet) {
+        bloc($("uRes"), "err", ...panne(r));
       } else {
         bloc($("uRes"), "err", "Rien n'est imprimé", r.problems, true);
       }

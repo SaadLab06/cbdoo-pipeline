@@ -334,7 +334,7 @@ def test_the_health_line_gives_memory_threads_sockets_journal_sheet_and_the_loop
     if sys.platform == "win32":
         assert re.search(r"memoire privee \d+ Mo, ", ligne), ligne
     assert re.search(r"threads \d+, sockets 2, journal 3 en attente \(RuntimeError: le journal a refusé la "
-                     r"ligne x+\), feuille lue 14:02, boucle \d+ ms au pire$", ligne), ligne
+                     r"ligne x+\), feuille lue 14:02, boucle \d+ ms au pire, internet .+$", ligne), ligne
     assert "\n" not in ligne and len(ligne) < 300
     assert int(re.search(r"boucle (\d+) ms", ligne).group(1)) >= 150
 
