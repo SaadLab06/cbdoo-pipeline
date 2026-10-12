@@ -38,7 +38,7 @@ except ImportError:   # a checkout: the label button sits next to software/
 TRANSPORTEURS = ["Colissimo", "Chronopost", "GLS"]
 RAISONS = ["Produit manquant", "Autre"]
 OK, ERREUR = "OK", "Erreur"
-CTRL_VIDE = {"e1": None, "etape": 0, "erreur": False, "sel": [], "note": ""}
+CTRL_VIDE = {"e1": None, "photo": None, "etape": 0, "erreur": False, "sel": [], "note": ""}
 FLASH_S = 3.0
 RECHARGE_S = 10.0      # an unknown bin re-reads the sheet at most this often
 RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets calls a minute of 60
@@ -200,7 +200,17 @@ def sav_de(avant, maintenant, lignes) -> dict:
     export is a gift bag more; one the export had is the sheet's, already on the list. A product is the
     parcel's own however the note spells it, brand or not (the pencil writes "WENEED - DRIZZLE IN DAM"
     for "Drizzle In Dam"). An ajouter with no grams is Jay's comment (the CRM never writes one): band only.
-    A retirer takes back a bag he added after the export before any of the export's."""
+    A retirer takes back a bag he added after the export before any of the export's.
+    Never raises: a note it cannot read changes nothing and says so on the band, the bench keeps running
+    (bench-states#0: one TypeError here answered 500 to every request of the bench, restart or not)."""
+    try:
+        return _sav_de(avant, maintenant, lignes)
+    except Exception as e:                              # noqa: BLE001  one odd note, never the whole bench
+        return {"ajouts": [], "retraits": {}, "delta": 0,
+                "lignes": [f"Note de Jay illisible par le poste ({type(e).__name__}) : lisez-la, faites à la main"]}
+
+
+def _sav_de(avant, maintenant, lignes) -> dict:
     s = {"ajouts": [], "retraits": {}, "lignes": [], "delta": 0}
     if maintenant is None:
         return s
@@ -240,8 +250,11 @@ def sav_de(avant, maintenant, lignes) -> dict:
     for verbe, n, g, nom, cadeau, texte, k, _ in faits:
         if verbe != "retirer":
             continue
-        # his own bag first: added after the export, taken back by a « Retirer » appended since
-        miens = sorted((a for a in s["ajouts"] if a["cle"] == k), key=lambda a: a["cadeau"] != cadeau)
+        # his own bag first: added after the export, taken back by a « Retirer » appended since. A weighed
+        # one takes only his weighed bags: a gift line has no grams (« Ajouter 🎁 SMALL BUD OG »), and
+        # bags_to_remove sorted its None against the grams (bench-states#0)
+        miens = sorted((a for a in s["ajouts"] if a["cle"] == k and (g is None or a["g"] is not None)),
+                       key=lambda a: a["cadeau"] != cadeau)
         kw = button.bags_to_remove(n, g, Counter(a["g"] for a in miens)) if g is not None else None
         repris = miens[:n] if g is None else [a for a in miens if a["g"] == kw[1]][:kw[0]] if kw else []
         for a in repris:
@@ -677,15 +690,7 @@ class Poste:
                 return refus
             row = self._par_bac(code)
             if row is None:
-                fini = self._fini_par_bac(code)
-                if fini is None:             # unknown bin: ignored, as in the mockup
-                    return self.etat()
-                # a bin packed today, scanned again: the photo was not good enough (Saad,
-                # 2026-09-24). It reopens for a new photo only, like Catherine's red band; scanning
-                # another bin before a new photo leaves it as it was.
-                self.mode, self.cur, self.label = "correction", fini["e1"], None
-                self.compte = {"essais": 0, "fait": True, "ecart": None}
-                return self._change()
+                return self._deja_emballee(self._fini_par_bac(code))
             self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", row["e1"], None, None, False
             # counted already if the parcel has a photo: the count comes before it, no recount. Not
             # when Jay changed the order since that photo: what goes in changed, count again
@@ -697,6 +702,24 @@ class Poste:
         if self.etiquette is None:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
+
+    def _deja_emballee(self, fini) -> dict:
+        """A scanned bin with nothing left to pack: `fini` = the parcel packed last from it (_fini_par_bac).
+        None, an unknown bin: ignored, as in the mockup. Else the photo was not good enough (Saad,
+        2026-09-24): it reopens for a NEW photo only, like Catherine's red band (_photo_vue); scanning
+        another bin before one leaves it as it was. Said first: a double read, or a later paste moving the
+        order to another bin, reopened it without a word, with its old photo, and one « Valider » took
+        back Catherine's OK (bench-states#2)."""
+        if fini is None:
+            return self.etat()
+        h = fini["e7"]
+        quand = ("" if h[:10] == self._jour() else f"le {h[8:10]}/{h[5:7]} ") + f"à {h[11:16]}"
+        self._flasher(f"Commande {fini['e1']} déjà emballée {quand}"
+                      + (" et contrôlée OK" if fini["e8"] == OK else "")
+                      + " : « Retour au scan », ou une nouvelle photo si elle n'était pas bonne", 8.0, info=True)
+        self.mode, self.cur, self.label, self.bascule, self.retour = "correction", fini["e1"], None, None, False
+        self.compte = {"essais": 0, "fait": True, "ecart": None}
+        return self._change()
 
     def client(self, e1: str) -> str:
         """The name on the parcel as the sheet gave it, "" when unknown (« Réimprimer une ancienne
@@ -764,10 +787,15 @@ class Poste:
         row = self._row(e1)
         if row is None or row["note_site"] == note:
             return False
-        avant = _vue(row, row["note_site"])[1]
+        # both readings BEFORE the note is kept (bench-states#0): one that raised after the UPDATE left the
+        # note stored, so the next minute saw no change and the bench stayed down. Raising, nothing is kept
+        # and the next reading tries again; the other orders' notes are still read
+        try:
+            avant, apres = _vue(row, row["note_site"])[1], _vue(row, note)[1]
+        except Exception:                               # noqa: BLE001
+            return False
         with self.conn:
             self.conn.execute("UPDATE poste_commandes SET note_site=? WHERE e1=?", (note, e1))
-        apres = _vue(row, note)[1]
         if (e1 == self.cur and self.mode in ("ouverte", "vert") and self.compte and self.compte["fait"]
                 and row["attendu"] is not None and (apres["lignes"], apres["delta"]) != (avant["lignes"], avant["delta"])):
             self.compte = {"essais": 0, "fait": False, "ecart": None}
@@ -825,8 +853,11 @@ class Poste:
 
     def _photo_vue(self, row):
         """The parcel's last photo, None when what goes in the parcel changed since it was taken (Jay,
-        after it): « Valider » then wants a new one. A photo from before 2026-10-08 has no note: as it was."""
-        p = self._photo(row["e1"])
+        after it): « Valider » then wants a new one. A photo from before 2026-10-08 has no note: as it was.
+        Open in correction, only a photo taken since its validation: the one validated is the one sent back,
+        or the one Catherine already checked (bench-states#2: « Valider » sent it back to her as Corrigé)."""
+        p = (self._photo_neuve(row) if self.mode == "correction" and row["e1"] == self.cur
+             else self._photo(row["e1"]))
         if p is None or p["note"] is None:
             return p
         return p if _dans(row, p["note"]) == _dans(row, row["note_site"]) else None
@@ -853,6 +884,14 @@ class Poste:
         """One parcel at a time: with a parcel open, its own bin changes nothing and any
         other bin is refused for 3 s. None when no parcel is open."""
         ouverte = self._ouverte()
+        if self.mode == "correction" and code != self.bascule and self._connu(code) and self._reprise(ouverte):
+            # a correction photographed again and not validated: said once before another bin opens, the
+            # same bin scanned again leaves it as it is (bench-states#8: it left at once, the new photo
+            # never sent); the tablet draws no question in correction, so the words say what to do
+            self.bascule = code
+            self._flasher(f"Nouvelle photo du colis {ouverte['e1']} pas validée : « Valider la photo »,"
+                          f" ou scannez encore le bac {code} pour la laisser", 8.0)
+            return self._change()
         if self.mode != "ouverte" or ouverte is None:
             return None
         if ouverte["e4"] == code:
@@ -870,10 +909,32 @@ class Poste:
         self.mode, self.cur, self.label, self.compte, self.bascule = "scan", None, None, None, None
         self.retour = False
 
+    def _photo_neuve(self, row):
+        """The parcel's last photo when it is newer than the one validated (or none was), else None."""
+        p, v = self._photo(row["e1"]), self._photo_validee(row["e1"])
+        return p if p is not None and (v is None or p["id"] > v["id"]) else None
+
+    def _reprise(self, row) -> bool:
+        """Validated, photographed again since (a retake on its green screen, a correction) and « Valider »
+        would take the new photo: Catherine still has the old one (bench-states#8: left without a word, the
+        new photo never reached her). Only while « Valider » would go through, so asking never leaves a
+        parcel with no way out (a retake Jay's change made stale leaves as before: his band reopens it)."""
+        return (row is not None and row["e7"] is not None and self._photo_neuve(row) is not None
+                and self._validable(row))
+
     def _pas_valide(self, row) -> bool:
         """Photographed and never validated: no journal row, no photo in Drive, never in Catherine's
-        queue. 458910 and 458922 were left so by « Passer au bac X ? » › Oui (2026-10-12)."""
-        return row is not None and row["e7"] is None and self._photo(row["e1"]) is not None
+        queue. 458910 and 458922 were left so by « Passer au bac X ? » › Oui (2026-10-12). A retake not
+        validated is asked the same way (_reprise)."""
+        if row is None:
+            return False
+        return self._photo(row["e1"]) is not None if row["e7"] is None else self._reprise(row)
+
+    def _dire_pas_valide(self, row, duree: float = FLASH_S) -> None:
+        self._flasher(f"Colis {row['e1']} pas validé : validez-le, ou « Ne part pas aujourd'hui »"
+                      if row["e7"] is None else
+                      f"Nouvelle photo du colis {row['e1']} pas validée : validez-la, sinon Catherine garde"
+                      " la première", duree)
 
     def _validable(self, row) -> bool:
         """valider() would record the open parcel: every line ticked, counted, a photo still good for
@@ -891,7 +952,12 @@ class Poste:
             if self.mode == "ouverte" and self._pas_valide(row):
                 self.retour = True
                 # the tablet asks; a page loaded before this version only shows this
-                self._flasher(f"Colis {row['e1']} pas validé : validez-le, ou « Ne part pas aujourd'hui »")
+                self._dire_pas_valide(row)
+            elif self.mode == "correction" and not self.retour and self._reprise(row):
+                # its new photo not validated: said once, « Retour au scan » again leaves it (bench-states#8)
+                self.retour = True
+                self._flasher(f"Nouvelle photo du colis {row['e1']} pas validée : « Valider la photo »,"
+                              " ou « Retour au scan » encore pour la laisser", 8.0)
             elif self.mode in ("ouverte", "correction"):
                 self._fermer()
             return self._change()
@@ -913,10 +979,10 @@ class Poste:
             if self._pas_valide(row):
                 if not valider:   # « Oui » from a page loaded before this version: said, never a silent drop
                     self.bascule = None
-                    self._flasher(f"Colis {row['e1']} pas validé : validez-le, ou « Ne part pas aujourd'hui »", 8.0)
+                    self._dire_pas_valide(row, 8.0)
                     return self._change()
                 self.valider()
-                if self._row(row["e1"])["e7"] is None:
+                if self._pas_valide(self._row(row["e1"])):   # refused (a retake already has its e7)
                     return self._change()
                 fait = row
             self._fermer()
@@ -1180,11 +1246,14 @@ class Poste:
             photo = self._photo_vue(row) if row is not None else None
             if row is None or self.mode not in ("ouverte", "correction") or not self._tout_coche(row):
                 return self.etat()
-            if photo is None:   # none, or one taken before Jay changed what goes in (the tablet hides it)
-                if self._photo(row["e1"]) is None:
+            if photo is None:   # none, one taken before Jay changed what goes in (the tablet hides it), or
+                p = self._photo(row["e1"])   # in correction none taken since its validation
+                if p is None:
                     return self.etat()
+                jay = p["note"] is not None and _dans(row, p["note"]) != _dans(row, row["note_site"])
                 self._flasher("Comptez les produits du bac d'abord !" if self.mode == "ouverte" and not
-                              self._compte_fait(row) else "Reprenez la photo : Jay a modifié la commande")
+                              self._compte_fait(row) else "Reprenez la photo : Jay a modifié la commande" if jay
+                              else "Correction : prenez une nouvelle photo (pédale), puis validez")
                 return self._change()
             if photo["sans_etiquette"] == 2:   # Catherine gets both photos, or a label camera said broken
                 self._flasher("Appuyez encore sur la pédale : il manque la photo de l'étiquette")
@@ -1194,8 +1263,10 @@ class Poste:
                 return self._change()
             correction = self.mode == "correction"
             # "Corrigé" and the front of Catherine's queue only for a parcel she sent back; a
-            # packer's own retake just goes back into her queue with its new photo
-            renvoye = 1 if correction and row["e8"] == ERREUR else 0
+            # packer's own retake just goes back into her queue with its new photo. Sent back is sent
+            # back whatever the screen: retaken from its green screen after her « Erreur », or retaken
+            # again once Corrigé and not answered yet, it stays Corrigé with her note (bench-states#7)
+            renvoye = 1 if row["corrige"] or row["e8"] == ERREUR else 0
             # the note it is packed with: a later one of Jay's is a band (_apres_emballage); the ticks of
             # a correction's changes are done with, the parcel now holds them (_liste_correction)
             faits = {k: v for k, v in json.loads(row["sav_coches"] or "{}").items() if not k.startswith(("c|", "s|"))}
@@ -1286,10 +1357,14 @@ class Poste:
         return f[0] if f else None
 
     def _ctrl_suivant(self, row) -> None:
-        """The checklist starts again whenever the parcel at the head changes."""
+        """The checklist starts again whenever the parcel at the head changes, or its validated photo does:
+        validated again while it waits for her (a retake, a correction of Jay's change), her answers so far
+        were about a photo she no longer sees, and her OK landed on one she never checked (bench-states#3)."""
         e1 = row["e1"] if row is not None else None
-        if self.ctrl["e1"] != e1:
-            self.ctrl = {"e1": e1, "etape": 0, "erreur": False, "sel": [], "note": ""}
+        p = self._photo_validee(e1) if e1 is not None else None
+        photo = p["id"] if p is not None else None
+        if (self.ctrl["e1"], self.ctrl["photo"]) != (e1, photo):
+            self.ctrl = {"e1": e1, "photo": photo, "etape": 0, "erreur": False, "sel": [], "note": ""}
 
     def controle_etat(self) -> dict:
         with self.lock:
@@ -1487,7 +1562,7 @@ class Poste:
             row = self._row(e1)
             if row is None or (row["e8"] != ERREUR and not self._apres_emballage(row)):
                 return self.etat()
-            self.mode, self.cur, self.label = "correction", e1, None
+            self.mode, self.cur, self.label, self.bascule, self.retour = "correction", e1, None, None, False
             # nothing counted nor read here: never the gap of the parcel validated before it, nor the
             # camera's bags of its own packing (review 2026-10-08)
             self.compte, self.qr = {"essais": 0, "fait": True, "ecart": None}, None
