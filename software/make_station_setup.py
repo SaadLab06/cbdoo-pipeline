@@ -59,20 +59,44 @@ def main(argv=None) -> int:
     return 0
 
 
+def git(*a: str) -> str:
+    return subprocess.run(["git", "-C", str(SW), *a], capture_output=True, text=True,
+                          encoding="utf-8").stdout.strip()
+
+
+def hors_git() -> list[str]:
+    """What went into the exe without being in git (2026-10-12, verify2 installer#1): the dirty
+    test only sees tracked files, so git-ignored agent state in web\\.omc rode along to the client
+    while versions.txt said clean. The pages are read from the build itself (what the spec took
+    into dist\\cbdoo-station\\_internal\\web), the modules from cbdoo\\, where collect_submodules
+    takes every .py, tracked or not. [] when git cannot tell."""
+    suivis = set(git("ls-files", "--", "web", "cbdoo").splitlines())
+    if not suivis:
+        return []
+    web = SW / "dist" / "cbdoo-station" / "_internal" / "web"
+    pages = [f"web/{p.relative_to(web).as_posix()}" for p in web.rglob("*") if p.is_file()] if web.is_dir() else []
+    modules = [m for m in git("ls-files", "--others", "--", "cbdoo").splitlines()   # ignored ones too
+               if m.endswith(".py") and "__pycache__" not in m]
+    return sorted(f for f in pages + modules if f not in suivis)
+
+
 def archiver(setup: Path, version: str, nom: str, reglages: str) -> Path:
     """Every Setup kept in setups/ under its version, with its line in setups/versions.txt: the
-    commit it was built from, and whether uncommitted changes went in too. Never on the Desktop
-    (Saad, 2026-10-08: one folder keeps track of the versions)."""
+    commit it was built from, and whether uncommitted changes, or files git does not have, went
+    in too. Never on the Desktop (Saad, 2026-10-08: one folder keeps track of the versions)."""
     SETUPS.mkdir(exist_ok=True)
     copie = SETUPS / f"CBDOO-Station-Setup {version}{' ' + nom if nom else ''}.exe"
     shutil.copy2(setup, copie)
-    git = lambda *a: subprocess.run(["git", "-C", str(SW), *a], capture_output=True, text=True,  # noqa: E731
-                                    encoding="utf-8").stdout.strip()
     commit = git("log", "-1", "--format=%h") or "-"
     sujet = git("log", "-1", "--format=%s")[:70]
-    # versions.txt itself changes at every build: it never counts as an uncommitted change
+    # versions.txt itself changes at every build: it never counts as an uncommitted change.
+    # ../label_button/button.py: the exe carries it too (the spec's pathex)
     sale = " + uncommitted changes" if git("status", "--porcelain", "--untracked-files=no", "--", ".",
+                                           "../label_button/button.py",
                                            ":(exclude)setups/versions.txt") else ""
+    extras = hors_git()
+    if extras:
+        sale += f" + not in git: {', '.join(extras[:5])}" + (f" and {len(extras) - 5} more" if len(extras) > 5 else "")
     with (SETUPS / "versions.txt").open("a", encoding="utf-8") as f:
         f.write(f"{version}  {nom or '-':<24}  {commit:<7}  {sujet} ({reglages}){sale}\n")
     return copie

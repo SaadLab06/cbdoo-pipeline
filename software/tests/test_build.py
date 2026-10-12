@@ -136,3 +136,68 @@ def test_only_the_discovery_documents_the_code_uses_go_into_the_exe(monkeypatch,
     assert "sheets.v4.json" in documents_utilises()
     assert documents == documents_utilises(), documents
     assert "certifi/cacert.pem" in bundle   # every other data file untouched
+
+
+@pytest.fixture
+def chantier(depot, monkeypatch, tmp_path):
+    """A repo like this one with a built dist\\: software\\ with its pages, cbdoo\\ and the label
+    button, committed; make_station_setup pointed at it."""
+    sys.path.insert(0, str(SW))
+    import make_station_setup as ms
+    racine = tmp_path / "depot"
+    sw = racine / "software"
+    for d in ("web", "cbdoo", "setups"):
+        (sw / d).mkdir(parents=True)
+    (racine / "label_button").mkdir()
+    (racine / ".gitignore").write_text(".omc/\n__pycache__/\nsoftware/dist/\nsoftware/setups/*.exe\n")
+    (sw / "web" / "poste.html").write_text("<p>poste</p>")
+    (sw / "cbdoo" / "__init__.py").write_text("")
+    (sw / "cbdoo" / "api.py").write_text("WEB = None\n")
+    (sw / "setups" / "versions.txt").write_text("")
+    (racine / "label_button" / "button.py").write_text("print('bouton')\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Station 1"]):
+        assert git(*args, cwd=racine).returncode == 0
+    web = sw / "dist" / "cbdoo-station" / "_internal" / "web"
+    web.mkdir(parents=True)
+    (web / "poste.html").write_text("<p>poste</p>")
+    monkeypatch.setattr(ms, "SW", sw)
+    monkeypatch.setattr(ms, "SETUPS", sw / "setups")
+    setup = tmp_path / "CBDOO-Station-Setup.exe"
+    setup.write_bytes(b"MZ")
+
+    def ligne() -> str:
+        ms.archiver(setup, "2026.10.13.0100", "essai", "version B")
+        return (sw / "setups" / "versions.txt").read_text(encoding="utf-8").splitlines()[-1]
+
+    return types.SimpleNamespace(sw=sw, web=web, racine=racine, ligne=ligne)
+
+
+def test_a_clean_build_is_logged_clean(chantier):
+    ligne = chantier.ligne()
+    assert ligne.endswith("Station 1 (version B)"), ligne
+
+
+def test_files_git_does_not_have_are_named_in_versions_txt(chantier):
+    """The 2026.10.12.2028 Setup carried web\\.omc\\state\\*.json (git-ignored, so the dirty test,
+    which only looks at tracked files, said clean). What the build took that git does not have is
+    now on the Setup's line: from the pages of the build, and every untracked module of cbdoo\\."""
+    (chantier.web / ".omc" / "state").mkdir(parents=True)
+    (chantier.web / ".omc" / "state" / "mission-state.json").write_text("{}")
+    (chantier.web / "brouillon.html").write_text("<p>")
+    (chantier.sw / "cbdoo" / "essai.py").write_text("")             # untracked
+    (chantier.sw / "cbdoo" / "__pycache__").mkdir()
+    (chantier.sw / "cbdoo" / "__pycache__" / "api.cpython-314.pyc").write_bytes(b"")   # never bundled as is
+    (chantier.sw / "web" / ".omc").mkdir()
+    (chantier.sw / "web" / ".omc" / "notes.json").write_text("{}")   # ignored, and not in the build
+    ligne = chantier.ligne()
+    assert ligne.endswith(" + not in git: cbdoo/essai.py, web/.omc/state/mission-state.json, "
+                          "web/brouillon.html"), ligne
+    assert "poste.html" not in ligne and "__pycache__" not in ligne and "notes.json" not in ligne
+
+
+def test_a_changed_label_button_is_an_uncommitted_change(chantier):
+    """The exe carries ../label_button/button.py (the spec's pathex): a change there that is not
+    committed went in unseen."""
+    (chantier.racine / "label_button" / "button.py").write_text("print('autre')\n")
+    assert chantier.ligne().endswith("(version B) + uncommitted changes")

@@ -149,6 +149,10 @@ PASS), then wrap it in the installer with Inno Setup 6:
 python make_station_setup.py --config ../label_button/private/config_live.json
 ```
 
+Its line in `setups/versions.txt` names the commit, then `+ uncommitted changes` when a tracked
+file of `software/` or `label_button/button.py` differs from it, and `+ not in git: ...` for any
+file the build took that git does not have (a page in the built `web\`, a module in `cbdoo/`).
+
 `CBDOO-Station-Setup.exe` installs the exe plus the label button's `config.json` and key into
 Program Files (the station reads the day's orders from the same Google Sheet as the label
 button: `cbdoo/poste.py`, SOFTWARE_PLAN.md §9), adds the desktop and Start-menu icons ("Poste
