@@ -65,11 +65,11 @@ def test_un_colis_valide_arrive_chez_elle_avec_sa_photo(setup):
     assert e["attente"] == 1
     assert e["colis"]["e1"] == "453615" and e["colis"]["e2"] == "GLS"
     assert e["colis"]["photo"].startswith("/photos/")
-    # la commande, le transporteur, le nombre, puis un pas par produit
+    # la commande, le transporteur, le nombre de sachets, puis un pas par produit, le total une fois
     assert [s["q"] for s in e["colis"]["etapes"]] == [
         "Commande 453615 Marie Curie ?", "Transporteur GLS ?", "2 produit(s) sur la photo ?",
-        "SEED WEED 10 g", "SEED WEED 10 g"]   # the name too: a blurred label still shows it (Michal)
-    assert [s["n"] for s in e["colis"]["etapes"][3:]] == ["1 sur 2", "2 sur 2"]
+        "2 × SEED WEED 10 g"]   # the name too: a blurred label still shows it (Michal)
+    assert e["colis"]["etapes"][3]["n"] == "" and e["colis"]["etapes"][3]["i"] == [0, 1]
     assert e["colis"]["sav"] == []              # no shop on this bench: nothing from Jay
 
 
@@ -86,12 +86,12 @@ def test_sa_reponse_ne_compte_que_sur_le_colis_qu_elle_a_parcouru(setup):
 def test_elle_coche_jusqu_au_bout_puis_valide(setup):
     p, *_ = setup
     emballer(p, "A11")
-    for _ in range(5):
+    for _ in range(4):
         p.ctrl_cocher()
-    assert p.controle_etat()["etape"] == 5      # au récapitulatif, pas encore validé
+    assert p.controle_etat()["etape"] == 4      # au récapitulatif, pas encore validé
     assert p._row("453615")["e8"] is None
     p.ctrl_cocher()                              # un clic de trop ne dépasse pas la fin
-    assert p.controle_etat()["etape"] == 5
+    assert p.controle_etat()["etape"] == 4
 
     e = p.ctrl_repondre(OK)
     assert p._row("453615")["e8"] == OK
@@ -129,7 +129,7 @@ def test_annuler_l_erreur_laisse_la_checklist_ou_elle_etait(setup):
 def test_une_erreur_sans_rien_dire_est_refusee_au_recapitulatif(setup):
     p, *_ = setup
     emballer(p, "A11")
-    for _ in range(5):
+    for _ in range(4):
         p.ctrl_cocher()
     p.ctrl_erreur()
     e = p.ctrl_repondre(ERREUR)                # ni produit coché, ni note
@@ -159,6 +159,61 @@ def test_le_colis_corrige_repasse_en_premier(setup):
     assert e["attente"] == 2
     assert e["colis"]["e1"] == "453615" and e["colis"]["corrige"] is True
     assert p.etat()["bandes"] == []             # la bande a disparu
+
+
+def test_le_meme_produit_est_une_seule_question_le_cadeau_reste_a_part(tmp_path):
+    """Catherine, 2026-10-12: « 5 × NOM » once, not « 1 sur 5 » … « 5 sur 5 ». A gift of the same
+    product is its own question; the count stays the bags on the photo; her « Erreur » still picks
+    one bag, and two picked of five read « 2 × NOM »."""
+    feuilles = ["FEUILLES KING SIZE SLIM CBDOO", "", False]
+    lignes = [feuilles] * 5 + [["AMNESIA HAZE", "2 g", True], ["AMNESIA HAZE", "2 g", False]]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(),
+              source=lambda: [{"e1": "458779", "e2": "GLS", "e4": "B12", "lignes": lignes}])
+    p.charger()
+    emballer(p, "B12")
+    etapes = p.controle_etat()["colis"]["etapes"]
+    assert [s["q"] for s in etapes] == ["Commande 458779 ?", "Transporteur GLS ?", "7 produit(s) sur la photo ?",
+                                        "5 × FEUILLES KING SIZE SLIM CBDOO", "🎁 AMNESIA HAZE 2 g", "AMNESIA HAZE 2 g"]
+    assert [s["i"] for s in etapes[3:]] == [[0, 1, 2, 3, 4], [5], [6]]
+    for _ in range(3):
+        p.ctrl_cocher()
+    assert p.ctrl_erreur()["sel"] == [0]             # one bag of the five, as before
+    p.ctrl_choisir(3)
+    p.ctrl_repondre(ERREUR)
+    assert p._row("458779")["e9"] == "il manque 2 × FEUILLES KING SIZE SLIM CBDOO"
+    # kept by name, not by place (review 2026-10-12: Jay's changes move the lines)
+    assert json.loads(p._row("458779")["e9_sel"]) == ["FEUILLES KING SIZE SLIM CBDOO"] * 2
+
+
+def test_le_colis_corrige_montre_sa_note_et_le_produit_signale(setup):
+    """Catherine, 2026-10-12 (M17): a « Corrigé » parcel says what she flagged and tags that product,
+    so she checks the correction instead of re-ticking everything blind. Gone once she says OK."""
+    p, clock, sheet = setup
+    sheet["orders"].append(order("453616", "A13", [("SEED WEED", "10 g"), ("OG KUSH", "5 g")]))
+    p.charger()
+    emballer(p, "A13")
+    for _ in range(4):
+        p.ctrl_cocher()                               # stopped on OG KUSH
+    p.ctrl_erreur()
+    p.ctrl_note("pas sur la photo")
+    p.ctrl_repondre(ERREUR)
+    assert p.controle_etat()["colis"] is None
+
+    clock.t += 60
+    p.corriger("453616")
+    p.pedale(JPEG)
+    p.valider()
+    c = p.controle_etat()["colis"]
+    assert c["corrige"] is True and c["e9"] == "OG KUSH 5 g : pas sur la photo"
+    tags = [(s["q"], s.get("signale", False), s["n"]) for s in c["etapes"][3:]]
+    assert tags == [("SEED WEED 10 g", False, ""), ("OG KUSH 5 g", True, "vous l'aviez signalé")]
+
+    for _ in range(5):
+        p.ctrl_cocher()
+    p.ctrl_repondre(OK)
+    assert p._row("453616")["e9"] == "OG KUSH 5 g : pas sur la photo"   # kept for the 18h recap
+    emballer(p, "A11")
+    assert p.controle_etat()["colis"]["e9"] == ""     # a first check says nothing of the kind
 
 
 def test_la_correction_ne_touche_ni_les_cases_ni_un_colis_ouvert(setup):
@@ -201,6 +256,109 @@ def test_un_verdict_inconnu_est_refuse(setup):
         p.ctrl_repondre("Peut-être")
 
 
+def test_fin_de_journee_nomme_ce_qui_reste_puis_previent_catherine(setup):
+    """Michal, 2026-10-12 (M20): the team taps « Fin de journée » after the last parcel and
+    Catherine's page says no more parcels are coming. Orders not validated yet are named first."""
+    p, clock, _ = setup
+    emballer(p, "A11")
+    e = p.fin_journee()
+    assert e["fin_refus"] == {"restes": [{"e1": "453614", "e4": "A12"}], "corriger": [], "jay": []}
+    assert p.controle_etat()["fin_journee"] is None and e["fin_journee"] is None   # nothing stored
+
+    e = p.fin_journee(forcer=True)                   # « Oui, fin de journée »
+    assert e["mode"] == "scan"                       # the last green screen goes
+    heure = e["fin_journee"]
+    assert heure and p.controle_etat()["fin_journee"] == heure
+    assert p.rouvrir_journee()["fin_journee"] is None   # « Rouvrir la journée »
+
+
+def test_la_journee_se_rouvre_seule(setup):
+    """A parcel validated after the close (a late one, a correction), or an order the close did not
+    know (a late export), reopens the day; the next day starts open whatever was tapped."""
+    p, clock, sheet = setup
+    emballer(p, "A11")
+    p.ctrl_cocher(); p.ctrl_erreur(); p.ctrl_repondre(ERREUR)
+    assert p.fin_journee()["fin_refus"]["corriger"] == [{"e1": "453615", "e4": "A11"}]
+    assert p.fin_journee(forcer=True)["fin_journee"]
+
+    clock.t += 60
+    p.ctrl_cocher()                                  # Catherine answering changes nothing
+    assert p.etat()["fin_journee"]
+    p.corriger("453615"); p.pedale(JPEG); p.valider()
+    assert p.etat()["fin_journee"] is None           # the correction comes back to her
+
+    clock.t += 60
+    assert p.fin_journee(forcer=True)["fin_journee"]
+    clock.t += 60
+    sheet["orders"].append(order("453620", "A20", [("OG KUSH", "5 g")]))
+    p.charger()
+    assert p.etat()["fin_journee"] is None           # a late export
+
+    assert p.fin_journee(forcer=True)["fin_journee"]
+    clock.t += 86400
+    assert p.etat()["fin_journee"] is None and p.controle_etat()["fin_journee"] is None
+
+
+def test_le_poste_dit_quand_catherine_ne_controle_plus(setup):
+    """Plan item 14: her page asks every 5 s; silent 10 min while parcels wait for her, the bench says so."""
+    p, clock, _ = setup
+    clock.t += 15 * 60
+    assert p.etat()["catherine"] is None             # nothing waits for her: nothing to say
+    emballer(p, "A11")
+    assert p.etat()["catherine"] == {"depuis": None, "attente": 1}   # not once since the start
+    p.controle_vu()
+    assert p.etat()["catherine"] is None
+    clock.t += 9 * 60
+    assert p.etat()["catherine"] is None
+    clock.t += 3 * 60
+    assert p.etat()["catherine"] == {"depuis": 12, "attente": 1}
+    p.ctrl_cocher()                                  # her red panel open stops her page asking: a click counts
+    assert p.etat()["catherine"] is None
+
+
+def test_un_poste_qui_vient_de_demarrer_attend_dix_minutes(setup):
+    p, clock, _ = setup
+    emballer(p, "A11")
+    assert p.etat()["catherine"] is None             # her page may simply not have asked yet
+    clock.t += 10 * 60
+    assert p.etat()["catherine"]["depuis"] is None
+
+
+def test_fin_de_journee_et_veille_par_http(tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    from cbdoo.gantry import FakeGantry
+    from cbdoo.service import Config, LineService
+
+    clock = Clock()
+    api.line = LineService(Config(db_path=str(tmp_path / "api.db"),
+                                  photos_dir=str(tmp_path / "photos"), dry_run=True),
+                           printer=lambda z: None, motion=FakeGantry())
+    api.poste = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos", now=clock,
+                      source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")])])
+    api.poste.charger()
+    # her door: the second server, 127.0.0.1:8001 behind the key (distant.py), the same application
+    # with no lifespan of its own (Porte swallows it)
+    porte = TestClient(api.app, base_url="http://127.0.0.1:8001")
+    with TestClient(api.app) as c:
+        assert c.post("/poste/fin_journee", json={}).json()["fin_refus"]["restes"][0]["e4"] == "A11"
+        c.post("/poste/scan", json={"code": "A11"})
+        c.post("/poste/coche/0")
+        c.post("/poste/pedale", content=JPEG, headers={"content-type": "image/jpeg"})
+        c.post("/poste/valider")
+        clock.t += 11 * 60
+        assert c.get("/poste/etat").json()["catherine"] == {"depuis": None, "attente": 1}
+        assert c.get("/controle/etat").json()["fin_journee"] is None   # a /controle tab on the workshop LAN
+        assert c.get("/poste/etat").json()["catherine"] == {"depuis": None, "attente": 1}, "never counts as hers"
+        assert porte.get("/controle/etat").json()["fin_journee"] is None   # her page asks
+        assert c.get("/poste/etat").json()["catherine"] is None
+
+        assert c.post("/poste/fin_journee", json={}).json()["fin_journee"]   # nothing left: closed at once
+        assert c.get("/controle/etat").json()["fin_journee"]
+        assert c.post("/poste/rouvrir").json()["fin_journee"] is None
+
+
 def test_les_colonnes_du_controle_s_ajoutent_a_une_base_existante(tmp_path):
     """Un poste installé avant le contrôle : la table est déjà là, sans ses colonnes."""
     conn = db.connect(tmp_path / "vieux.db")
@@ -239,6 +397,75 @@ def test_sa_liste_suit_les_changements_de_jay_apres_l_export(tmp_path):
     assert p.ctrl_erreur()["sel"] == [1]
     p.ctrl_repondre(ERREUR)
     assert p._row("453615")["e9"] == "il manque WHITE WIDOW V3 4 g (ajouté par Jay)"
+
+
+def test_un_sachet_de_jay_reste_une_question_a_part(tmp_path):
+    """REPORT 5.11: one question per line, so a bag Jay added after the export stays apart from the
+    bought bags of the same product, and the count stays the bags on the photo."""
+    commandes = [dict(order("453615", "A11", [("WHITE WIDOW V3", "4 g")] * 2), note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=Clock(),
+              notes_site=lambda e1s: {"453615": "Ajouter 4 g WHITE WIDOW V3."})
+    p.charger()
+    p.relire_notes()
+    emballer(p, "A11")
+    etapes = p.controle_etat()["colis"]["etapes"]
+    assert [s["q"] for s in etapes][2:] == ["3 produit(s) sur la photo ?", "2 × WHITE WIDOW V3 4 g",
+                                            "WHITE WIDOW V3 4 g (ajouté par Jay)"]
+    assert [s["i"] for s in etapes[3:]] == [[0, 1], [2]]
+
+
+def test_le_sachet_de_jay_qu_elle_a_signale_reste_marque_apres_la_correction(tmp_path):
+    """Review 2026-10-12: what she picked at « Erreur » is kept by name, never by place. Here she flags
+    a bag Jay added after the export, then Jay takes another bag out before the correction is
+    validated: the list moves (note_emballe), and the corrected parcel still tags his bag, only his."""
+    site = {"453615": "Ajouter 4 g WHITE WIDOW V3."}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(),
+              source=lambda: [dict(order("453615", "A11", [("SEED WEED", "10 g"), ("OLIVETTE AMNESIA", "6 g")]),
+                                   note="")],
+              notes_site=lambda e1s: dict(site))
+    p.charger()
+    p.relire_notes()
+    emballer(p, "A11")
+    for _ in range(5):
+        p.ctrl_cocher()                          # arrêtée sur le sachet de Jay, le 3e de sa liste
+    assert p.ctrl_erreur()["sel"] == [2]
+    p.ctrl_note("pas sur la photo")
+    p.ctrl_repondre(ERREUR)
+    assert p._row("453615")["e9"] == "WHITE WIDOW V3 4 g (ajouté par Jay) : pas sur la photo"
+    assert json.loads(p._row("453615")["e9_sel"]) == ["WHITE WIDOW V3 4 g (ajouté par Jay)"]
+
+    site["453615"] = "Ajouter 4 g WHITE WIDOW V3 ; retirer 10 g SEED WEED."   # Jay, before the correction
+    p.relire_notes()
+    p.corriger("453615")
+    for i, fait in enumerate(p.etat()["commande"]["coches"]):
+        if not fait:
+            p.coche(i)                           # the SEED WEED taken out of the parcel
+    p.pedale(JPEG)
+    assert p.valider()["mode"] == "scan"
+    c = p.controle_etat()["colis"]
+    assert c["corrige"] is True and c["e9"] == "WHITE WIDOW V3 4 g (ajouté par Jay) : pas sur la photo"
+    # his bag is now the 2nd of her list: a place kept from her « Erreur » would tag nothing
+    assert [(s["q"], s.get("signale", False)) for s in c["etapes"][3:]] == [
+        ("OLIVETTE AMNESIA 6 g", False), ("WHITE WIDOW V3 4 g (ajouté par Jay)", True)]
+
+
+def test_fin_de_journee_nomme_les_colis_changes_par_jay_apres_l_emballage(tmp_path):
+    """REPORT 5.9: a parcel packed today then changed by Jay reopens in correction (the tablet's icon
+    list): « Fin de journée » names it too, before closing."""
+    site = {"453615": ""}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(),
+              source=lambda: [dict(order("453615", "A11", [("SEED WEED", "10 g")]), note="")],
+              notes_site=lambda e1s: dict(site))
+    p.charger()
+    p.relire_notes()
+    emballer(p, "A11")
+    p.ctrl_cocher(); p.ctrl_cocher(); p.ctrl_cocher(); p.ctrl_cocher()
+    p.ctrl_repondre(OK)
+    assert p.fin_journee(forcer=True)["fin_journee"]
+    p.rouvrir_journee()
+    site["453615"] = "Ajouter 4 g WHITE WIDOW V3."     # écrit après l'emballage
+    p.relire_notes()
+    assert p.fin_journee()["fin_refus"] == {"restes": [], "corriger": [], "jay": [{"e1": "453615", "e4": "A11"}]}
 
 
 def test_un_colis_emballe_avant_la_mise_a_jour_garde_la_liste_de_l_export(tmp_path):

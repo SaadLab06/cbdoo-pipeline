@@ -1278,6 +1278,101 @@ test('the shop\'s note not read yet: a quiet word in the footer, never on a benc
   }
 });
 
+// 2026-10-12, Michal: « Fin de journée » after the last parcel tells Catherine no more parcels come today
+test('« Fin de journée »: what is not done is asked about first, « Oui » closes, « Rouvrir » reopens; never with a parcel open', async () => {
+  const nav = navigateur();
+  const f = nav.ouvrir({});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const ecran = f.el('#screen'), un = (id) => ecran.tous((n) => n.id === id)[0];
+  const clic = (id) => ecran.ecouteurs.click.forEach((h) => h({target: un(id)}));
+  const corps = (i) => JSON.parse(f.appelsVers('/poste/fin_journee')[i].opts.body);
+  assert.ok(un('b-fin'), 'between two parcels the button is there');
+  f.routes['/poste/fin_journee'] = (a) => ({status: 200, body: JSON.parse(a.opts.body).forcer
+    ? Object.assign(etat(null), {fin_journee: '15:12'})
+    : Object.assign(etat(null), {fin_refus: {restes: [{e1: '458801', e4: 'B12'}], corriger: [{e1: '458790', e4: 'B07'}],
+                                             jay: [{e1: '458600', e4: 'B11'}]}})});
+  clic('b-fin');
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps(0), {forcer: false});
+  assert.ok(/Fin de journée \?/.test(f.texte()), 'asked');
+  assert.ok(/1 commande\(s\) pas validée\(s\) : B12 \(458801\)/.test(f.texte()), 'the orders not validated, by bin');
+  assert.ok(/1 colis renvoyé\(s\) par Catherine pas corrigé\(s\) : B07 \(458790\)/.test(f.texte()), 'her red bands');
+  assert.ok(/1 colis modifié\(s\) par Jay après l'emballage : B11 \(458600\)/.test(f.texte()), 'and Jay\'s');
+  f.pousser(etat(null));   // a push meanwhile: the question stays
+  await nav.avancer(100);
+  assert.ok(un('b-fin-oui') && un('b-fin-non') && !un('b-fin'), 'the question, no footer button under it');
+  clic('b-fin-non');
+  assert.ok(!un('b-fin-oui') && un('b-fin'), '« Non » goes back, nothing sent');
+  assert.strictEqual(f.appelsVers('/poste/fin_journee').length, 1);
+  clic('b-fin');
+  await nav.avancer(100);
+  clic('b-fin-oui');
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps(2), {forcer: true});
+  assert.ok(/Journée terminée à 15:12/.test(f.texte()) && /Catherine est prévenue/.test(f.texte()), 'closed: said');
+  clic('b-rouvrir');
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/rouvrir').length, 1, '« Rouvrir la journée »');
+  const orange = () => ecran.tous((n) => n.className === 'bandeau orange').length === 1;
+  assert.ok(/Journée rouverte : touchez « Fin de journée » après le dernier colis/.test(f.texte()) && orange(),
+    'said, as an answer (never in red)');
+  // closed again, then a late parcel validated: the day reopened by itself is said over the green screen
+  f.pousser(Object.assign(etat(null), {fin_journee: '15:20'}));
+  await nav.avancer(6000);
+  assert.ok(!/Journée rouverte/.test(f.texte()) && /Journée terminée à 15:20/.test(f.texte()));
+  f.pousser(Object.assign(etat(colis()), {mode: 'vert'}));
+  await nav.avancer(100);
+  assert.ok(/Journée rouverte/.test(f.texte()) && orange() && ecran.tous((n) => n.className === 'ecran-vert').length === 1);
+  f.pousser(etat(colis()));
+  await nav.avancer(100);
+  assert.ok(!un('b-fin') && !un('b-rouvrir'), 'a parcel open: no day button');
+  sain(nav);
+});
+
+// plan item 14: 9 Oct, Catherine's link was down all morning and nobody at the bench knew
+test('Catherine silent 10 min with parcels waiting: one slim line between parcels, the footer while one is open', async () => {
+  const nav = navigateur();
+  const avec = (e, c) => Object.assign(e, {catherine: c});
+  const f = nav.ouvrir({etat: avec(etat(null), {depuis: 25, attente: 3})});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const ecran = f.el('#screen'), les = (cls) => ecran.tous((n) => n.className.split(' ').includes(cls));
+  assert.strictEqual(les('veille').length, 1);
+  assert.ok(/Catherine ne contrôle plus depuis 25 min · 3 colis en attente/.test(les('veille')[0].textContent));
+  f.pousser(avec(etat(null), {depuis: 75, attente: 3}));
+  await nav.avancer(100);
+  assert.ok(/depuis 1 h 15 /.test(les('veille')[0].textContent));
+  f.pousser(avec(etat(null), {depuis: null, attente: 1}));
+  await nav.avancer(100);
+  assert.ok(/n'a pas ouvert sa page depuis le démarrage du poste/.test(les('veille')[0].textContent));
+  // Catherine's errors on the icon, top right over the top line: the slim line goes under that line,
+  // so the icon never sits on it
+  f.pousser(Object.assign(avec(etat(null), {depuis: 25, attente: 3}),
+    {bandes: [{e1: '458620', e4: 'B31', client: 'Anthony LE GOFF', e9: 'Missing 1g WeNeed'}]}));
+  await nav.avancer(100);
+  assert.deepStrictEqual(ecran.enfants.slice(0, 2).map((n) => n.className), ['bandeau blanc', 'veille']);
+  assert.ok(les('alertes').length === 1 && ecran.className.split(' ').includes('alertes-on'));
+  f.pousser(avec(etat(colis()), {depuis: 25, attente: 3}));
+  await nav.avancer(100);
+  assert.strictEqual(les('veille').length, 0, 'a parcel open: nothing above the list');
+  assert.ok(/Catherine ne contrôle plus depuis 25 min/.test(les('alerte')[0].textContent), 'the footer says it instead');
+  const liste = les('liste')[0];
+  f.pousser(avec(etat(colis()), {depuis: 26, attente: 3}));   // a minute later
+  await nav.avancer(100);
+  assert.strictEqual(les('liste')[0], liste, 'its minutes never redraw the list under a finger');
+  // the shop's note of the open parcel not read: that word first, it is about this parcel
+  f.pousser(avec(etat(colis({sav_lu: false})), {depuis: 27, attente: 3}));
+  await nav.avancer(100);
+  assert.ok(/Note SAV non vérifiée sur le site/.test(les('alerte')[0].textContent) && !/Catherine/.test(f.texte()));
+  f.pousser(etat(null));
+  await nav.avancer(100);
+  assert.strictEqual(les('veille').length + les('alerte').length, 0, 'gone once her page asks again');
+  sain(nav);
+});
+
 (async () => {
   let echecs = 0;
   for (const t of tests) {

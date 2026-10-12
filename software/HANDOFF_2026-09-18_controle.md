@@ -33,12 +33,19 @@ D'après `html/controle-des-colis-checklist-7.html`. Son ordinateur, même rése
 ### Le parcours
 1. Le préparateur valide un colis → le colis entre dans la file de Catherine, avec sa photo.
 2. Elle répond à **une question à la fois** : la commande, le transporteur, le nombre de produits,
-   puis **un pas par produit** (deux fois le même produit = deux pas, « 1 sur 2 », « 2 sur 2 »).
+   puis **un pas par produit** (le même produit plusieurs fois = un seul pas, « 5 × NOM », à la
+   demande de Catherine le 2026-10-12 ; un cadeau reste à part).
 3. À la fin : récapitulatif de tout ce qui a été vu, puis **Valider le colis**.
 4. **Erreur** à n'importe quel moment : elle coche les produits en cause, ajoute une note si elle
    veut, et envoie. Le produit sur lequel elle était est pré-coché.
 5. Le colis part **en bande rouge sur la tablette**. Le préparateur la touche, reprend une photo,
-   valide : le colis **repasse en premier** dans la file de Catherine, marqué « Corrigé ».
+   valide : le colis **repasse en premier** dans la file de Catherine, marqué « Corrigé », avec sa
+   note (« Vous aviez signalé : … ») et le produit qu'elle avait coché marqué « vous l'aviez signalé ».
+6. **Fin de journée** (bouton du poste, entre deux colis) : sa page dit « plus aucun colis
+   aujourd'hui ». Un colis validé ensuite, ou un nouvel export, rouvre la journée (le poste dit
+   « Journée rouverte ») ; le lendemain repart ouvert. Si sa page ne demande plus rien par son lien
+   (le port 8001) depuis 10 min alors que des colis l'attendent, le poste l'affiche (« Catherine ne
+   contrôle plus depuis … »).
 
 ### Ce que ça écrit
 Les deux colonnes existaient déjà dans le journal : **`Contrôle`** (OK / Erreur) et
