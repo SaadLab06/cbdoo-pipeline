@@ -589,24 +589,33 @@ def _box_inconnue(lab) -> bool:
     return not _boite(lab) and norm(cell_text(lab[1])).startswith(("BOX ", "PACK "))
 
 
+# How "Produit report" names a bag: the report's "WHITE WIDOW - 10 grammes" (a variable gift's
+# "SMALL BUD OG - 30 grammes grammes" too), a box bag's "4 grammes de WENEED - TOAD VENOM", a gift
+# note's "2g BIG BUDDHA CHEESE"
+TITRE_REPORT = re.compile(r"(.+?)\s+-\s+(\d+(?:[.,]\d+)?)(?:\s*(?:grammes?|g)\b)+", re.I)
+TITRE_SACHET = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:grammes?|g)\b\s*(?:de\s+)?(.+)", re.I)
+
+
+def _titre(produit) -> tuple:
+    """(name, grams, spelt the report's way) read off "Produit report"; ("", "", False) when it
+    names no bag (a box, a grinder): nothing is guessed from it."""
+    produit = cell_text(produit)
+    m = TITRE_REPORT.fullmatch(produit)
+    if m:
+        return m[1].strip(), m[2], True
+    m = TITRE_SACHET.fullmatch(produit)
+    return (m[2].strip(), m[1], False) if m else ("", "", False)
+
+
 def _propose(lab, champ) -> str:
     """What the label already says for a missing field: the name and the grams of "Produit
     report" ("WHITE WIDOW - 10 grammes"), the middle line a sub-type alone still prints."""
     if champ == "catégorie":   # a sub-type alone ("CBD hydro") already says the family
         t = type_label(lab[4], lab[6])
         return t if norm(t) in CATEGORIES else ""
-    # the report's "WHITE WIDOW - 10 grammes", a box bag's "4 grammes de WENEED - TOAD VENOM", a
-    # gift's "2g BIG BUDDHA CHEESE": anything else proposes nothing rather than a wrong name
-    produit = cell_text(lab[1])
-    m = re.fullmatch(r"(.+?)\s+-\s+(\d+(?:[.,]\d+)?)\s*(?:g|grammes?)", produit, re.I)
-    if m:
-        nom, g = m.groups()
-    else:
-        m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(?:g|grammes?)\b\s*(?:de\s+)?(.+)", produit, re.I)
-        if not m:
-            return ""
-        g, nom = m.groups()
-    return {"nom produit": nom.strip(), "poids": g}.get(champ, "")
+    # anything _titre cannot read proposes nothing rather than a wrong name
+    nom, g, _ = _titre(lab[1])
+    return {"nom produit": nom, "poids": g}.get(champ, "")
 
 
 def completer(labels, valeurs=None) -> tuple[list, list]:
@@ -809,6 +818,118 @@ def bags_to_remove(n, g, present) -> tuple | None:
     return next(((k, w) for k, w in choix if 0 < k <= present.get(w, 0)), None)
 
 
+def _meme_produit(a, b) -> bool:
+    """Two spellings of one product, the brand written or not (same_product); never two empty names."""
+    return bool(product_key(a)) and bool(product_key(b)) and same_product(a, {product_key(b): b}) is not None
+
+
+def gift_lines(export_rows) -> dict[str, list]:
+    """{order: [(product, quantity)]}: the export's gift lines, what the sheet's 🎁 rows come from
+    ("&#x1f381; - SMALL BUD OG (2 grammes achetés = 1 gramme offert ; 30 g max)", "🎁 - COOKIE KUSH
+    FROZEN (hydroponique) - 1 gramme"). Every order of the export is there, one without a gift with []."""
+    out = {}
+    for r in export_rows[1:]:
+        o = cell_text(r[0]) if r else ""
+        if not o:
+            continue
+        lignes = out.setdefault(o, [])
+        nom = html.unescape(cell_text(r[ITEM])) if len(r) > ITEM else ""
+        if GIFT in nom[:3]:
+            nom = re.sub(r"\([^)]*\)", " ", nom.replace(GIFT, ""))
+            nom = re.sub(r"\s+-\s+\d+(?:[.,]\d+)?\s*(?:grammes?|g)\s*$", "", nom, flags=re.I)
+            q = cell_text(r[QTY]) if len(r) > QTY else ""
+            lignes.append((nom.strip(" -\u2013|\ufe0f"), 1 if q in MISSING else _qty(q)))
+    return out
+
+
+def _doublons(bags, notes, bins, cadeaux) -> tuple[list, list]:
+    """(bags, [(order, warning)]): the sheet's own row for a line of Jay's, taken out BEFORE any line is
+    applied, so a "retirer" never uses it up. Since 2026-10-09 the team's sheet also turns "Ajouter N g X"
+    into a row, with the batch and the name of the order's gift: one bag, two stickers, one of them
+    another product (A13 / 458679 printed AMNESIA HAZE for QUEEN CALI HAZE). The station owns those lines
+    (docs/CONTRAT_NOTE_COMMANDE.md) and prints them from the product base. The sheet's row is spelt "X - N
+    grammes" in the order's bin, X the line's product and N its grams: a ".nt" row goes (the team's own
+    "KDO1:" gifts are spelt "2g X"); a 🎁 row goes when it prints another product, or when it is one 🎁
+    bag of X more than the export's gift lines give (`cadeaux`; not known: one). A lone gift row printing
+    its own name is the order's real gift and stays: 458552's gift SMALL BUD OG 30 g plus "Ajouter 30 g
+    SMALL BUD OG" is two bags."""
+    code = lambda lab: cell_text(lab[0]).replace(GIFT, "").partition(".")[2]          # noqa: E731
+    faux = lambda lab: not _meme_produit(_titre(lab[1])[0], lab[7])                   # noqa: E731
+    bags, dits = list(bags), []
+    for order, note in sorted(notes.items()):
+        b = bins.get(order)
+        for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
+            if verbe != "ajouter" or g is None:   # a removal or a weightless line: the sheet makes no row
+                continue
+
+            def vise(lab):   # spelt "X - N grammes" in the bin, X the line's product, N its grams
+                x, w, report = _titre(lab[1])
+                return report and _bac(lab) == b and _grams(w) == g and _meme_produit(x, nom)
+
+            for _ in range(n):   # the station adds n bags: n rows of the sheet at most
+                lab = next((l for l in bags if vise(l) and code(l) == "nt"), None)
+                if lab is None:
+                    de_x = [l for l in bags if _bac(l) == b and not code(l) and GIFT in cell_text(l[0])
+                            and _meme_produit(_titre(l[1])[0] or l[7], nom)]
+                    donnes = (sum(q for p, q in cadeaux[order] if _meme_produit(p, nom))
+                              if cadeaux is not None and order in cadeaux else None)
+                    total, propres = sum(max(1, _qty(l[2])) for l in de_x), sum(not faux(l) for l in de_x)
+                    # a wrong name first, else the last row (two rows printing one gift sticker: either)
+                    choix = sorted((l for l in reversed(de_x) if vise(l)), key=lambda l: not faux(l))
+                    if not choix:
+                        break
+                    lab = choix[0]
+                    # a wrong name goes unless the export's gift lines give every such bag (the gift itself,
+                    # misnamed: _noms_sains fixes it); its own name only past them, never the last one
+                    if (total <= (donnes or 0)) if faux(lab) else (total <= max(donnes or 0, 1) or propres < 2):
+                        break
+                i = next(i for i, l in enumerate(bags) if l is lab)
+                q = _qty(lab[2])
+                bags[i:i + 1] = [lab[:2] + [str(q - 1)] + lab[3:]] if q > 1 else []
+                imprime = f" imprimée « {cell_text(lab[7])} »" if faux(lab) else ""
+                dits.append((order, f"commande {order} ({b}) : la feuille donnait aussi « {cell_text(lab[0])} "
+                                    f"{cell_text(lab[1])} »{imprime} pour « {texte} » : doublon retiré, les "
+                                    "lignes de Jay s'impriment depuis la base produit."))
+    return bags, dits
+
+
+def _noms_sains(rows, base, ajoutes) -> tuple[list, list]:
+    """(rows, [(bin, warning)]): a bag whose "Nom produit" is another product than its own "Produit
+    report" never prints silently (the 4 such rows of 1,999 since 2026-09-25 were all echoes of a note).
+    Left by _doublons it is printed as its title says, from the product base (`base()` = (base, why it
+    cannot be read)); a product the base does not know keeps the title's name, its batch and category
+    asked on the page (completer). The same bag already added from a note in that bin is an echo after
+    all: it goes, never a correct-looking second bag. The team's own spellings ("2g Lifter USA", a box's
+    "4 grammes de TOAD VENOM") may shorten a name: one key inside the other is the same product."""
+    out, dits = [], []
+    for lab in rows:
+        x, g, report = _titre(lab[1])
+        nom = cell_text(lab[7])
+        kx, kn = product_key(x), product_key(nom)
+        if (isinstance(lab, BoxTitle) or not x or nom in MISSING or _meme_produit(x, nom)
+                or not report and (kx in kn or kn in kx)
+                or any(norm(s).startswith(("BOX ", "PACK ")) for s in (x, nom))):
+            out.append(lab)
+            continue
+        ici = f"{cell_text(lab[0])} « {cell_text(lab[1])} » imprimait « {nom} »"
+        if any(_bac(a) == _bac(lab) and _grams(a[8]) == _grams(g) and _meme_produit(a[7], x) for a in ajoutes):
+            dits.append((_bac(lab), f"{ici} : déjà fait d'après la note de la commande, pas d'étiquette en double."))
+            continue
+        db, illisible = base()
+        p = db.get(same_product(x, {k: r[4] for k, r in db.items()}))
+        lab = pad(lab, LABEL_WIDTH)
+        if p is not None:
+            batch, vt, t1, t2, name, _ = p
+            out.append(lab[:3] + [batch, t1, vt, t2, name] + lab[8:])
+            dits.append((_bac(lab), f"{ici} : étiquette faite au nom de « {name} » (batch {batch}) depuis la "
+                                    "base produit, vérifiez ce sachet."))
+        else:
+            out.append(lab[:3] + ["", "", lab[5], "", x] + lab[8:])
+            pourquoi = f"base produit illisible ({illisible})" if illisible else "produit absent de la base produit"
+            dits.append((_bac(lab), f"{ici} : {pourquoi}, imprimé « {x} », batch et catégorie à compléter ici."))
+    return out, dits
+
+
 def order_notes(export_rows) -> dict[str, str]:
     """{order: its customer note} from the export (the note is on the order's first line)."""
     notes = {}
@@ -851,19 +972,36 @@ def read_products(sheet) -> dict:
     return out
 
 
-def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
+def apply_sav(labels, notes, bins, products, cadeaux=None, par_commande=None) -> tuple[list, list]:
     """(labels, warnings) with each order's note applied to its bags: a bag added gets its
-    label from the product base, a removal takes its bags out (bags_to_remove). `products` is
-    called once, and only if a note adds a bag (it reads the sheet). A line that matches
-    nothing (a product unknown to the base, a bag the order does not have, a base that cannot
-    be read) is a warning: a customer can write "ajouter ..." too, and printing nothing for it
-    is what happens today."""
+    label from the product base, a removal takes its bags out (bags_to_remove). The sheet's own
+    row for such a line goes first (_doublons; `cadeaux` = gift_lines of the export), and a row
+    printing another product than its title is caught last (_noms_sains). `products` is called
+    once, and only if a note adds a bag or a row needs it (it reads the sheet). A line that
+    matches nothing (a product unknown to the base, a bag the order does not have, a base that
+    cannot be read) is a warning: a customer can write "ajouter ..." too, and printing nothing
+    for it is what happens today. `par_commande`, a dict, gets {order: [what was done to the
+    sheet's rows]} for journal.csv."""
     bins = {cell_text(k): cell_text(v).replace(GIFT, "") for k, v in bins.items()}
     bac = lambda lab: lab[0].replace(GIFT, "").partition(".")[0]          # noqa: E731
     boite = lambda lab: lab[0].replace(GIFT, "").partition(".")[2] not in ("", "nt")  # noqa: E731
     bags = [lab for lab in labels if not boite(lab)]
     boxes = [lab for lab in labels if boite(lab)]
-    db, illisible, warnings, added = None, "", [], []
+    lu, warnings, added = {}, [], []
+    par_commande = {} if par_commande is None else par_commande
+
+    def base():   # the product base, read once; {} and why when it cannot be read
+        if not lu:
+            try:
+                lu["db"], lu["illisible"] = products(), ""
+            except LabelError as err:
+                lu["db"], lu["illisible"] = {}, str(err)
+        return lu["db"], lu["illisible"]
+
+    bags, dits = _doublons(bags, notes, bins, cadeaux)
+    for order, dit in dits:
+        warnings.append(dit)
+        par_commande.setdefault(order, []).append(dit)
     for order, note in sorted(notes.items()):
         b = bins.get(order)
         for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
@@ -893,11 +1031,7 @@ def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
             elif g is None:   # an accessory, or a sample without its weight: done by hand
                 warnings.append(f"{dit}, sans grammage : pas d'étiquette, à faire à la main.")
             else:
-                if db is None:
-                    try:
-                        db = products()
-                    except LabelError as err:
-                        db, illisible = {}, str(err)
+                db, illisible = base()
                 p = db.get(same_product(nom, {k: r[4] for k, r in db.items()}))
                 if p is None:
                     warnings.append(f"{dit}, mais la base produit est illisible ({illisible}) : pas "
@@ -908,6 +1042,13 @@ def apply_sav(labels, notes, bins, products) -> tuple[list, list]:
                 # no DDM: the report leaves it empty on every label today (2026-09-15 sheet)
                 added.append([b, f"{name} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
                               t2, name, str(g), ""])
+    bags, dits = _noms_sains(bags, base, added)
+    boxes, dits_box = _noms_sains(boxes, base, [])
+    commande = {b: o for o, b in bins.items()}
+    for b, dit in dits + dits_box:
+        warnings.append(dit)
+        if b in commande:
+            par_commande.setdefault(commande[b], []).append(dit)
     bags += added
     _sort_bags(bags)
     return bags + boxes, warnings
@@ -945,7 +1086,9 @@ def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_she
     # a "#N/A" bin is no bin: no physical bin carries it
     bins = {r[0]: r[1] for r in snap["order_bins"]
             if len(r) > 1 and r[0] and cell_text(r[1]).replace(GIFT, "").strip() not in MISSING}
-    labels, sav_warnings = apply_sav(labels, order_notes(export_rows), bins, lambda: read_products(sheet))
+    par_commande = {}   # the sheet's rows dropped or redone, kept on the order's journal line
+    labels, sav_warnings = apply_sav(labels, order_notes(export_rows), bins, lambda: read_products(sheet),
+                                     gift_lines(export_rows), par_commande)
     warnings += sav_warnings
     # an order the sheet gave no bin has nowhere the bench knows to go: said, done by hand (it
     # used to stop every other order of the export, 2026-10-06)
@@ -976,7 +1119,7 @@ def run(sheet, export_rows, first_bin: str, box_suffixes=None, wait=wait_for_she
     # label, which has none, after them
     _sort_bags(gardees)
     return {"orders": orders, "header": header, "labels": gardees, "warnings": warnings,
-            "bins": bins, "active": active_bins(active_rows)}
+            "bins": bins, "active": active_bins(active_rows), "par_commande": par_commande}
 
 
 def from_sheet(sheet, box_suffixes=None) -> dict:
@@ -1120,13 +1263,16 @@ def check_website(export_rows, site_orders, open_orders=(), done=()) -> tuple[li
 JOURNAL_HEAD = ["date", "export", "commande", "bac", "étiquettes", "site", "résultat"]
 
 
-def journal_rows(when: str, export: str, orders, bins: dict, labels, site: str, result: str) -> list:
-    """One line per order of a click; the labels counted on the order's bin."""
+def journal_rows(when: str, export: str, orders, bins: dict, labels, site: str, result: str,
+                 par_commande=None) -> list:
+    """One line per order of a click; the labels counted on the order's bin. `par_commande` =
+    run()'s {order: [the sheet's rows dropped or redone]}, said on that order's line only."""
     per_bin = Counter(cell_text(lab[0]).replace(GIFT, "").split(".")[0] for lab in labels)
     rows = []
     for o in sorted(orders):
         b = cell_text(bins.get(o, "")).replace(GIFT, "")
-        rows.append([when, export, o, b, per_bin.get(b, 0) if b else "", site, result])
+        dit = "".join(f" | {d}" for d in (par_commande or {}).get(o, []))
+        rows.append([when, export, o, b, per_bin.get(b, 0) if b else "", site, result + dit])
     return rows or [[when, export, "", "", "", site, result]]
 
 

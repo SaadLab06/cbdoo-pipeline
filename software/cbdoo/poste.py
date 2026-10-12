@@ -329,7 +329,9 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     # lumped every unbinned order together and made a later paste drop the earlier one (2026-10-06)
     bins = {r[0]: r[1] for r in snap["order_bins"] if len(r) > 1 and r[0]
             and button.cell_text(r[1]).replace(button.GIFT, "").strip() not in button.MISSING}
-    labels, _ = button.apply_sav(labels, notes, bins, lambda: button.read_products(sheet))
+    # the same guard as the labels: the sheet's own row for a line of Jay's is no bag more
+    labels, _ = button.apply_sav(labels, notes, bins, lambda: button.read_products(sheet),
+                                 button.gift_lines(export))
     par_bac, attendu = defaultdict(list), Counter()
     for lab in labels:
         bac, _, code = lab[0].replace(button.GIFT, "").partition(".")   # A12🎁, A13.BSD, A14.nt
