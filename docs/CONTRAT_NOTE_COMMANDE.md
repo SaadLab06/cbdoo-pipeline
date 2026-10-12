@@ -39,6 +39,10 @@ One change per sentence, at the start of the note or after `.` `;` `!` `?` `|` o
   An added bag gets its sticker from the product base (batch, category, name). A note changed after
   the WooCommerce download is read on the shop at « Préparer » and goes into the paste. A note written
   after the labels shows on the bench as a red band (read again every 60 s), its sticker printed from the bench.
+  The bench keeps the note of the first paste that listed the order (the labels were printed from it): a
+  later paste made by hand, or a sheet version restored, with another note or none changes neither that
+  note nor the bench's list. Only a paste carrying the shop's current note (what « Préparer » pastes)
+  replaces it.
 - **The team's sheet owns only `KDO1:` lines** (`Ajouter KDO1: 2g Lifter USA;`, `- KDO1: 2g Lifter USA;`).
   Its rows are spelt `2g X` in the KDO tab. The sheet's gift formulas must not make rows for CRM lines.
 - **Never both.** Until the sheet is back to `KDO1:` only, the station drops a sheet row that copies a

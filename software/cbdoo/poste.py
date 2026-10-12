@@ -92,7 +92,9 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      ("prio", "INTEGER NOT NULL DEFAULT 0"),
                      ("corrige", "INTEGER NOT NULL DEFAULT 0"), ("lu", "INTEGER"),
                      ("attendu", "INTEGER"),
-                     ("note_export", "TEXT"),   # Jay's customer note as the export carried it
+                     # Jay's customer note as the export carried it: the first paste that listed the
+                     # order, kept against later pastes (see _prendre_note); NULL = not known yet
+                     ("note_export", "TEXT"),
                      ("client", "TEXT"),        # the name on the parcel, for Catherine's red band
                      # Jay's changes after the export (2026-10-08): the shop's note as last read
                      # (NULL = never), the ticks of the bags he added, the note the parcel was validated with
@@ -316,6 +318,41 @@ def _note_erreur(row, ctrl: dict) -> str:
     return f"{base} : {note}" if note else base
 
 
+def _plat(note) -> str:
+    """A note as two readings compare it: entities, line breaks and spaces make no other note."""
+    return " ".join(html.unescape(str(note or "")).split())
+
+
+def _prendre_note(row, lue) -> bool:
+    """Whether a reading of the sheet may replace the note the bench keeps for an order it already has
+    (note_export) and, with it, the lines and the count it built from that note. `lue` = the reading's
+    note for the order, None when its paste has no row for it (commandes_de_la_feuille).
+
+    The bench keeps the note it first saw, whatever the day: the labels were printed from it, once per
+    order (version A's memo never prints an order twice), and Jay's changes since reach the bench
+    through the shop's note (note_site) and sav_de. A paste the team makes by hand, or a sheet version
+    restored, carries another note or none, and rebuilt the list without Jay's bags:
+    458679 (A13) was read with the station's paste on 9 Oct, then a hand paste on 10 Oct (bench reading
+    37377) had no row for it and its note became "" (feedback 9-12 Oct, bug 2).
+
+    The exact rule, in this order:
+      1. no row for the order in this paste (None): keep;
+      2. no note kept yet (NULL): take this one;
+      3. the same note (_plat): take it;
+      4. a note that is not empty and is the shop's note as the bench last read it (note_site): take
+         it. Jay changed the note and this paste carries his change: the station's « Préparer »
+         pastes the shop's live note and prints its labels from it (458625), also after a hand paste
+         the bench read first;
+      5. anything else, an empty note included: keep. Jay emptying his note still reaches the
+         packer, as « annulé » lines from note_site.
+    Kept, the reading gives the order only its bin, its day and its reading number."""
+    if lue is None:
+        return False
+    if row["note_export"] is None or _plat(lue) == _plat(row["note_export"]):
+        return True
+    return bool(_plat(lue)) and row["note_site"] is not None and _plat(lue) == _plat(row["note_site"])
+
+
 def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     """Every order the sheet gave a bin: {e1, e2, e4, lignes}, lignes from the labels."""
     tabs = {k: button.resolve_tab(sheet.titles, n) for k, n in button.TABS.items()}
@@ -325,6 +362,10 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     export = sheet.get(tabs["paste"], "A1:AR")
     # Jay's note, as the export carried it: the same bags as the labels the button printed
     notes = button.order_notes(export)
+    # an order the paste has no row for knows no note at all, not an empty one: the 10 Oct hand paste
+    # (bench reading 37377) gave 44 orders their bins and no row, and 458679's note was wiped (None
+    # here: Poste.charger keeps the note it has, _prendre_note)
+    dans_export = {button.cell_text(r[0]) for r in export[1:] if r and button.cell_text(r[0])}
     # a "#N/A" bin is no bin, as for the labels: no physical bin carries it, and taken for one it
     # lumped every unbinned order together and made a later paste drop the earlier one (2026-10-06)
     bins = {r[0]: r[1] for r in snap["order_bins"] if len(r) > 1 and r[0]
@@ -376,7 +417,8 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
                     "lignes": [l for _, l in sorted(par_bac.get(e4, []), key=lambda x: x[0])],
                     "attendu": attendu.get(e4, 0),
-                    "note": notes.get(e1, ""), "client": clients.get(e1, "")})
+                    "note": notes.get(e1, "") if e1 in dans_export else None,
+                    "client": clients.get(e1, "")})
     return out
 
 
@@ -471,10 +513,20 @@ class Poste:
                                 " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
                                  c.get("note", ""), c.get("client", "")))
+                        elif not _prendre_note(row, c.get("note", "")):
+                            # a paste the labels were not made from: the note the bench first saw stays,
+                            # and so do the lines, the ticks and the count built from it (the reading's
+                            # were built from the other note); the bin, the day and the reading number
+                            # are the sheet's as ever (_remplacer works on them)
+                            self.conn.execute("UPDATE poste_commandes SET e4=?, lot=?, lu=? WHERE e1=?",
+                                              (c["e4"], lot, n, c["e1"]))
                         elif row["e7"] or row["lignes"] == lignes or c["e1"] == self.cur:
+                            # lines kept (packed, or open on the bench): the note they were built from too,
+                            # or sav_de would read Jay's lines against another note
+                            note = c.get("note", "") if row["lignes"] == lignes else row["note_export"]
                             self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?,"
                                               " note_export=?, client=? WHERE e1=?",
-                                              (c["e2"], c["e4"], lot, n, c.get("attendu"), c.get("note", ""),
+                                              (c["e2"], c["e4"], lot, n, c.get("attendu"), note,
                                                c.get("client", ""), c["e1"]))
                         else:   # new lines for this order (a new export): old ticks no longer apply
                             self.conn.execute(
