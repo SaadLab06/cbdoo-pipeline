@@ -50,7 +50,8 @@ def controle_avant(config: dict, reglages: Path | None = None) -> str:
     avant = _hhmm(config.get("recap_controle_avant")) or CONTROLE_AVANT
     if reglages is not None:
         try:
-            avant = _hhmm(json.loads(reglages.read_text(encoding="utf-8")).get("controle_avant")) or avant
+            # -sig: PowerShell 5.1 saves the file with a BOM, which plain utf-8 refuses
+            avant = _hhmm(json.loads(reglages.read_text(encoding="utf-8-sig")).get("controle_avant")) or avant
         except (OSError, ValueError, AttributeError):   # no file, not JSON, not an object
             pass
     return avant

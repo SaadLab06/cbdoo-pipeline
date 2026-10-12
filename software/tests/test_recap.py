@@ -77,6 +77,8 @@ def test_the_pickup_cutoff_is_a_setting_beside_the_database(tmp_path):
     assert controle_avant({"recap_controle_avant": "15h10"}, reglages) == "15:10"
     reglages.write_text('{"controle_avant": "14:40"}', encoding="utf-8")
     assert controle_avant({"recap_controle_avant": "15:10"}, reglages) == "14:40"   # the file wins
+    reglages.write_text('{"controle_avant": "14:50"}', encoding="utf-8-sig")    # PowerShell's Set-Content
+    assert controle_avant({}, reglages) == "14:50"
     for faux in ('{"controle_avant": "25:00"}', '{"controle_avant": 14}', "pas du json", "[]"):
         reglages.write_text(faux, encoding="utf-8")
         assert controle_avant({}, reglages) == "14:00", faux

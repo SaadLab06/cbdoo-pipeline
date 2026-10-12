@@ -2055,3 +2055,18 @@ def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatc
     monkeypatch.setattr(api, "poste", p)
     with TestClient(api.app) as client:
         assert client.get("/poste/pas-valides").json() == p.pas_valides()
+
+
+def test_a_bin_cell_with_a_line_break_still_sorts_the_lists(setup):
+    """The sheet's bin cell is typed by hand and kept as is: one with a line break made _cle_bac raise, so
+    the « Pas validés » list answered 500 and, once packed, every push (« À garder ») would have failed."""
+    p, clock, sheet, *_ = setup
+    sheet["orders"] = sheet["orders"] + [order("453620", "A2\n", [("SEED WEED", "1 g")])]
+    clock.t += 11
+    p.charger()
+    gls = {x["transporteur"]: x for x in p.pas_valides()["transporteurs"]}["GLS"]
+    assert [c["e1"] for c in gls["colis"]] == ["453620", "453615"]      # A2 before A11, the break kept
+    assert gls["colis"][0]["e4"] == "A2\n"
+    p.scan("A11"); p.coche(0); p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()
+    p.conn.execute("UPDATE poste_commandes SET e4=? WHERE e1='453615'", ("A11\nbis",))   # a sheet re-read
+    assert [c["e1"] for s in p.etat()["garder"] for c in s["colis"]] == ["453615"]

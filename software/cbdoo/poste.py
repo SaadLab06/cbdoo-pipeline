@@ -130,8 +130,9 @@ def _libelle(nom: str, var: str, cadeau: bool) -> str:
 
 
 def _cle_bac(e4: str) -> tuple:
-    """A bin as the shelves read: by letter, then by number (A2 before A11)."""
-    m = re.fullmatch(r"([A-Za-z]*)(\d*)(.*)", e4 or "")
+    """A bin as the shelves read: by letter, then by number (A2 before A11). Whatever the sheet's cell
+    holds, a line break too, it sorts (re.S): this runs in every push (« À garder »)."""
+    m = re.fullmatch(r"([A-Za-z]*)(\d*)(.*)", e4 or "", re.S)
     return m[1].upper(), int(m[2]) if m[2] else -1, m[3]
 
 
