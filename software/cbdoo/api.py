@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -51,7 +52,7 @@ poller = None
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _loop, poller, _sante
+    global _loop, poller, _sante, _internet_fil
     _loop = asyncio.get_running_loop()
     if _fanout not in line.subscribers:
         line.subscribers.append(_fanout)
@@ -60,6 +61,9 @@ async def lifespan(_: FastAPI):
     if _sante is None:
         _sante = threading.Thread(target=_veiller_sante, name="cbdoo-sante", daemon=True)
         _sante.start()
+    if _internet_fil is None:   # the internet flag that line gives (2026-10-12)
+        _internet_fil = threading.Thread(target=_veiller_internet, name="cbdoo-internet", daemon=True)
+        _internet_fil.start()
 
     # Scales. `attach_scales` existed since the first version and was called from
     # nowhere, so no bridge thread ever started: /scale/N answered -1 on every poll,
@@ -768,6 +772,7 @@ def _etiquettes_setup():
     """(button module, config, sheet, may the button paste?) from label_button/config.json."""
     import json
     from .poste import button
+    global _version_vue
 
     path = _config_feuille()
     if not path.exists():
@@ -782,7 +787,31 @@ def _etiquettes_setup():
         colle = True
     except button.LabelError:
         colle = False   # the real sheet without Lukas's OK: version B, the team pastes by hand
+    _version_vue = "A" if colle else "B"
     return button, cfg, sheet, colle
+
+
+#: what the last sheet read said, « A » or « B »: the version an answer gives while Google is out of reach
+_version_vue: str | None = None
+
+
+def _version_connue() -> str | None:
+    """« A » or « B » without reading the sheet: a page reloaded during the 2026-10-12 outage showed the
+    version B steps (« Collez l'export dans la feuille ») for want of an answer. A when config.json lets
+    the button paste into the real sheet (guard_copy never refuses it then), else what the last read
+    said; None = not known yet, and the page never takes that for B."""
+    try:
+        if _cfg_etiquettes().get("allow_live_sheet"):
+            return "A"
+    except (OSError, ValueError):   # an unreadable config.json: the click itself says so
+        pass
+    return _version_vue
+
+
+def _hors_ligne(err) -> dict:
+    """What an answer adds when Google cannot be reached (button.SansInternet): a 200 the page reads and
+    says as it is, never a bare 500, and always the version, so the page keeps its own steps."""
+    return {"sans_internet": True, "titre": err.titre, "version": _version_connue()}
 
 
 @app.get("/listing")
@@ -795,7 +824,7 @@ def listing():
     try:
         _, _, sheet, _ = _etiquettes_setup()
         rows, boxes = button.read_listing(sheet)
-    except button.LabelError as err:
+    except (button.LabelError, button.SansInternet) as err:
         return HTMLResponse(f"<p>Listing impossible : {err}</p>", status_code=503)
     return HTMLResponse(button.listing_html(rows[0] if rows else [], button.picking_list(rows, boxes),
                                             datetime.now().strftime("%d/%m")))
@@ -818,6 +847,8 @@ def listing_imprimer(body: PlanningIn | None = None):
         rows, boxes = button.read_listing(sheet)
     except button.LabelError as err:
         return {"ok": False, "problems": [f"Planning impossible : {err}"]}
+    except button.SansInternet as err:   # never a planning without its box catalogue: nothing printed
+        return {"ok": False, "problems": [f"Planning impossible : {err}"], **_hors_ligne(err)}
     postes = button.picking_list(rows, boxes)
     if not postes:
         return {"ok": False, "problems": ["Aucune commande dans le listing : rien n'est imprimé."]}
@@ -969,8 +1000,10 @@ def etiquettes_export():
         tabs = {k: button.resolve_tab(sheet.titles, n) for k, n in button.TABS.items()}
         active_rows, order_bins = sheet.get_many([(tabs["active_bins"], "A1:A"),
                                                   (tabs["order_bins"], "A2:B")])
-    except button.LabelError as err:
-        return {"ok": False, "problems": [str(err)]}
+    except button.LabelError as err:   # its version too: a key refused (a clock off) once flipped the page to B
+        return {"ok": False, "problems": [str(err)], "version": _version_connue()}
+    except button.SansInternet as err:
+        return {"ok": False, "problems": [str(err)], **_hors_ligne(err)}
     active = button.active_bins(active_rows)
     # after the last bin the button used; the first time, after the sheet's last run by hand
     last = memo["dernier_bac"] or button.last_bin(active, [r[1] for r in order_bins if len(r) > 1])
@@ -1190,6 +1223,8 @@ def etiquettes(body: EtiquettesIn | None = None):
                 r = button.from_sheet(sheet, cfg.get("box_suffixes"))
         except button.LabelError as err:
             return fin(False, [str(err)])
+        except button.SansInternet as err:   # no file written, nothing marked: the same click works once it is back
+            return fin(False, [str(err)], **_hors_ligne(err))
         # a field the sheet left empty no longer stops the export: the page asks for it, and the
         # same click comes back with it (or with it left blank on purpose)
         warnings.extend(r["warnings"])   # Jay's notes, accessories, boxes the catalogue does not know
@@ -1531,6 +1566,8 @@ def etiquettes_produits():
         cfg, base = _base_produits()
     except button.LabelError as err:
         return {"ok": False, "problems": [str(err)]}
+    except button.SansInternet as err:
+        return {"ok": False, "problems": [str(err)], **_hors_ligne(err)}
     cible, (w, h, dpi, source) = _stock_equipe(cfg)
     produits = [{"nom": r[4], "batch": r[0], "categorie": button.type_label(r[2], r[3])} for r in base.values()]
     return {"ok": True, "produits": sorted(produits, key=lambda p: button.norm(p["nom"])),
@@ -1569,6 +1606,8 @@ def _imprimer_unique(nom_page: str, grammes: str, nombre: int = 1, bac_page: str
         cfg, base = _base_produits()
     except button.LabelError as err:
         return {"ok": False, "problems": [str(err)]}
+    except button.SansInternet as err:   # the bench's flash says it too (Poste.imprimer_sav)
+        return {"ok": False, "problems": [str(err)], **_hors_ligne(err)}
     # Jay's spelling may leave the brand out (458488 "Drizzle In Dam"): found when one product only matches
     p = base.get(button.same_product(nom_page, {k: r[4] for k, r in base.items()}))
     if p is None:
@@ -1700,6 +1739,8 @@ def transporteur_etat(commandes: str | None = None):
         etat = shop.etat([o for o, _ in commandes]) if commandes else {}
     except button.LabelError as err:
         return {"ok": False, "actif": True, "problems": [str(err)]}
+    except button.SansInternet as err:   # the step stays on the page, which asks again every 15 s
+        return {"ok": False, "actif": True, "problems": [str(err)], **_hors_ligne(err)}
     except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
         return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
     return {"ok": True, "actif": True,
@@ -1749,6 +1790,8 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
             cfg, commandes = _commandes_du_jour()
         except button.LabelError as err:
             return avant(str(err))
+        except button.SansInternet as err:   # before the shop is asked anything: nothing is booked
+            return {**avant(str(err)), **_hors_ligne(err)}
         nom = transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", ""))
         if nom is None:
             return avant("Imprimante EXPÉDITION introuvable sur ce PC : rien n'est créé. Ajoutez "
@@ -1865,6 +1908,27 @@ _DEMARRE = time.time()   # when this process loaded the station, within seconds 
 _sante: threading.Thread | None = None
 #: the probe on port 8000's loop: when its next tick is due, and its worst lateness since the last line
 _sonde: dict = {"prevu": None, "max": 0.0, "poignee": None}
+#: whether Google's address resolves (2026-10-12: two hours without DNS left only 424 tracebacks): ok is
+#: None until the first try; depuis = the time of the last change (or of a start without internet)
+_internet: dict = {"ok": None, "depuis": None, "erreur": ""}
+_internet_fil: threading.Thread | None = None
+INTERNET_HOTE = "oauth2.googleapis.com"   # where every sheet read starts: the key's token
+
+
+def _veiller_internet(dormir=time.sleep, resoudre=socket.getaddrinfo, etat: dict | None = None) -> None:
+    """getaddrinfo once a minute, in its own daemon thread: without a network it can hang far longer
+    than the health line may wait, so the line only reads what this found. Nothing in it may end it."""
+    etat = _internet if etat is None else etat
+    while True:
+        try:
+            resoudre(INTERNET_HOTE, 443)
+            ok, erreur = True, ""
+        except Exception as e:   # noqa: BLE001  gaierror, a timeout: either way Google is out of reach
+            ok, erreur = False, f"{type(e).__name__}: {e}"
+        if ok != etat["ok"] and (etat["ok"] is not None or not ok):
+            etat["depuis"] = time.strftime("%H:%M:%S")
+        etat.update(ok=ok, erreur=erreur)
+        dormir(SANTE_S)
 
 
 def _sonder(boucle: asyncio.AbstractEventLoop) -> None:
@@ -1922,8 +1986,8 @@ def _octets_prives() -> int | None:
 
 
 def _ligne_sante() -> str:
-    """One dated line: memory, threads, sockets, journal, sheet, loop. A field that cannot be read
-    says « ? », the others still come."""
+    """One dated line: memory, threads, sockets, journal, sheet, loop, internet. A field that cannot
+    be read says « ? », the others still come."""
     def lire(f):
         try:
             return f()
@@ -1944,11 +2008,23 @@ def _ligne_sante() -> str:
         return f"{s['attente']} en attente" + (f" ({erreur})" if erreur else "")
 
     def feuille():
-        return (poste.chargement.get("a") if poste is not None else None) or "-"
+        if poste is None:
+            return "-"
+        # why the last reading failed (2026-10-12: the bench footer had it, the log only « - »)
+        erreur = " ".join(str(poste.chargement.get("erreur") or "").split())[:60]
+        return (poste.chargement.get("a") or "-") + (f" ({erreur})" if erreur else "")
+
+    def internet():
+        ok, depuis = _internet["ok"], _internet["depuis"]
+        if ok is None:
+            return "?"
+        if ok:
+            return "ok" + (f" depuis {depuis}" if depuis else "")
+        return f"KO depuis {depuis} ({' '.join(_internet['erreur'].split())[:60]})"
 
     return (f"{time.strftime('%Y-%m-%d %H:%M:%S')} sante : memoire privee {lire(memoire)}, "
             f"threads {lire(threading.active_count)}, sockets {len(_sockets)}, journal {lire(journal)}, "
-            f"feuille lue {lire(feuille)}, boucle {lire(_retard_boucle)} au pire")
+            f"feuille lue {lire(feuille)}, boucle {lire(_retard_boucle)} au pire, internet {lire(internet)}")
 
 
 def _veiller_sante(dormir=time.sleep) -> None:
