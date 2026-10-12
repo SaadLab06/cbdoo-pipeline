@@ -20,6 +20,7 @@ Size and left/right are also set on the "Étiquettes du jour" page; what is set 
 """
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -48,7 +49,8 @@ class EtiquetteRefusee(RuntimeError):
 class Boutique:
     """The plugin's door: POST admin-post.php, the shared token in a header. An HTTP error is
     the plugin refusing one order (EtiquetteRefusee); a network error (OSError) means the shop
-    did not answer at all."""
+    did not answer at all, and so does an answer cut mid-body or a garbled one (http.client's
+    IncompleteRead, BadStatusLine: not OSErrors, they escaped the station's catches as a 500)."""
 
     def __init__(self, url: str, token: str, timeout: float = 90.0):
         self.url = url.rstrip("/") + "/wp-admin/admin-post.php"
@@ -63,18 +65,27 @@ class Boutique:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return r.read(), {k.lower(): v for k, v in r.headers.items()}
         except urllib.error.HTTPError as e:
-            body = e.read()
+            try:
+                body = e.read()
+            except (OSError, http.client.HTTPException):   # the error page cut too: its status still says no
+                body = b""
             try:
                 j = json.loads(body)
                 why, error = j["message"], j.get("error")
             except (ValueError, KeyError, TypeError):
                 why, error = f"HTTP {e.code} {body[:120].decode('utf-8', 'replace')}", None
             raise EtiquetteRefusee(why, e.code, error) from e
+        except http.client.HTTPException as e:   # no whole answer: as a timeout, PHP may have booked on
+            raise OSError(f"réponse coupée ou illisible : {type(e).__name__}") from e
 
     def etat(self, orders) -> dict[str, dict]:
-        """{order: {carrier, booked, tracking, status, ...}} in one request; books nothing."""
+        """{order: {carrier, booked, tracking, status, ...}} in one request; books nothing. A 200 that is
+        not the plugin's list (a cache's "null", someone else's JSON) is a ValueError, never a guess."""
         body, _ = self._post("status", orders)
-        return {str(s["id"]): s for s in json.loads(body) if "id" in s}
+        liste = json.loads(body)
+        if not isinstance(liste, list) or not all(isinstance(s, dict) for s in liste):
+            raise ValueError(f"réponse inattendue de la boutique : {body[:60].decode('utf-8', 'replace')}")
+        return {str(s["id"]): s for s in liste if "id" in s}
 
     def etiquette(self, order, creer: bool = False) -> dict:
         """One order's label. creer=False only reads one already made; creer=True books it

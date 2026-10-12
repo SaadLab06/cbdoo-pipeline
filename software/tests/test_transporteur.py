@@ -4,10 +4,12 @@ The client is checked against a fake shop speaking the plugin's protocol over re
 routes with a fake shop and a fake printer. What none of this proves: the real plugin booking a
 real parcel (software/wordpress/localtest/run.sh proves it up to the carrier's door) and the
 real ZDesigner EXPÉDITION print (one test print with the team)."""
+import http.client
 import io
 import json
 import re
 import shutil
+import socket
 import subprocess
 import threading
 import zipfile
@@ -96,6 +98,55 @@ def test_the_client_speaks_the_plugins_protocol(shop):
 def test_a_dead_shop_is_an_oserror_not_a_refusal():
     with pytest.raises(OSError):
         transporteur.Boutique("http://127.0.0.1:1", TOKEN, timeout=2).etat(["1"])
+
+
+def test_an_answer_cut_or_garbled_is_no_answer_never_a_crash():
+    """Verify 2: a PDF cut before its Content-Length (PHP killed, a TLS cut without close_notify) raised
+    http.client.IncompleteRead, a garbage status line BadStatusLine, a 200 "null" TypeError: none an OSError,
+    so each escaped the station's catches as a bare 500. Now: no answer (OSError) or a bad one (ValueError)."""
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
+            o = form["order"]
+            self.close_connection = True
+            if o == "1":   # booked, then the PDF stops halfway
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Length", "3000")
+                self.end_headers()
+                self.wfile.write(PDF)
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+                return
+            if o == "2":   # not HTTP at all
+                self.wfile.write(b"HELLO I AM NOT HTTP\r\n\r\n")
+                return
+            body = {"3": b"null", "4": b'["x"]', "5": b'{"id": 5}'}[o]   # a 200 that is not the plugin's list
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        b = transporteur.Boutique(f"http://127.0.0.1:{srv.server_port}/", TOKEN, timeout=5)
+        with pytest.raises(OSError, match="coupée ou illisible"):
+            b.etiquette("1", creer=True)
+        with pytest.raises(OSError):
+            b.etat(["2"])
+        for o in ("3", "4", "5"):
+            with pytest.raises(ValueError, match="réponse inattendue"):
+                b.etat([o])
+    finally:
+        srv.shutdown()
 
 
 def test_woo_json_needs_the_url_and_a_real_token(tmp_path):
@@ -376,6 +427,91 @@ def test_a_recheck_that_fails_says_check_before_anything_else(route):
     state["shop"] = FakeShop(refuse={"101"}, etat_dies=True)
     r = c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": True}).json()
     assert r["rien_reserve"] is False and "À VÉRIFIER" in r["problems"][0]
+
+
+def test_a_cut_answer_mid_run_still_prints_what_was_booked(route, tmp_path):
+    """Verify 2 (network#0): 101 booked and its PDF back, 102 booked by PHP and its PDF cut on the way: a bare
+    500, 101's label never printed, no line in transporteur_journal.csv. Whatever the shop's answer raises, the
+    run stops there, prints what it made and says where each order stands."""
+    c, state, _ = route
+
+    class Coupee(FakeShop):
+        def etiquette(self, o, creer=False):
+            if o == "102":
+                self.made.append(o)
+                self.booked.add(o)
+                raise http.client.IncompleteRead(b"%PDF-1.4", 3000)
+            return super().etiquette(o, creer)
+
+    state["shop"] = Coupee()
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
+    assert [f["commande"] for f in r["faites"]] == ["101"] and state["jobs"][-1][1] == ["%PDF-101"]
+    assert r["ok"] is False and r["rien_reserve"] is False
+    assert "IncompleteRead" in r["problems"][0] and "RÉSERVÉE" in r["problems"][0]   # the re-check saw it booked
+    assert state["shop"].made == ["101", "102"]   # 103 never queued behind a shop that answers badly
+    assert [x[2:6] for x in journal_transporteur(tmp_path)[1]] == [
+        ["101", "A11", "chronopost", "créée"], ["102", "A12", "chronopost", "réservée"],
+        ["103", "B11", "chronopost", "pas demandée"]]
+
+    # the re-check after a timeout answers cut too: what was made still prints, the doubt is said
+    class RecheckCoupe(FakeShop):
+        def etat(self, orders):
+            if self.made:
+                raise http.client.IncompleteRead(b"[", 100)
+            return super().etat(orders)
+
+    state["shop"] = RecheckCoupe(dead={"102"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert [f["commande"] for f in r["faites"]] == ["101"] and state["jobs"][-1][1] == ["%PDF-101"]
+    assert "PEUT-ÊTRE" in r["problems"][0] and r["rien_reserve"] is False
+
+    # a reprint whose PDF is cut: said, never a 500
+    state["shop"] = Coupee(booked={"101", "102"})
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": False}).json()
+    assert [f["commande"] for f in r["faites"]] == ["101"] and "IncompleteRead" in r["problems"][0]
+
+
+def test_a_status_read_that_answers_badly_is_said_never_a_500(route):
+    c, state, _ = route
+    for panne in (http.client.IncompleteRead(b"[", 100), http.client.BadStatusLine("HELLO"), TypeError("null")):
+        def etat(orders, panne=panne):
+            raise panne
+        state["shop"].etat = etat
+        for params in ({}, {"commandes": "101"}):
+            r = c.get("/transporteur/etat", params=params).json()
+            assert r["ok"] is False and r["actif"] and r["problems"][0].startswith("La boutique ne répond pas"), r
+        r = c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": True}).json()
+        assert r["rien_reserve"] and "rien n'est créé" in r["problems"][0]
+    assert state["shop"].made == []
+
+
+def test_status_reads_never_wait_a_bookings_90_s(route):
+    """Verify 2 (network#5): a shop that hangs answered step 5's status read after 90 s (the booking timeout),
+    and a timed-out booking took 3 minutes with its two status reads. Reads wait 15 s, bookings keep 90 s."""
+    c, state, _ = route
+    vus = []
+
+    class Notee(FakeShop):
+        timeout = 90.0   # transporteur.Boutique's
+
+        def etat(self, orders):
+            vus.append(("etat", self.timeout))
+            return super().etat(orders)
+
+        def etiquette(self, o, creer=False):
+            vus.append(("etiquette", self.timeout))
+            return super().etiquette(o, creer)
+
+    state["shop"] = Notee(refuse={"102"})
+    c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True})
+    assert vus == [("etat", api.ETAT_S), ("etiquette", 90.0), ("etiquette", 90.0), ("etat", api.ETAT_S)]
+    assert api.ETAT_S == 15.0
+    vus.clear()
+    state["shop"] = Notee()
+    c.get("/transporteur/etat")
+    state["shop"] = Notee()
+    c.get("/transporteur/etat", params={"commandes": "101"})
+    assert vus == [("etat", api.ETAT_S)] * 2
 
 
 def test_rien_n_est_cree_only_when_the_shop_confirms_it(route):

@@ -251,6 +251,29 @@ test("step 3: this round's own labels never printed go without a question, a pri
   assert.deepStrictEqual(p.erreurs, []);
 });
 
+test('step 3 names the file it previewed; step 1 says when the shop could not check the carrier labels', async () => {
+  // verify 2: another window's « Préparer » replaced the file under this page; the station prints this page's file by it
+  // and the shop did not answer step 1's check: an orange box says the « déjà faites » are not checked
+  const copie = '2026-10-12 073605 EXPORT ETIQUETTE.xlsx';
+  const avis = "La boutique n'a pas répondu (timed out) : le poste n'a pas pu vérifier si les commandes déjà faites ont leur étiquette transporteur.";
+  const p = await ouvrir(station({
+    '/etiquettes/export': Object.assign({}, EXPORT, {transporteur_non_verifie: avis,
+      deja_liste: EXPORT.deja_liste.map(({commande, quand, bac, ecartee}) => ({commande, quand, bac, ecartee}))}),
+    '/etiquettes/apercu': {etiquettes: B34, cree: '12/10 07:36', copie, imprimante: 'ZDesigner', stock: STOCK}}));
+  const t = p.$('transp1').textContent;
+  assert.ok(p.$('transp1').className.includes('note'), 'an orange box');
+  assert.ok(t.includes('Étiquettes transporteur non vérifiées') && t.includes(avis), t);
+  p.$('grille').onclick({target: p.carte('grille', '2')});
+  await p.$('selection').onclick();
+  await vider();
+  await p.$('imprimer').onclick();
+  await vider();
+  assert.deepStrictEqual(p.posts('/etiquettes/imprimer').map((a) => a.corps), [{lignes: [2], copie}, {lignes: null, copie}]);
+  assert.deepStrictEqual(p.erreurs, []);
+  // this page's own unhandledRejection listener: the file stays within Node's 10 (no MaxListeners warning)
+  process.removeListener('unhandledRejection', process.listeners('unhandledRejection').pop());
+});
+
 test('« Réimprimer une ancienne commande »: always asked, ticks cleared after the print', async () => {
   const nom = '2026-10-09 1334 EXPORT ETIQUETTE.xlsx';
   const anciennes = B34.slice(0, 2).map((e) => Object.assign({}, e, {imprimee: '', derniere: '', commande: '458757'}));

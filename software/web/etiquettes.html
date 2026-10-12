@@ -473,6 +473,8 @@
   let neuves = 0, deja = 0, total = 0, dejaListe = [];
   let prepare = "";   // the export this round pasted: « Préparer » does not run twice on it, a different one starts a new round
   let etiquettes = [], choisies = new Set(), imprime = false, cree = "";
+  let copie3 = "";   // which file the preview is (/etiquettes/apercu « copie »): step 3 prints that one, never a newer one
+  let transp1Avis = "";   // the shop did not answer step 1's carrier check (/etiquettes/export « transporteur_non_verifie »)
   let aCreer = [];   // exactly what the carrier list shows: its button books these and nothing else
   let transpOk = false, imprimanteExp = "", echec5 = false;   // step 5 may end "not done", never stuck
   let transpLu = false;   // /transporteur/etat answered at least once: until then step 5 may exist unseen
@@ -825,6 +827,7 @@
         // asked 2026-10-06: the last bin used, beside the proposed first one (why A01 after B44)
         $("dernier").textContent = r.dernier_utilise ? `Dernier bac utilisé : ${r.dernier_utilise}` : "";
         neuves = r.commandes - r.deja; deja = r.deja; total = r.commandes; quand = r.heure; dejaListe = r.deja_liste || [];
+        transp1Avis = r.transporteur_non_verifie || "";
         ecartees1 = r.ecartees || [];   // left out of this file with « Continuer sans »: counted as done here
         cetExport = cle; age = r.age_min || 0; heure = r.heure.split(" ").pop(); suivant = "";
         if (explicite && age >= EXPORT_VIEUX) accepte = cetExport;
@@ -908,10 +911,15 @@
   }
   // 458921, 458883 (12 Oct): refused at the carrier step, prepared all the same, then « déjà faite » in the next
   // export with nothing on screen. The station asks the shop which « déjà faites » still have no carrier label
-  // (a shop that does not answer: no box, never a stop). In every step-1 view of an export.
+  // (a shop that does not answer: said in the same box, never a stop). In every step-1 view of an export.
   function transp1() {
     const liste = versionA && ["pret", "vieux", "fait"].includes(situation) ? dejaListe.filter((c) => c.sans_etiquette) : [];
-    if (!liste.length) { vider("transp1"); return; }
+    if (!liste.length) {   // the shop did not answer the check: said, never a refused order passed as « déjà faite »
+      if (transp1Avis && versionA && ["pret", "vieux", "fait"].includes(situation))
+        bloc($("transp1"), "note", "⚠️ Étiquettes transporteur non vérifiées", [transp1Avis]);
+      else vider("transp1");
+      return;
+    }
     const MAX = 12, ou = $("transp1");
     bloc(ou, "note", liste.length > 1 ? `⚠️ ${liste.length} commandes déjà faites n'ont pas d'étiquette transporteur`
                                       : "⚠️ 1 commande déjà faite n'a pas d'étiquette transporteur",
@@ -1237,6 +1245,7 @@
     try {
       const a = await lire("/etiquettes/apercu");
       etiquettes = a.etiquettes; choisies.clear(); cree = a.cree || "";
+      copie3 = a.copie || "";
       if (neuf) { imprime = false; fichierTour = cree; }   // the file this round's prepare just wrote
       $("bloc3").hidden = $("apercu").hidden = !etiquettes.length;
       $("vide3").hidden = !!etiquettes.length;
@@ -1333,7 +1342,7 @@
     bloc($("imp3"), "info", `Envoi de ${nb(n, "étiquette")} à la Zebra…`);
     try {
       const r = await lire("/etiquettes/imprimer", {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({lignes})});
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify(copie3 ? {lignes, copie: copie3} : {lignes})});
       if (r.ok) {
         if (!lignes) { imprime = true; if (fichierOk()) fait.add(3); }   // a file this round did not prepare never counts
         notees(lignes ? choix : etiquettes);
