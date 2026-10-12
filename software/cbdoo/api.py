@@ -88,7 +88,8 @@ async def lifespan(_: FastAPI):
     except (OSError, ValueError) as e:
         reglage = ""
         print(f"[cbdoo] douchette : config.json illisible ({e}), seul le mode clavier marche")
-    douchette.demarrer(reglage, lambda code: _poste().scan(code), exclus={p for p, _ in ports.values()})
+    # fond: the reader thread never waits on a Google reading (network#4)
+    douchette.demarrer(reglage, lambda code: _poste().scan(code, fond=True), exclus={p for p, _ in ports.values()})
 
     # WooCommerce intake. The PC pulls; see cbdoo/woo.py for why there is no webhook.
     poller = woo.from_env(line.import_order, already_known=_order_exists)
@@ -218,6 +219,11 @@ class PosteScanIn(BaseModel):
 
 class RaisonIn(BaseModel):
     raison: str
+    e1: str = ""   # the parcel on the tablet that sent it (Poste.pour); "" = a page before 2026-10-13
+
+
+class ColisIn(BaseModel):
+    e1: str = ""   # the same, for the bench's other actions on the open parcel
 
 
 class NoteIn(BaseModel):
@@ -638,14 +644,16 @@ def poste_scan(body: PosteScanIn):
 
 
 @app.post("/poste/compte/{n}")
-def poste_compte(n: int):
+def poste_compte(n: int, body: ColisIn = ColisIn()):
     """"Nombre de produit ?": the packer's count of the bags in the bin."""
-    return _poste().compter(n)
+    p = _poste()
+    return p.pour(body.e1, lambda: p.compter(n))
 
 
 @app.post("/poste/coche/{i}")
-def poste_coche(i: int):
-    return _poste().coche(i)
+def poste_coche(i: int, body: ColisIn = ColisIn()):
+    p = _poste()
+    return p.pour(body.e1, lambda: p.coche(i))
 
 
 @app.post("/poste/pedale")
@@ -729,18 +737,22 @@ def poste_quitter():
 @app.post("/poste/basculer")
 def poste_basculer(body: dict):
     """The answer to "Passer au bac X ?": {"oui": true} opens X, anything else stays. A parcel
-    photographed and not validated: {"oui": true, "valider": true} = « Valider puis passer au bac X »."""
-    return _poste().basculer(body.get("oui") is True, body.get("valider") is True)
+    photographed and not validated: {"oui": true, "valider": true} = « Valider puis passer au bac X ».
+    "e1": the parcel the tablet showed (Poste.pour)."""
+    p = _poste()
+    return p.pour(body.get("e1"), lambda: p.basculer(body.get("oui") is True, body.get("valider") is True))
 
 
 @app.post("/poste/valider")
-def poste_valider():
-    return _poste().valider()
+def poste_valider(body: ColisIn = ColisIn()):
+    p = _poste()
+    return p.pour(body.e1, p.valider)
 
 
 @app.post("/poste/nepart")
 def poste_nepart(body: RaisonIn):
-    return _poste().ne_part_pas(body.raison)
+    p = _poste()
+    return p.pour(body.e1, lambda: p.ne_part_pas(body.raison))
 
 
 @app.post("/poste/etiquette")
@@ -756,11 +768,12 @@ def poste_corriger(e1: str):
 
 
 @app.post("/poste/sav/etiquette/{i}")
-def poste_sav_etiquette(i: int):
+def poste_sav_etiquette(i: int, body: ColisIn = ColisIn()):
     """« Imprimer l'étiquette » on line i of the open parcel, a bag Jay added after the export: one
     sticker on the doypack Zebra, as « Imprimer une étiquette produit » prints it. The tablet's state
     back, the result said in its flash."""
-    return _poste().imprimer_sav(i, lambda nom, g, bac, commande: _imprimer_unique(nom, g, 1, bac, commande))
+    return _poste().imprimer_sav(i, lambda nom, g, bac, commande: _imprimer_unique(nom, g, 1, bac, commande),
+                                 body.e1)
 
 
 class FinJourneeIn(BaseModel):
@@ -1179,7 +1192,16 @@ def _note_site():
     shop = _boutique(timeout=4.0)
     if shop is None:
         return None
-    return lambda e1: str(shop._get(f"orders/{e1}", _fields="customer_note").get("customer_note") or "")
+    return lambda e1: _customer_note(shop._get(f"orders/{e1}", _fields="customer_note"))
+
+
+def _customer_note(o) -> str:
+    """An order's customer note as the shop sent it. A 200 without it (a cache or security plugin's "{}",
+    network#7) is no answer, never an empty note: taken for one, it wiped Jay's live note and his bag
+    left the bench list. Raises: the scan's reading keeps the note it had (Poste._verifier_sav)."""
+    if not isinstance(o, dict) or not isinstance(o.get("customer_note"), str):
+        raise ValueError("réponse de la boutique sans customer_note")
+    return o["customer_note"]
 
 
 def _notes_site():
@@ -1191,10 +1213,12 @@ def _notes_site():
 
     def lire(e1s):
         e1s = [e for e in e1s if e.isdigit()]   # the shop's ids: a test parcel "X1" is none
-        return {str(o.get("number") or o["id"]): str(o.get("customer_note") or "")
+        # an order sent without its note is left out, its note kept (_customer_note, network#7)
+        return {str(o.get("number") or o["id"]): o["customer_note"]
                 for i in range(0, len(e1s), 100)
                 for o in shop._get("orders", include=",".join(e1s[i:i + 100]), per_page=100,
-                                   _fields="id,number,customer_note")}
+                                   _fields="id,number,customer_note")
+                if isinstance(o, dict) and isinstance(o.get("customer_note"), str)}
     return lire
 
 

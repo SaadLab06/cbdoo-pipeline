@@ -1186,11 +1186,12 @@ test('photographed, not validated, another bin scanned: « PAS VALIDÉ » with t
   assert.ok(les('trois')[0].enfants.every((b) => b.tagName === 'BUTTON' && b.className.split(' ').includes('btn')), 'big targets');
   clic(id('b-valider-passer'));
   await nav.avancer(100);
-  assert.deepStrictEqual(corpsDe(f), {oui: true, valider: true});
+  // each with the parcel on screen (bench-states#6): the station refuses it once another is open
+  assert.deepStrictEqual(corpsDe(f), {e1: '458910', oui: true, valider: true});
   assert.strictEqual(f.appels[f.appels.length - 1].url, '/poste/basculer');
   clic(id('b-continuer'));
   await nav.avancer(100);
-  assert.deepStrictEqual(corpsDe(f), {oui: false}, '« Continuer ce colis »: the question goes, the parcel stays');
+  assert.deepStrictEqual(corpsDe(f), {e1: '458910', oui: false}, '« Continuer ce colis »: the question goes, the parcel stays');
   clic(id('b-nepart'));
   await nav.avancer(100);
   assert.ok(les('bandeau')[0].textContent.includes('PAS VALIDÉ'), 'still the question');
@@ -1200,7 +1201,7 @@ test('photographed, not validated, another bin scanned: « PAS VALIDÉ » with t
   await nav.avancer(100);
   clic(id('b-confirmer'));
   await nav.avancer(100);
-  assert.deepStrictEqual(f.appelsVers('/poste/nepart').map((a) => JSON.parse(a.opts.body)), [{raison: 'Autre'}],
+  assert.deepStrictEqual(f.appelsVers('/poste/nepart').map((a) => JSON.parse(a.opts.body)), [{e1: '458910', raison: 'Autre'}],
     'the same set-aside as the bar under the parcel');
   sain(nav);
 });
@@ -1524,6 +1525,111 @@ test('the footer at 1024 px: its counters leave the alert and « Fin de journée
   assert.ok(/\.footer \.alerte \{[^}]*min-width:5em/.test(css), '« hors ligne » always whole');
   assert.ok(/\.footer \.pied-c\.transp \{[^}]*min-width:0[^}]*font-size:18px/.test(css), 'a sack gives way before the alert');
   sain(nav);
+});
+
+// -- second verification round, 2026-10-12 ----------------------------------------------------------
+// bench-states#6: two tablets on one bench, a tap from a screen the other had moved on landed on the next
+// parcel (459101 validated « puis passer au bac A22 », then 459102 set aside by a « Ne part pas » meant for it)
+test('every action on the open parcel names it: a tick, the count, « Valider », the sticker, « Ne part pas », « Passer au bac X ? »', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis(JAY)));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  const corps = (p) => f.appelsVers(p).map((a) => JSON.parse(a.opts.body));
+  clic(les('case')[3]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps('/poste/coche/'), [{e1: '453615'}]);
+  clic(les('imprimer')[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps('/poste/sav/etiquette/'), [{e1: '453615'}]);
+  clic(id('b-nepart'));
+  await nav.avancer(100);
+  clic(les('raisons')[0].tous((n) => n.dataset.raison === 'Autre')[0]);
+  await nav.avancer(100);
+  clic(id('b-confirmer'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps('/poste/nepart'), [{e1: '453615', raison: 'Autre'}]);
+  f.pousser(etat(colis({e1: '453616', coches: [true]})));   // another parcel on screen: the count names it
+  await nav.avancer(100);
+  clic(les('grille-compte')[0].enfants[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps('/poste/compte/'), [{e1: '453616'}]);
+  f.pousser(etat(colis(Object.assign({e1: '453616'}, PRET, {photo: '/photos/1.apercu.jpg'}))));
+  await nav.avancer(100);
+  clic(id('b-valider'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps('/poste/valider'), [{e1: '453616'}]);
+  f.pousser(Object.assign(etat(colis({e1: '453616', coches: [true]})), {bascule: 'B24'}));
+  await nav.avancer(100);
+  clic(id('b-bascule-oui'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(corps('/poste/basculer'), [{e1: '453616', oui: true}]);
+  // the station refuses a stale one and says so: the answer is drawn as any other
+  f.routes['/poste/coche/'] = () => ({status: 200, body: Object.assign(etat(colis({e1: '453617'})),
+    {flash: {texte: "Le colis 453616 n'est plus ouvert : rien n'est fait, regardez l'écran", ms: 3000, info: false}})});
+  f.pousser(etat(colis({e1: '453616'})));
+  await nav.avancer(100);
+  clic(les('case')[0]);
+  await nav.avancer(100);
+  assert.ok(f.texte().includes("Le colis 453616 n'est plus ouvert") && f.texte().includes('453617'));
+  sain(nav);
+});
+
+// bench-states#10: 458422 holds 34 bags; with 1 to 20 only, both tries were wrong and the photo came with a red gap
+test('« Nombre de produit ? » beyond 20: « 21 et plus › » shows 21 to 40, « ‹ 1 à 20 » goes back, another order starts at 1', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis({coches: [true]})));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  const nombres = () => les('grille-compte')[0].enfants.map((b) => b.textContent.trim());
+  const de = (a) => Array.from({length: 20}, (_, i) => String(a + i));
+  assert.deepStrictEqual(nombres(), de(1));
+  assert.ok(!id('b-moins') && id('b-plus').textContent.includes('21 et plus'));
+  clic(id('b-plus'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(nombres(), de(21));
+  assert.ok(id('b-moins').textContent.includes('1 à 20') && id('b-plus').textContent.includes('41 et plus'));
+  assert.ok(id('b-revoir'), 'the way back to the list stays');
+  clic(les('grille-compte')[0].enfants[4]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/compte/').map((a) => a.url), ['/poste/compte/25']);
+  assert.deepStrictEqual(nombres(), de(21), 'a wrong count asked again: still at 21');
+  clic(id('b-moins'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(nombres(), de(1));
+  clic(id('b-plus'));
+  await nav.avancer(100);
+  f.pousser(etat(colis({e1: '453616', coches: [true]})));
+  await nav.avancer(100);
+  assert.deepStrictEqual(nombres(), de(1), 'another order: from 1 again');
+  sain(nav);
+});
+
+// pages-js#3: a list left open sat over « PAS VALIDÉ »'s big buttons, and the first tap only closed it
+test('« PAS VALIDÉ » or « Passer au bac X ? » arriving: an open list closes, the first tap on a choice is the choice', async () => {
+  const oublies = [{e1: '458922', e4: 'C25', e2: 'GLS', client: '', prise: '14:29'}];
+  const base = {bandes: huit.slice(0, 2), garder: GARDER, compteur: COMPTEUR, oublies};
+  for (const liste of ['alertes', 'garder', 'oublies']) {
+    for (const [question, choix] of [[{bascule: 'A22', avertir: {vers: 'A22', valider: true}}, 'b-valider-passer'],
+                                     [{bascule: 'A22'}, 'b-bascule-oui']]) {
+      const nav = navigateur();
+      const avant = question.avertir ? PHOTOGRAPHIE : colis({coches: [true]});
+      const f = await ouvrirEnLigne(nav, Object.assign(etat(avant), base));
+      const {les, clic} = ecranDe(f);
+      const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+      const ouvertes = () => les('liste-alertes').length + les('panneau').length + les('liste-oublies').length;
+      clic(liste === 'alertes' ? les('alertes')[0] : liste === 'garder' ? les('lien')[0] : les('oublies-n')[0]);
+      await nav.avancer(100);
+      assert.strictEqual(ouvertes(), 1, liste + ' open');
+      f.pousser(Object.assign(etat(avant), base, question));   // a bin scanned on the laptop
+      await nav.avancer(100);
+      assert.strictEqual(ouvertes(), 0, liste + ': closed under ' + choix);
+      clic(id(choix));
+      await nav.avancer(100);
+      assert.strictEqual(f.appelsVers('/poste/basculer').length, 1, liste + ': the first tap on ' + choix + ' is the choice');
+      sain(nav);
+    }
+  }
 });
 
 (async () => {

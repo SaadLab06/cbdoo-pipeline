@@ -43,7 +43,8 @@ FLASH_S = 3.0
 RECHARGE_S = 10.0      # an unknown bin re-reads the sheet at most this often
 RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets calls a minute of 60
 NOTES_S = 60.0         # the shop's notes of the day's lot, one batched call this often (suivre_notes)
-IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap and per this long (imprimer_sav)
+IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap, and none for this long after it is out (imprimer_sav)
+EN_ROUTE = float("inf")   # _imprimes: a sticker still on its way, any second tap refused until it is out
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 VEILLE_S = 600.0       # Catherine's page silent this long while parcels wait for her: said on the bench
 
@@ -474,6 +475,8 @@ def source_depuis_config(path: Path) -> Callable[[], list[dict]] | None:
 
 
 class Poste:
+    _pour = threading.local()   # .poste: the Poste whose pour() runs on this thread, its lock held
+
     def __init__(self, conn: sqlite3.Connection, photos_dir: str | Path,
                  source: Callable[[], list[dict]] | None = None,
                  publish: Callable[[dict], None] = lambda etat: None,
@@ -655,7 +658,9 @@ class Poste:
 
     # -- the packer's actions ---------------------------------------------------------
 
-    def scan(self, code: str, alt: str = "") -> dict:
+    def scan(self, code: str, alt: str = "", fond: bool = False) -> dict:
+        """`fond`: the COM scanner's reader thread (douchette.lire, one code at a time), which never waits
+        on Google: an unknown code's reading goes to a thread of its own (_relire_puis_scanner)."""
         brut, alt = code.strip().upper(), alt.strip().upper()
         # an ORDER number typed on the laptop (Jay's notes name orders, the team works by bin,
         # 2026-10-05): "which bin is it?" said on both screens, nothing opened, nothing printed
@@ -669,6 +674,13 @@ class Poste:
                 return refus
             relire = not self._connu(code)   # finished or freed bins are known: no reading
         if relire and self.now() - self._essai >= RECHARGE_S:
+            # the COM reader (network#4: read inline, a stray code such as a carrier's barcode held every
+            # later scan 60 s), or a bin opened under pour()'s lock (charger would wait on a reading under
+            # way, and that reading on the lock): the reading in a thread of its own
+            if fond or getattr(Poste._pour, "poste", None) is self:
+                self._essai = self.now()     # a burst of stray codes starts one reading, not one each
+                threading.Thread(target=self._relire_puis_scanner, args=(brut, alt), daemon=True).start()
+                return self.etat()
             self.charger()                   # a bin never heard of: maybe a newer export
         with self.lock:
             code = self._choisir(brut, alt)
@@ -697,6 +709,46 @@ class Poste:
         if self.etiquette is None:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
+
+    def _relire_puis_scanner(self, brut: str, alt: str) -> None:
+        """scan(fond=True)'s reading, in its own thread: the sheet read, then the code scanned again when
+        it is a bin now and nothing opened meanwhile, as a keyboard scan opens it once its reading is in.
+        Still unknown: nothing, it was ignored already. Never raises: a daemon thread dies silently."""
+        try:
+            self.charger()
+            with self.lock:
+                if self.mode in ("ouverte", "correction") or not self._connu(self._choisir(brut, alt)):
+                    return
+            self.scan(brut, alt)
+        except Exception as err:                        # noqa: BLE001  said as douchette.lire says a refusal
+            print(f"[cbdoo] douchette : {brut!r} refusé ({type(err).__name__}: {err})")
+
+    def pour(self, e1: str | None, faire: Callable[[], dict]) -> dict:
+        """A tablet's action (a tick, the count, « Valider », « Ne part pas », « Passer au bac X ? ») for the
+        parcel its screen shows, `e1` (bench-states#6). Two tablets on one bench: a tap from a screen the
+        other had already moved on landed on the next parcel (459101 validated « puis passer au bac A22 »,
+        then 459102, just opened there, set aside by a « Ne part pas » meant for 459101). The check and the
+        action under one hold of the lock, so no scan lands between them. The next bin of basculer or
+        ne_part_pas is scanned under it too: never with a reading inline (scan, Poste._pour)."""
+        with self.lock:
+            refus = self._plus_ouvert(e1)
+            if refus is not None:
+                return refus
+            avant, Poste._pour.poste = getattr(Poste._pour, "poste", None), self
+            try:
+                return faire()
+            finally:
+                Poste._pour.poste = avant
+
+    def _plus_ouvert(self, e1) -> dict | None:
+        """Under the lock: the tablet's parcel `e1` is no longer the open one (another, or none): said,
+        nothing done, the state back. None when it is, or when the page named none (loaded before this
+        version, or the laptop): as before."""
+        e1 = str(e1 or "").strip()
+        if not e1 or e1 == self.cur:
+            return None
+        self._flasher(f"Le colis {e1} n'est plus ouvert : rien n'est fait, regardez l'écran")
+        return self._change()
 
     def client(self, e1: str) -> str:
         """The name on the parcel as the sheet gave it, "" when unknown (« Réimprimer une ancienne
@@ -997,13 +1049,18 @@ class Poste:
                                       (json.dumps(faits, ensure_ascii=False), row["e1"]))
             return self._change()
 
-    def imprimer_sav(self, i: int, imprimer: Callable[[str, str, str, str], dict]) -> dict:
+    def imprimer_sav(self, i: int, imprimer: Callable[[str, str, str, str], dict], pour: str | None = None) -> dict:
         """« Imprimer l'étiquette » on line i, a bag Jay added after the export: one doypack sticker
         through « Imprimer une étiquette produit »'s own code, imprimer(name, grams, bin, order)
         (api._imprimer_unique). Outside the lock: the product base is a Google read. Never by itself. A
-        second tap within IMPRIME_S of the first prints nothing (the tablet gave up waiting at 30 s while
-        the first was still on its way: two stickers, 2026-10-08); a failed print can be tried again."""
+        second tap prints nothing while the first is on its way, however long Google takes, nor within
+        IMPRIME_S of it coming out (the tablet gives up waiting at 30 s: two stickers, 2026-10-08; with two
+        slow Sheets requests the first came out after a 60 s guard counted from the tap, network#3); a
+        failed print can be tried again. `pour`: the parcel on the tablet's screen (_plus_ouvert)."""
         with self.lock:
+            refus = self._plus_ouvert(pour)
+            if refus is not None:
+                return refus
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "correction"):
                 return self.etat()
@@ -1016,16 +1073,21 @@ class Poste:
                 self._flasher(f"« {a['nom']} » sans grammage : pas d'étiquette, à faire à la main", 8.0)
                 return self._change()
             cle = (e1, a["cle"])
-            if self.now() - self._imprimes.get(cle, float("-inf")) < IMPRIME_S:
+            t = self._imprimes.get(cle, float("-inf"))
+            if t == EN_ROUTE:
+                self._flasher("Étiquette encore en route : attendez qu'elle sorte de l'imprimante", 8.0)
+                return self._change()
+            if self.now() - t < IMPRIME_S:
                 self._flasher("Étiquette déjà envoyée : regardez l'imprimante avant de réimprimer", 8.0)
                 return self._change()
-            self._imprimes[cle] = self.now()
+            self._imprimes[cle] = EN_ROUTE
         try:
             r = imprimer(a["nom"], f"{a['g']:g}", e4, e1)
         except Exception as e:                          # noqa: BLE001  said on the tablet, never a 500
             r = {"ok": False, "problems": [f"{type(e).__name__}: {e}"]}
         with self.lock:
             if r.get("ok"):
+                self._imprimes[cle] = self.now()        # the minute counts from the sticker out, not the tap
                 self._flasher(f"Étiquette imprimée : {a['nom']} {a['var']}", 8.0, info=True)
                 return self._change()
             self._imprimes.pop(cle, None)
