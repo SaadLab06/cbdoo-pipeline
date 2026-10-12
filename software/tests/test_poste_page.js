@@ -1165,6 +1165,110 @@ test('the open list keeps its place on a redraw; a touch on the photo with the l
   sain(nav);
 });
 
+// -- a parcel photographed and not validated is never dropped (2026-10-12) -------------------------
+// 458910 and 458922: ticked, counted, both pedal photos, then another bin and « Oui, bac X »: no
+// « Valider la photo », so nothing reached Drive nor Catherine
+const PHOTOGRAPHIE = colis(Object.assign({}, PRET, {e1: '458910', e4: 'C13', e2: 'GLS',
+  photo: '/photos/458910_1.apercu.jpg', photo_etiquette: '/photos/458910_1_etiquette.apercu.jpg'}));
+const textes = (n) => n.enfants.map((b) => b.textContent.trim());
+const corpsDe = (f) => JSON.parse(f.appels[f.appels.length - 1].opts.body);
+
+test('photographed, not validated, another bin scanned: « PAS VALIDÉ » with three choices, never a plain « Oui »; « Ne part pas » asks its reason there', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(PHOTOGRAPHIE), {bascule: 'A22', avertir: {vers: 'A22', valider: true}}));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  const tete = les('bandeau')[0];
+  assert.ok(tete.className.includes('rouge') && tete.textContent.includes('PAS VALIDÉ : Catherine ne le recevra pas'));
+  assert.ok(tete.textContent.includes('Colis 458910 (bac C13) : photo prise'), tete.textContent);
+  assert.ok(!id('b-bascule-oui') && !f.texte().includes('Oui, bac'), 'no « Oui, bac A22 » that leaves it as it is');
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Continuer ce colis', 'Valider puis passer au bac A22', "Ne part pas aujourd'hui"]);
+  assert.ok(les('trois')[0].enfants.every((b) => b.tagName === 'BUTTON' && b.className.split(' ').includes('btn')), 'big targets');
+  clic(id('b-valider-passer'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(corpsDe(f), {oui: true, valider: true});
+  assert.strictEqual(f.appels[f.appels.length - 1].url, '/poste/basculer');
+  clic(id('b-continuer'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(corpsDe(f), {oui: false}, '« Continuer ce colis »: the question goes, the parcel stays');
+  clic(id('b-nepart'));
+  await nav.avancer(100);
+  assert.ok(les('bandeau')[0].textContent.includes('PAS VALIDÉ'), 'still the question');
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Produit manquant', 'Autre', 'Confirmer', 'Annuler']);
+  assert.ok(id('b-confirmer').disabled, 'a reason first');
+  clic(les('trois')[0].enfants[1]);
+  await nav.avancer(100);
+  clic(id('b-confirmer'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/nepart').map((a) => JSON.parse(a.opts.body)), [{raison: 'Autre'}],
+    'the same set-aside as the bar under the parcel');
+  sain(nav);
+});
+
+test('« Retour au scan » on it asks the same; « Valider » only when the station would take it; no photo, the plain question as before', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(PHOTOGRAPHIE));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  clic(id('b-retour'));
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/quitter').length, 1);
+  clic(id('b-nepart'));   // the « Ne part pas » bar open under the parcel, then the question comes
+  await nav.avancer(100);
+  assert.ok(les('raisons').length === 1);
+  f.pousser(Object.assign(etat(PHOTOGRAPHIE), {avertir: {vers: null, valider: true}}));
+  await nav.avancer(100);
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Continuer ce colis', 'Valider la photo', "Ne part pas aujourd'hui"],
+    'its own three choices, never the bar left open');
+  clic(id('b-valider'));
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/valider').length, 1, '« Valider la photo », as the button under the list');
+  f.pousser(Object.assign(etat(PHOTOGRAPHIE), {bascule: 'A22', avertir: {vers: 'A22', valider: false}}));   // the label still missing
+  await nav.avancer(100);
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Continuer ce colis', "Ne part pas aujourd'hui"]);
+  f.pousser(Object.assign(etat(colis({coches: [true]})), {bascule: 'A22'}));   // ticked, no photo: as before
+  await nav.avancer(100);
+  assert.ok(les('bandeau')[0].textContent.includes('Passer au bac A22 ?') && id('b-bascule-oui').textContent.includes('Oui, bac A22'));
+  assert.strictEqual(les('trois').length, 0);
+  sain(nav);
+});
+
+test('the parcels not validated: « ⚠ 2 pas validés » by the counter, the list on a touch, and on the scan screen', async () => {
+  const nav = navigateur();
+  const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: 'Marie Curie', prise: '14:12'},
+                   {e1: '458922', e4: 'C25', e2: 'GLS', client: '', prise: '14:29'}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(colis()), {oublies}));
+  const {les, clic} = ecranDe(f);
+  const puce = () => les('oublies-n')[0];
+  assert.ok(puce() && puce().tagName === 'BUTTON' && puce().parent.className === 'footer');
+  assert.ok(puce().textContent.includes('⚠ 2 pas validés'));
+  assert.strictEqual(les('liste-oublies').length, 0, 'the list waits for a touch');
+  clic(puce());
+  await nav.avancer(100);
+  const lignes = les('liste-oublies')[0].tous((n) => n.className === 'a-corriger');
+  assert.ok(lignes[0].textContent.startsWith('C13 · Marie Curie · 458910 · GLS') && lignes[0].textContent.includes('Photo prise à 14:12'));
+  assert.ok(lignes[1].textContent.startsWith('C25 · 458922 · GLS'));
+  assert.ok(les('liste-oublies')[0].textContent.includes('Scannez le bac'), 'what to do');
+  clic(lignes[0]);   // a touch on the list keeps it open
+  await nav.avancer(100);
+  assert.strictEqual(les('liste-oublies').length, 1);
+  clic(les('case')[0]);   // a touch beside it only closes it
+  await nav.avancer(100);
+  assert.strictEqual(les('liste-oublies').length, 0);
+  assert.strictEqual(f.appelsVers('/poste/coche/').length, 0);
+  f.pousser(Object.assign(etat(null), {oublies}));   // between two parcels: the list is the page
+  await nav.avancer(100);
+  const scan = les('oublies-scan')[0];
+  assert.ok(scan && scan.parent.className === 'corps' && scan.textContent.includes('458922'));
+  f.pousser(Object.assign(etat(null), {oublies: oublies.slice(1)}));
+  await nav.avancer(100);
+  assert.ok(puce().textContent.includes('⚠ 1 pas validé') && !puce().textContent.includes('validés'));
+  f.pousser(etat(null));
+  await nav.avancer(100);
+  assert.ok(!puce() && les('oublies-scan').length === 0, 'none left: nothing said');
+  sain(nav);
+});
+
 test('the shop\'s note not read yet: a quiet word in the footer, never on a bench with no shop', async () => {
   for (const [lu, dit] of [[false, true], [true, false], [null, false]]) {
     const nav = navigateur();

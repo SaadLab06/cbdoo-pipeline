@@ -441,6 +441,7 @@ class Poste:
         self.compte = None
         self.qr = None         # the camera's bags seen for the open parcel, see camera()
         self.bascule = None    # another bin scanned while a parcel is open: "Passer au bac X ?"
+        self.retour = False    # « Retour au scan » on a parcel photographed and not validated: asked first
         # ponytail: Catherine's cursor is in memory like the packer's open parcel. A restart
         # restarts her checklist on the same parcel; nothing is committed before she answers.
         self.ctrl = dict(CTRL_VIDE)
@@ -517,10 +518,14 @@ class Poste:
         for r in restes:
             if r["lu"] not in vieux:
                 continue
+            # photographed, never validated: it stays today's (counted, on the « pas validés » list, and
+            # its bin opens it before the new order) until it is validated or set aside. Sent to lot 0,
+            # 458527 left the count and could no longer be scanned (2026-10-08)
+            if self._photo(r["e1"]):
+                continue
             if r["e1"] == self.cur:
-                if (self.mode != "ouverte" or any(json.loads(r["coches"])) or json.loads(r["sav_coches"] or "{}")
-                        or self._photo(r["e1"])):
-                    continue              # ticks (Jay's bags too) or a photo: the packer finishes what he started
+                if self.mode != "ouverte" or any(json.loads(r["coches"])) or json.loads(r["sav_coches"] or "{}"):
+                    continue              # ticks (Jay's bags too): the packer finishes what he started
                 self.mode, self.cur, self.label = "scan", None, None
                 self._flasher(f"Nouvelle commande dans le bac {r['e4']} : scannez-le à nouveau")
             self.conn.execute("UPDATE poste_commandes SET lot=0 WHERE e1=?", (r["e1"],))
@@ -603,7 +608,7 @@ class Poste:
                 self.mode, self.cur, self.label = "correction", fini["e1"], None
                 self.compte = {"essais": 0, "fait": True, "ecart": None}
                 return self._change()
-            self.mode, self.cur, self.label, self.bascule = "ouverte", row["e1"], None, None
+            self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", row["e1"], None, None, False
             # counted already if the parcel has a photo: the count comes before it, no recount. Not
             # when Jay changed the order since that photo: what goes in changed, count again
             deja = self._photo_vue(row) is not None
@@ -773,9 +778,9 @@ class Poste:
         if self.mode != "ouverte" or ouverte is None:
             return None
         if ouverte["e4"] == code:
-            if self.bascule is None:
+            if self.bascule is None and not self.retour:
                 return self.etat()
-            self.bascule = None        # his own bin again: he stays, the question goes
+            self.bascule, self.retour = None, False   # his own bin again: he stays, the question goes
             return self._change()
         if self._connu(code):          # a real bin: ask rather than refuse (Saad, 2026-09-26)
             self.bascule = code
@@ -785,22 +790,60 @@ class Poste:
 
     def _fermer(self) -> None:
         self.mode, self.cur, self.label, self.compte, self.bascule = "scan", None, None, None, None
+        self.retour = False
+
+    def _pas_valide(self, row) -> bool:
+        """Photographed and never validated: no journal row, no photo in Drive, never in Catherine's
+        queue. 458910 and 458922 were left so by « Passer au bac X ? » › Oui (2026-10-12)."""
+        return row is not None and row["e7"] is None and self._photo(row["e1"]) is not None
+
+    def _validable(self, row) -> bool:
+        """valider() would record the open parcel: every line ticked, counted, a photo still good for
+        what goes in, and the label still when one is awaited. valider()'s checks, without its words."""
+        photo = self._photo_vue(row)
+        return (photo is not None and photo["sans_etiquette"] != 2 and self._tout_coche(row)
+                and (self.mode != "ouverte" or self._compte_fait(row)))
 
     def quitter(self) -> dict:
         """"Retour au scan": the open parcel closes and nothing is recorded. Its ticks and photo
-        are in the database, so scanning its bin again picks it up where it was."""
+        are in the database, so scanning its bin again picks it up where it was. One photographed
+        and not validated is never left that way: the tablet asks first (etat "avertir")."""
         with self.lock:
-            if self.mode in ("ouverte", "correction"):
+            row = self._ouverte()
+            if self.mode == "ouverte" and self._pas_valide(row):
+                self.retour = True
+                # the tablet asks; a page loaded before this version only shows this
+                self._flasher(f"Colis {row['e1']} pas validé : validez-le, ou « Ne part pas aujourd'hui »")
+            elif self.mode in ("ouverte", "correction"):
                 self._fermer()
             return self._change()
 
-    def basculer(self, oui: bool) -> dict:
-        """The answer to "Passer au bac X ?". Yes: this parcel is left as it is, X opens."""
+    def basculer(self, oui: bool, valider: bool = False) -> dict:
+        """The answer to "Passer au bac X ?". Yes: this parcel is left as it is, X opens. No, or
+        « Continuer ce colis »: the question goes (the Retour au scan one too), the parcel stays.
+        A parcel photographed and not validated is never left as it is (458910, 458922: Catherine
+        never got them): `valider` = « Valider puis passer au bac X », the same checks and records
+        as « Valider la photo », then X opens; refused, its words are said and the question stays.
+        Never validated by itself: that skips the packer's look at the photo and would send parcels
+        held back on purpose (458527, a failed carrier label). « Ne part pas aujourd'hui »: ne_part_pas."""
         with self.lock:
-            code, self.bascule = self.bascule, None
+            code = self.bascule
             if not (oui and code and self.mode == "ouverte"):
+                self.bascule, self.retour = None, False
                 return self._change()
+            row, fait = self._ouverte(), None
+            if self._pas_valide(row):
+                if not valider:   # « Oui » from a page loaded before this version: said, never a silent drop
+                    self.bascule = None
+                    self._flasher(f"Colis {row['e1']} pas validé : validez-le, ou « Ne part pas aujourd'hui »", 8.0)
+                    return self._change()
+                self.valider()
+                if self._row(row["e1"])["e7"] is None:
+                    return self._change()
+                fait = row
             self._fermer()
+            if fait is not None:   # no green screen on the way: its sack is said on X's screen
+                self._flasher(f"Colis {fait['e1']} validé : déposez-le dans le sac {fait['e2']}", 8.0, info=True)
         return self.scan(code)          # outside the lock: scan takes it, and may print
 
     def _choisir(self, code: str, alt: str) -> str:
@@ -1089,6 +1132,7 @@ class Poste:
                     (self._heure(), self._heure(), renvoye, renvoye, note,
                      json.dumps(faits, ensure_ascii=False) if faits else None, row["e1"]))
             self._journal(self._row(row["e1"]), EXPEDIE, photo["fichier"])
+            self.bascule, self.retour = None, False   # « Valider » from the Retour au scan question
             if correction:                 # the bin is already freed: back to scanning
                 self.mode, self.cur = "scan", None
             else:
@@ -1106,8 +1150,12 @@ class Poste:
                 self.conn.execute("UPDATE poste_commandes SET e10=?, e10_jour=? WHERE e1=?",
                                   (raison, self._jour(), row["e1"]))
             self._journal(row, NEPART, raison=raison)
-            self.mode, self.cur = "scan", None
-            return self._change()
+            # chosen on « Passer au bac X ? » for a parcel photographed and not validated: X opens next
+            code = self.bascule
+            self.mode, self.cur, self.bascule, self.retour = "scan", None, None, False
+            if code is None:
+                return self._change()
+        return self.scan(code)          # outside the lock, as basculer
 
     def termines(self) -> list[dict]:
         """Today's finished parcels, newest first: what « Test du poste » offers to delete."""
@@ -1127,6 +1175,7 @@ class Poste:
                 return {"ok": False, "probleme": f"Colis {e1} inconnu sur ce poste."}
             if self.cur == e1:
                 self.mode, self.cur, self.label, self.compte, self.qr, self.bascule = "scan", None, None, None, None, None
+                self.retour = False
             for (f,) in self.conn.execute("SELECT fichier FROM poste_photos WHERE e1=?", (e1,)).fetchall():
                 for nom in (f, _apercu(f)):
                     (self.photos / nom).unlink(missing_ok=True)
@@ -1378,13 +1427,34 @@ class Poste:
                                    # bin and order are on the line already (Lukas, 2026-10-08)
                                    "e9": "Jay a modifié la commande après l'emballage : " + " ; ".join(lignes)})
             garder = self._a_garder()
+            # the open parcel photographed and not validated, about to be left (another bin scanned, or
+            # « Retour au scan »): three choices instead of « Oui » (2026-10-12). vers = the bin scanned,
+            # None for Retour au scan; valider = « Valider » would go through, else it is not offered
+            avertir = None
+            if (row is not None and self.mode == "ouverte" and (self.bascule or self.retour)
+                    and self._pas_valide(row)):
+                avertir = {"vers": self.bascule, "valider": self._validable(row)}
             return {"mode": self.mode if row is not None else "scan",
                     "bandes": bandes,
                     "flash": {"texte": self.flash[0], "ms": int(reste * 1000), "info": self.flash[2]} if reste > 0 else None,
                     "commande": commande, "compteur": self._compteur(garder), "garder": garder,
                     "bascule": self.bascule if self.mode == "ouverte" and row is not None else None,
+                    "avertir": avertir, "oublies": self._oublies(),
                     "chargement": dict(self.chargement),
                     "journal": self.journal.statut() if self.journal else None}
+
+    def _oublies(self) -> list[dict]:
+        """Today's parcels photographed and never validated, whatever their lot, oldest photo first: the
+        team sees them before the day ends (the 98 / 101 of 2026-10-12 named no order). Not those set
+        aside today, nor the parcel open on the bench (it is on screen)."""
+        jour = self._jour()
+        return [{"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "", "prise": r["prise"][11:16]}
+                for r in self.conn.execute(
+                    "SELECT c.e1, c.e4, c.e2, c.client, MIN(p.prise) AS prise FROM poste_commandes c"
+                    " JOIN poste_photos p ON p.e1 = c.e1 AND p.de IS NULL"
+                    " WHERE c.e7 IS NULL AND substr(p.prise, 1, 10) = ? AND (c.e10 IS NULL OR c.e10_jour IS NOT ?)"
+                    " GROUP BY c.e1 ORDER BY prise, c.e1", (jour, jour))
+                if not (r["e1"] == self.cur and self.mode == "ouverte")]
 
     def _compteur(self, garder: list[dict] | None = None) -> dict:
         """Packed against the day's orders, per sack. « controle »: packed and not held (_a_garder), that is
