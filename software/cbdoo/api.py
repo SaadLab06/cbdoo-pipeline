@@ -597,11 +597,13 @@ def _poste() -> Poste:
                 threading.Thread(target=poste.suivre_notes, daemon=True).start()
             if journal is not None:
                 threading.Thread(target=journal.run, daemon=True).start()
-            # the 18h recap to Lukasz (D col 33): Slack when "recap_slack" is set, else a file
+            # the 18h recap to Lukasz (D col 33): Slack when "recap_slack" is set, else a file; its pickup
+            # cutoff in recap_reglages.json beside the database ({"controle_avant": "14:40"}, 14:00 without)
             from .recap import Recap
             memo = Path(line.cfg.db_path).parent / "recap_envoye.txt"
             threading.Thread(target=Recap(poste.conn, poste.lock, _cfg_etiquettes, memo,
-                                          _etiquettes_out(_cfg_etiquettes())).run,
+                                          _etiquettes_out(_cfg_etiquettes()),
+                                          reglages=memo.parent / "recap_reglages.json").run,
                              daemon=True).start()
     return poste
 
@@ -668,6 +670,13 @@ async def poste_pedale(request: Request, apercu: int = 0, etiquette: int = 0, et
 def poste_termines():
     """Today's finished parcels, for « Test du poste »: a test parcel can be taken off."""
     return {"colis": _poste().termines()}
+
+
+@app.get("/poste/pas-valides")
+def poste_pas_valides():
+    """The day's orders never validated on the bench, by sack, with bin and stage: who is missing from
+    « Aujourd'hui : 82 / 94 » (Michal, 2026-10-08). The tablet's « Pas validés » list, read only."""
+    return _poste().pas_valides()
 
 
 class SupprimerIn(BaseModel):

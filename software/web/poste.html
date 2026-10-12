@@ -150,8 +150,23 @@
   .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
   .raisons .btn { width:auto; height:46px; font-size:20px; padding:0 14px; }
 
-  .footer { flex:none; height:52px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:28px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
+  .footer { flex:none; height:60px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:28px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
   .footer .alerte { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:15px; color:var(--rouge); }
+  /* two lines a box: the day's count over its two lists, each sack's packed over « contrôlés » (KX4) */
+  .footer .pied-c { display:flex; flex-direction:column; line-height:1.15; }
+  .footer .pied-c .s { font-size:15px; }
+  .footer .liens { display:flex; gap:8px; margin-top:3px; }
+  .footer .lien { height:26px; padding:0 10px; border-radius:8px; border:2px solid var(--gris-line); background:var(--white); color:var(--gris); font-size:15px; font-weight:700; }
+  .footer .lien.rouge { border-color:#991b1b; background:#dc2626; color:#fff; }
+  /* « À garder » / « Pas validés »: opened from the footer on any screen, over it, as the icon's list */
+  .panneau { position:absolute; left:14px; bottom:70px; z-index:20; width:680px; max-height:560px; overflow:auto;
+             background:var(--white); border:3px solid var(--gris-line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
+  .panneau.garder { border-color:#dc2626; }
+  .panneau .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
+  .panneau .sac { padding:6px 18px; font-size:20px; font-weight:900; background:var(--bg); border-bottom:1px solid var(--line); }
+  .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
+  .panneau .col .pb { font-size:18px; font-weight:600; color:var(--gris); white-space:normal; }
+  .panneau.garder .col .pb { color:var(--rouge); }
 
   .ecran-vert { flex:1; background:var(--vert-bg); color:var(--vert); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
   .ecran-vert .tr { font-size:150px; font-weight:900; line-height:1; letter-spacing:4px; }
@@ -198,6 +213,9 @@
   let enLigne = false;
   let imprime = null;   // the line whose sticker is printing (D5): one at a time, a second tap prints nothing
   let alertesOuvert = false, alertesDe = "";   // the icon's list is open, and on which screen
+  // the footer's list open ("garder" | "pas-valides" | null) and on which screen; the « Pas validés » one
+  // is asked of the station when opened (it is not in every push), again when the count moves
+  let panneau = null, panneauDe = "", pasValides = null, pasValidesDe = "";
 
   let flashInfo = false;   // an answer (« Commande … → bac B23 »), not a refusal: never drawn in red
   function montrer(texte, ms, info) {
@@ -217,8 +235,20 @@
     if (etat.mode !== "ouverte" || autre) { raisons = false; raison = null; }
     // the list seen again belongs to that open order: closed, or another bin, and the count comes first again
     if (etat.mode !== "ouverte" || !etat.commande || etat.commande.e1 !== revoir) revoir = "";
+    if (panneau === "pas-valides" && compteDe() !== pasValidesDe) chargerPasValides();
     render();
     accorder();
+  }
+
+  const compteDe = () => (E ? E.compteur.fait + "/" + E.compteur.total : "");
+  async function chargerPasValides() {
+    pasValidesDe = compteDe();
+    try {
+      const r = await fetch("/poste/pas-valides");
+      if (!r.ok) throw new Error(r.statusText);
+      pasValides = await r.json();
+    } catch (ex) { pasValides = {erreur: true}; }
+    render();
   }
 
   // `ms`: a limit (the pedal's, 2026-10-07). A station that never answered held the press for good.
@@ -257,6 +287,7 @@
     if (opts.raison) b.dataset.raison = opts.raison;
     if (opts.compte) b.dataset.compte = opts.compte;
     if (opts.imprimer != null) b.dataset.imprimer = opts.imprimer;
+    if (opts.panneau) b.dataset.panneau = opts.panneau;
     return b;
   }
 
@@ -270,12 +301,20 @@
   function footer() {
     const f = el("div", "footer");
     if (E) {
-      const c = E.compteur;
-      f.append(el("span", null, "Aujourd'hui : " + c.fait + " / " + c.total + " colis"),
-               el("span", null, TRANSPORTEURS.map(t => {
-                 const p = c.transporteurs[t] || {fait: 0, total: 0};
-                 return t + " " + p.fait + "/" + p.total;
-               }).join(" · ")));
+      const c = E.compteur, garder = (E.garder || []).reduce((n, s) => n + s.colis.length, 0);
+      // under the day's count its two lists (2026-10-12): what stays out of the sacks at pickup (KX4),
+      // and who the gap is (Michal, 8 Oct: "the list of orders that were not counted")
+      const jour = el("div", "pied-c"), liens = el("div", "liens");
+      liens.append(bouton("lien" + (garder ? " rouge" : ""), "À garder : " + garder, {panneau: "garder"}),
+                   bouton("lien", "Pas validés : " + (c.total - c.fait), {panneau: "pas-valides"}));
+      jour.append(el("span", null, "Aujourd'hui : " + c.fait + " / " + c.total + " colis"), liens);
+      f.append(jour);
+      // each sack: packed, then how many Catherine checked OK; the sack is ready when they agree (KX4)
+      TRANSPORTEURS.forEach(t => {
+        const p = c.transporteurs[t] || {fait: 0, total: 0, controle: 0}, d = el("div", "pied-c");
+        d.append(el("span", null, t + " " + p.fait + "/" + p.total), el("span", "s", "contrôlés " + (p.controle || 0)));
+        f.append(d);
+      });
     }
     const alerte = !enLigne ? "hors ligne"
                  : E && E.chargement.erreur ? "Feuille : " + E.chargement.erreur
@@ -472,6 +511,42 @@
     return [icone, liste];
   }
 
+  // the footer's two lists, by sack then bin (2026-10-12). « À garder »: the parcels packed today that stay
+  // out of the carrier's sack at pickup, and why (Catherine has not answered, sent it back, Jay changed it
+  // after the packing, no known carrier). « Pas validés »: the day's orders never validated, how far each got
+  function panneauListe() {
+    if (!panneau || !E) return [];
+    const garder = panneau === "garder", d = el("div", "panneau" + (garder ? " garder" : ""));
+    d.dataset.liste = "1";
+    const sacs = garder ? E.garder || [] : pasValides && pasValides.transporteurs;
+    d.append(el("div", "q", garder ? "À garder hors du sac au passage du transporteur"
+                                   : "Pas validés sur le poste : pas comptés dans « Aujourd'hui »"));
+    if (!sacs || !sacs.length) {
+      d.append(el("div", "col", garder ? "Rien à garder : tous les colis emballés aujourd'hui sont contrôlés"
+                              : !pasValides ? "Chargement…" : pasValides.erreur ? "Liste indisponible : réessayez"
+                              : "Tous les colis du jour sont validés"));
+      return [d];
+    }
+    sacs.forEach(s => {
+      d.append(el("div", "sac", (s.transporteur === "?" ? "? (transporteur inconnu)" : s.transporteur) + " · " + s.colis.length));
+      s.colis.forEach(x => {
+        // bin, customer, order, as the icon's list (Lukas, 2026-10-05); then why, or how far it got
+        const l = el("div", "col", [x.e4, x.client, x.e1].filter(Boolean).join(" · "));
+        l.append(el("div", "pb", garder ? x.raisons.join(" ; ")
+                                        : x.etape + (s.transporteur === "?" && x.e2 !== "?" ? " (" + x.e2 + ")" : "")));
+        d.append(l);
+      });
+    });
+    return [d];
+  }
+
+  function basculerPanneau(quoi) {
+    panneau = panneau === quoi ? null : quoi;
+    alertesOuvert = false;   // one list open at a time
+    if (panneau === "pas-valides") { pasValides = null; chargerPasValides(); }
+    render();
+  }
+
   // Jay's changes made AFTER the export (the CRM writes them in the shop's note only, read at the scan
   // and every minute, 2026-10-08): his lines are on the list too, « ajouté par Jay » / « retiré par
   // Jay ». In correction the band of the packing says what changed since.
@@ -496,10 +571,13 @@
     // the icon's list closes on another screen or another order, and when nothing is left in it
     const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") : "";
     if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
+    // the footer's list too, on another screen or order: a scan never opens a parcel under it
+    if (ecranDe !== panneauDe) { panneauDe = ecranDe; panneau = null; }
     // A push that changes nothing (Catherine's checklist, the 15 s backstop) is not redrawn: the list
     // under a finger that is scrolling is never swapped mid-swipe. E.flash is out of the key: its
     // countdown differs every time and montrer() already took it (fl is in).
-    const vu = JSON.stringify([E && {...E, flash: null}, fl, flashInfo, enLigne, raisons, raison, revoir, imprime, alertesOuvert]);
+    const vu = JSON.stringify([E && {...E, flash: null}, fl, flashInfo, enLigne, raisons, raison, revoir, imprime, alertesOuvert,
+                               panneau, panneau === "pas-valides" ? pasValides : null]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
@@ -533,20 +611,26 @@
     // count, « Passer au bac ? »); another order's starts at the top.
     // The icon's open list too, while it stays open (closed, it opens again at the top).
     const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
+    const avantP = $("#screen .panneau"), hautP = avantP ? avantP.scrollTop : 0;
     if (avant) haut = avant.scrollTop;
-    $("#screen").replaceChildren(...nodes.concat(alertes()));
+    $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe()));
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
     if (ordre !== listeDe) { listeDe = ordre; haut = 0; }
     if (apres) apres.scrollTop = haut;
     const apresA = $("#screen .liste-alertes");
     if (apresA) apresA.scrollTop = hautA;
+    const apresP = $("#screen .panneau");
+    if (apresP) apresP.scrollTop = hautP;
     zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette] : null);   // a new shot closes the old one
   }
 
   // -- the finger -------------------------------------------------------------------
   $("#screen").addEventListener("click", e => {
     const b = e.target.closest("button");
+    // « À garder » / « Pas validés » open and close their list; a touch beside it only closes it, as the icon's
+    if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
+    if (panneau && !e.target.closest("[data-liste]")) { panneau = null; render(); return; }
     // the icon opens and closes its list; a touch beside the open list only closes it (the photo too)
     if (b && b.id === "b-alertes") { b.blur(); alertesOuvert = !alertesOuvert; render(); return; }
     if (alertesOuvert && !e.target.closest("[data-alertes]")) { alertesOuvert = false; render(); return; }

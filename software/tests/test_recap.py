@@ -4,7 +4,7 @@ import threading
 from datetime import datetime
 
 from cbdoo import poste as poste_mod
-from cbdoo.recap import Recap, texte
+from cbdoo.recap import Recap, controle_avant, texte
 
 JOUR = datetime(2026, 9, 29, 18, 5)
 
@@ -66,3 +66,25 @@ def test_a_slack_failure_is_retried(tmp_path):
     except OSError:
         pass
     assert not (tmp_path / "memo.txt").exists()                   # not marked sent
+
+
+def test_the_pickup_cutoff_is_a_setting_beside_the_database(tmp_path):
+    """KX4: 14:00 was never the real pickup (packing until 14:55, Colissimo left at 15:12 on 9 Oct). The
+    time is read from recap_reglages.json beside the database (an update keeps it), else config.json,
+    else 14:00 as before. Something that is not a time is ignored."""
+    reglages = tmp_path / "recap_reglages.json"
+    assert controle_avant({}, reglages) == "14:00"                              # nothing set: unchanged
+    assert controle_avant({"recap_controle_avant": "15h10"}, reglages) == "15:10"
+    reglages.write_text('{"controle_avant": "14:40"}', encoding="utf-8")
+    assert controle_avant({"recap_controle_avant": "15:10"}, reglages) == "14:40"   # the file wins
+    for faux in ('{"controle_avant": "25:00"}', '{"controle_avant": 14}', "pas du json", "[]"):
+        reglages.write_text(faux, encoding="utf-8")
+        assert controle_avant({}, reglages) == "14:00", faux
+    assert texte(_db(), JOUR, "15:10").splitlines()[3] == "Pas contrôlés à 15h10 : 1 : 1003"   # 1004 at 15:00
+
+    reglages.write_text('{"controle_avant": "9:30"}', encoding="utf-8")         # read at each send
+    r = Recap(_db(), threading.RLock(), lambda: {}, tmp_path / "memo.txt", tmp_path / "bureau",
+              now=lambda: JOUR.timestamp(), reglages=reglages)
+    assert r.tour() == "fichier"
+    assert "Pas contrôlés à 9h30 : 3 : 1002 ; 1003 ; 1004" in (
+        tmp_path / "bureau" / "recap-2026-09-29.txt").read_text(encoding="utf-8")

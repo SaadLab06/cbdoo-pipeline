@@ -65,7 +65,7 @@ def test_a_parcel_from_scan_to_the_green_screen(setup):
     assert e["commande"]["photo"] == "/photos/453615_1.jpg"
     e = p.valider()
     assert e["mode"] == "vert" and e["commande"]["termine"] and e["commande"]["e2"] == "GLS"
-    assert e["compteur"]["fait"] == 1 and e["compteur"]["transporteurs"]["GLS"] == {"fait": 1, "total": 1}
+    assert e["compteur"]["fait"] == 1 and e["compteur"]["transporteurs"]["GLS"] == {"fait": 1, "total": 1, "controle": 0}
 
 
 def test_a_us_scanner_on_a_french_azerty_pc_still_opens_the_bin(setup):
@@ -705,9 +705,9 @@ def test_a_paste_starting_again_at_a11_replaces_the_morning_paste(setup):
     clock.t += 60
     p.charger()
     assert p.scan("A11")["commande"]["e1"] == "457347"       # the newer paste wins the bin
-    assert p._compteur() == {"fait": 1, "total": 8, "transporteurs": {
-        "Colissimo": {"fait": 0, "total": 0}, "Chronopost": {"fait": 0, "total": 0},
-        "GLS": {"fait": 1, "total": 8}}}                      # 7 new + the one packed today
+    assert p._compteur() == {"fait": 1, "total": 8, "controle": 0, "transporteurs": {
+        "Colissimo": {"fait": 0, "total": 0, "controle": 0}, "Chronopost": {"fait": 0, "total": 0, "controle": 0},
+        "GLS": {"fait": 1, "total": 8, "controle": 0}}}       # 7 new + the one packed today
     p.coche(0); p.pedale(JPEG); p.valider()
     assert p.scan("A30")["mode"] == "vert"                    # the morning's bins: nothing opens
     assert p._row("455009")["e7"] and p._row("455009")["lot"] == p._lot()   # packed: untouched
@@ -1728,3 +1728,123 @@ def test_an_order_number_typed_on_the_laptop_says_its_bin(setup):
     assert e["mode"] == "ouverte" and e["commande"]["e4"] == "A11" and "bac A12" in e["flash"]["texte"]
     assert p.scan("999999")["flash"]["texte"] == "Commande 999999 : pas dans les bacs du jour"
     assert p.scan("999999")["flash"]["info"] is False       # not found: the usual red
+
+
+# -- the dispatch hold and the counter's gap (KX4, M24, 2026-10-12) ----------------------------------
+
+def _emballer(p, clock, bac):
+    """A parcel packed and validated, the clock a minute on (Catherine's queue is by time)."""
+    n = len(p.scan(bac)["commande"]["lignes"])
+    for i in range(n):
+        p.coche(i)
+    p.compter(n); p.pedale(JPEG); p.valider()
+    clock.t += 60
+
+
+def _verdict(p, verdict, note=""):
+    """Catherine answers the head of her queue."""
+    if verdict == OK:
+        for _ in range(10):
+            p.ctrl_cocher()
+    else:
+        p.ctrl_erreur(); p.ctrl_note(note)
+    p.ctrl_repondre(verdict)
+
+
+def test_the_footer_says_per_sack_how_many_catherine_checked(setup):
+    """KX4: « Colissimo 19/19 » counted validated parcels only, so a sack looked complete with parcels she
+    had not seen or had sent back. « contrôlés » per carrier: packed AND answered OK."""
+    p, clock, *_ = setup
+    _emballer(p, clock, "A11")
+    c = p._compteur()
+    assert c["transporteurs"]["GLS"] == {"fait": 1, "total": 1, "controle": 0} and c["controle"] == 0
+    _verdict(p, OK)
+    assert p.etat()["compteur"]["transporteurs"]["GLS"] == {"fait": 1, "total": 1, "controle": 1}
+    _emballer(p, clock, "A12")
+    _verdict(p, ERREUR, "il manque le grinder")
+    c = p.etat()["compteur"]
+    assert c["transporteurs"]["Chronopost"] == {"fait": 1, "total": 1, "controle": 0}   # sent back: not ready
+    assert (c["fait"], c["total"], c["controle"]) == (2, 2, 1)
+
+
+def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_path):
+    """KX4 (458757 left with Colissimo before her verdict): « À garder » = the parcels packed today that stay
+    out of the sack at pickup, by sack and bin: sent back, changed by Jay after the packing (the red bands'
+    two sources), not answered yet, and a carrier the station does not know (« ? »)."""
+    clock = Clock()
+    site = {e: "" for e in ("458001", "458002", "458003", "458004")}
+    commandes = [dict(order("458001", "A2", [("SEED WEED", "1 g")], e2="Colissimo"), attendu=1, note="", client="Ana Lopes"),
+                 dict(order("458002", "A11", [("SEED WEED", "1 g")], e2="Colissimo"), attendu=1, note="", client="Marc"),
+                 dict(order("458003", "B5", [("SEED WEED", "1 g")], e2="?"), attendu=1, note=""),
+                 dict(order("458004", "C1", [("SEED WEED", "1 g")], e2="GLS"), attendu=1, note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=clock,
+              notes_site=lambda e1s: {e: site[e] for e in e1s if e in site})
+    p.charger(); p.relire_notes()
+    assert p.etat()["garder"] == []                              # nothing packed, nothing to hold
+    for bac in ("A2", "A11", "B5", "C1"):
+        _emballer(p, clock, bac)
+    _verdict(p, OK)                                              # 458001
+    _verdict(p, ERREUR, "il manque le grinder")                  # 458002
+    _verdict(p, OK)                                              # 458003, OK but no sack for it
+    assert p._compteur()["transporteurs"]["Colissimo"]["controle"] == 1
+    site["458001"] = "Ajouter 4 g WHITE WIDOW V3."               # Jay, after the packing and her OK
+    p.relire_notes()
+    e = p.etat()
+    assert e["garder"] == [
+        {"transporteur": "Colissimo", "colis": [
+            {"e1": "458001", "e4": "A2", "e2": "Colissimo", "client": "Ana Lopes",
+             "raisons": ["Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3"]},
+            {"e1": "458002", "e4": "A11", "e2": "Colissimo", "client": "Marc",
+             "raisons": ["Erreur de Catherine : ce n'est pas la commande 458002 : il manque le grinder"]}]},
+        {"transporteur": "GLS", "colis": [
+            {"e1": "458004", "e4": "C1", "e2": "GLS", "client": "", "raisons": ["pas encore contrôlé par Catherine"]}]},
+        {"transporteur": "?", "colis": [
+            {"e1": "458003", "e4": "B5", "e2": "?", "client": "", "raisons": ["transporteur inconnu"]}]}]
+    c = e["compteur"]
+    assert c["transporteurs"]["Colissimo"] == {"fait": 2, "total": 2, "controle": 0}   # Jay's change holds 458001
+    assert c["controle"] == 0
+    # the packer redoes 458002: back in her queue, held for that now
+    p.corriger("458002"); p.pedale(JPEG); p.valider()
+    raisons = {x["e1"]: x["raisons"] for s in p.etat()["garder"] for x in s["colis"]}
+    assert raisons["458002"] == ["pas encore contrôlé par Catherine"]
+    # the next morning yesterday's paste is read again into the new day: those parcels left yesterday
+    clock.t += DAY
+    p2 = Poste(p.conn, tmp_path / "photos", source=lambda: commandes, now=clock)
+    p2.charger()
+    assert p2.etat()["garder"] == []
+
+
+def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatch):
+    """M24 (8 Oct, « 82 / 94 », never answered): the day's orders not validated, by sack, with how far each
+    got, so "which ones were not counted" is read on screen. Exactly the counter's total minus its done."""
+    p, clock, sheet, *_ = setup
+    sheet["orders"] = sheet["orders"] + [order("453616", "A13", [("SEED WEED", "1 g")]),
+                                         order("453617", "A9", [("SEED WEED", "1 g")], e2="Colissimo"),
+                                         order("453618", "A15", [("SEED WEED", "1 g")]),
+                                         order("453619", "A16", [("SEED WEED", "1 g")], e2="Point retrait")]
+    clock.t += 11
+    p.charger()
+    p.scan("A12"); p.coche(0); p.pedale(JPEG); p.valider()       # 453614: counted, not listed
+    p.scan("A15"); p.ne_part_pas("Autre")                        # 453618: set aside, out of the count
+    p.scan("A13"); p.coche(0); p.pedale(JPEG); p.quitter()       # 453616: photo taken, never validated
+    p.scan("A11"); p.coche(1)                                    # 453615: open, one of two ticked
+    v = p.pas_valides()
+    assert v == {"total": 4, "transporteurs": [
+        {"transporteur": "Colissimo", "colis": [
+            {"e1": "453617", "e4": "A9", "e2": "Colissimo", "client": "", "etape": "pas commencé"}]},
+        {"transporteur": "GLS", "colis": [
+            {"e1": "453615", "e4": "A11", "e2": "GLS", "client": "", "etape": "ouvert sur le poste"},
+            {"e1": "453616", "e4": "A13", "e2": "GLS", "client": "", "etape": "photo prise, pas validée"}]},
+        {"transporteur": "?", "colis": [
+            {"e1": "453619", "e4": "A16", "e2": "Point retrait", "client": "", "etape": "pas commencé"}]}]}
+    c = p._compteur()
+    assert v["total"] == c["total"] - c["fait"]
+    p.quitter()
+    assert p.pas_valides()["transporteurs"][1]["colis"][0]["etape"] == "commencé : 1 / 2 coché(s)"
+
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    monkeypatch.setattr(api, "poste", p)
+    with TestClient(api.app) as client:
+        assert client.get("/poste/pas-valides").json() == p.pas_valides()

@@ -129,6 +129,22 @@ def _libelle(nom: str, var: str, cadeau: bool) -> str:
     return ("🎁 " if cadeau else "") + f"{nom} {var}".strip()
 
 
+def _cle_bac(e4: str) -> tuple:
+    """A bin as the shelves read: by letter, then by number (A2 before A11)."""
+    m = re.fullmatch(r"([A-Za-z]*)(\d*)(.*)", e4 or "")
+    return m[1].upper(), int(m[2]) if m[2] else -1, m[3]
+
+
+def _par_sac(colis: list[dict]) -> list[dict]:
+    """[{transporteur, colis}], one per sack: the bench's three carriers in the footer's order, then
+    « ? » for any other title (it has no sack), each by bin. Empty sacks are left out."""
+    sacs = defaultdict(list)
+    for c in colis:
+        sacs[c["e2"] if c["e2"] in TRANSPORTEURS else "?"].append(c)
+    return [{"transporteur": t, "colis": sorted(sacs[t], key=lambda c: (_cle_bac(c["e4"]), c["e1"]))}
+            for t in TRANSPORTEURS + ["?"] if sacs[t]]
+
+
 def _nom_ligne(l) -> str:
     """A line [name, weight, gift, sav] as Catherine and the journal read it."""
     return _libelle(*l[:3]) + (" (ajouté par Jay)" if l[3:4] == ["ajout"] else "")
@@ -1361,28 +1377,80 @@ class Poste:
                     bandes.append({"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "sav": lignes,
                                    # bin and order are on the line already (Lukas, 2026-10-08)
                                    "e9": "Jay a modifié la commande après l'emballage : " + " ; ".join(lignes)})
+            garder = self._a_garder()
             return {"mode": self.mode if row is not None else "scan",
                     "bandes": bandes,
                     "flash": {"texte": self.flash[0], "ms": int(reste * 1000), "info": self.flash[2]} if reste > 0 else None,
-                    "commande": commande, "compteur": self._compteur(),
+                    "commande": commande, "compteur": self._compteur(garder), "garder": garder,
                     "bascule": self.bascule if self.mode == "ouverte" and row is not None else None,
                     "chargement": dict(self.chargement),
                     "journal": self.journal.statut() if self.journal else None}
 
-    def _compteur(self) -> dict:
-        par = {t: {"fait": 0, "total": 0} for t in TRANSPORTEURS}
-        fait = total = 0
-        for r in self.conn.execute("SELECT e2, e7, e10, e10_jour FROM poste_commandes WHERE lot=?",
+    def _compteur(self, garder: list[dict] | None = None) -> dict:
+        """Packed against the day's orders, per sack. « controle »: packed and checked OK by Catherine,
+        nothing holding it since (_a_garder): « Colissimo 19/19 » could hold parcels she had not seen yet
+        or had sent back (KX4, 2026-10-12), the sack is ready when both numbers agree."""
+        tenus = {c["e1"] for s in (self._a_garder() if garder is None else garder) for c in s["colis"]}
+        par = {t: {"fait": 0, "total": 0, "controle": 0} for t in TRANSPORTEURS}
+        fait = total = controle = 0
+        for r in self.conn.execute("SELECT e1, e2, e7, e8, e10, e10_jour FROM poste_commandes WHERE lot=?",
                                    (self._lot(),)):
             if r["e10"] and r["e10_jour"] == self._jour() and not r["e7"]:
                 continue               # leaves today's count, as the mockup does
             done = r["e7"] is not None
-            t = par.setdefault(r["e2"], {"fait": 0, "total": 0})
+            ok = done and r["e8"] == OK and r["e1"] not in tenus
+            t = par.setdefault(r["e2"], {"fait": 0, "total": 0, "controle": 0})
             t["total"] += 1
             t["fait"] += done
+            t["controle"] += ok
             total += 1
             fait += done
-        return {"fait": fait, "total": total, "transporteurs": par}
+            controle += ok
+        return {"fait": fait, "total": total, "controle": controle, "transporteurs": par}
+
+    def _a_garder(self) -> list[dict]:
+        """« À garder » (KX4, 2026-10-12: 458757 left in the Colissimo sack before Catherine's verdict):
+        the parcels packed today that stay out of the carrier's sack at pickup, by sack (_par_sac). The
+        red bands' two sources (what Catherine sent back, what Jay changed after the packing), what she
+        has not answered yet, and a parcel whose carrier is unknown (« ? », no sack to put it in). Each
+        says why: {e1, e4, e2, client, raisons}."""
+        jour, colis = self._jour(), []
+        # packed or packed again TODAY: yesterday's paste read this morning puts yesterday's shipped
+        # parcels in today's lot too (relire_notes), and they are long gone
+        for r in self.conn.execute(
+                "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL"
+                " AND (substr(e7, 1, 10)=? OR substr(file_t, 1, 10)=?)", (self._lot(), jour, jour)):
+            raisons = (["Erreur de Catherine : " + (r["e9"] or "(pas de note)")] if r["e8"] == ERREUR
+                       else ["pas encore contrôlé par Catherine"] if r["e8"] is None else [])
+            jay = self._jay_emballe(r)
+            if jay:
+                raisons.append(jay)
+            if r["e2"] not in TRANSPORTEURS:
+                raisons.append("transporteur inconnu" + (f" ({r['e2']})" if r["e2"] != "?" else ""))
+            if raisons:
+                colis.append({"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
+                              "raisons": raisons})
+        return _par_sac(colis)
+
+    def pas_valides(self) -> dict:
+        """The day's orders never validated on the bench (e7 NULL), by sack, each with its bin and how far
+        it got: the counter's gap by name (Michal, 2026-10-08: "the list of orders that were not counted",
+        82 / 94). Exactly its total minus its done: an order set aside today is out of both. Wider than
+        today's photos: an order never scanned is here too."""
+        with self.lock:
+            colis = []
+            for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NULL", (self._lot(),)):
+                if r["e10"] and r["e10_jour"] == self._jour():
+                    continue
+                coches = json.loads(r["coches"])
+                n = sum(map(bool, coches))
+                etape = ("ouvert sur le poste" if r["e1"] == self.cur
+                         else "photo prise, pas validée" if self._photo(r["e1"]) is not None
+                         else f"commencé : {n} / {len(coches)} coché(s)" if n or json.loads(r["sav_coches"] or "{}")
+                         else "pas commencé")
+                colis.append({"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
+                              "etape": etape})
+            return {"total": len(colis), "transporteurs": _par_sac(colis)}
 
     # -- plumbing ---------------------------------------------------------------------
 
