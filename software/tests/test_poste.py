@@ -1203,6 +1203,26 @@ def test_the_click_pastes_jays_note_as_the_shop_has_it_now(tmp_path, monkeypatch
     assert journal[-1].endswith(";non vérifié;fichier écrit")
 
 
+def test_a_dropped_sheet_echo_is_on_the_page_and_on_its_orders_journal_line(tmp_path, monkeypatch):
+    """The guard's drop (button._doublons) is never silent: the page says it, and journal.csv keeps it
+    on that order's line only, past the 300 characters the click's own result is cut to."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    dit = ("commande 453615 (A11) : la feuille donnait aussi « A11.nt QUEEN CALI HAZE - 2 grammes » imprimée "
+           "« AMNESIA HAZE » pour « Ajouter 2 g QUEEN CALI HAZE » : doublon retiré, les lignes de Jay s'impriment "
+           "depuis la base produit.")
+    faux = button.run
+    monkeypatch.setattr(button, "run", lambda *a: {**faux(*a), "warnings": [dit], "par_commande": {"453615": [dit]}})
+    with TestClient(api.app) as c:
+        ok = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
+    assert ok["ok"] is True and dit in ok["avertissements"]
+    journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert journal[1].split(";")[2] == "453614" and journal[1].endswith(";fichier écrit")
+    assert journal[2].split(";")[2] == "453615" and journal[2].endswith(f";fichier écrit | {dit}")
+
+
 def test_an_order_number_the_shop_does_not_know_is_refused(tmp_path, monkeypatch):
     """A number typed too high would show every order as checked: the shop must know it. A shop
     that does not answer keeps Jay's number all the same."""
@@ -1273,6 +1293,78 @@ def test_the_benchs_list_follows_jays_note_in_the_export():
     assert c["attendu"] == 2 and c["note"].startswith("Ajouter 10 g WHITE WIDOW V3")
     assert c["client"] == "Marie Curie"   # the name on the parcel: shipping before billing
     assert d["e1"] == "453616" and d["client"] == "Jean Dupont"   # no shipping name: the billing one
+
+
+def test_the_benchs_list_has_one_bag_for_jays_line_when_the_sheet_echoes_it():
+    """Feedback 9-12 Oct, bug 2: the sheet's own row for "Ajouter N g X" (gift batch and name) was a
+    phantom bag on the tablet and on Catherine's checklist (458779: « AMNESIA HAZE 2 g : not included
+    in the order »). Real rows of the laptop's files: A13 (9 Oct 08:16), A06 (12 Oct 07:36), and
+    458787, a paste the team made by hand (bench reading 42305, bin A06 then, A07 here): the guard
+    runs on the bench too."""
+    T = button.TABS
+    head = button.pad(["Order Number", "Order Status", "Order Date", "Customer Note"], button.EXPORT_WIDTH)
+    head[24], head[button.ITEM], head[button.QTY] = "Shipping Method Title", "Item Name", "Quantity (- Refund)"
+    commandes = {"458679": ("A13", "Ajouter 4 g WHITE WIDOW V3 ; ajouter 2 g QUEEN CALI HAZE ; retirer 4 g "
+                                   "AMNESIA HAZE \u2014 remplacement de cadeau + geste co.", "AMNESIA HAZE - 4 grammes"),
+                 "458779": ("A06", "Ajouter 2 g GREEN BOMB.", "AMNESIA HAZE - 4 grammes"),
+                 "458787": ("A07", "Merci de bien enlever les branches svp\n Ajouter 2 g CALIFORNIA DREAM.",
+                            "AMNESIA HAZE - 8 grammes"),
+                 "458552": ("B21", "Ajouter 30 g SMALL BUD OG.",
+                            "SMALL BUD OG (2 grammes achetés = 1 gramme offert ; 30 g max)"),
+                 "458741": ("B23", "Ajouter 50 g SMALL BUD OG.",
+                            "SMALL BUD OG (2 grammes achetés = 1 gramme offert ; 30 g max)")}
+    paste = [head]
+    for e1, (_, note, cadeau) in commandes.items():
+        ligne = button.pad([e1, "processing", "", note], button.EXPORT_WIDTH)
+        ligne[24], ligne[button.ITEM], ligne[button.QTY] = "GLS Domicile", f"&#x1f381; - {cadeau}", "1"
+        paste.append(ligne)
+    feuille = Feuille({
+        T["paste"]: paste, T["first_bin"]: [], T["active_bins"]: [], T["boxes"]: [],
+        T["report"]: [["Emplacement"], ["", "", "sum"],
+                      ["A13", "BLUE SHERBET - 10 grammes", "1", "4390", "Fleur", "1", "CBD", "BLUE SHERBET", "10"],
+                      ["A13🎁", "AMNESIA HAZE - 4 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "4"],
+                      ["A13", "LIFTER USA - 10 grammes", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "10"],
+                      ["A06🎁", "GREEN BOMB - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2"],
+                      ["A06🎁", "AMNESIA HAZE - 4 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "4"],
+                      ["A06", "ZUSHI - 4 grammes", "1", "4476", "Fleur", "1", "CBD hydro", "ZUSHI", "4"],
+                      ["A07", "WeNeed | GOD FATHER OG - 4 grammes", "1", "4471", "AAAA+", "2", "CBD hydro",
+                       "WeNeed | GOD FATHER OG", "4"],
+                      ["A07🎁", "AMNESIA HAZE - 8 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "8"],
+                      ["A07", "FRUITY JACK - 10 grammes", "1", "4479", "Fleur", "1", "CBD hydro", "FRUITY JACK", "10"],
+                      ["A07", "GREEN BOMB - 20 grammes", "1", "4478", "Fleur", "1", "CBD", "GREEN BOMB", "20"],
+                      ["A07", "LIFTER USA - 20 grammes", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "20"],
+                      ["B21🎁", "SMALL BUD OG - 30 grammes grammes", "1", "4450", "Fleur", "2", "CBD Small",
+                       "SMALL BUD OG", "30"],
+                      ["B21", "WHITE RHINO - 50 grammes", "1", "4436", "Fleur", "1", "CBD", "WHITE RHINO", "50"],
+                      ["B23🎁", "SMALL BUD OG - 22 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "22"],
+                      ["B23", "ZUSHI - 10 grammes", "1", "4476", "Fleur", "1", "CBD hydro", "ZUSHI", "10"]],
+        T["kdo"]: [["A13", "QUEEN CALI HAZE - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2"],
+                   ["A13", "WHITE WIDOW V3 - 4 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "4"],
+                   ["A07", "CALIFORNIA DREAM - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2"],
+                   ["B23", "SMALL BUD OG - 50 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "50"]],
+        T["order_bins"]: [[e1, b] for e1, (b, _, _) in commandes.items()],
+        button.PRODUCT_DB_TAB: [["4399", "1", "Fleur", "CBD", "WHITE WIDOW V3", ""],
+                                ["4388", "1", "Fleur", "CBD hydro", "QUEEN CALI HAZE", ""],
+                                ["4478", "1", "Fleur", "CBD", "GREEN BOMB", ""],
+                                ["4485", "", "Fleur", "CBD hydro", "CALIFORNIA DREAM", ""],
+                                ["4450", "1", "Fleur", "CBD Small", "SMALL BUD OG", ""]],
+    })
+    got = {c["e1"]: (sorted(map(tuple, c["lignes"])), c["attendu"]) for c in commandes_de_la_feuille(feuille)}
+    # Jay's two bags, the gift he took back gone, never a bag named after the gift
+    assert got["458679"] == (sorted([("BLUE SHERBET", "10 g", False), ("LIFTER USA", "10 g", False),
+                                     ("WHITE WIDOW V3", "4 g", False), ("QUEEN CALI HAZE", "2 g", False)]), 4)
+    assert got["458779"] == (sorted([("AMNESIA HAZE", "4 g", True), ("ZUSHI", "4 g", False),
+                                     ("GREEN BOMB", "2 g", False)]), 3)
+    # the gift AMNESIA HAZE 8 g stays, its name on the echo did not take it with it
+    assert got["458787"] == (sorted([("WeNeed | GOD FATHER OG", "4 g", False), ("AMNESIA HAZE", "8 g", True),
+                                     ("FRUITY JACK", "10 g", False), ("GREEN BOMB", "20 g", False),
+                                     ("LIFTER USA", "20 g", False), ("CALIFORNIA DREAM", "2 g", False)]), 6)
+    # 458741 (9 Oct 11:35): the sheet's row had the right name, still one bag of 50 g, not two
+    assert got["458741"] == (sorted([("SMALL BUD OG", "22 g", True), ("ZUSHI", "10 g", False),
+                                     ("SMALL BUD OG", "50 g", False)]), 3)
+    # 458552: the gift and Jay's bag of the same product, as the bench validated them on 8 Oct
+    assert got["458552"] == (sorted([("SMALL BUD OG", "30 g", True), ("SMALL BUD OG", "30 g", False),
+                                     ("WHITE RHINO", "50 g", False)]), 3)
 
 
 def test_a_note_written_after_the_export_is_a_red_band_and_the_count_follows(tmp_path, monkeypatch):

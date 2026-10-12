@@ -1122,7 +1122,7 @@ def etiquettes(body: EtiquettesIn | None = None):
                 rows = button.journal_rows(f"{now:%Y-%m-%d %H:%M}", trace["export"],
                                            r["orders"] if r else trace["orders"],
                                            r["bins"] if r else {}, r["labels"] if r else [],
-                                           trace["site"], result)
+                                           trace["site"], result, r.get("par_commande") if r else None)
                 # noted with the others but without labels: the journal says so once the page is closed
                 rows = [x[:6] + ["pas de bac dans la feuille : préparée à la main"] if ok and x[2] and not x[3]
                         else x for x in rows]

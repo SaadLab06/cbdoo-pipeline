@@ -307,6 +307,7 @@ def test_what_the_page_proposes_is_read_off_every_way_a_product_is_written():
                                 ("3X FILTRÉ CBN - 4 grammes", "3X FILTRÉ CBN", "4"),        # a name starting with a digit
                                 ("4 grammes de WENEED - TOAD VENOM", "WENEED - TOAD VENOM", "4"),   # a box's bag
                                 ("2g BIG BUDDHA CHEESE", "BIG BUDDHA CHEESE", "2"),          # a gift note
+                                ("SMALL BUD OG - 30 grammes grammes", "SMALL BUD OG", "30"),  # the variable gift's
                                 ("GRINDER CBDOO 420", "", "")]:                               # nothing to read: nothing guessed
         lab = ["A11"] + vide(produit)[:9]
         assert (lb._propose(lab, "nom produit"), lb._propose(lab, "poids")) == (nom, poids), produit
@@ -898,3 +899,220 @@ def test_the_shops_note_goes_on_every_row_of_its_order():
     assert autres == ["458600", "458625"] and export[1][3] == "" and len(export[5]) == 2
     assert lb.order_notes(rows)["458625"] == "Ajouter 4 g White Widow V3."
     assert lb.with_live_notes(export, {"458611": ""})[0][4][3] == ""   # Jay emptied it: emptied here too
+
+
+# -- The sheet's echo of Jay's lines (feedback 2026-10-09 to 12, bug 2): since 9 Oct the team's sheet
+# also turns "Ajouter N g X" into a row, with the order's gift batch and name. The rows below are the
+# sheet's, rebuilt from the laptop's historique files; the old code printed those files exactly. --
+
+def _base(*rows):
+    return {lb.product_key(r[4]): list(r) for r in rows}
+
+
+def _clic(bac, commande, report, kdo, note, cadeaux, base):
+    """run() on the sheet as it was at the click, the export's note and gift lines included."""
+    T = lb.TABS
+    state = {T["active_bins"]: [[bac]], T["report"]: [HEADER] + report, T["kdo"]: kdo, T["boxes"]: [],
+             T["order_bins"]: [[commande, bac]], lb.PRODUCT_DB_TAB: base}
+    sheet = FakeSheet(state, state)
+    sheet.titles = list(lb.TABS.values()) + [lb.PRODUCT_DB_TAB]
+    export = [pad44(["Order Number", "Order Status", "Order Date", "Customer Note"]),
+              pad44([commande, "processing", "", note])]
+    for nom in cadeaux:   # the order's gift lines, as the shop exports them
+        ligne = pad44([commande, "processing", "", note])
+        ligne[lb.ITEM], ligne[lb.QTY] = nom, "1"
+        export.append(ligne)
+    return lb.run(sheet, export, bac, paste=False)
+
+
+ECHOS = [
+    # 2026-10-09 0816, A13 / 458679: two ".nt" rows printed AMNESIA HAZE, the removal still takes the gift
+    ("A13", "458679",
+     [["A13", "BLUE SHERBET - 10 grammes", "1", "4390", "Fleur", "1", "CBD", "BLUE SHERBET", "10"],
+      ["A13🎁", "AMNESIA HAZE - 4 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "4"],
+      ["A13", "LIFTER USA - 10 grammes", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "10"]],
+     [["A13", "QUEEN CALI HAZE - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2"],
+      ["A13", "WHITE WIDOW V3 - 4 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "4"]],
+     "Ajouter 4 g WHITE WIDOW V3 ; ajouter 2 g QUEEN CALI HAZE ; retirer 4 g AMNESIA HAZE \u2014 remplacement "
+     "de cadeau + geste co.",
+     ["&#x1f381; - AMNESIA HAZE - 4 grammes"],
+     [["4399", "1", "Fleur", "CBD", "WHITE WIDOW V3", ""], ["4388", "1", "Fleur", "CBD hydro", "QUEEN CALI HAZE", ""]],
+     [("A13", "BLUE SHERBET", "10", "4390"), ("A13", "WHITE WIDOW V3", "4", "4399"),
+      ("A13", "QUEEN CALI HAZE", "2", "4388"), ("A13", "LIFTER USA", "10", "4475")],
+     ["A13.nt WHITE WIDOW V3 - 4 grammes", "A13.nt QUEEN CALI HAZE - 2 grammes"]),
+    # 2026-10-09 1135, B23 / 458741: the ".nt" row had the right name, still two stickers for one bag
+    ("B23", "458741",
+     [["B23", "SNOW WHITE CBN - 4 grammes", "1", "4488", "Fleur", "2", "CBN-CBD", "SNOW WHITE CBN", "4"],
+      ["B23", "LIFTER USA - 10 grammes", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "10"],
+      ["B23", "ZUSHI - 10 grammes", "1", "4476", "Fleur", "1", "CBD hydro", "ZUSHI", "10"],
+      ["B23🎁", "SMALL BUD OG - 22 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "22"],
+      ["B23", "TRIM - 20 grammes", "1", "4075", "Fleur", "1", "TRIM", "TRIM", "20"]],
+     [["B23", "SMALL BUD OG - 50 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "50"]],
+     "Ajouter 50 g SMALL BUD OG.",
+     ["&#x1f381; - SMALL BUD OG (2 grammes achetés = 1 gramme offert ; 30 g max)"],
+     [["4450", "1", "Fleur", "CBD Small", "SMALL BUD OG", ""]],
+     [("B23", "SNOW WHITE CBN", "4", "4488"), ("B23", "LIFTER USA", "10", "4475"), ("B23", "ZUSHI", "10", "4476"),
+      ("B23🎁", "SMALL BUD OG", "22", "4450"), ("B23", "SMALL BUD OG", "50", "4450"), ("B23", "TRIM", "20", "4075")],
+     ["B23.nt SMALL BUD OG - 50 grammes"]),
+    # 2026-10-09 1334, B24 / 458736: one GOD FATHER OG 14 g, never COOKIE KUSH FROZEN 14 g (Michal's photo)
+    ("B24", "458736",
+     [["B24🎁", "COOKIE KUSH FROZEN - 4 grammes", "1", "4495", "Fleur", "1", "CBD hydro", "COOKIE KUSH FROZEN", "4"],
+      ["B24", "WeNeed | GOATZILLA - 10 grammes", "4", "4493", "AAAA+", "2", "CBD", "WeNeed | GOATZILLA", "10"],
+      ["B24", "WeNeed | LEGENDARY SKUNK - 50 grammes", "1", "4494", "AAAA+", "2", "CBD", "WeNeed | LEGENDARY SKUNK", "50"]],
+     [["B24", "WENEED | GOD FATHER OG - 14 grammes", "1", "4495", "Fleur", "1", "CBD hydro", "COOKIE KUSH FROZEN", "14"]],
+     "Échantillon 2 g BUBBA KUSH ; échantillon 2 g CALIFORNIA DREAM ; échantillon 2 g ZUSHI.\n"
+     "Échantillon 2 g LIFTER USA.\nAjouter 14 g WeNeed | GOD FATHER OG.",
+     ["&#x1f381; - COOKIE KUSH FROZEN (hydroponique) - 4 grammes"],
+     [["4475", "", "Fleur", "CBD hydro", "LIFTER USA", ""], ["4476", "1", "Fleur", "CBD hydro", "ZUSHI", ""],
+      ["4484", "", "Fleur", "CBD hydro", "BUBBA KUSH", ""], ["4485", "", "Fleur", "CBD hydro", "CALIFORNIA DREAM", ""],
+      ["4471", "", "AAAA+", "CBD hydro", "WENEED | GOD FATHER OG", ""]],
+     [("B24", "LIFTER USA", "2", "4475"), ("B24", "ZUSHI", "2", "4476"), ("B24", "BUBBA KUSH", "2", "4484"),
+      ("B24", "CALIFORNIA DREAM", "2", "4485"), ("B24🎁", "COOKIE KUSH FROZEN", "4", "4495"),
+      ("B24", "WENEED | GOD FATHER OG", "14", "4471"), ("B24", "WeNeed | GOATZILLA", "10", "4493"),
+      ("B24", "WeNeed | LEGENDARY SKUNK", "50", "4494")],
+     ["B24.nt WENEED | GOD FATHER OG - 14 grammes"]),
+    # 2026-10-12 0736, A06 / 458779: the echo came as a 🎁 row before the real gift, printed CADEAU
+    # AMNESIA HAZE 2 g, and Catherine's « AMNESIA HAZE 2 g : not included in the order »
+    ("A06", "458779",
+     [["A06🎁", "GREEN BOMB - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2"],
+      ["A06🎁", "AMNESIA HAZE - 4 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "4"],
+      ["A06", "WHITE WIDOW V3 - 1 gramme", "1", "4399", "Fleur", "1", "CBD", "WHITE WIDOW V3", "1"],
+      ["A06", "CALI SUNSET - 4 grammes", "1", "4377", "Fleur", "1", "CBD hydro", "CALI SUNSET", "4"],
+      ["A06", "BIG DADDY - 4 grammes", "1", "4451", "Fleur", "1", "CBD hydro", "BIG DADDY", "4"],
+      ["A06", "LIFTER USA - 1 gramme", "1", "4475", "Fleur", "2", "CBD hydro", "LIFTER USA", "1"],
+      ["A06", "ZUSHI - 4 grammes", "1", "4476", "Fleur", "1", "CBD hydro", "ZUSHI", "4"],
+      ["A06", "CALIFORNIA DREAM - 4 grammes", "1", "4485", "Fleur", "2", "CBD hydro", "CALIFORNIA DREAM", "4"],
+      ["A06", "WeNeed | TARMAC - 1 gramme", "1", "4472", "AAAA+", "2", "CBD hydro", "WeNeed | TARMAC", "1"],
+      ["A06", "SMALL BUD OG - 1 gramme", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "1"]],
+     [], "Ajouter 2 g GREEN BOMB.", ["&#x1f381; - AMNESIA HAZE - 4 grammes"],
+     [["4478", "1", "Fleur", "CBD", "GREEN BOMB", ""]],
+     [("A06🎁", "AMNESIA HAZE", "4", "4392"), ("A06", "WHITE WIDOW V3", "1", "4399"), ("A06", "GREEN BOMB", "2", "4478"),
+      ("A06", "CALI SUNSET", "4", "4377"), ("A06", "BIG DADDY", "4", "4451"), ("A06", "LIFTER USA", "1", "4475"),
+      ("A06", "ZUSHI", "4", "4476"), ("A06", "CALIFORNIA DREAM", "4", "4485"), ("A06", "WeNeed | TARMAC", "1", "4472"),
+      ("A06", "SMALL BUD OG", "1", "4450")],
+     ["A06🎁 GREEN BOMB - 2 grammes"]),
+]
+
+
+@pytest.mark.parametrize("bac,commande,report,kdo,note,cadeaux,base,attendu,retires", ECHOS, ids=[e[0] for e in ECHOS])
+def test_the_sheets_echo_of_jays_line_is_one_sticker_the_stations(bac, commande, report, kdo, note, cadeaux, base,
+                                                                  attendu, retires):
+    r = _clic(bac, commande, report, kdo, note, cadeaux, base)
+    assert [(l[0], l[7], l[8], l[3]) for l in r["labels"]] == attendu
+    # said on the page and kept for the order's journal line: the order, its bin, the row dropped
+    assert len(r["warnings"]) == len(retires) and r["par_commande"] == {commande: r["warnings"]}
+    for dit, row in zip(sorted(r["warnings"]), sorted(retires)):
+        assert dit.startswith(f"commande {commande} ({bac}) : la feuille donnait aussi « {row} »"), dit
+
+
+def test_the_dropped_echo_is_said_in_full():
+    bac, commande, report, kdo, note, cadeaux, base, _, _ = ECHOS[3]
+    assert _clic(bac, commande, report, kdo, note, cadeaux, base)["warnings"] == [
+        "commande 458779 (A06) : la feuille donnait aussi « A06🎁 GREEN BOMB - 2 grammes » imprimée « AMNESIA HAZE » "
+        "pour « Ajouter 2 g GREEN BOMB » : doublon retiré, les lignes de Jay s'impriment depuis la base produit."]
+
+
+def test_a_removal_never_uses_up_the_sheets_echo():
+    """The echo is dropped BEFORE the note is applied: listed before or after the real gift, the gift is
+    what « retirer » takes (12/10 A06 had the echo first)."""
+    paye = _bag("A13", "BLUE SHERBET", "10")
+    echo = ["A13🎁", "WHITE WIDOW V3 - 4 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "4", ""]
+    cadeau = ["A13🎁", "AMNESIA HAZE - 4 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "4", ""]
+    note = {"1": "Ajouter 4 g WHITE WIDOW V3 ; retirer 4 g AMNESIA HAZE"}
+    for labels in ([paye, echo, cadeau], [paye, cadeau, echo]):
+        for cadeaux in ({"1": [("AMNESIA HAZE", 1)]}, None):
+            out, warnings = lb.apply_sav(labels, note, {"1": "A13"}, lambda: BASE, cadeaux)
+            assert [(l[0], l[7], l[3]) for l in out] == [("A13", "BLUE SHERBET", "4400"), ("A13", "WHITE WIDOW V3", "4471")]
+            assert len(warnings) == 1 and "imprimée « AMNESIA HAZE »" in warnings[0]
+
+
+def test_a_gift_of_the_same_product_as_jays_line_stays_a_bag():
+    """458552 (8 Oct, B21): the gift SMALL BUD OG 30 g plus "Ajouter 30 g SMALL BUD OG" is two bags,
+    the bench validated both. A lone gift row printing its own name is never dropped; an echo beside
+    it (".nt", or a second 🎁 row) is."""
+    base = lambda: _base(["4450", "1", "Fleur", "CBD Small", "SMALL BUD OG", ""])   # noqa: E731
+    cadeau = ["B21🎁", "SMALL BUD OG - 30 grammes grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "30", ""]
+    echo_nt = ["B21.nt", "SMALL BUD OG - 30 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "30", ""]
+    echo_kdo = ["B21🎁", "SMALL BUD OG - 30 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "30", ""]
+    paye = _bag("B21", "WHITE RHINO", "50", batch="4436")
+    variable = {"458552": [("SMALL BUD OG", 1)]}   # "🎁 - SMALL BUD OG (2 grammes achetés = ...)": no grams
+    note, bins = {"458552": "Ajouter 30 g SMALL BUD OG."}, {"458552": "B21"}
+    for labels, retires in (([paye, cadeau], 0), ([paye, cadeau, echo_nt], 1), ([paye, echo_kdo, cadeau], 1)):
+        for cadeaux in (variable, None):
+            out, warnings = lb.apply_sav(labels, note, bins, base, cadeaux)
+            assert [(l[0], l[7], l[8]) for l in out] == [
+                ("B21", "WHITE RHINO", "50"), ("B21🎁", "SMALL BUD OG", "30"), ("B21", "SMALL BUD OG", "30")]
+            assert len(warnings) == retires
+    # 458741 as the 12/10 sheet would give it: the echo is a 🎁 row with the gift's own name, other grams
+    cadeau22 = ["B23🎁", "SMALL BUD OG - 22 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "22", ""]
+    echo50 = ["B23🎁", "SMALL BUD OG - 50 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "50", ""]
+    out, warnings = lb.apply_sav([cadeau22, echo50], {"458741": "Ajouter 50 g SMALL BUD OG."}, {"458741": "B23"},
+                                 base, {"458741": [("SMALL BUD OG", 1)]})
+    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23", "50")] and len(warnings) == 1
+    # two gift lines of the product in the export: two real gift rows, both stay
+    cadeau4 = ["B21🎁", "SMALL BUD OG - 4 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "4", ""]
+    out, warnings = lb.apply_sav([cadeau, cadeau4], {"458552": "Ajouter 4 g SMALL BUD OG."}, bins, base,
+                                 {"458552": [("SMALL BUD OG", 1), ("SMALL BUD OG", 1)]})
+    assert sorted((l[0], l[8]) for l in out) == [("B21", "4"), ("B21🎁", "30"), ("B21🎁", "4")] and warnings == []
+    # the team's own "KDO1:" gift ("2g X") is the sheet's, never taken for an echo
+    kdo1 = ["B21.nt", "30g Small Bud OG", "1", "4450", "Fleur", "", "", "SMALL BUD OG", "30", ""]
+    out, warnings = lb.apply_sav([kdo1], note, bins, base, variable)
+    assert [(l[0], l[8]) for l in out] == [("B21.nt", "30"), ("B21", "30")] and warnings == []
+
+
+def test_the_exports_gift_lines_name_their_product():
+    export = [pad44(["Order Number"])]
+    for o, nom, q in [("1", "&#x1f381; - SMALL BUD OG (2 grammes achetés = 1 gramme offert ; 30 g max)", "1"),
+                      ("1", "🎁 - COOKIE KUSH FROZEN (hydroponique) - 1 gramme", "1"),
+                      ("1", "LE ROYAL - 2 grammes", "3"),                      # a paid line: no gift
+                      ("2", "&#x1f381; - GORILLA GLUE - 4 grammes", "0"),     # refunded: no gift sent
+                      ("3", "WeNeed | TARMAC - 1 gramme", "1")]:
+        r = pad44([o])
+        r[lb.ITEM], r[lb.QTY] = nom, q
+        export.append(r)
+    assert lb.gift_lines(export) == {"1": [("SMALL BUD OG", 1), ("COOKIE KUSH FROZEN", 1)],
+                                     "2": [("GORILLA GLUE", 0)], "3": []}
+
+
+def test_a_row_printing_another_product_than_its_title_never_prints_silently():
+    """The 4 rows of 1,999 (25/09 to 12/10) whose printed name was not their own title were all the
+    sheet's echo. One left over (no note explains it) prints as its title says, from the base; a
+    product the base does not know keeps the title's name and its batch and category are asked."""
+    qch = ["4388", "1", "Fleur", "CBD hydro", "QUEEN CALI HAZE", ""]
+    faux = ["A13.nt", "QUEEN CALI HAZE - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2", ""]
+    journal = {}
+    out, warnings = lb.apply_sav([faux], {}, {"458679": "A13"}, lambda: _base(qch), par_commande=journal)
+    assert [(l[0], l[3], l[4], l[6], l[7], l[8]) for l in out] == [
+        ("A13.nt", "4388", "Fleur", "CBD hydro", "QUEEN CALI HAZE", "2")]
+    assert warnings == ["A13.nt « QUEEN CALI HAZE - 2 grammes » imprimait « AMNESIA HAZE » : étiquette faite au nom "
+                        "de « QUEEN CALI HAZE » (batch 4388) depuis la base produit, vérifiez ce sachet."]
+    assert journal == {"458679": warnings}
+    # not in the base: the title's name; the batch and the category asked on the page
+    out, warnings = lb.apply_sav([faux], {}, {"458679": "A13"}, lambda: {})
+    assert (out[0][3], out[0][7]) == ("", "QUEEN CALI HAZE") and "produit absent de la base produit" in warnings[0]
+    assert [(d["produit"], d["champs"]) for d in lb.completer(out)[0]] == [
+        ("QUEEN CALI HAZE - 2 grammes", ["batch", "catégorie"])]
+    out, warnings = lb.apply_sav([faux], {}, {}, lambda: (_ for _ in ()).throw(lb.LabelError("onglet absent")))
+    assert out[0][7] == "QUEEN CALI HAZE" and "base produit illisible (onglet absent)" in warnings[0]
+    # the same bag already added from a note in that bin: an echo after all, never a second bag
+    ajout = ["A13", "QUEEN CALI HAZE - 2 grammes", "1", "4388", "Fleur", "1", "CBD hydro", "QUEEN CALI HAZE", "2", ""]
+    out, dits = lb._noms_sains([faux], lambda: ({}, ""), [ajout])
+    assert out == [] and "pas d'étiquette en double" in dits[0][1]
+    # every other way a row names its bag, and a name the base left out: untouched, the base never read
+    lus = []
+    sains = [["A11.nt", "2g White Widow V3", "1", "4399", "Fleur", "", "", "WHITE WIDOW V3", "2", ""],
+             ["A11.nt", "2g Gorilla", "1", "4400", "Fleur", "", "", "GORILLA GLUE", "2", ""],   # the team's short name
+             ["A12.BW", "4 grammes de WENEED - TOAD VENOM", "1", "4470", "Fleur", "", "AAAA+", "WENEED | TOAD VENOM", "4", ""],
+             ["A12.BP", "2 gramme de SUPREME 50%", "1", "2125", "Résine", "", "CBD", "SUPREME 50%", "2", ""],
+             ["B21🎁", "SMALL BUD OG - 30 grammes grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "30", ""],
+             ["A13", "WeNeed | TARMAC - 1 gramme", "1", "4472", "AAAA+", "2", "CBD hydro", "WENEED - TARMAC", "1", ""],
+             ["A14", "NOUVELLE FLEUR - 10 grammes", "1", "#N/A", "#N/A", "", "", "#N/A", "#N/A", ""],
+             ["A15", "GRINDER CBDOO 420", "1", "", "", "", "", "GRINDER CBDOO 420", "", ""]]
+    out, warnings = lb.apply_sav(sains, {}, {}, lambda: lus.append(1) or {})
+    assert warnings == [] and lus == [] and sorted(map(tuple, out)) == sorted(map(tuple, sains))
+
+
+def test_the_journal_says_what_was_dropped_on_its_orders_line_only():
+    rows = lb.journal_rows("2026-10-09 08:16", "orders.xlsx", {"458679", "458680"}, {"458679": "A13", "458680": "A14"},
+                           [], "OK", "fichier écrit", {"458679": ["commande 458679 (A13) : doublon retiré"]})
+    assert [r[6] for r in rows] == ["fichier écrit | commande 458679 (A13) : doublon retiré", "fichier écrit"]
