@@ -1240,7 +1240,8 @@ test('the parcels not validated: « ⚠ 2 pas validés » by the counter, the li
   const f = await ouvrirEnLigne(nav, Object.assign(etat(colis()), {oublies}));
   const {les, clic} = ecranDe(f);
   const puce = () => les('oublies-n')[0];
-  assert.ok(puce() && puce().tagName === 'BUTTON' && puce().parent.className === 'footer');
+  assert.ok(puce() && puce().tagName === 'BUTTON' && puce().parent.className === 'liens', 'under the day\'s count');
+  assert.ok(puce().className.split(' ').includes('rouge'));
   assert.ok(puce().textContent.includes('⚠ 2 pas validés'));
   assert.strictEqual(les('liste-oublies').length, 0, 'the list waits for a touch');
   clic(puce());
@@ -1370,6 +1371,158 @@ test('Catherine silent 10 min with parcels waiting: one slim line between parcel
   f.pousser(etat(null));
   await nav.avancer(100);
   assert.strictEqual(les('veille').length + les('alerte').length, 0, 'gone once her page asks again');
+  sain(nav);
+});
+
+// -- the dispatch hold and the counter's gap (2026-10-12, KX4 and M24) -----------------------
+const GARDER = [
+  {transporteur: 'Colissimo', colis: [{e1: '458757', e4: 'B34', e2: 'Colissimo', client: 'Paul Martin',
+                                       raisons: ['pas encore contrôlé par Catherine']}]},
+  {transporteur: '?', colis: [{e1: '458700', e4: 'A12', e2: '?', client: '', raisons: ['transporteur inconnu']}]}];
+const COMPTEUR = {fait: 20, total: 23, controle: 17, transporteurs: {Colissimo: {fait: 19, total: 19, controle: 18},
+  Chronopost: {fait: 1, total: 3, controle: 0}, GLS: {fait: 0, total: 1, controle: 0}}};
+
+test('the footer: each sack\'s packed over « contrôlés N », « À garder » red while a parcel must stay out', async () => {
+  const nav = navigateur();
+  const e = Object.assign(etat(null), {compteur: COMPTEUR, garder: GARDER});
+  const f = await ouvrirEnLigne(nav, e);
+  const {les} = ecranDe(f);
+  const cases = les('pied-c');
+  assert.strictEqual(cases.length, 4, 'the day, then one box per sack');
+  assert.ok(cases[0].textContent.includes("Aujourd'hui : 20 / 23 colis"));
+  assert.ok(cases[1].textContent.includes('Colissimo 19/19') && cases[1].textContent.includes('contrôlés 18'),
+    'a full sack with one parcel not checked shows it');
+  assert.ok(cases[2].textContent.includes('Chronopost 1/3') && cases[2].textContent.includes('contrôlés 0'));
+  const [garder, ...autres] = les('lien');
+  assert.ok(garder.textContent.includes('À garder : 2') && garder.className.split(' ').includes('rouge'));
+  assert.strictEqual(autres.length, 0, 'the gap has no count of its own: the day\'s count is its button');
+  assert.ok(!f.texte().includes('Pas validés'), 'one « pas validés » in the footer at most: the red one of the photos');
+  const jour = les('jour')[0];
+  assert.ok(jour.tagName === 'BUTTON' && jour.parent === cases[0] && jour.textContent.startsWith("Aujourd'hui : 20 / 23 colis"));
+  f.pousser(Object.assign({}, e, {garder: []}));
+  await nav.avancer(100);
+  assert.ok(les('lien')[0].textContent.includes('À garder : 0') && !les('lien')[0].className.includes('rouge'));
+  sain(nav);
+});
+
+test('« À garder » opens its list from the footer on any screen: by sack, bin · customer · order, then why', async () => {
+  const nav = navigateur();
+  const bandes = [{e1: '458620', e4: 'B31', client: 'Anthony LE GOFF', e9: 'Missing 1g WeNeed'}];
+  const vert = Object.assign(etat(colis({termine: true})), {mode: 'vert', garder: GARDER, bandes});
+  const f = await ouvrirEnLigne(nav, vert);
+  const {les, clic} = ecranDe(f);
+  assert.strictEqual(les('panneau').length, 0, 'closed until touched');
+  clic(les('lien')[0]);
+  await nav.avancer(100);
+  assert.ok(les('panneau')[0].className.includes('garder') && f.texte().includes('À garder hors du sac au passage du transporteur'));
+  assert.deepStrictEqual(les('sac').map((n) => n.textContent.trim()), ['Colissimo · 1', '? (transporteur inconnu) · 1']);
+  const lignes = les('col');
+  assert.ok(lignes[0].textContent.startsWith('B34 · Paul Martin · 458757') && lignes[0].textContent.includes('pas encore contrôlé par Catherine'));
+  assert.ok(lignes[1].textContent.startsWith('A12 · 458700') && lignes[1].textContent.includes('transporteur inconnu'));
+  clic(lignes[0]);                                 // a touch in the list keeps it, and does nothing
+  await nav.avancer(100);
+  assert.strictEqual(les('panneau').length, 1);
+  assert.strictEqual(f.appels.filter((a) => a.opts.method === 'POST').length, 0, 'reading only');
+  clic(les('ecran-vert')[0]);                      // beside it: it closes
+  await nav.avancer(100);
+  assert.strictEqual(les('panneau').length, 0);
+  clic(les('alertes')[0]);                         // Catherine's icon list open: « À garder » takes its place
+  await nav.avancer(100);
+  clic(les('lien')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('panneau').length, 1);
+  assert.strictEqual(les('liste-alertes').length, 0, 'one list open at a time');
+  clic(les('alertes')[0]);                         // the icon, the list open: only closes it
+  await nav.avancer(100);
+  assert.strictEqual(les('panneau').length + les('liste-alertes').length, 0);
+  clic(les('lien')[0]);
+  await nav.avancer(100);
+  f.pousser(Object.assign(etat(colis()), {garder: GARDER}));   // a scan opened a parcel: never under the list
+  await nav.avancer(100);
+  assert.strictEqual(les('panneau').length, 0);
+  f.pousser(Object.assign(etat(null), {garder: []}));
+  await nav.avancer(100);
+  clic(les('lien')[0]);
+  await nav.avancer(100);
+  assert.ok(les('panneau')[0].textContent.includes('Rien à garder : tous les colis emballés aujourd\'hui sont contrôlés'));
+  sain(nav);
+});
+
+test('the day\'s count asks the station for its gap when touched, says how far each order got, again when the count moves', async () => {
+  const nav = navigateur();
+  const compteur = {fait: 98, total: 101, controle: 98, transporteurs: {}};
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur}));
+  const {les, clic} = ecranDe(f);
+  assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 0, 'not in every push, not asked before a touch');
+  f.routes['/poste/pas-valides'] = () => ({status: 200, body: {total: 3, transporteurs: [
+    {transporteur: 'GLS', colis: [{e1: '458883', e4: 'B47', e2: 'GLS', client: '', etape: 'pas commencé'},
+                                  {e1: '458910', e4: 'C13', e2: 'GLS', client: 'Jean Petit', etape: 'photo prise, pas validée'}]},
+    {transporteur: '?', colis: [{e1: '458922', e4: 'C25', e2: 'Point retrait', client: '', etape: 'pas commencé'}]}]}});
+  clic(les('jour')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 1);
+  assert.ok(f.texte().includes('Pas comptés dans « Aujourd\'hui » : où en est chaque commande'));
+  assert.deepStrictEqual(les('sac').map((n) => n.textContent.trim()), ['GLS · 2', '? (transporteur inconnu) · 1']);
+  const lignes = les('col');
+  assert.ok(lignes[1].textContent.startsWith('C13 · Jean Petit · 458910') && lignes[1].textContent.includes('photo prise, pas validée'));
+  assert.ok(lignes[2].textContent.includes('pas commencé (Point retrait)'), 'an unknown carrier says its title');
+  f.pousser(Object.assign(etat(null), {compteur, journal: {attente: 2, erreur: null}}));   // the count unchanged
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 1, 'not asked again for nothing');
+  f.pousser(Object.assign(etat(null), {compteur: Object.assign({}, compteur, {fait: 99})}));   // C13 validated
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 2, 'the count moved: asked again');
+  f.routes['/poste/pas-valides'] = () => ({status: 500, body: {}});
+  clic(les('jour')[0]);                            // closes
+  await nav.avancer(100);
+  clic(les('jour')[0]);                            // opens again: asked again, and the station fails
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/pas-valides').length, 3);
+  assert.ok(les('panneau')[0].textContent.includes('Liste indisponible : réessayez'));
+  sain(nav);
+});
+
+test('one list open at a time: the red « pas validés », « À garder » and the day\'s gap close each other', async () => {
+  const nav = navigateur();
+  const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: 'Marie Curie', prise: '14:12'}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur: COMPTEUR, garder: GARDER, oublies}));
+  const {les, clic} = ecranDe(f);
+  f.routes['/poste/pas-valides'] = () => ({status: 200, body: {total: 0, transporteurs: []}});
+  const ouvertes = () => ({panneau: les('panneau').length, oublies: les('liste-oublies').length});
+  clic(les('oublies-n')[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 0, oublies: 1});
+  clic(les('lien')[0]);                            // « À garder » over the oublies list: it takes its place
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 1, oublies: 0}, 'the two open on the same spot: never both');
+  clic(les('oublies-n')[0]);                       // a touch beside the open list only closes it
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 0, oublies: 0});
+  clic(les('oublies-n')[0]);
+  await nav.avancer(100);
+  clic(les('jour')[0]);                            // the day's count: its gap takes the oublies list's place
+  await nav.avancer(100);
+  assert.deepStrictEqual(ouvertes(), {panneau: 1, oublies: 0});
+  assert.ok(f.texte().includes('Tous les colis du jour sont validés'));
+  sain(nav);
+});
+
+test('the footer at 1024 px: its counters leave the alert and « Fin de journée » their room', async () => {
+  // what the footer holds side by side: the day's box, three sacks, the alert, the end of the day's button
+  // (setup1/catherine). The red « pas validés » rides under the day's count, never a box of its own
+  const nav = navigateur();
+  const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: '', prise: '14:12'}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur: COMPTEUR, garder: GARDER, oublies,
+    chargement: {erreur: 'Le PC n\'a pas internet'}}));
+  const {les} = ecranDe(f);
+  const pied = les('footer')[0];
+  assert.deepStrictEqual(pied.enfants.map((n) => n.className),
+    ['pied-c', 'pied-c transp', 'pied-c transp', 'pied-c transp', 'alerte', 'btn petit fin']);
+  assert.ok(les('alerte')[0].textContent.includes('Feuille : Le PC'));
+  const css = fs.readFileSync(PAGE, 'utf8');
+  assert.ok(/\.footer \{[^}]*gap:20px/.test(css), 'gaps of 20 px, not 28');
+  assert.ok(/\.footer \.alerte \{[^}]*min-width:5em/.test(css), '« hors ligne » always whole');
+  assert.ok(/\.footer \.pied-c\.transp \{[^}]*min-width:0[^}]*font-size:18px/.test(css), 'a sack gives way before the alert');
   sain(nav);
 });
 

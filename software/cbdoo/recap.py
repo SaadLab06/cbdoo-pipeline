@@ -10,10 +10,13 @@ text file a day, so nothing is lost while the channel is being set up.
     En erreur / corrigés : 2 : 457730 (corrigé) : il manque l'huile ; 457744 (en erreur) : ...
     Pas contrôlés à 14h : 1 : 457751
     Pas expédiées : 1 : 457745 (Produit manquant)
+
+« 14h » is the setting controle_avant(): 14:00 until the real pickup time is set.
 """
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -29,20 +32,45 @@ TRANSPORTEURS = ["Colissimo", "Chronopost", "GLS"]   # the tablet's footer order
 
 def _ordre(t: str) -> tuple:
     return (TRANSPORTEURS.index(t) if t in TRANSPORTEURS else len(TRANSPORTEURS), t)
-CONTROLE_AVANT = "14:00:00"   # D col 32: every parcel checked before the carriers come
+# D col 32: every parcel checked before the carriers come. 14:00 was never the real pickup: packing ran
+# to 14:55 and Colissimo left at 15:12 on 9 Oct (KX4), so it is a setting, this the default
+CONTROLE_AVANT = "14:00"
 
 
-def texte(conn: sqlite3.Connection, jour: datetime) -> str:
-    """The recap of one day: the orders the sheet gave the station that day (its lot)."""
+def _hhmm(v) -> str | None:
+    """"14:40", "9:30", "14h40" -> "14:40", "09:30", "14:40"; anything else None."""
+    m = re.fullmatch(r"\s*(\d{1,2})[:hH](\d{2})\s*", v if isinstance(v, str) else "")
+    return f"{int(m[1]):02d}:{m[2]}" if m and int(m[1]) < 24 and int(m[2]) < 60 else None
+
+
+def controle_avant(config: dict, reglages: Path | None = None) -> str:
+    """The time « Pas contrôlés à … » checks against, "HH:MM": the default, then label_button\\config.json's
+    "recap_controle_avant", then {"controle_avant": "14:40"} in recap_reglages.json beside the database
+    (it wins, and an update keeps it, config.json it overwrites). A value that is no time is ignored."""
+    avant = _hhmm(config.get("recap_controle_avant")) or CONTROLE_AVANT
+    if reglages is not None:
+        try:
+            # -sig: PowerShell 5.1 saves the file with a BOM, which plain utf-8 refuses
+            avant = _hhmm(json.loads(reglages.read_text(encoding="utf-8-sig")).get("controle_avant")) or avant
+        except (OSError, ValueError, AttributeError):   # no file, not JSON, not an object
+            pass
+    return avant
+
+
+def texte(conn: sqlite3.Connection, jour: datetime, avant: str = CONTROLE_AVANT) -> str:
+    """The recap of one day: the orders the sheet gave the station that day (its lot). `avant` = the
+    pickup cutoff "HH:MM" (controle_avant)."""
     lot, j = jour.toordinal(), jour.strftime("%Y-%m-%d")
     rows = conn.execute("SELECT * FROM poste_commandes WHERE lot=? ORDER BY e1", (lot,)).fetchall()
     finis = [r for r in rows if r["e7"]]
     par = Counter(r["e2"] for r in finis)
     erreurs = [r for r in rows if r["e9"]]
-    limite = f"{j} {CONTROLE_AVANT}"
-    # checked before 14h: an answer given before then; a parcel sent back and redone after 14h
-    # counts as not checked in time, which is what the 14h rule is for
+    limite = f"{j} {avant}:00"
+    # checked before the cutoff: an answer given before then; a parcel sent back and redone after it
+    # counts as not checked in time, which is what the rule is for
     pas_vus = [r for r in finis if not r["e8_a"] or r["e8_a"] > limite]
+    h, mn = avant.split(":")
+    heure = f"{int(h)}h" + ("" if mn == "00" else mn)   # 14h, 14h40
     npp = [r for r in rows if r["e10"] and r["e10_jour"] == j and not r["e7"]]
 
     def liste(rs, f):
@@ -54,7 +82,7 @@ def texte(conn: sqlite3.Connection, jour: datetime) -> str:
         f"Colis terminés : {len(finis)}" + (" (" + ", ".join(f"{t} {par[t]}" for t in sorted(par, key=_ordre)) + ")"
                                             if par else ""),
         "En erreur / corrigés : " + liste(erreurs, lambda r: f"{r['e1']} ({etat.get(r['e8'], r['e8'])}) : {r['e9']}"),
-        "Pas contrôlés à 14h : " + liste(pas_vus, lambda r: r["e1"]),
+        f"Pas contrôlés à {heure} : " + liste(pas_vus, lambda r: r["e1"]),
         "Pas expédiées : " + liste(npp, lambda r: f"{r['e1']} ({r['e10']})"),
     ])
 
@@ -66,13 +94,15 @@ def poster(url: str, message: str, timeout: float = 15) -> None:
 
 
 class Recap:
-    """Sends each day's recap once. `memo` holds the last day sent, next to the database."""
+    """Sends each day's recap once. `memo` holds the last day sent, next to the database; `reglages`
+    the pickup cutoff (controle_avant), read at each send so a new time needs no restart."""
 
     def __init__(self, conn: sqlite3.Connection, lock: threading.RLock, config: Callable[[], dict],
                  memo: Path, dossier: Path, now: Callable[[], float] = time.time,
-                 envoyer: Callable[[str, str], None] = poster):
+                 envoyer: Callable[[str, str], None] = poster, reglages: Path | None = None):
         self.conn, self.lock, self.config = conn, lock, config
         self.memo, self.dossier, self.now, self.envoyer = memo, dossier, now, envoyer
+        self.reglages = reglages
 
     def a_faire(self) -> datetime | None:
         """Today, once it is 18h and today's recap is not sent yet."""
@@ -90,9 +120,10 @@ class Recap:
         jour = self.a_faire()
         if jour is None:
             return None
+        cfg = self.config()
         with self.lock:
-            message = texte(self.conn, jour)
-        url = (self.config().get("recap_slack") or "").strip()
+            message = texte(self.conn, jour, controle_avant(cfg, self.reglages))
+        url = (cfg.get("recap_slack") or "").strip()
         if url:
             self.envoyer(url, message)   # raises on a network error: retried at the next tour
             ou = "slack"

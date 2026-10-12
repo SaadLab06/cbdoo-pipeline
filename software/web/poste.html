@@ -147,11 +147,10 @@
   /* the same question on a parcel photographed and not validated (2026-10-12): three choices, their
      words longer, so they wrap */
   .bascule.trois .btn { height:180px; font-size:32px; line-height:1.15; padding:0 18px; white-space:normal; text-align:center; }
-  /* photographed, never validated (2026-10-12): Catherine never gets them. The footer says how many,
-     the list on a touch, over the screen like Catherine's; on the scan screen it is the page */
-  .oublies-n { flex:none; height:40px; padding:0 16px; border-radius:999px; border:2px solid #991b1b;
-               background:#dc2626; color:#fff; font-size:18px; font-weight:800; }
-  .liste-oublies { position:absolute; left:14px; bottom:60px; z-index:20; width:620px; max-height:560px; overflow:auto;
+  /* photographed, never validated (2026-10-12): Catherine never gets them. The footer says how many
+     (a red .lien under the day's count), the list on a touch, over the screen like Catherine's; on the
+     scan screen it is the page */
+  .liste-oublies { position:absolute; left:14px; bottom:70px; z-index:20; width:620px; max-height:560px; overflow:auto;
                    background:var(--white); border:3px solid #dc2626; border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
   .oublies-scan { flex:1; align-self:flex-start; max-height:100%; overflow:auto; border:3px solid #dc2626; border-radius:12px; }
   .liste-oublies .q, .oublies-scan .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
@@ -161,8 +160,29 @@
   .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
   .raisons .btn { width:auto; height:46px; font-size:20px; padding:0 14px; }
 
-  .footer { flex:none; height:52px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:28px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
-  .footer .alerte { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:15px; color:var(--rouge); }
+  .footer { flex:none; height:60px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:20px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
+  /* « hors ligne » always whole: on 12 Oct the words on screen were what helped */
+  .footer .alerte { margin-left:auto; min-width:5em; overflow:hidden; text-overflow:ellipsis; font-size:15px; color:var(--rouge); }
+  /* two lines a box (KX4): the day's count (a touch: who its gap is) over « À garder » and the parcels not
+     validated, each sack's packed over « contrôlés ». At 1024 px they leave the alert and « Fin de
+     journée » their room; ever short, a sack's box gives way, never the alert */
+  .footer .pied-c { display:flex; flex-direction:column; line-height:1.15; }
+  .footer .pied-c .s { font-size:15px; }
+  .footer .pied-c.transp { min-width:0; font-size:18px; }
+  .footer .pied-c.transp span { overflow:hidden; text-overflow:ellipsis; }
+  .footer .jour { padding:0; border:0; background:none; text-align:left; }
+  .footer .liens { display:flex; gap:8px; margin-top:3px; }
+  .footer .lien { height:26px; padding:0 10px; border-radius:8px; border:2px solid var(--gris-line); background:var(--white); color:var(--gris); font-size:15px; font-weight:700; }
+  .footer .lien.rouge { border-color:#991b1b; background:#dc2626; color:#fff; }
+  /* « À garder » / the day's gap: opened from the footer on any screen, over it, as the icon's list */
+  .panneau { position:absolute; left:14px; bottom:70px; z-index:20; width:680px; max-height:560px; overflow:auto;
+             background:var(--white); border:3px solid var(--gris-line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
+  .panneau.garder { border-color:#dc2626; }
+  .panneau .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
+  .panneau .sac { padding:6px 18px; font-size:20px; font-weight:900; background:var(--bg); border-bottom:1px solid var(--line); }
+  .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
+  .panneau .col .pb { font-size:18px; font-weight:600; color:var(--gris); white-space:normal; }
+  .panneau.garder .col .pb { color:var(--rouge); }
   /* « Fin de journée » / « Rouvrir la journée » (Michal, 2026-10-12): between two parcels only */
   .footer .fin { flex:none; }
   .footer .alerte + .fin { margin-left:0; }
@@ -217,6 +237,9 @@
   let enLigne = false;
   let imprime = null;   // the line whose sticker is printing (D5): one at a time, a second tap prints nothing
   let alertesOuvert = false, alertesDe = "";   // the icon's list is open, and on which screen
+  // the footer's list open ("garder", "pas-valides" = the day's gap, or null) and on which screen; the gap
+  // is asked of the station when opened (it is not in every push), again when the count moves
+  let panneau = null, panneauDe = "", pasValides = null, pasValidesDe = "";
   let oubliesOuvert = false, oubliesDe = "";   // the same for the « pas validés » list of the footer
   // « Fin de journée ? »: what the station named as not done yet, until « Oui » or « Non » (this screen's)
   let finQuestion = null;
@@ -247,8 +270,20 @@
     // the station named what is not done yet: ask; a bin scanned meanwhile and the question goes
     if (etat.fin_refus) finQuestion = etat.fin_refus;
     else if (etat.mode === "ouverte" || etat.mode === "correction") finQuestion = null;
+    if (panneau === "pas-valides" && compteDe() !== pasValidesDe) chargerPasValides();
     render();
     accorder();
+  }
+
+  const compteDe = () => (E ? E.compteur.fait + "/" + E.compteur.total : "");
+  async function chargerPasValides() {
+    pasValidesDe = compteDe();
+    try {
+      const r = await fetch("/poste/pas-valides");
+      if (!r.ok) throw new Error(r.statusText);
+      pasValides = await r.json();
+    } catch (ex) { pasValides = {erreur: true}; }
+    render();
   }
 
   // `ms`: a limit (the pedal's, 2026-10-07). A station that never answered held the press for good.
@@ -287,6 +322,7 @@
     if (opts.raison) b.dataset.raison = opts.raison;
     if (opts.compte) b.dataset.compte = opts.compte;
     if (opts.imprimer != null) b.dataset.imprimer = opts.imprimer;
+    if (opts.panneau) b.dataset.panneau = opts.panneau;
     return b;
   }
 
@@ -300,14 +336,22 @@
   function footer() {
     const f = el("div", "footer");
     if (E) {
-      const c = E.compteur, n = (E.oublies || []).length;
-      f.append(el("span", null, "Aujourd'hui : " + c.fait + " / " + c.total + " colis"));
-      // the counter's gap by name (2026-10-12: « 98 / 101 » and nobody knew which three)
-      if (n) f.append(bouton("oublies-n", "⚠ " + n + " pas validé" + (n > 1 ? "s" : ""), {id: "b-oublies"}));
-      f.append(el("span", null, TRANSPORTEURS.map(t => {
-                 const p = c.transporteurs[t] || {fait: 0, total: 0};
-                 return t + " " + p.fait + "/" + p.total;
-               }).join(" · ")));
+      const c = E.compteur, garder = (E.garder || []).reduce((n, s) => n + s.colis.length, 0);
+      const n = (E.oublies || []).length;
+      // the day's count, touched, names its gap (Michal, 8 Oct: "the list of orders that were not
+      // counted"); under it what stays out of the sacks at pickup (KX4), and the parcels photographed and
+      // never validated (2026-10-12: « 98 / 101 » and nobody knew which three), the footer's one « pas validés »
+      const jour = el("div", "pied-c"), liens = el("div", "liens");
+      liens.append(bouton("lien" + (garder ? " rouge" : ""), "À garder : " + garder, {panneau: "garder"}));
+      if (n) liens.append(bouton("lien rouge oublies-n", "⚠ " + n + " pas validé" + (n > 1 ? "s" : ""), {id: "b-oublies"}));
+      jour.append(bouton("jour", "Aujourd'hui : " + c.fait + " / " + c.total + " colis ›", {panneau: "pas-valides"}), liens);
+      f.append(jour);
+      // each sack: packed, then how many Catherine checked OK; the sack is ready when they agree (KX4)
+      TRANSPORTEURS.forEach(t => {
+        const p = c.transporteurs[t] || {fait: 0, total: 0, controle: 0}, d = el("div", "pied-c transp");
+        d.append(el("span", null, t + " " + p.fait + "/" + p.total), el("span", "s", "contrôlés " + (p.controle || 0)));
+        f.append(d);
+      });
     }
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const alerte = !enLigne ? "hors ligne"
@@ -553,6 +597,43 @@
     return [icone, liste];
   }
 
+  // the footer's two lists, by sack then bin (2026-10-12). « À garder »: the parcels packed today that stay
+  // out of the carrier's sack at pickup, and why (Catherine has not answered, sent it back, Jay changed it
+  // after the packing, no known carrier). The day's count: its gap, the day's orders never validated, how
+  // far each got (the parcels photographed and never validated among them, as the red « pas validés » says)
+  function panneauListe() {
+    if (!panneau || !E) return [];
+    const garder = panneau === "garder", d = el("div", "panneau" + (garder ? " garder" : ""));
+    d.dataset.liste = "1";
+    const sacs = garder ? E.garder || [] : pasValides && pasValides.transporteurs;
+    d.append(el("div", "q", garder ? "À garder hors du sac au passage du transporteur"
+                                   : "Pas comptés dans « Aujourd'hui » : où en est chaque commande"));
+    if (!sacs || !sacs.length) {
+      d.append(el("div", "col", garder ? "Rien à garder : tous les colis emballés aujourd'hui sont contrôlés"
+                              : !pasValides ? "Chargement…" : pasValides.erreur ? "Liste indisponible : réessayez"
+                              : "Tous les colis du jour sont validés"));
+      return [d];
+    }
+    sacs.forEach(s => {
+      d.append(el("div", "sac", (s.transporteur === "?" ? "? (transporteur inconnu)" : s.transporteur) + " · " + s.colis.length));
+      s.colis.forEach(x => {
+        // bin, customer, order, as the icon's list (Lukas, 2026-10-05); then why, or how far it got
+        const l = el("div", "col", [x.e4, x.client, x.e1].filter(Boolean).join(" · "));
+        l.append(el("div", "pb", garder ? x.raisons.join(" ; ")
+                                        : x.etape + (s.transporteur === "?" && x.e2 !== "?" ? " (" + x.e2 + ")" : "")));
+        d.append(l);
+      });
+    });
+    return [d];
+  }
+
+  function basculerPanneau(quoi) {
+    panneau = panneau === quoi ? null : quoi;
+    alertesOuvert = oubliesOuvert = false;   // one list open at a time
+    if (panneau === "pas-valides") { pasValides = null; chargerPasValides(); }
+    render();
+  }
+
   // Jay's changes made AFTER the export (the CRM writes them in the shop's note only, read at the scan
   // and every minute, 2026-10-08): his lines are on the list too, « ajouté par Jay » / « retiré par
   // Jay ». In correction the band of the packing says what changed since.
@@ -593,6 +674,8 @@
     // the icon's list closes on another screen or another order, and when nothing is left in it
     const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") : "";
     if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
+    // the footer's list too, on another screen or order: a scan never opens a parcel under it
+    if (ecranDe !== panneauDe) { panneauDe = ecranDe; panneau = null; }
     if (ecranDe !== oubliesDe || !E || !(E.oublies || []).length) { oubliesDe = ecranDe; oubliesOuvert = false; }
     // A push that changes nothing (Catherine's checklist, the 15 s backstop) is not redrawn: the list
     // under a finger that is scrolling is never swapped mid-swipe. E.flash is out of the key: its
@@ -600,7 +683,8 @@
     // Catherine's silence (footer()) is in the key as on or off only: its minutes never redraw the list.
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
-                               enLigne, raisons, raison, revoir, imprime, alertesOuvert, oubliesOuvert, finQuestion]);
+                               enLigne, raisons, raison, revoir, imprime, alertesOuvert, oubliesOuvert, finQuestion,
+                               panneau, panneau === "pas-valides" ? pasValides : null]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
@@ -646,23 +730,29 @@
     // count, « Passer au bac ? »); another order's starts at the top.
     // The icon's open list too, while it stays open (closed, it opens again at the top).
     const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
+    const avantP = $("#screen .panneau"), hautP = avantP ? avantP.scrollTop : 0;
     if (avant) haut = avant.scrollTop;
     // Catherine silent: a slim line between two parcels, under the top line so the icon never sits on
     // it; with one open it is in the footer (footer())
     if (E && E.catherine && !ouvert) nodes.splice(1, 0, el("div", "veille", veille(E.catherine)));
-    $("#screen").replaceChildren(...nodes.concat(alertes(), oubliesOuvert ? [oublies("liste-oublies")] : []));
+    $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe(), oubliesOuvert ? [oublies("liste-oublies")] : []));
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
     if (ordre !== listeDe) { listeDe = ordre; haut = 0; }
     if (apres) apres.scrollTop = haut;
     const apresA = $("#screen .liste-alertes");
     if (apresA) apresA.scrollTop = hautA;
+    const apresP = $("#screen .panneau");
+    if (apresP) apresP.scrollTop = hautP;
     zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette] : null);   // a new shot closes the old one
   }
 
   // -- the finger -------------------------------------------------------------------
   $("#screen").addEventListener("click", e => {
     const b = e.target.closest("button");
+    // « À garder » and the day's count open and close their list; a touch beside it only closes it, as the icon's
+    if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
+    if (panneau && !e.target.closest("[data-liste]")) { panneau = null; render(); return; }
     // the icon opens and closes its list; a touch beside the open list only closes it (the photo too)
     if (b && b.id === "b-alertes") { b.blur(); alertesOuvert = !alertesOuvert; oubliesOuvert = false; render(); return; }
     if (b && b.id === "b-oublies") { b.blur(); oubliesOuvert = !oubliesOuvert; alertesOuvert = false; render(); return; }
