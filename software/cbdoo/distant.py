@@ -17,8 +17,9 @@ proxied?", fails open the day the proxy stops setting the header it is sniffed b
 Her link:  https://<laptop>.<tailnet>.ts.net/controle?k=<key>
 She opens it once, the cookie is set, she bookmarks it and never thinks about it again.
 Her key opens her page and nothing else (verdict #10, 2026-10-13, pour_controle): /controle and its
-calls, /zoom.js, the bench photos and /ws. Before, it opened every route of the station, so whoever
-held her link could delete a packed parcel, book a carrier label or read Jay's key off /lien.
+calls, /zoom.js, the bench photos, /ws and /version. Before, it opened every route of the station,
+so whoever held her link could delete a packed parcel, book a carrier label or read Jay's key off
+/lien.
 
 Jay's link:  https://<laptop>.<tailnet>.ts.net/sav?k=<his key>   (2026-10-07)
 A second key, cle_sav.txt, that opens his SAV page and nothing else: he types the last order he
@@ -60,11 +61,13 @@ _PHOTO = re.compile(r"/photos/[A-Za-z0-9_-]*_\d+(?:_etiquette\d*)?(?:\.apercu)?\
 def pour_controle(chemin: str, genre: str = "http") -> bool:
     """What Catherine's key opens (verdict #10, 2026-10-13): what controle.html calls and nothing
     else. Her page, its five actions and /controle/etat, the photo viewer, the parcel and label
-    photos, and her socket. Whole paths of plain characters, so no « .. », %2e%2e, %2f or backslash
-    ever matches (the router sees the same decoded path the door checks)."""
+    photos, her socket, and /version, whose `build` reloads her open page after a new Setup
+    (read-only, no key in it). Whole paths of plain characters, so no « .. », %2e%2e, %2f or
+    backslash ever matches (the router sees the same decoded path the door checks)."""
     if genre == "websocket":
         return chemin == "/ws"
-    return chemin == "/zoom.js" or bool(_CONTROLE.fullmatch(chemin) or _PHOTO.fullmatch(chemin))
+    return (chemin in ("/zoom.js", "/version")
+            or bool(_CONTROLE.fullmatch(chemin) or _PHOTO.fullmatch(chemin)))
 
 
 def pour_sav(chemin: str) -> bool:

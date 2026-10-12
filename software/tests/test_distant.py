@@ -225,8 +225,9 @@ def _ouvre_ws(client, chemin) -> bool:
 
 def test_her_key_opens_what_her_page_calls(chez_elle):
     """controle.html: the page, /controle/etat every 5 s, her five actions, the photo viewer, the
-    parcel and label photos (light copy and original) and /ws, which refreshes her screen."""
-    for chemin in ("/controle", "/controle/etat", "/zoom.js", "/photos/453615_1.jpg",
+    parcel and label photos (light copy and original), /ws, which refreshes her screen, and /version
+    every 30 s, whose `build` reloads her open page after a new Setup (suivreVersion, 2026-10-12)."""
+    for chemin in ("/controle", "/controle/etat", "/zoom.js", "/version", "/photos/453615_1.jpg",
                    "/photos/453615_1.apercu.jpg", "/photos/453615_1_etiquette.jpg",
                    "/photos/453615_1_etiquette2.jpg", "/photos/453615_5_etiquette.apercu.jpg",
                    "/photos/TEST-1001_3.jpg"):
@@ -237,10 +238,25 @@ def test_her_key_opens_what_her_page_calls(chez_elle):
     assert _ouvre_ws(chez_elle, "/ws")
 
 
+def test_every_path_her_page_names_is_one_her_key_opens():
+    """controle.html read as it ships: each path it calls must pass her door, so the page and the
+    allowlist cannot drift apart. 2026-10-13: the page started polling /version and every test still
+    passed while the door answered it 403, so her page would never reload after a new Setup."""
+    import re
+    from cbdoo import api
+    from cbdoo.distant import pour_controle
+    page = (api.WEB / "controle.html").read_text(encoding="utf-8")
+    chemins = set(re.findall(r"""["'](/[A-Za-z][^"'\s]*)["']""", page))
+    assert {"/controle/etat", "/zoom.js", "/ws"} <= chemins, sorted(chemins)
+    for chemin in chemins:
+        nu = chemin.split("?")[0].rstrip("/")   # "/controle/choisir/" + i, "/controle/erreur?ouvrir=true"
+        assert pour_controle(nu, "websocket" if nu == "/ws" else "http"), chemin
+
+
 def test_her_key_opens_nothing_of_the_bench_the_labels_or_the_links(chez_elle):
     """Reproduced on the built exe (verdict #10): with her cookie on 8001, /lien gave Jay's key,
     POST /poste/supprimer deleted a packed parcel and its photos, /transporteur/imprimer booked."""
-    for chemin in ("/lien", "/version", "/devices", "/poste", "/poste/etat", "/poste/termines",
+    for chemin in ("/lien", "/devices", "/poste", "/poste/etat", "/poste/termines",
                    "/etiquettes", "/etiquettes/fichiers", "/etiquettes/apercu", "/etiquettes/export",
                    "/transporteur/etat", "/printer", "/events", "/camera", "/listing", "/sav", "/net",
                    "/check", "/view", "/photos", "/", "/docs", "/openapi.json", "/favicon.ico"):
@@ -261,7 +277,8 @@ def test_her_paths_never_climb_out(chez_elle):
                    "/controle//etat", "/Controle", "/controlex", "/zoom.js%2F..%2Flien",
                    "/photos/..%2F..%2Fcbdoo.db", "/photos/..%5Ccbdoo.db", "/photos/%2e%2e%2fcle_sav.txt",
                    "/photos/453615_1.jpg%2F..%2F..%2Flien", "/photos/453615_1.png",
-                   "/photos/9100.jpg", "/photos/a/453615_1.jpg"):
+                   "/photos/9100.jpg", "/photos/a/453615_1.jpg", "/version/", "/versionx",
+                   "/Version", "/version%2F..%2Flien", "/version/..%2Flien"):
         assert chez_elle.get(chemin).status_code == 403, chemin
     assert chez_elle.vus == []
 
@@ -272,6 +289,8 @@ def test_her_paths_never_climb_out(chez_elle):
         assert not pour_controle(chemin), repr(chemin)
     assert pour_controle("/ws", "websocket") and not pour_controle("/ws")
     assert not pour_controle("/controle", "websocket") and not pour_controle("/ws/../poste", "websocket")
+    assert pour_controle("/version") and not pour_controle("/version", "websocket")
+    assert not pour_controle("/version/../lien") and not pour_controle("/version\\..\\lien")
 
 
 def test_the_door_photos_are_the_bench_photos_the_station_serves():
@@ -311,7 +330,8 @@ def test_every_route_of_the_station_but_hers_is_shut_to_her_key(chez_elle):
     assert _ouverts(chez_elle, api.app.routes) == {
         ("GET", "/controle"), ("GET", "/controle/etat"), ("POST", "/controle/cocher"),
         ("POST", "/controle/erreur"), ("POST", "/controle/choisir/{i}"), ("POST", "/controle/note"),
-        ("POST", "/controle/repondre"), ("GET", "/zoom.js"), ("GET", "/photos/{name}"), ("WS", "/ws")}
+        ("POST", "/controle/repondre"), ("GET", "/zoom.js"), ("GET", "/photos/{name}"), ("WS", "/ws"),
+        ("GET", "/version")}
 
     chez_elle.cookies.clear()
     chez_elle.cookies.set("cbdoo_cle_sav", CLE_SAV)   # Jay's: his page, nothing else (unchanged)
@@ -358,6 +378,8 @@ def test_her_real_page_works_through_the_door_and_the_bench_does_not(tmp_path, m
             r = porte.get(lien)
             assert r.status_code == 200 and r.content.startswith(jpeg), lien
         assert porte.post("/controle/cocher").status_code != 403
+        # her page polls /version for `build` and reloads after a new Setup: a 403 here and it never would
+        assert porte.get("/version").status_code == 200
         with porte.websocket_connect("/ws") as sock:
             sock.send_text("ping")
             assert sock.receive_json() == {"topic": "pong"}
@@ -365,7 +387,7 @@ def test_her_real_page_works_through_the_door_and_the_bench_does_not(tmp_path, m
         e1 = e["colis"]["e1"]
         assert porte.post("/poste/supprimer", json={"e1": e1}).status_code == 403
         assert p.conn.execute("SELECT COUNT(*) FROM poste_commandes WHERE e1=?", (e1,)).fetchone()[0] == 1
-        for chemin in ("/lien", "/poste/etat", "/etiquettes/fichiers", "/version"):
+        for chemin in ("/lien", "/poste/etat", "/etiquettes/fichiers"):
             assert porte.get(chemin).status_code == 403, chemin
 
 
