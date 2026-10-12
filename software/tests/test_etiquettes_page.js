@@ -168,6 +168,32 @@ test('a bare 500 from an older station: what it answered is said, and still no v
   assert.strictEqual(await f.declencher(15000), 1, 'and it is asked again');
 });
 
+test('step 5 before the station has said whether it makes carrier labels: said, never an empty button; « off » then lands on the last step', async () => {
+  // verify2 pages-js#4: an empty disabled button and no word; then actif:false gave « Étape 0 / 4 » and
+  // « Étape suivante » went back to step 1
+  let transp = {status: 500, body: {detail: 'Internal Server Error'}};
+  const f = ouvrir(Object.assign({}, COMMUNES, {
+    '/etiquettes/export': () => ({status: 200, body: {ok: true, version: 'A', export: null, problems: ['aucun export'], sav: null}}),
+    '/transporteur/etat': () => transp,
+  }));
+  await vider();
+  f.lire('allerA(5)');   // the « 5 · Transporteur » chip
+  assert.strictEqual(f.lire('etape'), 5);
+  assert.strictEqual(f.el('tcreer').textContent, 'Créer et imprimer', 'the button says what it is');
+  assert.strictEqual(f.el('tcreer').disabled, true);
+  const t = f.el('terr').textContent;
+  assert.ok(t.includes("Le poste n'a pas encore répondu pour les étiquettes transporteur") && t.includes('Actualiser'), t);
+  assert.ok(t.includes('500'), 'what the station answered: ' + t);
+  // it answers: no carrier labels on this station, so step 5 does not exist; the last step, never step 1
+  transp = {status: 200, body: {ok: true, actif: false}};
+  await f.declencher(15000);
+  assert.strictEqual(f.lire('etapes().length'), 4);
+  assert.strictEqual(f.lire('etape'), 4);
+  assert.strictEqual(f.el('numero').textContent, 'Étape 4 / 4');
+  assert.strictEqual(f.el('suivant').textContent, 'Terminer ✓');
+  assert.strictEqual(f.el('terr').textContent.trim(), '', 'the waiting line goes');
+});
+
 test('a station that says B still gets the paste-by-hand steps, and one without carrier labels 4 steps', async () => {
   const f = ouvrir(Object.assign({}, COMMUNES, {
     '/etiquettes/export': () => ({status: 200, body: {ok: true, version: 'B'}}),

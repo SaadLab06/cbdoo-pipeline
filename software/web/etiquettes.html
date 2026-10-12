@@ -347,7 +347,7 @@
         Ne cliquez qu'une fois.</p></div>
       <p class="small muted" id="tinfo"></p>
       <div id="terr" class="msg" role="alert"></div>
-      <div class="actions"><button id="tcreer" class="btn big" type="button" disabled></button></div>
+      <div class="actions"><button id="tcreer" class="btn sec" type="button" disabled>Créer et imprimer</button></div>
       <div id="manque5" class="msg" role="alert"></div>
       <div id="tres" class="msg" role="status"></div>
       <table class="t" id="tliste"></table>
@@ -1027,7 +1027,7 @@
     $("pourquoi2").hidden = go.hidden;
     savMontrer();
   }
-  setInterval(() => { verrou(); barre(); dates(); savSuivre(); }, 15000);
+  setInterval(() => { verrou(); barre(); dates(); savSuivre(); if (offreDHier()) montrerOffre(); }, 15000);
   document.addEventListener("visibilitychange", () => { verrou(); barre(); auRetour(); });
   window.addEventListener("focus", auRetour);
 
@@ -1410,9 +1410,13 @@
     try {
       const r = await lire("/transporteur/etat");
       transpLu = true; clearTimeout(retry5);
-      if (transpActif !== !!r.actif) { transpActif = !!r.actif; barre(); aBoutons(); montrerOffre(); }
+      if (transpActif !== !!r.actif) {
+        transpActif = !!r.actif; barre(); aBoutons(); montrerOffre();
+        // step 5 was on screen while unknown and does not exist here: the last step, never back to step 1 (pages-js#4)
+        if (!transpActif && etape === 5) allerA(4);
+      }
       if (etape === 6) { bilan(); barre(); }   // the end screen follows what the station just said
-      if (!r.actif) return;
+      if (!r.actif) { vider("terr"); return; }
       const t = $("tliste");
       t.textContent = "";
       if (!r.ok) {
@@ -1488,7 +1492,13 @@
     } catch (e) {
       if (transpActif) { const [titre, lignes] = panne(e); panne5(titre, [lignes[0]]); }   // panne5 gives the one instruction
       // never answered yet: whether this station makes carrier labels is unknown, so ask again (one pending retry only)
-      else if (!transpLu) { clearTimeout(retry5); retry5 = setTimeout(transporteurs, 15000); }
+      else if (!transpLu) {
+        clearTimeout(retry5); retry5 = setTimeout(transporteurs, 15000);
+        // step 5 stays in the bar meanwhile: what it waits for, never an empty button and no word (verify2 pages-js#4)
+        $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
+        bloc($("terr"), "note", "Le poste n'a pas encore répondu pour les étiquettes transporteur",
+             [panne(e)[1][0], "Cette étape réessaie toute seule toutes les 15 secondes. Sinon : cliquez sur « ↻ Actualiser » en haut."]);
+      }
     }
   }
   async function creer(commandes, nouvelles) {
@@ -1731,9 +1741,14 @@
   $("aPlage").onsubmit = (ev) => {
     ev.preventDefault();
     if (!aNom || aOccupe) return;
-    const n = aEtiq.length, lu = (id) => parseInt(String($(id).value).replace(/\D/g, ""), 10);
-    let du = lu("aDu"), au = lu("aAu");
-    if (Number.isNaN(au)) au = du;   // « du n° 61 » alone: that one label
+    // a whole number per box, nothing else (verify2 pages-js#5: « 1-3 » read as n° 13, « 2,5 » as n° 25, each one
+    // more sticker); « 1-3 » or « 1 à 3 » typed in the first box alone is that run
+    const n = aEtiq.length, texte = (id) => String($(id).value).trim();
+    let a = texte("aDu"), b = texte("aAu");
+    const serie = !b && a.match(/^(\d+)\s*(?:-|à)\s*(\d+)$/);
+    if (serie) [a, b] = [serie[1], serie[2]];
+    if (!b) b = a;   // « du n° 61 » alone: that one label
+    let du = /^\d+$/.test(a) ? parseInt(a, 10) : NaN, au = /^\d+$/.test(b) ? parseInt(b, 10) : NaN;
     if (du > au) [du, au] = [au, du];
     if (!(du >= 1 && au <= n)) {
       bloc($("aRes"), "note", "Plage impossible", [`Tapez des n° de 1 à ${n}, par exemple du n° 1 au n° 3.`]);
@@ -2058,7 +2073,11 @@
     offre = t && !t.fini && !(meme && meme.termine) ? {t, local: meme} : null;
     montrerOffre();
   }
+  // a page left open overnight (verify2 pages-js#2): the round it offered was yesterday's. The station keeps only
+  // today's (_tournee_lire); the page drops its offer the same way, never offered nor resumed the next morning
+  function offreDHier() { return !!offre && !!offre.t.jour && offre.t.jour !== jourIso(); }
   function montrerOffre() {
+    if (offreDHier()) offre = null;
     const ou = $("reprise"), ul = $("repriseListe");
     ou.hidden = !offre || !!sauvee;   // a round already on this page (prepared or resumed): nothing to offer
     ul.textContent = "";
@@ -2073,6 +2092,7 @@
     for (const l of lignes) { const li = document.createElement("li"); li.textContent = l; ul.append(li); }
   }
   function reprendreTournee() {
+    if (offreDHier()) { montrerOffre(); return; }   // the click came after midnight: nothing to resume
     if (!offre || sauvee || occupe) return;
     const {t, local} = offre, e = t.etapes || {};
     nouvelleTournee();   // a clean round first: nothing of what the page showed before is mixed in

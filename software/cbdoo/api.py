@@ -2591,6 +2591,21 @@ def _version_setup() -> str | None:
     return None
 
 
+def _build_pages() -> str | None:
+    """What the pages served are: a short hash of web/'s pages and scripts (verify2 upgrade-db#1, 2026-10-12).
+    The tablet's and Catherine's open pages compare it with the one they opened with and reload themselves once
+    when a new Setup changes it. None when web/ cannot be read: the pages then never reload."""
+    import hashlib
+    h = hashlib.sha1()
+    try:
+        for p in sorted(WEB.iterdir()):
+            if p.suffix in (".html", ".js") and p.is_file():
+                h.update(p.name.encode("utf-8") + b"\0" + p.read_bytes() + b"\0")
+    except OSError:
+        return None
+    return h.hexdigest()[:12]
+
+
 # -- le contrôle des colis: Catherine's own computer, same LAN, http://<ip>:8000/controle
 
 
@@ -2599,7 +2614,8 @@ def version():
     """Quel programme répond, vraiment. « J'ai installé la nouvelle version » se vérifie ici
     plutôt que de se croire : le chemin dit laquelle des installations tourne, et la liste des
     pages dit ce qu'elle sait servir. `setup` is the Setup number (the exe's date is its build,
-    not its install), `pid` and `demarre` say whether the server restarted (2026-10-07)."""
+    not its install), `pid` and `demarre` say whether the server restarted (2026-10-07), `build`
+    which pages it serves: an open page that sees it change reloads itself (2026-10-12)."""
     from datetime import datetime
     exe = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
     return {"exe": str(exe),
@@ -2608,6 +2624,7 @@ def version():
             "pages": sorted(p.name for p in WEB.glob("*.html")),
             "controle": (WEB / "controle.html").exists(),
             "setup": _version_setup(),
+            "build": _build_pages(),
             "pid": os.getpid(),
             "demarre": datetime.fromtimestamp(_DEMARRE).strftime("%Y-%m-%d %H:%M:%S")}
 

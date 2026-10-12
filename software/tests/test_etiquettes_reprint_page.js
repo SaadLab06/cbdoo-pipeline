@@ -84,6 +84,7 @@ class Noeud {
 
 // -- the page, its station and its confirm() ---------------------------------------------------
 const vider = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+process.setMaxListeners(50);   // each window opened adds its unhandledRejection listener
 
 async function ouvrir(routes, memoire) {   // memoire: this PC's localStorage, as {key: value}; none = a private window
   const ids = {}, sections = [];
@@ -410,6 +411,36 @@ test('« du n° … au n° … » ticks that run of the roll; « Imprimer » sti
   assert.deepStrictEqual(numeros(p), ['n° 1', 'n° 2', 'n° 3', 'n° 4', 'n° 5']);
   assert.deepStrictEqual(cochees(p), ['n° 1', 'n° 5']);
   assert.strictEqual(p.$('aTrouve').textContent.trim(), '');
+  assert.deepStrictEqual(p.erreurs, []);
+});
+
+test('« du n° … au n° … » reads a whole number per box: « 1 - 3 » alone is that run, « 2,5 » or « 1.5 » is refused, never n° 25', async () => {
+  // verify2 pages-js#5: every non-digit was stripped, so « 1-3 » ticked n° 13 and « 2,5 » n° 25 without a word,
+  // and the next « Imprimer » made one more sticker, one more bag. A roll of 30, so those numbers exist.
+  const nom = '2026-10-12 1404 EXPORT ETIQUETTE.xlsx';
+  const trente = Array.from({length: 30}, (_, i) => Object.assign(etq('A' + (i + 1), 'SUPREME 50%', 2), {commande: String(458000 + i)}));
+  const p = await ouvrir(station({
+    '/etiquettes/fichiers': {fichiers: [{nom, quand: '12/10 14:04', export: 'orders-2026-10-12-14-03-28.xlsx', commandes: 30,
+                                         bacs: Object.fromEntries(trente.map((e) => [e.cle, e.commande]))}]},
+    ['/etiquettes/apercu?fichier=' + encodeURIComponent(nom)]: {etiquettes: trente, cree: '12/10 14:04', imprimante: 'ZDesigner', stock: STOCK},
+  }), {'cbdoo.reimpression_vue': 'ordre'});
+  p.$('ancien').onclick();
+  await vider();
+  const plage = (du, au) => { p.$('aDu').value = du; p.$('aAu').value = au; p.$('aPlage').onsubmit({preventDefault() {}}); };
+  for (const [du, voulu] of [['1 - 3', ['n° 1', 'n° 2', 'n° 3']], ['2-4', ['n° 2', 'n° 3', 'n° 4']], ['28 à 30', ['n° 28', 'n° 29', 'n° 30']]]) {
+    plage(du, '');
+    assert.deepStrictEqual(cochees(p), voulu, `« ${du} » in the first box alone is that run`);
+    p.$('aAucune').onclick();
+  }
+  plage(' 7 ', ' 9 ');
+  assert.deepStrictEqual(cochees(p), ['n° 7', 'n° 8', 'n° 9'], 'spaces around a number are fine');
+  p.$('aAucune').onclick();
+  for (const [du, au] of [['2,5', ''], ['1.5', ''], ['-3', ''], ['3', 'abc'], ['abc', '3'], ['1-3', '5'], ['1 2', ''], ['3', '1,2']]) {
+    plage(du, au);
+    assert.deepStrictEqual(cochees(p), [], `« ${du} » / « ${au} » ticks nothing`);
+    assert.ok(p.$('aRes').textContent.includes('Plage impossible'), `${du} / ${au}: ` + p.$('aRes').textContent);
+  }
+  assert.deepStrictEqual(p.posts('/etiquettes/imprimer'), []);
   assert.deepStrictEqual(p.erreurs, []);
 });
 

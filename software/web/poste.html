@@ -860,6 +860,35 @@
   addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   setInterval(rafraichir, 15000);
 
+  // -- a new Setup installed: this page reloads itself, once (verify2 upgrade-db#1, 2026-10-12) -------------
+  // After the install the tablet kept the old page (Fully Kiosk never reloads it), so the new « À garder »,
+  // « pas validés » and the three-choice question stayed invisible. /version names the pages the station serves
+  // (`build`); another one than at the opening = new pages. Only on « Scannez un bac » with nothing open or
+  // showing: never in the middle of a parcel, a photo, a print or a question.
+  function suivreVersion() {
+    let chargee = null, nouvelle = false, rechargee = false, tics = 0;
+    const libre = () => !!E && !E.commande && !finQuestion && !raisons && imprime === null && !panneau
+      && !alertesOuvert && !oubliesOuvert && Date.now() >= flashJusqua && !$(".zp:not([hidden])");
+    const essayer = () => {
+      if (!nouvelle || rechargee || !libre()) return;
+      rechargee = true;
+      // the page fetched past the browser's cache first, so the reload cannot show the old one again
+      fetch(location.href, {cache: "reload"}).catch(() => {}).then(() => location.reload());
+    };
+    const voir = async () => {
+      try {
+        const r = await fetch("/version", {cache: "no-store"}), b = r.ok ? (await r.json()).build : null;
+        if (!b) return;   // an older station names no build: nothing to compare
+        if (chargee === null) chargee = b;
+        else if (b !== chargee) { nouvelle = true; essayer(); }
+      } catch (e) { /* the station is restarting: asked again at the next tick */ }
+    };
+    voir();
+    // every 3 s: the moment the bench is free, once new pages are known; /version itself every 30 s
+    setInterval(() => { if (nouvelle) essayer(); else if (++tics % 10 === 0) voir(); }, 3000);
+  }
+  suivreVersion();
+
   // -- the laptop: scanner, pedal, camera ---------------------------------------------
   if (APPAREILS) {
     // ideal, not exact: the camera gives its best up to 4K. 1280 x 720 left the shipping label
