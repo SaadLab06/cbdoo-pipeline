@@ -559,7 +559,7 @@ class Poste:
                 return self._change()
             with self.lock:
                 self._reporter()   # yesterday's unfinished work first: _remplacer then sees it in today's lot
-                lot = self._lot()
+                lot, jour = self._lot(), self._jour()
                 n = self.conn.execute("SELECT COALESCE(MAX(lu), 0) + 1 FROM poste_commandes").fetchone()[0]
                 # the whole reading or none of it (2026-10-07): a row that raised halfway left the
                 # write transaction open until some later commit, and the journal waited on it
@@ -574,6 +574,23 @@ class Poste:
                                 " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
                                  c.get("note", ""), c.get("client", "")))
+                        elif row["e7"] and row["e7"][:10] < jour and row["e8"] == OK:
+                            # packed on an earlier day, cleared by Catherine and listed again (the sheet still
+                            # holding that paste at the morning's first reading, a restore, a hand paste): it
+                            # left with its day. Moved into today's lot, 12 Oct's 80 parcels made 13 Oct's
+                            # footer say 80 / 81 before anything was packed, « Test du poste » offered them and
+                            # the recap counted them (verdict #23). Its day and lines stay; the bin and the
+                            # reading number are the sheet's, as ever (every bin lookup is of today's lot).
+                            # Not answered yet or sent back, it still joins today below: her queue, her red
+                            # bands and the retake by bin only look at today's lot (458169, packed 4 Oct at
+                            # 20:53, read into 5 Oct and checked there at 07:43).
+                            # Cleared before today and in today's lot all the same: the build before this one
+                            # moved it (it read all night). Back to the day she cleared it, the lot her queue
+                            # had it in then; one cleared today stays, an older lot is history
+                            rendre = row["lot"] == lot and row["e8_a"] and row["e8_a"][:10] < jour
+                            self.conn.execute("UPDATE poste_commandes SET e4=?, lot=?, lu=? WHERE e1=?",
+                                              (c["e4"], datetime.fromisoformat(row["e8_a"][:10]).toordinal()
+                                               if rendre else row["lot"], n, c["e1"]))
                         elif not _prendre_note(row, c.get("note", "")):
                             # a paste the labels were not made from: the note the bench first saw stays,
                             # and so do the lines, the ticks and the count built from it (the reading's
@@ -710,7 +727,14 @@ class Poste:
                 return refus
             row = self._par_bac(code)
             if row is None:
-                return self._deja_emballee(self._fini_par_bac(code))
+                fini = self._fini_par_bac(code)
+                avant = self._emballee_avant(code) if fini is None else None
+                if avant is not None:   # packed on an earlier day, listed again: it left then (verdict #23)
+                    h = avant["e7"]
+                    self._flasher(f"Commande {avant['e1']} déjà emballée le {h[8:10]}/{h[5:7]} à {h[11:16]}"
+                                  " : partie ce jour-là, rien à refaire", 8.0, info=True)
+                    return self._change()
+                return self._deja_emballee(fini)
             self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", row["e1"], None, None, False
             # counted already if the parcel has a photo: the count comes before it, no recount. Not
             # when Jay changed the order since that photo: what goes in changed, count again
@@ -1944,6 +1968,14 @@ class Poste:
             return None
         a = _apercu(photo["fichier"])
         return f"/photos/{a if (self.photos / a).exists() else photo['fichier']}"
+
+    def _emballee_avant(self, code: str):
+        """A parcel packed on an earlier day that the newest reading lists again in this bin: it keeps its
+        day (charger, verdict #23), so the bin's scan only says so, never reopens it for a retake."""
+        return self.conn.execute(
+            "SELECT * FROM poste_commandes WHERE e4=? AND lot<? AND e7 IS NOT NULL"
+            " AND lu=(SELECT MAX(lu) FROM poste_commandes WHERE e4=?) ORDER BY e7 DESC LIMIT 1",
+            (code, self._lot(), code)).fetchone()
 
     def _fini_par_bac(self, code: str):
         """The parcel packed last today from this bin, for a retake of its photo."""
