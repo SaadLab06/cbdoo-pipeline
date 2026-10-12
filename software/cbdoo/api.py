@@ -796,6 +796,26 @@ def poste_rouvrir():
 # -- Étiquettes du jour: the label button, one click on the laptop (label_button/button.py)
 
 _etiquettes_lock = threading.Lock()
+#: the last « Préparer »'s time, to the second. Its dated copy in historique\ and its journal.csv lines are named by
+#: it: two clicks in the same minute shared one name, and round 1's copy was overwritten by round 2's (verify 2)
+_dernier_clic: list = [None]
+
+
+def _heure_du_clic():
+    """Now to the second, always after the previous click's: the lock runs one click at a time, so no two
+    clicks of this process ever get the same dated name."""
+    from datetime import datetime, timedelta
+    now = datetime.now().replace(microsecond=0)
+    if _dernier_clic[0] is not None and now <= _dernier_clic[0]:
+        now = _dernier_clic[0] + timedelta(seconds=1)
+    _dernier_clic[0] = now
+    return now
+
+
+def _nom_copie(now) -> str:
+    """A click's dated copy of EXPORT ETIQUETTE.xlsx in historique\\: "2026-10-13 070512 EXPORT ETIQUETTE.xlsx"."""
+    from .poste import button
+    return f"{now:%Y-%m-%d %H%M%S} {button.LABEL_FILE}"
 
 
 @app.get("/etiquettes")
@@ -1123,7 +1143,7 @@ def etiquettes_export():
                    "bac": bac_de.get(o, ""), "ecartee": o in ecartees} for o in sorted(toutes - a_preparer)]
     # 458921, 458883 (12 Oct): refused at the carrier step, prepared all the same, then skipped by the next
     # export as « déjà faite » with nothing on screen. The shop says which ones still have no carrier label
-    sans = _sans_etiquette([c["commande"] for c in deja_liste if not c["ecartee"]])
+    sans, non_verifie = _sans_etiquette([c["commande"] for c in deja_liste if not c["ecartee"]])
     for c in deja_liste:
         if c["commande"] in sans:   # in the sheet: the carrier step books it; out of it: the old-order screen
             c.update(sans_etiquette=True, transporteur=sans[c["commande"]], dans_feuille=c["commande"] in bac_de)
@@ -1137,6 +1157,9 @@ def etiquettes_export():
             # minutes, on the same PC as the file: the page locks the button past 30 (Saad, 2026-09-30)
             "age_min": max(0, int((datetime.now().timestamp() - quand) // 60)),
             "commandes": len(toutes), "deja": len(toutes) - neuves, "deja_liste": deja_liste,
+            # the shop did not answer that check: said on step 1, or a refused order passed as a plain « déjà
+            # faite » again whenever the shop is slow (the 12 Oct symptom); "" = checked, or nothing to check
+            "transporteur_non_verifie": non_verifie,
             "premier_bac": button.next_bin(active, last, max(neuves, 1)), "ecartees": sorted(ecartees),
             # shown beside « Premier bac » (asked 2026-10-06): why that bin is proposed
             "dernier_utilise": last,
@@ -1156,21 +1179,27 @@ def _quand_court(quand: str) -> str:
         return quand
 
 
-def _sans_etiquette(commandes) -> dict[str, str]:
-    """{order: its carrier ("" = none on the order)} of these orders that have no carrier label yet, from
-    one short status read of the shop's plugin. {} when the plugin is off or the shop does not answer in
-    time: step 1 then says nothing more, it never waits on the shop."""
+def _sans_etiquette(commandes) -> tuple[dict[str, str], str]:
+    """({order: its carrier ("" = none on the order)} of these orders that have no carrier label yet, from
+    one short status read of the shop's plugin; what step 1 says when that read failed, else ""). Nothing
+    asked when the plugin is off or nothing is to check; a shop that does not answer in time never makes
+    step 1 wait or stop, it is only said."""
     if not commandes:
-        return {}
+        return {}, ""
     try:
         shop = _boutique_etiquettes()
         if shop is None:
-            return {}
+            return {}, ""
         shop.timeout = 5.0   # a status read: never the 90 s a booking may wait on the carrier
         etat = shop.etat(list(commandes))
-    except Exception:  # noqa: BLE001  shop down or slow, a bad answer: nothing said, nothing blocked
-        return {}
-    return {o: str(s.get("carrier") or "") for o in commandes for s in [etat.get(o)] if s and not s.get("booked")}
+        return ({o: str(s.get("carrier") or "") for o in commandes for s in [etat.get(o)]
+                 if isinstance(s, dict) and not s.get("booked")}, "")
+    except Exception as err:  # noqa: BLE001  shop down or slow, a bad answer: said, nothing blocked
+        _noter(f"etiquettes : étiquettes transporteur des commandes déjà faites pas vérifiées ({type(err).__name__}: {err})")
+        return {}, (f"La boutique n'a pas répondu ({' '.join(str(err).split())[:100]}) : "
+                    "le poste n'a pas pu vérifier si les commandes "
+                    "déjà faites ont leur étiquette transporteur. Vérifiez-les à l'étape « Transporteur », "
+                    "ou cliquez sur « ↻ Actualiser » dans une minute.")
 
 
 def _noter(texte: str) -> None:
@@ -1281,13 +1310,12 @@ def etiquettes(body: EtiquettesIn | None = None):
     Version B (no first bin, or the real sheet without allow_live_sheet): only reads what the
     team's own paste calculated."""
     import shutil
-    from datetime import datetime
     from .poste import button
 
     if not _etiquettes_lock.acquire(blocking=False):
         return {"ok": False, "problems": ["Déjà en cours, patientez."]}
     try:
-        now = datetime.now()
+        now = _heure_du_clic()
         cfg, trace, warnings, tapes, notes_sav = {}, None, [], [], []
         valeurs, sans = (body.valeurs, {s.strip() for s in body.sans}) if body else ({}, set())
         # a window left open over the Setup has no box to type in nor « Continuer sans »: it would loop
@@ -1302,7 +1330,8 @@ def etiquettes(body: EtiquettesIn | None = None):
                 # what was typed on the page is in the journal: it is on the labels, not in the sheet
                 result = (" | ".join(["fichier écrit"] + notes_sav + tapes) if ok else
                           ("à compléter : " if "completer" in extra else "bloqué : ") + " | ".join(problems))[:300]
-                rows = button.journal_rows(f"{now:%Y-%m-%d %H:%M}", trace["export"],
+                # to the second, as the click's dated copy: _clics finds each file's own orders by it
+                rows = button.journal_rows(f"{now:%Y-%m-%d %H:%M:%S}", trace["export"],
                                            r["orders"] if r else trace["orders"],
                                            r["bins"] if r else {}, r["labels"] if r else [],
                                            trace["site"], result, r.get("par_commande") if r else None)
@@ -1390,9 +1419,24 @@ def etiquettes(body: EtiquettesIn | None = None):
         except PermissionError:
             return fin(False, [f"{out / button.LABEL_FILE} est ouvert (Excel ou ZDesigner) : "
                                "fermez-le, puis recliquez."], r)
-        # the single file is replaced at each click: a dated copy keeps every run printable
-        shutil.copy2(fichier, (out / "historique").mkdir(exist_ok=True) or
-                     out / "historique" / f"{now:%Y-%m-%d %H%M} {button.LABEL_FILE}")
+        except OSError as err:   # a full disk: nothing is marked, the same click works once there is room
+            return fin(False, [f"{out / button.LABEL_FILE} n'a pas pu être écrit ({err}) : "
+                               "libérez de la place sur le PC, puis recliquez."], r)
+        # the single file is replaced at each click: a dated copy keeps every run printable. Only a convenience:
+        # a copy that fails (a full disk, a FILE named « historique ») never stops the click before the memo,
+        # or every reclick pasted the sheet again and the same stickers came out twice (verify 2)
+        copie = out / "historique" / _nom_copie(now)
+        try:
+            copie.parent.mkdir(exist_ok=True)
+            shutil.copy2(fichier, copie)
+        except OSError as err:
+            _noter(f"etiquettes : copie dans historique pas faite ({type(err).__name__}: {err})")
+            try:
+                copie.unlink(missing_ok=True)   # never half a copy listed in « Réimprimer une ancienne commande »
+            except OSError:
+                pass
+            warnings.append(f"Copie dans « historique » pas faite ({err}) : « Réimprimer une ancienne commande » "
+                            "ne proposera pas ce fichier. Les étiquettes sont prêtes : imprimez-les à l'étape suivante.")
         # no folder popping up any more: the page previews the file and prints it (2026-09-26)
         # the export's first and last bin, as the sheet gave them (Lukas, 2026-10-05: "add the last
         # bin here, it's just for me to know")
@@ -1484,7 +1528,6 @@ def _tournee_preparee(now, export: Path | None, fichier: Path, r: dict, premier:
     version B. `cle` and `cree` are written as the page reads them (/etiquettes/export, /etiquettes/apercu),
     so a resumed page recognises its export and its file."""
     from datetime import datetime
-    from .poste import button
 
     def heure(p):   # a file's time as the pages print it; "" when it is gone already
         try:
@@ -1495,7 +1538,7 @@ def _tournee_preparee(now, export: Path | None, fichier: Path, r: dict, premier:
     t = {"id": f"{now:%Y-%m-%d %H:%M:%S}", "jour": f"{now:%Y-%m-%d}", "version": "B" if export is None else "A",
          "export": export.name if export is not None else "", "heure": h,
          "cle": f"{export.name}|{h}" if export is not None else "",
-         "preparee": f"{now:%H:%M}", "fichier": f"{now:%Y-%m-%d %H%M} {button.LABEL_FILE}", "cree": heure(fichier),
+         "preparee": f"{now:%H:%M}", "fichier": _nom_copie(now), "cree": heure(fichier),
          "etiquettes": len(r["labels"]), "commandes": len(r["orders"]), "premier_bac": premier, "dernier_bac": dernier,
          # the file is written but its orders are not noted (« NE PAS recliquer »): never prepared again
          "non_note": non_note,
@@ -1506,27 +1549,34 @@ def _tournee_preparee(now, export: Path | None, fichier: Path, r: dict, premier:
     return t
 
 
-def _tournee_etape(etape: str, cree: str | None = None) -> None:
-    """A step of today's round printed now. With `cree`, only if the label file is still the round's."""
+def _tournee_etape(etape: str, cree: str | None = None, fichier: str | None = None) -> None:
+    """A step of today's round printed now. With `cree`, only if the label file is still the round's; with
+    `fichier` (a dated copy printed), only if it is the round's own copy."""
     from datetime import datetime
     quand = f"{datetime.now():%H:%M}"
 
     def maj(t):
         if cree is not None and t.get("cree") != cree:
             return False
+        if fichier is not None and t.get("fichier") != fichier:
+            return False
         t.setdefault("etapes", {})[etape] = quand
     _tournee_noter(maj)
 
 
 def _tournee_transporteur(creer: bool, envoyees: list[str], faites: list[dict], imprimees: bool,
-                          refusees: list[dict], ok: bool) -> None:
+                          refusees: list[dict], ok: bool, tour: str | None) -> None:
     """A carrier run of the export in the sheet, per order: sent in a booking run, printed, or why not, in the
     words of the page's warning. A reloaded page gets its hole guard back from it. A reprint's failure keeps
-    what an earlier run did; « Réimprimer une ancienne commande » never comes here."""
+    what an earlier run did; « Réimprimer une ancienne commande » never comes here. `tour`: the round saved when
+    the run started; a « Préparer » from another window during the run started a new round, which this run's
+    orders and « step 5 done » never go into (verify 2)."""
     from datetime import datetime
     quand, moment = f"{datetime.now():%H:%M}", time.time()
 
     def maj(t):
+        if t.get("id") != tour:
+            return False
         c5 = t.setdefault("transporteur", {})
         for o in envoyees if creer else []:
             c5.setdefault(o, {})["tente"] = True
@@ -1689,7 +1739,8 @@ def _historique(cfg) -> list[Path]:
     from .poste import button
 
     dossier = _etiquettes_out(cfg) / "historique"
-    motif = re.compile(r"\d{4}-\d\d-\d\d \d{4} " + re.escape(button.LABEL_FILE))
+    # to the minute before the verify-2 Setup, to the second since (_nom_copie)
+    motif = re.compile(r"\d{4}-\d\d-\d\d \d{4}(\d\d)? " + re.escape(button.LABEL_FILE))
     if not dossier.is_dir():
         return []
     return sorted((p for p in dossier.iterdir() if motif.fullmatch(p.name)), reverse=True)
@@ -1701,15 +1752,22 @@ def _bac_commande(bac) -> str:
     return button.cell_text(bac).replace(button.GIFT, "").strip().split(".")[0]
 
 
+def _cle_clic(nom: str) -> str:
+    """The click a dated copy's name stands for, as _clics keys it: "2026-10-13 070512 EXPORT ETIQUETTE.xlsx"
+    -> "2026-10-13 070512" (an older copy, to the minute: "2026-09-30 1055")."""
+    return " ".join(nom.split(" ")[:2])
+
+
 def _clics(cfg) -> dict[str, tuple[str, dict[str, str]]]:
     """{"2026-09-30 1055": (export, {bin: order})} from journal.csv: a click's time is both its
-    journal date and its historique name. Version B clicks write no journal: bins only then.
+    journal date and its historique name (to the second since verify 2: "2026-10-13 070512").
+    Version B clicks write no journal: bins only then.
     Read by position (button.JOURNAL_HEAD: date, export, commande, bac) and tolerantly: a file
     saved over in Excel (ANSI, "," or a reformatted date) loses only its own rows, never the
     clicks the station appends after it."""
     import csv
     import re
-    quand = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
+    quand = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?")
     clics: dict[str, tuple[str, dict[str, str]]] = {}
     try:
         with (_etiquettes_out(cfg) / "journal.csv").open(encoding="utf-8-sig", errors="replace", newline="") as f:
@@ -1738,7 +1796,7 @@ def etiquettes_fichiers():
     clics = _clics(cfg)
     out = []
     for p in _historique(cfg):
-        export, bacs = clics.get(p.name[:15], ("", {}))
+        export, bacs = clics.get(_cle_clic(p.name), ("", {}))
         out.append({"nom": p.name, "quand": f"{p.name[8:10]}/{p.name[5:7]} {p.name[11:13]}:{p.name[13:15]}",
                     "export": export, "commandes": len(bacs), "bacs": bacs})
     return {"fichiers": out}
@@ -1754,10 +1812,11 @@ def etiquettes_apercu(fichier: str = ""):
     if chemin is None:
         raise HTTPException(404, "Ce fichier n'est plus dans « historique ».")
     _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
-    commandes = _clics(cfg).get(chemin.name[:15], ("", {}))[1] if fichier else {}
+    commandes = _clics(cfg).get(_cle_clic(chemin.name), ("", {}))[1] if fichier else {}
     # when each sticker went to the Zebra, first and last ("" = never on record): the page asks before a
     # reprint, with these times (2026-10-12)
-    vus = _impressions(cfg, _nom_impression(cfg, chemin))
+    nom = _nom_impression(cfg, chemin)
+    vus = _impressions(cfg, nom)
     fois = lambda e: vus.get(_cle_impression(e), ("", ""))  # noqa: E731
     etiquettes = [{**e, "cle": _bac_commande(e["bac"]), "commande": commandes.get(_bac_commande(e["bac"]), ""),
                    "imprimee": _quand_court(fois(e)[0][:16]), "derniere": _quand_court(fois(e)[1][:16])}
@@ -1766,6 +1825,9 @@ def etiquettes_apercu(fichier: str = ""):
     return {"etiquettes": etiquettes, "fichier": str(chemin),
             "cree": datetime.fromtimestamp(chemin.stat().st_mtime).strftime("%d/%m %H:%M")
                     if chemin.exists() else None,
+            # which file this preview is (its click's dated copy): step 3 sends it back with each print, so a
+            # « Préparer » from another window in between never puts another order's sticker under this one
+            "copie": nom if chemin.exists() else "",
             "imprimante": cible[8:] if cible and cible.startswith("windows:") else cible,
             "stock": {"largeur": w, "hauteur": h, "dpi": dpi, "source": source}}
 
@@ -1816,34 +1878,63 @@ def etiquettes_reglages_poser(body: ReglagesSachetsIn):
 class ImprimerIn(BaseModel):
     lignes: list[int] | None = None   # None = the whole file; else the chosen labels (reprint)
     fichier: str = ""                 # "" = the current file; else a dated copy in historique\
+    # step 3: the file the page previewed, as /etiquettes/apercu named it (« copie »). "" = a page from before
+    # the verify-2 Setup: the current file, as it was
+    copie: str = ""
+
+
+#: one step-3 print at a time: two windows' clicks both reached the Zebra and were both recorded as a first print
+_imprimer_lock = threading.Lock()
+
+
+def _fichier_vu(cfg, courant: Path, copie: str) -> Path | None:
+    """The label file the page previewed at step 3, by the name /etiquettes/apercu gave it: the current file
+    while it is still that one, else its dated copy in historique\\ (another window's « Préparer » replaced
+    EXPORT ETIQUETTE.xlsx since: the stickers by position there are another export's). None: neither is left."""
+    if courant.exists() and _nom_impression(cfg, courant) == copie:
+        return courant
+    return next((p for p in _historique(cfg) if p.name == copie), None)
 
 
 @app.post("/etiquettes/imprimer")
 def etiquettes_imprimer(body: ImprimerIn | None = None):
     """One print job for the chosen labels, raw ZPL to the Zebra (zpl.send_to), in file order."""
-    cfg = _cfg_etiquettes()
-    chemin = _fichier_etiquettes(cfg, body.fichier if body else "")
-    if chemin is None:
-        return {"ok": False, "problems": ["Ce fichier n'est plus dans « historique » : cliquez sur « ↻ Actualiser »."]}
-    _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
-    tout = body is None or body.lignes is None
-    rangs = range(len(etiquettes)) if tout else [i for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
-    choix = [etiquettes[i] for i in rangs]
-    if not choix:
-        return {"ok": False, "problems": ["Aucune étiquette à imprimer : cliquez d'abord sur « Étiquettes du jour »."]}
-    if body is not None and body.fichier:   # a reprint of a named export: its order on each sticker (Lukas, 2026-10-08)
-        commandes = _clics(cfg).get(chemin.name[:15], ("", {}))[1]
-        choix = [{**e, "commande": commandes.get(_bac_commande(e["bac"]), "")} for e in choix]
-    r = _imprimer_sachets(cfg, choix)
-    if r["ok"]:   # at the Zebra now: written down after, never in its way
-        _noter_impressions(cfg, chemin, choix, None if tout else list(rangs), bool(body and body.fichier))
-        if tout and not (body and body.fichier):   # the whole current file: step 3 of the round that wrote it
-            from datetime import datetime
-            try:
-                _tournee_etape("3", cree=f"{datetime.fromtimestamp(chemin.stat().st_mtime):%d/%m %H:%M}")
-            except OSError:   # the file went away after the print: nothing to say of the round
-                pass
-    return r
+    if not _imprimer_lock.acquire(blocking=False):
+        return {"ok": False, "problems": ["Déjà en cours, patientez."]}
+    try:
+        cfg = _cfg_etiquettes()
+        chemin = _fichier_etiquettes(cfg, body.fichier if body else "")
+        if chemin is None:
+            return {"ok": False, "problems": ["Ce fichier n'est plus dans « historique » : cliquez sur « ↻ Actualiser »."]}
+        if body is not None and body.copie and not body.fichier:   # step 3: the labels the page shows, by identity
+            chemin = _fichier_vu(cfg, chemin, body.copie)
+            if chemin is None:
+                return {"ok": False, "problems": [
+                    "Les étiquettes ont changé depuis l'aperçu (un autre « Préparer ») : rien n'est imprimé. "
+                    "Cliquez sur « ↻ Actualiser »."]}
+        _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
+        tout = body is None or body.lignes is None
+        rangs = range(len(etiquettes)) if tout else [i for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
+        choix = [etiquettes[i] for i in rangs]
+        if not choix:
+            return {"ok": False, "problems": ["Aucune étiquette à imprimer : cliquez d'abord sur « Étiquettes du jour »."]}
+        if body is not None and body.fichier:   # a reprint of a named export: its order on each sticker (Lukas, 2026-10-08)
+            commandes = _clics(cfg).get(_cle_clic(chemin.name), ("", {}))[1]
+            choix = [{**e, "commande": commandes.get(_bac_commande(e["bac"]), "")} for e in choix]
+        r = _imprimer_sachets(cfg, choix)
+        if r["ok"]:   # at the Zebra now: written down after, never in its way
+            _noter_impressions(cfg, chemin, choix, None if tout else list(rangs), bool(body and body.fichier))
+            if tout and not (body and body.fichier):   # the whole file: step 3 of the round that wrote it
+                from datetime import datetime
+                try:
+                    _tournee_etape("3", cree=f"{datetime.fromtimestamp(chemin.stat().st_mtime):%d/%m %H:%M}",
+                                   # its dated copy: only the round that wrote that copy
+                                   fichier=chemin.name if chemin.parent.name == "historique" else None)
+                except OSError:   # the file went away after the print: nothing to say of the round
+                    pass
+        return r
+    finally:
+        _imprimer_lock.release()
 
 
 # -- what went to the Zebra (2026-10-12). 458757: a reprint from « Réimprimer une ancienne commande » put a
@@ -1903,7 +1994,7 @@ def _noter_impressions(cfg, chemin: Path, choix: list[dict], rangs: list[int] | 
     try:
         nom = _nom_impression(cfg, chemin)
         vus = _impressions(cfg, nom)
-        commandes = _clics(cfg).get(nom[:15], ("", {}))[1]   # the click that wrote the file names each bin's order
+        commandes = _clics(cfg).get(_cle_clic(nom), ("", {}))[1]   # the click that wrote the file names each bin's order
         source = "ancienne commande" if ancienne else "fichier entier" if rangs is None else "sélection"
         quand = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
         lignes = []
@@ -2044,6 +2135,9 @@ def _imprimer_unique(nom_page: str, grammes: str, nombre: int = 1, bac_page: str
 # plugin, the PDF prints on "ZDesigner EXPÉDITION" in bin order (cbdoo/transporteur.py)
 
 _transporteur_lock = threading.Lock()
+#: a status read of the plugin (books nothing): one wc_get_order per order, seconds at most. A shop that hangs
+#: answered step 5 after the 90 s a booking may wait on the carrier, and a timed-out booking took 3 minutes
+ETAT_S = 15.0
 
 
 def _boutique_etiquettes():
@@ -2125,11 +2219,12 @@ def transporteur_etat(commandes: str | None = None):
     shop = _boutique_etiquettes()
     if shop is None:
         return {"ok": True, "actif": False}
+    shop.timeout = ETAT_S   # reads only: never a booking's 90 s
     if commandes is not None:   # even empty: never the whole export's sheet and shop read by accident
         voulues = [o for o in dict.fromkeys(x.strip() for x in commandes.split(",")) if o.isdigit()][:20]
         try:
             etat = shop.etat(voulues) if voulues else {}
-        except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
+        except Exception as err:  # noqa: BLE001  a timeout, an answer cut or garbled (verify 2): said, never a 500
             return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
         return {"ok": True, "actif": True,
                 "commandes": [{"commande": o, "transporteur": s.get("carrier", ""), "creee": bool(s.get("booked")),
@@ -2142,7 +2237,7 @@ def transporteur_etat(commandes: str | None = None):
         return {"ok": False, "actif": True, "problems": [str(err)]}
     except button.SansInternet as err:   # the step stays on the page, which asks again every 15 s
         return {"ok": False, "actif": True, "problems": [str(err)], **_hors_ligne(err)}
-    except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
+    except Exception as err:  # noqa: BLE001  a timeout, an answer cut or garbled (verify 2): said, never a 500
         return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
     return {"ok": True, "actif": True,
             "imprimante": transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", "")),
@@ -2224,6 +2319,19 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
     if not _transporteur_lock.acquire(blocking=False):
         return {"ok": False, "rien_reserve": True, "problems": ["Déjà en cours, patientez."]}
     try:
+        # the round this run is part of: a « Préparer » in another window during the run starts another one
+        tour = (_tournee_lire() or {}).get("id")
+        # a booking may wait on the carrier's own web service; a status read never needs that long
+        attente = getattr(shop, "timeout", None)
+
+        def lire_etat(orders):
+            shop.timeout = ETAT_S
+            try:
+                return shop.etat(orders)
+            finally:
+                if attente is not None:
+                    shop.timeout = attente
+
         def avant(probleme):   # refused before anything was booked
             if body.creer:   # a booking click that booked nothing: station.log says it too (2026-10-12)
                 _noter(f"transporteur : rien de créé pour {', '.join(voulues)} : {probleme}")
@@ -2251,8 +2359,8 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                 return avant(f"L'export a changé depuis l'affichage ({', '.join(partie)} n'y est plus) : "
                              "« Actualiser », puis recliquer. Rien n'est créé.")
             try:
-                etat = shop.etat(voulues)
-            except (OSError, ValueError, transporteur.EtiquetteRefusee) as err:
+                etat = lire_etat(voulues)
+            except Exception as err:  # noqa: BLE001  a timeout, an answer cut or garbled: nothing booked yet
                 return avant(f"La boutique ne répond pas ({err}) : rien n'est créé.")
             if body.hors_export:
                 o, s = voulues[0], etat.get(voulues[0], {})
@@ -2288,6 +2396,11 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                 echecs.append((o, f"la boutique ne répond plus ({err}). Arrêté ici"))
                 incertains.add(o)
                 break
+            except Exception as err:  # noqa: BLE001  an answer cut mid-PDF or garbled (verify 2): PHP may have
+                # booked it, and the parcels booked before it in this run must still print, never a bare 500
+                echecs.append((o, f"la boutique a mal répondu ({type(err).__name__}: {err}). Arrêté ici"))
+                incertains.add(o)
+                break
             faites.append({"commande": o, "bac": bacs.get(o, ""), "transporteur": e["transporteur"],
                            "suivi": e["suivi"], "nouvelle": e["nouvelle"], "pdf": e["pdf"]})
 
@@ -2296,8 +2409,8 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         apres = {}
         if echecs and body.creer:
             try:
-                apres = shop.etat([o for o, _ in echecs])
-            except (OSError, ValueError, transporteur.EtiquetteRefusee):
+                apres = lire_etat([o for o, _ in echecs])
+            except Exception:  # noqa: BLE001  a timeout, an answer cut or garbled: « À VÉRIFIER », and what was made prints
                 apres = None
 
         def issue(o):   # where a failed order stands once the shop was asked again
@@ -2353,7 +2466,7 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         _noter_transporteur(cfg, (ligne(o) for o in choix))
         if not body.hors_export:   # an older export's order is no part of today's round (bug 6)
             _tournee_transporteur(body.creer, [o for o in voulues if o in bacs], faites, imprimees > 0,
-                                  refusees, bool(faites) and not refus)
+                                  refusees, bool(faites) and not refus, tour)
         return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom, "rapport": rapport,
                 "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
                 "refusees": refusees, "problems": refus}
