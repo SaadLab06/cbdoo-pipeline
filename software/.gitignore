@@ -5,3 +5,6 @@ __pycache__/
 *.db-wal
 *.db-shm
 photos/
+
+# Copies from the Lumecav laptop (access keys, customer data): never commit
+History/

@@ -52,3 +52,6 @@ software/setups/*.exe
 software/CBDOO-Station-Setup.zip
 software/dist_package/
 software/cbdoo-station.exe
+
+# WhatsApp exports (contain an access-key URL and personal emails): never commit
+feedback/
