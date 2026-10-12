@@ -78,6 +78,14 @@ la clé dans la barre.
 **La faire tourner** (le jour où le lien fuite) : supprimer `cle_distante.txt`, redémarrer le
 poste, renvoyer le nouveau lien. L'ancien cesse de fonctionner immédiatement.
 
+**Ce qu'elle ouvre** (depuis le 2026-10-13, `pour_controle` dans `cbdoo/distant.py`) : sa page et
+rien d'autre. `/controle` et ses appels, `/zoom.js`, les photos du poste, `/ws` et `/version` (sa
+page la lit toutes les 30 s et se recharge seule après un nouveau Setup ; lecture seule, aucune clé
+dedans). Tout le reste (`/poste/*`, `/etiquettes/*`, `/transporteur/*`, `/lien`, `/sav`...) répond
+403 sur le port 8001, même avec sa clé. Avant, sa clé ouvrait tout le poste : qui tenait son lien pouvait
+supprimer un colis emballé, réserver une étiquette transporteur ou lire la clé de Jay sur `/lien`.
+La clé de Jay (`cle_sav.txt`) n'ouvre toujours que `/sav`. Le port 8000 ne change pas.
+
 ---
 
 ## Ce qui a changé dans le code
