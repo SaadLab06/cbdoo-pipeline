@@ -1000,6 +1000,131 @@ def test_a_retake_opened_by_mistake_is_left_by_scanning_the_next_bin(setup):
     assert p._photo_validee("453615")["fichier"] == "453615_1.jpg"          # untouched
 
 
+def _elle_repond(p, e1, verdict, note="photo floue"):
+    """Catherine answers `verdict` on `e1`, saying OK to every parcel ahead of it in her queue."""
+    while p.controle_etat()["colis"]["e1"] != e1:
+        for _ in range(20):
+            p.ctrl_cocher()
+        p.ctrl_repondre(OK)
+    for _ in range(20):
+        p.ctrl_cocher()
+    if verdict == ERREUR:
+        p.ctrl_erreur()
+        p.ctrl_note(note)
+    p.ctrl_repondre(verdict)
+
+
+def test_a_correction_needs_a_new_photo_and_a_packed_bin_says_so(setup):
+    """bench-states#2: Catherine's « Erreur » reopened the parcel with the very photo she sent back and
+    « Vérifiez la photo, puis validez »: one tap sent it back to her as « Corrigé ». A packed bin scanned
+    again (a double read, a later paste moving the order) reopened it the same way, without a word, and
+    one tap took back her OK."""
+    p, clock, sheet, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    _elle_repond(p, "453615", ERREUR)
+    e = p.corriger("453615")
+    assert e["mode"] == "correction" and e["commande"]["photo"] is None   # « Correction : prenez une nouvelle photo »
+    e = p.valider()
+    assert e["mode"] == "correction" and e["flash"]["texte"] == "Correction : prenez une nouvelle photo (pédale), puis validez"
+    assert p._row("453615")["e8"] == ERREUR and [b["e1"] for b in e["bandes"]] == ["453615"]
+    assert p.pedale_etiquette(JPEG)["flash"]["texte"] == "Prenez d'abord la photo du colis (pédale)"
+    assert p.pedale(JPEG)["commande"]["photo"] == "/photos/453615_2.jpg"
+    assert p.valider()["mode"] == "scan"
+    row = p._row("453615")
+    assert (row["e8"], row["corrige"]) == (None, 1) and p._photo_validee("453615")["fichier"] == "453615_2.jpg"
+
+    p.scan("A12"); p.coche(0); p.pedale(JPEG); p.valider()
+    _elle_repond(p, "453614", OK)
+    clock.t += 60
+    e = p.scan("A12")                                             # a double read, or the bin by mistake
+    heure = p._row("453614")["e7"][11:16]
+    assert e["mode"] == "correction" and e["commande"]["photo"] is None
+    assert e["flash"] == {"texte": f"Commande 453614 déjà emballée à {heure} et contrôlée OK : « Retour au scan »,"
+                                   " ou une nouvelle photo si elle n'était pas bonne", "ms": 8000, "info": True}
+    assert p.valider()["mode"] == "correction" and p._row("453614")["e8"] == OK and p.etat()["garder"] == []
+    assert p.quitter()["mode"] == "scan"
+
+    clock.t += DAY                                                # a later paste lists it again, in B05
+    sheet["orders"] = [order("453614", "B05", [("OLIVETTE AMNESIA", "6 g")], e2="Chronopost")]
+    p.charger()
+    e = p.scan("B05")
+    jour = p._row("453614")["e7"]
+    assert e["flash"]["texte"].startswith(f"Commande 453614 déjà emballée le {jour[8:10]}/{jour[5:7]} à {heure}")
+
+
+def test_a_corrected_parcel_stays_corrige_when_it_is_retaken(setup):
+    """bench-states#7: « Corrigé », her note and her flags were lost when the corrected parcel was retaken
+    once more (its bin scanned again, a new photo), or retaken from its green screen after her « Erreur »:
+    it went to the back of her queue as a first check."""
+    p, clock, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    _elle_repond(p, "453615", ERREUR, "pas sur la photo")         # while A11 is still on its green screen
+    clock.t += 60
+    p.pedale(JPEG)                                                # retaken from that green screen
+    assert p.valider()["mode"] == "vert"
+    assert {k: p._row("453615")[k] for k in ("corrige", "prio", "e8")} == {"corrige": 1, "prio": 1, "e8": None}
+
+    p.scan("A12"); p.coche(0); p.pedale(JPEG); p.valider()
+    clock.t += 60
+    p.scan("A11"); p.pedale(JPEG)                                 # Corrigé, then retaken once more
+    assert p.valider()["mode"] == "scan"
+    assert {k: p._row("453615")[k] for k in ("corrige", "prio", "e8")} == {"corrige": 1, "prio": 1, "e8": None}
+    c = p.controle_etat()["colis"]
+    assert c["e1"] == "453615" and c["corrige"] is True and c["e9"] == "pas sur la photo"   # her note, shown again
+    assert c["photo_hd"] == "/photos/453615_3.jpg"
+    _elle_repond(p, "453615", OK)
+    assert p._row("453615")["corrige"] == 0                       # her answer ends it, as before
+
+
+def test_a_retake_not_validated_is_asked_before_it_is_left(setup, tmp_path):
+    """bench-states#8: (a) a pedal press on the green screen (a blurry photo), then the next bin and
+    « Oui »: no « PAS VALIDÉ », Catherine kept the first photo. (b) a correction with its new photo taken,
+    then another bin: left at once and the new photo never sent. Never a parcel with no way out."""
+    p, clock, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    p.pedale(JPEG)                                                # the retake on its green screen
+    e = p.scan("A12")
+    assert e["commande"]["e1"] == "453615" and e["avertir"] == {"vers": "A12", "valider": True}
+    e = p.basculer(True)                                          # « Oui » from a page of before
+    assert e["commande"]["e1"] == "453615" and e["flash"]["texte"] == (
+        "Nouvelle photo du colis 453615 pas validée : validez-la, sinon Catherine garde la première")
+    assert p.quitter()["avertir"] == {"vers": None, "valider": True}
+    p.scan("A12")
+    e = p.basculer(True, valider=True)                            # « Valider puis passer au bac A12 »
+    assert e["commande"]["e1"] == "453614" and p._photo_validee("453615")["fichier"] == "453615_2.jpg"
+    p.coche(0); p.pedale(JPEG); p.valider()
+
+    _elle_repond(p, "453615", ERREUR)
+    p.corriger("453615")
+    assert p.scan("A12")["mode"] == "correction"                  # no new photo: A12 is packed, it reopens
+    p.quitter()
+    p.corriger("453615")
+    p.pedale(JPEG)
+    e = p.quitter()                                               # said once, then left
+    assert e["mode"] == "correction" and e["flash"]["texte"].startswith("Nouvelle photo du colis 453615 pas validée")
+    assert p.quitter()["mode"] == "scan" and p._row("453615")["e8"] == ERREUR
+    e = p.corriger("453615")                                      # its band again: the new photo is there
+    assert e["commande"]["photo"] == "/photos/453615_3.jpg"
+    e = p.scan("A12")
+    assert e["mode"] == "correction" and e["commande"]["e1"] == "453615" and e["bascule"] is None
+    assert e["flash"]["texte"] == ("Nouvelle photo du colis 453615 pas validée : « Valider la photo »,"
+                                   " ou scannez encore le bac A12 pour la laisser")
+    e = p.scan("A12")                                             # the same bin again: left as it is
+    assert e["commande"]["e1"] == "453614" and p._row("453615")["e8"] == ERREUR
+    p.quitter()
+    p.corriger("453615")
+    assert p.valider()["mode"] == "scan" and p._photo_validee("453615")["fichier"] == "453615_3.jpg"
+
+    # a retake Jay's change made stale cannot be validated: never asked, it leaves as before
+    site = {"453614": ""}
+    q, _ = _jay(tmp_path / "jay", site, [("OLIVETTE AMNESIA", "6 g")])
+    q.scan("A12"); q.coche(0); q.compter(1); q.pedale(JPEG); q.valider()
+    q.pedale(JPEG)
+    site["453614"] = "Ajouter 4 g WHITE WIDOW V3."
+    q.relire_notes()
+    assert q.quitter()["mode"] == "scan" and q.etat()["bandes"][0]["e1"] == "453614"
+
+
 def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):
     """No ZDesigner (Saad, 2026-09-26): the page previews the file the click wrote and prints
     exactly it, all of it or the labels picked for a reprint."""
@@ -1870,6 +1995,63 @@ def test_sav_de_counts_totals_undoes_what_is_gone_and_adds_new_gifts():
     s = sav_de("", "Ajouter 4 g WHITE WIDOW V3 \u2014 client fidele\najouter un mot pour son anniversaire.", deux)
     assert [a["nom"] for a in s["ajouts"]] == ["WHITE WIDOW V3"] and s["delta"] == 1
     assert s["lignes"] == ["Ajouter 4 g WHITE WIDOW V3", "ajouter un mot pour son anniversaire"]
+
+
+def test_a_weighed_retirer_beside_a_gift_bag_with_no_grams_is_read(monkeypatch):
+    """bench-states#0: a bag of Jay's with no grams (a gift line, or a cancelled « Retirer 🎁 X ») and a
+    weighed « Retirer 4 g X » in the same note diff: bags_to_remove sorted None against 4 and raised. The
+    weighed removal takes only weighed bags, here the export's paid one."""
+    from cbdoo import poste
+    lignes = [["SMALL BUD OG", "4 g", False], ["SMALL BUD OG", "4 g", True]]
+    s = poste.sav_de("Retirer \U0001F381 SMALL BUD OG", "Retirer 4 g SMALL BUD OG", lignes)
+    assert s["lignes"] == ["Retirer 4 g SMALL BUD OG", "annulé : Retirer \U0001F381 SMALL BUD OG"]
+    assert [(a["nom"], a["g"], a["cadeau"]) for a in s["ajouts"]] == [("SMALL BUD OG", None, True)]
+    assert list(s["retraits"]) == [0] and s["delta"] == 0
+    s = poste.sav_de("", "Ajouter \U0001F381 SMALL BUD OG ; Retirer 4 g SMALL BUD OG",
+                     [["SMALL BUD OG", "4 g", False], ["STATIC", "2 g", False]])
+    assert [a["g"] for a in s["ajouts"]] == [None] and list(s["retraits"]) == [0] and s["delta"] == 0
+    # whatever else may go wrong in there: said on the band, nothing changed, never raised
+    monkeypatch.setattr(poste.button, "bags_to_remove", lambda *a: 1 / 0)
+    assert poste.sav_de("", "Retirer 4 g SMALL BUD OG", lignes) == {
+        "ajouts": [], "retraits": {}, "delta": 0,
+        "lignes": ["Note de Jay illisible par le poste (ZeroDivisionError) : lisez-la, faites à la main"]}
+
+
+def test_one_odd_jay_note_never_takes_the_bench_down(tmp_path, monkeypatch):
+    """bench-states#0: the TypeError raised in every etat() (À garder reads Jay's lines of every parcel
+    packed today), so the tablets, the laptop and « Fin de journée » all got a 500 for the rest of the day,
+    restart or not: _noter_site had stored the note before it raised. Now the bench keeps running."""
+    from cbdoo import poste
+    site = {}
+    commandes = [dict(order("458801", "A11", [("SMALL BUD OG", "4 g")]), attendu=2, note="Retirer \U0001F381 SMALL BUD OG",
+                      lignes=[["SMALL BUD OG", "4 g", False], ["SMALL BUD OG", "4 g", True]]),
+                 dict(order("458802", "A12", [("STATIC", "2 g")]), attendu=1, note=""),
+                 dict(order("458803", "A13", [("SMALL BUD OG", "4 g"), ("STATIC", "2 g")]), attendu=2, note="")]
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: commandes, now=Clock(),
+              notes_site=lambda e1s: {e: site[e] for e in e1s if e in site})
+    p.charger()
+    site.update({"458801": "Retirer \U0001F381 SMALL BUD OG", "458802": "", "458803": ""})
+    p.relire_notes()
+    p.scan("A11"); p.coche(0); p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()
+    site["458801"] = "Retirer 4 g SMALL BUD OG"                   # Jay's swap, after the packing
+    site["458803"] = "Ajouter \U0001F381 SMALL BUD OG ; Retirer 4 g SMALL BUD OG"   # the other trigger, not packed
+    assert p.relire_notes() == 2
+    e = p.etat()
+    assert [b["e1"] for b in e["bandes"]] == ["458801"] and e["garder"][0]["colis"][0]["e1"] == "458801"
+    assert p.fin_journee()["fin_refus"]["jay"] == [{"e1": "458801", "e4": "A11"}]
+    assert p.controle_etat()["colis"]["e1"] == "458801"
+    e = p.scan("A13")                                             # raised after self.cur was set
+    assert e["commande"]["e1"] == "458803" and e["commande"]["sav"]["delta"] == 0
+    assert p.quitter()["mode"] == "scan" and p.scan("A12")["commande"]["e1"] == "458802"
+    p.quitter()
+
+    # a note the bench cannot read at all: never kept while it raises, and the other notes still are
+    vue = poste._vue
+    monkeypatch.setattr(poste, "_vue", lambda row, note: 1 / 0 if note == "BOUM" else vue(row, note))
+    site["458802"], site["458803"] = "BOUM", "Ajouter 1 g STATIC"
+    assert p.relire_notes() == 1
+    assert p._row("458802")["note_site"] == "" and p._row("458803")["note_site"] == "Ajouter 1 g STATIC"
+    assert p.etat()["mode"] == "scan"
 
 
 def test_jays_change_during_the_packing_asks_for_the_count_again_and_the_camera_never_closes_it(tmp_path):

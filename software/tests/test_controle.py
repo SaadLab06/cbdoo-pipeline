@@ -216,6 +216,56 @@ def test_le_colis_corrige_montre_sa_note_et_le_produit_signale(setup):
     assert p.controle_etat()["colis"]["e9"] == ""     # a first check says nothing of the kind
 
 
+def test_sa_checklist_repart_de_zero_quand_la_photo_du_colis_change(setup, tmp_path):
+    """bench-states#3 (and pages-js#1): her cursor was kept by order only. Validated again while it waited
+    at the head of her queue (a retake from the green screen, a correction of Jay's change), the parcel
+    kept her answers of the old photo, and « Valider le colis » recorded OK on a photo she never saw."""
+    p, *_ = setup
+    emballer(p, "A11")
+    for _ in range(4):
+        p.ctrl_cocher()
+    assert p.controle_etat()["etape"] == 4                       # at the recap, photo 1
+    p.pedale(JPEG)                                               # the packer retakes it from the green screen
+    p.valider()
+    e = p.controle_etat()
+    assert e["etape"] == 0 and e["colis"]["photo"] == "/photos/453615_2.jpg"
+    p.ctrl_repondre(OK)                                          # a click of the old screen: nothing recorded
+    assert p._row("453615")["e8"] is None
+    for _ in range(3):
+        p.ctrl_cocher()
+    assert p.ctrl_erreur()["sel"] == [0]                         # her red panel open on a product
+    p.pedale(JPEG)
+    p.valider()
+    e = p.controle_etat()
+    assert (e["etape"], e["erreur"], e["sel"]) == (0, False, [])
+    for _ in range(4):
+        p.ctrl_cocher()
+    assert p.ctrl_repondre(OK)["attente"] == 0 and p._row("453615")["e8"] == OK
+
+    # Jay takes a bag out after the packing, she is on the 5th question of 6, the packer corrects it
+    site = {"453700": ""}
+    q = Poste(db.connect(tmp_path / "jay.db"), tmp_path / "photos_jay", now=Clock(),
+              source=lambda: [dict(order("453700", "A20", [("SEED WEED", "10 g"), ("OG KUSH", "5 g"), ("STATIC", "2 g")]),
+                                   note="")],
+              notes_site=lambda e1s: dict(site))
+    q.charger()
+    q.relire_notes()
+    emballer(q, "A20")
+    for _ in range(4):
+        q.ctrl_cocher()
+    assert q.controle_etat()["etape"] == 4 and len(q.controle_etat()["colis"]["etapes"]) == 6
+    site["453700"] = "Retirer 5 g OG KUSH."
+    q.relire_notes()
+    e = q.corriger("453700")
+    q.coche([l["sav"] for l in e["commande"]["lignes"]].index("sortir"))   # taken out of the parcel
+    q.pedale(JPEG)
+    assert q.valider()["mode"] == "scan"
+    e = q.controle_etat()
+    assert e["etape"] == 0 and len(e["colis"]["etapes"]) == 5 and e["colis"]["e1"] == "453700"
+    q.ctrl_repondre(OK)
+    assert q._row("453700")["e8"] is None                        # the new photo's count was never asked
+
+
 def test_la_correction_ne_touche_ni_les_cases_ni_un_colis_ouvert(setup):
     p, *_ = setup
     emballer(p, "A11")
