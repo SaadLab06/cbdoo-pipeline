@@ -84,6 +84,8 @@
   .dot { display:inline-block; width:14px; height:14px; border-radius:50%; background:#dfe4dc; border:1.5px solid #c7cdc3; vertical-align:-1px; }
   .dot.ok { background:#2f8f57; border-color:#2f8f57; }
   .dot.cur { background:var(--btn); border-color:var(--btn-line); }
+  /* a restart or a reload in the middle of a round (bug 6, 2026-10-12): keep the window, or resume it */
+  .garde { text-align:center; font-size:13px; font-weight:600; color:var(--orange); margin:-8px 0 12px; }
 
   /* what to do, one line per action */
   ol.faire { list-style:none; counter-reset:f; display:grid; gap:9px; }
@@ -208,6 +210,15 @@
     <button id="suiv" class="uarrow" type="button" aria-label="Étape suivante">→</button>
   </div>
   <nav class="udots" id="points" aria-label="Étapes"></nav>
+  <p class="garde" id="garde">Ne fermez pas cette fenêtre pendant une tournée.</p>
+  <!-- the round the station saved (tournee_du_jour.json): offered, never taken by itself (Lukas: "show an option") -->
+  <div id="reprise" class="msg note" role="status" hidden>
+    <h3 id="repriseTitre"></h3>
+    <ul id="repriseListe"></ul>
+    <p class="aide">« Reprendre » remet seulement les étapes là où elles en étaient. Rien n'est refait :
+      ni « Préparer », ni étiquette transporteur, ni impression.</p>
+    <div class="actions"><button id="reprendre" class="btn" type="button">Reprendre là où j'en étais</button></div>
+  </div>
   <div id="annonce" class="msg" role="status"></div>
 
   <section data-etape="1">
@@ -472,6 +483,10 @@
   // step 2 stopped on the sheet or the shop: « champs » = fields to type, « site » = orders to leave out, "" = none.
   // memoire = what the worker answered, for ONE export: the next click on it sends it back (2026-10-06)
   let suite = "", aEcarter = [], memoire = {export: "", valeurs: {}, sans: []}, ecartees1 = [];
+  // the round as the station saved it (bug 6, GET /etiquettes/tournee): set by « Préparer » or « Reprendre »
+  let sauvee = null;
+  let offre = null;   // {t, local}: the station's unfinished round of today, offered at the opening, never taken by itself
+  let pile5 = [];     // a resumed round's printed carrier labels: the pile so far, placed once the list is read
   // Jay's check (Michal, 2026-10-06): {derniere, non_verifiees} from /etiquettes/export, and what each box shows now
   let sav = null;
   const savVu = {};
@@ -521,8 +536,9 @@
   function panne(e) {
     if (e && e.sans_internet) return [e.titre || "Le PC n'a pas internet", e.problems || []];
     return e && e.name === "TypeError"   // what fetch throws when nothing answers
+      // never « fermez cette fenêtre » (bug 6): closing it was what lost the round
       ? ["Le poste ne répond pas", [String(e.message || e),
-         "Fermez cette fenêtre, rouvrez « Étiquettes du jour » depuis le bureau, puis recommencez."]]
+         "Ne fermez pas cette fenêtre : attendez une minute, puis cliquez sur « ↻ Actualiser » en haut."]]
       : ["Le poste a eu une erreur", [String(e.message || e), "Attendez une minute, puis recliquez."]];
   }
   function dates() {   // a page left open overnight: the date follows the day, unless someone typed another number
@@ -540,7 +556,10 @@
     if (n === 1) charger();   // step 1 always shows the export as it is now (a dot jump reads too)
     if (n === 3) boutons();
     if (n === 4) { plan4(); dates(); }
-    if (n === 6) { termine = sansTrou(); bilan(); }   // an end screen with steps missing still holds a waiting export
+    if (n === 6) {   // an end screen with steps missing still holds a waiting export
+      termine = sansTrou(); bilan();
+      if (termine) finTournee();   // done, no hole: the station does not offer this round again
+    }
     verrou(); barre();
     if (!anciens && !unique) window.scrollTo(0, 0);   // a new export seen behind another screen must not jump it
     // Lukas's spec: Entrée accepts the bin. Focus only, no selection: a stray key must not replace it
@@ -553,6 +572,7 @@
     // the carrier list was the previous export's: blank it and read it again, never leave its button live
     transpOk = false; aCreer = []; reservees = []; boutonsLigne = []; commandes5 = []; raisons5.clear();
     enPlace5.clear(); apart5.clear(); premier5 = rang5 = -1;
+    sauvee = null; pile5 = []; offre = null; montrerOffre();   // a resumed round is the one before now
     $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
     $("tliste").textContent = ""; $("tinfo").textContent = "";
     fermerSuite(); memoire = {export: "", valeurs: {}, sans: []};
@@ -645,6 +665,7 @@
     // step 5 with a paid parcel booked but never printed: its yellow « Réimprimer » comes first, « Terminer » waits in white
     $("suivant").className = etape === 5 && aReimprimer() ? "btn sec big" : "btn big";
     $("pourquoi").textContent = ok ? "" : pourquoi;
+    garderLocal();   // every change of step or of what is done goes through here
   }
   async function avancer() {
     if (etape === 1) await charger();   // the export may have been made, or changed, since the page read it
@@ -1094,7 +1115,7 @@
     occupe = true; verrou(); barre(); vider("res");
     attendre(versionA ? "Ne touchez à rien et ne fermez pas la page. Le sheet calcule (jusqu'à 2 minutes) :"
                       : "Lecture de la feuille :");
-    let ok = false, fichierEcrit = false;
+    let ok = false, fichierEcrit = false, neuve = null;   // neuve: the round the station started for this file
     try {
       const r = await lire("/etiquettes", {method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -1116,7 +1137,7 @@
         bloc(res, "note", "Toutes les commandes qui restaient sont écartées : rien à préparer",
              ["Corrigez-les sur le site, refaites l'export WooCommerce, puis revenez ici."]);
       } else if (r.ok) {
-        ok = true;
+        ok = true; neuve = r.tournee || null;
         if (r.dernier_bac) $("dernier").textContent = `Dernier bac utilisé : ${r.dernier_bac}`;
         bloc(res, avert.length ? "note" : "ok",
              `✓ C'est prêt : ${nb(r.etiquettes, "étiquette")} pour ${nb(r.commandes, "commande")}` +
@@ -1133,6 +1154,7 @@
         // never paste again, so this round counts it as prepared and « Préparer » turns off, for good
         fichierEcrit = r.problems.some((p) => /NE PAS recliquer/i.test(p));
         if (fichierEcrit && versionA) bloque = lequel;
+        if (fichierEcrit) neuve = r.tournee || null;
         if (r.problems.some((p) => /Déjà en cours/.test(p))) {   // another window is pasting: nothing to fix
           bloc(res, "note", "Le poste prépare déjà ces étiquettes (une autre fenêtre est ouverte)",
                ["Attendez 2 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
@@ -1157,6 +1179,8 @@
       enPlace5.clear(); apart5.clear(); premier5 = rang5 = -1;
       prepare = versionA ? lequel : "";
       imprime = false; echec5 = false; reprise = false; transpOk = false; avisNouveau = false;
+      // the station's new round replaced the one it offered: nothing left to resume
+      sauvee = neuve; pile5 = []; offre = null; montrerOffre();
       // no re-read here: an export landing during the 2 minutes must not wipe this round before it is printed;
       // a later read shows it as waiting (« Un nouvel export est arrivé ») until « Recommencer »
       if (versionA && ok) {
@@ -1369,7 +1393,7 @@
     try {
       const r = await lire("/transporteur/etat");
       transpLu = true; clearTimeout(retry5);
-      if (transpActif !== !!r.actif) { transpActif = !!r.actif; barre(); aBoutons(); }
+      if (transpActif !== !!r.actif) { transpActif = !!r.actif; barre(); aBoutons(); montrerOffre(); }
       if (etape === 6) { bilan(); barre(); }   // the end screen follows what the station just said
       if (!r.actif) return;
       const t = $("tliste");
@@ -1384,6 +1408,14 @@
         return;
       }
       transpOk = true; imprimanteExp = r.imprimante || ""; commandes5 = r.commandes;
+      // a resumed round: what its runs printed is the pile so far, so a label printed now before its end is « à part »
+      for (const o of pile5) {
+        const k = commandes5.findIndex((c) => c.commande === o);
+        if (k < 0) continue;
+        enPlace5.add(o); rang5 = Math.max(rang5, k);
+        premier5 = premier5 < 0 ? k : Math.min(premier5, k);
+      }
+      pile5 = [];
       // an order a failed run left « PEUT-ÊTRE en cours de réservation » is not offered again for 5 minutes:
       // the shop may still be booking it, and a second booking is a second paid parcel
       const attente5 = incertains5.size && Date.now() - incertainT < 5 * 60000;
@@ -1906,6 +1938,113 @@
     aOccupe = false; aEtatCle = ""; aBoutons();   // read its state again: made now, the button reprints
   };
 
+  // -- « Reprendre là où j'en étais » (bug 6). Lukas, 9 Oct: "after I restart I lose the current vision on
+  // étiquettes du jour", "I mean to show an option"; Michal, 12 Oct: "a way to resume". The station keeps the
+  // day's round (tournee_du_jour.json: the export prepared, when each step printed, the carrier refusals).
+  // At the opening an unfinished one is offered, whatever export is newest in Downloads. Resuming only puts
+  // back what the page showed: it never prepares, books nor prints anything by itself.
+  const CLE_LOCALE = "cbdoo-etiquettes-tournee";
+  function garderLocal() {   // the page's own copy, a convenience: the station's file is the one that counts
+    if (!sauvee) return;
+    try {
+      localStorage.setItem(CLE_LOCALE, JSON.stringify({sauvee, etape, fait: [...fait], termine}));
+    } catch (e) { /* a private window, blocked storage: the station's copy is enough */ }
+  }
+  function relireLocale() {
+    try {
+      const l = JSON.parse(localStorage.getItem(CLE_LOCALE) || "null");
+      return l && l.sauvee && l.sauvee.id ? l : null;
+    } catch (e) { return null; }
+  }
+  function jourIso() {   // today as the station writes it, "2026-10-12"
+    const d = new Date(), z = (x) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+  }
+  // orders a run left « PEUT-ÊTRE » less than 5 minutes ago: never offered again yet, even after a reload
+  function tenir5(t) {
+    let tenu = false;
+    for (const [o, s] of Object.entries((t && t.transporteur) || {})) {
+      if (s.imprimee || !s.doute || !s.t || Date.now() - s.t * 1000 >= 5 * 60000) continue;
+      incertains5.add(o); incertainT = Math.max(incertainT, s.t * 1000); tenu = true;
+    }
+    return tenu;
+  }
+  async function lireTournee() {
+    const local = relireLocale();
+    let t = null;
+    try {
+      t = (await lire("/etiquettes/tournee")).tournee || null;
+    } catch (e) {   // the station did not answer that (a blip, an older station): the page's own copy of today
+      t = local && local.sauvee.jour === jourIso() ? local.sauvee : null;
+    }
+    if (t && tenir5(t)) transporteurs();
+    const meme = t && local && local.sauvee.id === t.id ? local : null;   // this window's copy of the same round
+    offre = t && !t.fini && !(meme && meme.termine) ? {t, local: meme} : null;
+    montrerOffre();
+  }
+  function montrerOffre() {
+    const ou = $("reprise"), ul = $("repriseListe");
+    ou.hidden = !offre || !!sauvee;   // a round already on this page (prepared or resumed): nothing to offer
+    ul.textContent = "";
+    if (ou.hidden) return;
+    const t = offre.t, e = t.etapes || {};
+    $("repriseTitre").textContent = `Une tournée n'est pas finie : étiquettes préparées à ${t.preparee}`;
+    const lignes = [(t.export ? `Export de ${String(t.heure || "").split(" ").pop()} · ` : "") + nb(t.commandes || 0, "commande") +
+                    (t.premier_bac ? ` · bacs ${t.premier_bac} à ${t.dernier_bac}` : "")];
+    for (const k of etapes().filter((k) => k >= 3)) lignes.push(e[k] ? `✓ ${NOMS[k]} : fait à ${e[k]}` : `✗ ${NOMS[k]} : pas encore fait`);
+    const sans = Object.entries(t.transporteur || {}).filter(([, s]) => !s.imprimee && s.raison).map(([o]) => o);
+    if (sans.length) lignes.push(`⚠️ Sans étiquette transporteur : ${sans.length > 1 ? "commandes" : "commande"} ${sans.join(", ")}`);
+    for (const l of lignes) { const li = document.createElement("li"); li.textContent = l; ul.append(li); }
+  }
+  function reprendreTournee() {
+    if (!offre || sauvee || occupe) return;
+    const {t, local} = offre, e = t.etapes || {};
+    nouvelleTournee();   // a clean round first: nothing of what the page showed before is mixed in
+    sauvee = t;
+    // offline right after a restart (12 Oct): until a read says it, the round knows the station's version
+    if (versionA === null && t.version) versionA = t.version === "A";
+    if (t.cle) {   // its export is the one on screen, whatever Downloads holds now: a newer one waits behind it
+      cetExport = t.cle; quand = t.heure; heure = String(t.heure || "").split(" ").pop(); neuves = 0; situation = "fait";
+      if (t.non_note) bloque = t.cle;   // « NE PAS recliquer »: never pasted again
+    }
+    prepare = t.version === "A" ? t.cle : "";
+    fichierTour = t.cree || "";
+    fait.add(1); fait.add(2);
+    for (const k of [3, 4, 5]) if (e[k]) fait.add(k);
+    // what this window saw done of the same round (step 5 with nothing to book leaves no print behind)
+    if (local) for (const k of local.fait || []) if (k >= 1 && k <= 5) fait.add(k);
+    imprime = fait.has(3); echec5 = !!t.echec5;
+    for (const [o, s] of Object.entries(t.transporteur || {})) {
+      if (s.imprimee) { imprimees5.add(o); pile5.push(o); continue; }
+      if (s.tente) tentees5.add(o);   // tried and not printed: the hole guard lists it again
+      if (s.raison) raisons5.set(o, s.raison);
+    }
+    tenir5(t);
+    bloc(res, "ok", `✓ Étiquettes préparées à ${t.preparee} : ${nb(t.etiquettes || 0, "étiquette")} pour ${nb(t.commandes || 0, "commande")}` +
+         (t.premier_bac ? ` · bacs ${t.premier_bac} à ${t.dernier_bac}` : ""),
+         ["Tournée reprise : rien n'a été refait. Cliquez sur « Étape suivante »."]);
+    if (e[3]) bloc($("imp3"), "ok", `✓ Étiquettes imprimées à ${e[3]}`,
+                   ["Une étiquette ratée ? Cliquez dessus dans l'aperçu (elle devient jaune), puis « Réimprimer la sélection »."]);
+    if (e[4]) bloc($("planres"), "ok", `✓ Planning imprimé à ${e[4]}`, ["Il manque une feuille ? « Réimprimer le planning »."]);
+    if (imprimees5.size) bloc(tres, "info", `Tournée reprise : ${nb(imprimees5.size, "étiquette")} transporteur ` +
+                              `${imprimees5.size > 1 ? "imprimées" : "imprimée"} avant`, ["La liste ci-dessous vient de la boutique."]);
+    etat1(); plan4(); boutons();
+    apercu(false);   // the file on disk, as step 3 shows it
+    const liste = etapes(), ici = local && liste.includes(local.etape) ? local.etape : liste.find((k) => !fait.has(k));
+    allerA(ici || liste[liste.length - 1]);
+    charger();   // the export as it is now: a newer one shows as waiting (« Un nouvel export est arrivé »)
+  }
+  $("reprendre").onclick = reprendreTournee;
+  async function finTournee() {   // the end with no hole: this round is not offered again after a restart
+    if (!sauvee || sauvee.fini) return;
+    sauvee.fini = "oui";
+    garderLocal();
+    try {
+      await lire("/etiquettes/tournee", {method: "POST", headers: {"Content-Type": "application/json"},
+                                          body: JSON.stringify({id: sauvee.id, fini: true})});
+    } catch (e) { /* the page's own copy says it */ }
+  }
+
   // -- refresh and start over
   function actualiser() {
     dates(); charger(etape === 2); apercu(false); transporteurs(); reglagesSachets();
@@ -1929,4 +2068,5 @@
   apercu(false);
   transporteurs();
   reglagesSachets();
+  lireTournee();
 </script>
