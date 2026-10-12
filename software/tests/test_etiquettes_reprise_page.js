@@ -74,8 +74,9 @@ function stockage(initial = {}) {   // the Chrome app profile's localStorage, sh
   return {getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m};
 }
 
-async function ouvrir(routes, localStorage = stockage()) {
-  const ids = {}, sections = [];
+// horloge: {t} = the page's clock (a page left open overnight); none = the real one. p.tic(ms): its intervals of ms
+async function ouvrir(routes, localStorage = stockage(), horloge = null) {
+  const ids = {}, sections = [], tics = [];
   for (const m of HTML.matchAll(/<(\w+)([^>]*?)\sid="([^"]+)"([^>]*)>/g)) {
     const n = new Noeud(m[1]);
     n.id = m[3];
@@ -103,10 +104,14 @@ async function ouvrir(routes, localStorage = stockage()) {
     if (r === undefined) throw new TypeError('Failed to fetch ' + url);   // what fetch throws when nothing answers
     return {ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(r))};
   };
+  const Horloge = horloge && class extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(horloge.t); }
+    static now() { return horloge.t; }
+  };
   const ctx = {
-    document, fetch, console, Date, JSON, Promise, encodeURIComponent, localStorage,
+    document, fetch, console, Date: Horloge || Date, JSON, Promise, encodeURIComponent, localStorage,
     confirm: (q) => { p.questions.push(q); return true; },
-    setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    setInterval: (fn, ms) => { tics.push({fn, ms}); return 0; }, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     scrollTo() {}, addEventListener() {},
   };
   ctx.window = ctx;
@@ -119,6 +124,7 @@ async function ouvrir(routes, localStorage = stockage()) {
     // the page's own `let`s, as its script sees them (an object copied out of the vm's realm, for deepStrictEqual)
     lire: (expr) => { const v = vm.runInContext(expr, ctx); return v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v; },
     posts: (u) => p.appels.filter((a) => a.methode === 'POST' && (u === undefined || a.url === u)),
+    tic: async (ms) => { tics.filter((t) => t.ms === ms).forEach((t) => t.fn()); await vider(); },
   });
 }
 
@@ -308,6 +314,33 @@ test('« Préparer » on this page starts a new round: the old offer goes, the n
   assert.strictEqual(p.$('reprise').hidden, true, 'the morning round is replaced, not offered beside the new one');
   assert.strictEqual(JSON.parse(ls.getItem('cbdoo-etiquettes-tournee')).sauvee.id, `${AUJOURDHUI} 12:09:30`);
   assert.deepStrictEqual(p.erreurs, []);
+});
+
+test("a page left open overnight: yesterday's unfinished round is no longer offered, nor resumed, the next morning", async () => {
+  // verify2 pages-js#2: offered at 23:50, still on screen at 07:05, and « Reprendre » locked today's « Préparer »
+  const SOIR = new Date(2026, 9, 12, 23, 50).getTime(), MATIN = new Date(2026, 9, 13, 7, 5).getTime();
+  const hier = tournee({id: '2026-10-12 16:01:00', jour: '2026-10-12', preparee: '16:01', etapes: {3: '16:02', 4: '16:05'}});
+  for (const comment of ['a click right after the night', 'the 15 s tick']) {
+    const horloge = {t: SOIR};
+    // the station keeps only today's round (_tournee_lire), as the page now does for the one it offered
+    const p = await ouvrir(station({'GET /etiquettes/tournee': () => ({tournee: jour(new Date(horloge.t)) === hier.jour ? hier : null})}),
+                           stockage(), horloge);
+    assert.strictEqual(p.$('reprise').hidden, false, 'offered the same evening');
+    horloge.t = MATIN;
+    if (comment === 'the 15 s tick') {
+      await p.tic(15000);
+      assert.strictEqual(p.$('reprise').hidden, true, comment + ': gone from the screen');
+    }
+    p.$('reprendre').onclick();
+    await vider();
+    assert.strictEqual(p.$('reprise').hidden, true, comment);
+    assert.strictEqual(p.lire('sauvee'), null, comment + ': nothing resumed');
+    assert.strictEqual(p.lire('etape'), 1, comment);
+    assert.strictEqual(p.lire('fait.size'), 0, comment + ': « Préparer » stays free for today');
+    assert.strictEqual(p.lire('prepare'), '', comment);
+    assert.deepStrictEqual(actions(p), []);
+    assert.deepStrictEqual(p.erreurs, []);
+  }
 });
 
 test('« Le poste ne répond pas » says to keep the window open', async () => {
