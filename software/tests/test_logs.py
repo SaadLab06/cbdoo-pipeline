@@ -5,6 +5,10 @@ import io
 import json
 import logging
 import os
+import re
+import subprocess
+import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -95,6 +99,66 @@ def test_two_writers_append_to_the_same_days_file(tmp_path):
     serveur.flush()
     texte = (tmp_path / "station-2026-10-12.log").read_text(encoding="utf-8")
     assert texte.count("\n") == 3 and "Started server process [4242]" in texte
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows file handles")
+def test_a_line_never_lands_on_another_writers_line(tmp_path):
+    """verify2 files-concurrency#6: open("a") appends by seeking to the end, then writing. When the
+    server's line comes in between, the watchdog's write lands where the end WAS, on the server's
+    line. Here the watchdog's next line is written at a stale position (the very start of the file)
+    straight through its handle: an append-only handle still puts it at the end."""
+    import ctypes
+    import msvcrt
+    veille = logs.FichierDuJour(tmp_path, aujourdhui=Jour(JOUR))
+    serveur = logs.FichierDuJour(tmp_path, aujourdhui=Jour(JOUR))
+    print("2026-10-12 08:00:00 veille : démarrage du poste", file=veille)
+    print("2026-10-12 08:00:01 Started server process [4242]", file=serveur)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.SetFilePointerEx.argtypes = (ctypes.c_void_p, ctypes.c_longlong, ctypes.c_void_p, ctypes.c_uint32)
+    k32.WriteFile.argtypes = (ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p)
+    h = msvcrt.get_osfhandle(veille._f.fileno())
+    assert k32.SetFilePointerEx(h, 0, None, 0)   # FILE_BEGIN: the stalest end there is
+    ligne = "2026-10-12 08:00:09 veille : poste bloqué, redémarrage\r\n".encode("utf-8")
+    ecrit = ctypes.c_uint32()
+    assert k32.WriteFile(h, ligne, len(ligne), ctypes.byref(ecrit), None) and ecrit.value == len(ligne)
+    veille.close()
+    serveur.close()
+    assert lire(tmp_path / "station-2026-10-12.log") == [
+        "2026-10-12 08:00:00 veille : démarrage du poste",
+        "2026-10-12 08:00:01 Started server process [4242]",
+        "2026-10-12 08:00:09 veille : poste bloqué, redémarrage"]
+
+
+ECRIVAIN = """
+import sys, time
+from pathlib import Path
+from cbdoo import logs
+dossier, qui, n = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+f = logs.FichierDuJour(dossier)
+while not (dossier / "go").exists():
+    time.sleep(0.001)
+for i in range(n):
+    f.write(f"2026-10-13 07:00:00 {qui} ligne {i:06d} " + "x" * 60 + "\\n")
+f.close()
+"""
+
+
+def test_two_processes_writing_at_once_lose_no_line(tmp_path):
+    """The watchdog and its server are two processes on one day's file: written as fast as they
+    can, every line of both arrives whole (before: 4,317 torn lines out of 40,000)."""
+    n = 4000
+    enfants = [subprocess.Popen([sys.executable, "-c", ECRIVAIN, str(tmp_path), qui, str(n)],
+                                cwd=Path(logs.__file__).resolve().parents[1]) for qui in ("veille", "serveur")]
+    time.sleep(0.5)
+    (tmp_path / "go").write_text("")
+    for e in enfants:
+        assert e.wait(timeout=120) == 0
+    lignes = lire(logs.chemin_du_jour(tmp_path))
+    bonne = re.compile(r"2026-10-13 07:00:00 (veille|serveur) ligne (\d{6}) x{60}")
+    abimees = [ligne for ligne in lignes if not bonne.fullmatch(ligne)]
+    assert abimees == [] and len(lignes) == 2 * n, (len(abimees), abimees[:3])
+    for qui in ("veille", "serveur"):
+        assert sorted(int(m[2]) for m in map(bonne.fullmatch, lignes) if m[1] == qui) == list(range(n))
 
 
 def test_a_log_that_cannot_be_written_never_raises(tmp_path):

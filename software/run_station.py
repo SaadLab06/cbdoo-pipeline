@@ -334,7 +334,8 @@ class Veille:
         # (2026-10-12; before, the inherited handle wrote cp1252 into one station.log forever)
         try:
             self.dossier.mkdir(parents=True, exist_ok=True)
-            sortie = open(logs.chemin_du_jour(self.dossier), "a", encoding="utf-8", buffering=1)
+            # append-only, like the lines (2026-10-12): a crash it catches never lands on another line
+            sortie = logs.ouvrir_en_ajout(logs.chemin_du_jour(self.dossier))
         except OSError:
             sortie = None   # no file for a crash at start-up, a server all the same
         try:

@@ -132,17 +132,13 @@ pip install pyinstaller pywin32
 python -m PyInstaller cbdoo-station.spec --noconfirm --clean
 ```
 
-`cbdoo-station.spec` is that command frozen, so a rebuild cannot quietly drop a hidden
-import. The long form it was generated from, if the spec ever needs rebuilding:
-
-```bash
-pyinstaller --onefile --name cbdoo-station --add-data "web;web" \
-  --hidden-import uvicorn.logging --hidden-import uvicorn.loops.auto \
-  --hidden-import uvicorn.protocols.http.auto \
-  --hidden-import uvicorn.protocols.websockets.auto \
-  --hidden-import uvicorn.lifespan.on --collect-submodules cbdoo \
-  run_station.py
-```
+`cbdoo-station.spec` is the source of truth for the exe and is tracked in git (2026-10-12;
+before, `.gitignore`'s `software/*.spec` kept it out, so no checkout could rebuild a Setup):
+one folder, `../label_button` on the path for `button`, the uvicorn, Google and pyserial hidden
+imports, no console window, the icon, only the pages of `web/` (`*.html`, `*.js`) and only the
+discovery documents the code builds a client from (`DOCUMENTS`: Sheets v4). Edit the spec, never
+regenerate it from a `pyinstaller` command line: the old long form that used to stand here
+(`--onefile`, no `button`, a console) built an exe that no longer starts.
 
 That produces `dist\cbdoo-station\` (`cbdoo-station.exe` plus `_internal\`): one folder, not
 one file, since 2026-09-24, because the one-file exe unpacked 249 MB into `%TEMP%` at every start
@@ -152,6 +148,10 @@ PASS), then wrap it in the installer with Inno Setup 6:
 ```bash
 python make_station_setup.py --config ../label_button/private/config_live.json
 ```
+
+Its line in `setups/versions.txt` names the commit, then `+ uncommitted changes` when a tracked
+file of `software/` or `label_button/button.py` differs from it, and `+ not in git: ...` for any
+file the build took that git does not have (a page in the built `web\`, a module in `cbdoo/`).
 
 `CBDOO-Station-Setup.exe` installs the exe plus the label button's `config.json` and key into
 Program Files (the station reads the day's orders from the same Google Sheet as the label

@@ -874,3 +874,21 @@ def test_the_desktop_has_the_restart_and_the_check_icons():
                 'Parameters: "--redemarrer"') in texte
         assert (f'Name: "{dossier}\\Vérifier les appareils"; Filename: "{{app}}\\cbdoo-station.exe"; '
                 'Parameters: "--app /devices"') in texte
+
+
+def test_the_crash_handle_the_server_inherits_is_append_only(monkeypatch, tmp_path):
+    """2026-10-12 (verify2 files-concurrency#6): the handle the watchdog gives its server for a crash
+    at start-up appends the way the day's lines do (logs.ouvrir_en_ajout), so a traceback written
+    there never lands on a line the watchdog or a server wrote meanwhile."""
+    ouverts = []
+    vrai = rs.logs.ouvrir_en_ajout
+
+    def ouvrir(chemin):
+        ouverts.append(Path(chemin))
+        return vrai(chemin)
+
+    monkeypatch.setattr(rs.logs, "ouvrir_en_ajout", ouvrir)
+    m = Monde(monkeypatch, tmp_path)
+    m.veiller(tours=3)
+    assert ouverts == [rs.logs.chemin_du_jour(tmp_path / "logs")]
+    assert Path(m.popen_kw["stdout"].name) == ouverts[0] and m.popen_kw["stdout"].closed

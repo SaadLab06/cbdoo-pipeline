@@ -14,6 +14,10 @@ venv/
 software/build/
 software/dist/
 software/*.spec
+# ...except the station's own spec, which is source: it alone decides what goes into the exe
+# (one folder, label_button on the path, the hidden imports, no console), so a clean checkout of
+# a Setup's commit must find it to rebuild that Setup (verify2 installer#0, 2026-10-12)
+!software/cbdoo-station.spec
 
 # Runtime data. The line's database and the parcel photos are production records,
 # not source: they belong in a backup of software/data/, not in git.
