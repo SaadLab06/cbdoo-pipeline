@@ -52,7 +52,7 @@ poller = None
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _loop, poller, _sante, _internet_fil
+    global _loop, poller, _sante, _internet_fil, _tailscale_fil
     _loop = asyncio.get_running_loop()
     if _fanout not in line.subscribers:
         line.subscribers.append(_fanout)
@@ -64,6 +64,9 @@ async def lifespan(_: FastAPI):
     if _internet_fil is None:   # the internet flag that line gives (2026-10-12)
         _internet_fil = threading.Thread(target=_veiller_internet, name="cbdoo-internet", daemon=True)
         _internet_fil.start()
+    if _tailscale_fil is None:   # and Catherine's way in, Tailscale (2026-10-12)
+        _tailscale_fil = threading.Thread(target=_veiller_tailscale, name="cbdoo-tailscale", daemon=True)
+        _tailscale_fil.start()
 
     # Scales. `attach_scales` existed since the first version and was called from
     # nowhere, so no bridge thread ever started: /scale/N answered -1 on every poll,
@@ -2116,6 +2119,68 @@ def _veiller_internet(dormir=time.sleep, resoudre=socket.getaddrinfo, etat: dict
         dormir(SANTE_S)
 
 
+# -- Tailscale in the health line (2026-10-12, plan item 14): Catherine's link is this laptop's Funnel,
+# so a Tailscale logged out or offline is her dead link while the bench works fine. Read by its own
+# daemon thread, as the internet flag: the CLI can hang when its service is stuck, the line never waits.
+
+#: what the last `tailscale status --json` said ("Running en ligne", "absent", "KO (...)"), None until the
+#: first try; depuis = the time it last changed (or of a start in any other state than TAILSCALE_OK)
+_tailscale: dict = {"etat": None, "depuis": None}
+_tailscale_fil: threading.Thread | None = None
+TAILSCALE_OK = "Running en ligne"
+TAILSCALE_S = 5.0   # the CLI answers in well under a second; past this it is killed and said
+
+
+def _etat_tailscale(sortie: str) -> str:
+    """`tailscale status --json` -> "BackendState en ligne|hors ligne" (Self.Online). Raises ValueError
+    when it is no JSON (the service stopped: the CLI then writes its error, not JSON)."""
+    import json
+    etat = json.loads(sortie)
+    if not isinstance(etat, dict):
+        raise ValueError("pas un objet JSON")
+    en_ligne = (etat.get("Self") or {}).get("Online") is True
+    return f"{etat.get('BackendState') or '?'} {'en ligne' if en_ligne else 'hors ligne'}"
+
+
+def _lire_tailscale(lancer=None, trouver=None) -> str:
+    """One `tailscale status --json`, TAILSCALE_S at most. Never raises: no Tailscale on this machine is
+    "absent", a CLI that hangs, fails or answers no JSON is "KO (why)"."""
+    import subprocess
+
+    from .distant import _tailscale as chemin_tailscale   # Program Files, off PATH (distant.py)
+    exe = (trouver or chemin_tailscale)()
+    if exe is None:
+        return "absent"
+    try:
+        r = (lancer or subprocess.run)(
+            [exe, "status", "--json"], capture_output=True, timeout=TAILSCALE_S,
+            text=True, encoding="utf-8", errors="replace",   # peers' names: UTF-8, never the ANSI page
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0)
+    except subprocess.TimeoutExpired:
+        return f"KO (pas de reponse en {TAILSCALE_S:g} s)"
+    except OSError as e:
+        return f"KO ({type(e).__name__}: {' '.join(str(e).split())[:60]})"
+    try:
+        return _etat_tailscale(r.stdout or "")
+    except ValueError:   # "failed to connect to local Tailscale service; is Tailscale running?"
+        dit = " ".join(((r.stderr or "").strip() or (r.stdout or "").strip() or f"code {r.returncode}").split())
+        return f"KO ({dit[:60]})"
+
+
+def _veiller_tailscale(dormir=time.sleep, lire=None, etat: dict | None = None) -> None:
+    """_lire_tailscale once a minute, in its own daemon thread. Nothing in it may end it."""
+    etat = _tailscale if etat is None else etat
+    while True:
+        try:
+            dit = (lire or _lire_tailscale)()
+        except Exception as e:   # noqa: BLE001  never: _lire_tailscale says its own failures
+            dit = f"? ({type(e).__name__})"
+        if dit != etat["etat"] and (etat["etat"] is not None or dit != TAILSCALE_OK):
+            etat["depuis"] = time.strftime("%H:%M:%S")
+        etat["etat"] = dit
+        dormir(SANTE_S)
+
+
 def _sonder(boucle: asyncio.AbstractEventLoop) -> None:
     """A tick every SONDE_S on `boucle` (call_later, nothing awaits it): how late it fires is how long
     something held the loop that answers both screens."""
@@ -2207,9 +2272,14 @@ def _ligne_sante() -> str:
             return "ok" + (f" depuis {depuis}" if depuis else "")
         return f"KO depuis {depuis} ({' '.join(_internet['erreur'].split())[:60]})"
 
+    def tailscale():   # what its own thread last read (_veiller_tailscale): never a call from here
+        dit, depuis = _tailscale["etat"], _tailscale["depuis"]
+        return "?" if dit is None else dit + (f" depuis {depuis}" if depuis else "")
+
     return (f"{time.strftime('%Y-%m-%d %H:%M:%S')} sante : memoire privee {lire(memoire)}, "
             f"threads {lire(threading.active_count)}, sockets {len(_sockets)}, journal {lire(journal)}, "
-            f"feuille lue {lire(feuille)}, boucle {lire(_retard_boucle)} au pire, internet {lire(internet)}")
+            f"feuille lue {lire(feuille)}, boucle {lire(_retard_boucle)} au pire, internet {lire(internet)}, "
+            f"tailscale {lire(tailscale)}")
 
 
 def _veiller_sante(dormir=time.sleep) -> None:
