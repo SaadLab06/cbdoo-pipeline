@@ -1387,18 +1387,19 @@ class Poste:
                     "journal": self.journal.statut() if self.journal else None}
 
     def _compteur(self, garder: list[dict] | None = None) -> dict:
-        """Packed against the day's orders, per sack. « controle »: packed and checked OK by Catherine,
-        nothing holding it since (_a_garder): « Colissimo 19/19 » could hold parcels she had not seen yet
-        or had sent back (KX4, 2026-10-12), the sack is ready when both numbers agree."""
+        """Packed against the day's orders, per sack. « controle »: packed and not held (_a_garder), that is
+        checked OK by Catherine with nothing since: « Colissimo 19/19 » could hold parcels she had not seen
+        yet or had sent back (KX4, 2026-10-12). Packed minus checked is what « À garder » lists for that
+        sack, so the sack is ready when both numbers agree; a parcel packed before today left already."""
         tenus = {c["e1"] for s in (self._a_garder() if garder is None else garder) for c in s["colis"]}
         par = {t: {"fait": 0, "total": 0, "controle": 0} for t in TRANSPORTEURS}
         fait = total = controle = 0
-        for r in self.conn.execute("SELECT e1, e2, e7, e8, e10, e10_jour FROM poste_commandes WHERE lot=?",
+        for r in self.conn.execute("SELECT e1, e2, e7, e10, e10_jour FROM poste_commandes WHERE lot=?",
                                    (self._lot(),)):
             if r["e10"] and r["e10_jour"] == self._jour() and not r["e7"]:
                 continue               # leaves today's count, as the mockup does
             done = r["e7"] is not None
-            ok = done and r["e8"] == OK and r["e1"] not in tenus
+            ok = done and r["e1"] not in tenus
             t = par.setdefault(r["e2"], {"fait": 0, "total": 0, "controle": 0})
             t["total"] += 1
             t["fait"] += done

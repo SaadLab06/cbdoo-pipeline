@@ -1811,7 +1811,8 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     clock.t += DAY
     p2 = Poste(p.conn, tmp_path / "photos", source=lambda: commandes, now=clock)
     p2.charger()
-    assert p2.etat()["garder"] == []
+    e = p2.etat()
+    assert e["garder"] == [] and e["compteur"]["controle"] == e["compteur"]["fait"] == 4   # nothing left to hold
 
 
 def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatch):
