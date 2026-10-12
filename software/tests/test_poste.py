@@ -2271,12 +2271,14 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     p.corriger("458002"); p.pedale(JPEG); p.valider()
     raisons = {x["e1"]: x["raisons"] for s in p.etat()["garder"] for x in s["colis"]}
     assert raisons["458002"] == ["pas encore contrôlé par Catherine"]
-    # the next morning yesterday's paste is read again: those parcels left yesterday and stay in their day
+    # the next morning yesterday's paste is read again: those she cleared left yesterday and stay in their
+    # day; the two she has not answered (458002 redone, 458004) come into today's lot, still in her queue
     clock.t += DAY
     p2 = Poste(p.conn, tmp_path / "photos", source=lambda: commandes, now=clock)
     p2.charger()
     e = p2.etat()
-    assert e["garder"] == [] and e["compteur"]["controle"] == e["compteur"]["fait"] == e["compteur"]["total"] == 0
+    assert e["compteur"]["fait"] == e["compteur"]["total"] == 2 and p2.controle_etat()["attente"] == 2
+    assert {p2._row(x)["lot"] for x in ("458001", "458003")} == {p2._lot() - 1}
 
 
 def test_a_parcel_packed_on_an_earlier_day_and_listed_again_stays_in_its_day(setup):
@@ -2315,6 +2317,74 @@ def test_a_parcel_packed_on_an_earlier_day_and_listed_again_stays_in_its_day(set
     _emballer(p, clock, "A11")
     c = p._compteur()
     assert (c["fait"], c["total"]) == (1, 2) and [t["e1"] for t in p.termines()] == ["454100"]
+
+
+def test_an_earlier_days_parcel_catherine_has_not_cleared_still_joins_the_day_when_listed_again(setup):
+    """Review of verdict #23: only finished business keeps its day. A parcel packed on an earlier day that
+    Catherine has not answered, or sent back and nobody corrected, still joins today when the sheet lists it
+    again: her queue, her « en erreur » list, the red band and the retake by bin all look at today's lot
+    only (458169: packed 4 Oct at 20:53, read into 5 Oct, answered OK on 5 Oct at 07:43). Answered today,
+    it stays today's at the next reading."""
+    p, clock, sheet, *_ = setup
+    sheet["orders"] = sheet["orders"] + [order("453616", "A13", [("SEED WEED", "1 g")])]
+    clock.t += 11
+    p.charger()
+    for bac in ("A11", "A12", "A13"):
+        _emballer(p, clock, bac)
+    _verdict(p, OK)                                   # 453615
+    _verdict(p, ERREUR, "il manque le grinder")       # 453614; 453616 not answered
+    hier = p._lot()
+
+    clock.t += DAY                                    # the next morning, yesterday's paste still in the sheet
+    p.charger()
+    assert p._row("453615")["lot"] == hier            # cleared: it left with its day
+    ctrl = p.controle_etat()
+    assert ctrl["attente"] == 1 and ctrl["colis"]["e1"] == "453616"       # her queue still has it
+    assert [x["e1"] for x in ctrl["en_erreur"]] == ["453614"]
+    assert [b["e1"] for b in p.etat()["bandes"]] == ["453614"]          # the red band too
+    _verdict(p, OK)                                   # 453616, answered this morning
+    clock.t += 60
+    p.charger()
+    assert p._row("453616")["lot"] == p._lot()        # stays today's
+    e = p.scan("A12")
+    assert e["mode"] == "correction" and e["commande"]["e1"] == "453614"   # its bin opens the correction
+
+
+def test_a_parcel_cleared_on_an_earlier_day_that_an_older_build_moved_into_today_goes_back(setup):
+    """Review of verdict #23: build 71344db reads the sheet all night (station.log, 00:00 to 06:59), so by
+    the first reading of this build it may already have moved yesterday's finished parcels into today's lot
+    (80 / 81 again at 07:00). A parcel Catherine cleared on an earlier day goes back to the day she cleared
+    it: her queue only shows today's lot, so that was its lot then, and only a reading moves a lot after
+    her answer. One she cleared today stays (previous test); one in an older lot is not touched."""
+    from datetime import datetime
+    from cbdoo import recap
+    p, clock, sheet, *_ = setup
+    sheet["orders"] = sheet["orders"] + [order("453616", "A13", [("SEED WEED", "1 g")])]
+    clock.t += 11
+    p.charger()
+    _emballer(p, clock, "A11"); _verdict(p, OK)
+    _emballer(p, clock, "A12"); _verdict(p, OK)
+    hier = p._lot()
+
+    clock.t += DAY
+    with p.conn:                                      # what 71344db's reading after midnight did
+        p.conn.execute("UPDATE poste_commandes SET lot=?", (p._lot(),))
+    assert p._compteur()["fait"] == 2
+    p.charger()                                       # this build's first reading, the paste still there
+    c = p._compteur()
+    assert (c["fait"], c["total"], c["controle"]) == (0, 1, 0)          # was 2 / 3, contrôlés 2
+    assert p.termines() == []
+    assert [p._row(e)["lot"] for e in ("453615", "453614", "453616")] == [hier, hier, p._lot()]
+    assert recap.texte(p.conn, datetime.fromtimestamp(clock.t)).splitlines()[1] == "Colis terminés : 0"
+    assert recap.texte(p.conn, datetime.fromtimestamp(clock.t - DAY)).splitlines()[1] == \
+        "Colis terminés : 2 (Chronopost 1, GLS 1)"                      # yesterday's recap has them back
+
+    clock.t += DAY                                    # an older lot (9-10 Oct's carry-over): history, left alone
+    with p.conn:
+        p.conn.execute("UPDATE poste_commandes SET lot=? WHERE e1='453615'", (hier + 1,))
+    lu = p._row("453615")["lu"]
+    p.charger()
+    assert (p._row("453615")["lot"], p._row("453614")["lot"]) == (hier + 1, hier) and p._row("453615")["lu"] > lu
 
 
 def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatch):
