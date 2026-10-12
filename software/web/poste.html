@@ -232,6 +232,10 @@
   // « Nombre de produit ? » → back to the ticked list (Lukas, 2026-10-08): the order whose list is
   // shown again on this screen. A tap on a line ends it, so the last tick leads to the count as before.
   let revoir = "";
+  // « Nombre de produit ? » shows 1 to 20, then « 21 et plus › » the next twenty (458422 holds 34 bags: with
+  // 20 at most, its two tries were both wrong and the photo came with a false red gap). The grid's first
+  // number minus one; back to 0 on another order
+  let depuis = 0;
   let listeDe = "", haut = 0;   // the order whose list was last drawn, and how far down it was scrolled
   let dessine = "";   // the screen as last drawn: a push that changes nothing redraws nothing
   let enLigne = false;
@@ -265,6 +269,7 @@
     if (rouverte) montrer("Journée rouverte : touchez « Fin de journée » après le dernier colis", 5000, true);
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
     if (etat.mode !== "ouverte" || autre || question) { raisons = false; raison = null; }
+    if (etat.mode !== "ouverte" || autre) depuis = 0;
     // the list seen again belongs to that open order: closed, or another bin, and the count comes first again
     if (etat.mode !== "ouverte" || !etat.commande || etat.commande.e1 !== revoir) revoir = "";
     // the station named what is not done yet: ask; a bin scanned meanwhile and the question goes
@@ -285,6 +290,10 @@
     } catch (ex) { pasValides = {erreur: true}; }
     render();
   }
+
+  // The parcel this screen shows, sent with every action on it (bench-states#6). Two tablets on one bench:
+  // a tap from a screen the other had already moved on landed on the next parcel. The station refuses it
+  const pour = (body) => Object.assign({e1: E && E.commande ? E.commande.e1 : ""}, body);
 
   // `ms`: a limit (the pedal's, 2026-10-07). A station that never answered held the press for good.
   // `lent`: what to say when the station did not answer within ms (by default: try again)
@@ -464,12 +473,14 @@
     if (compter && revoir !== c.e1) {
       raisons = false; raison = null;   // the grid hides the « Ne part pas » bar: its choice ends here
       const grille = el("div", "grille-compte");
-      for (let n = 1; n <= 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
+      for (let n = depuis + 1; n <= depuis + 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
       const corpsN = el("div", "corps");
       corpsN.append(grille);
       return [sous, barre(c, tout), bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?",
                             fl ? "" : "Tout est coché : comptez les produits dans le bac"), corpsN,
-              pied([bouton("btn choix moyen", "← Revoir les produits", {id: "b-revoir"})]), footer()];
+              pied([bouton("btn choix moyen", "← Revoir les produits", {id: "b-revoir"})]
+                .concat(depuis ? [bouton("btn choix moyen", "‹ " + (depuis - 19) + " à " + depuis, {id: "b-moins"})] : [],
+                        [bouton("btn choix moyen", (depuis + 21) + " et plus ›", {id: "b-plus"})])), footer()];
     }
     // a correction counts nothing (the station refuses it): a gap here is another parcel's, never said
     const ecart = c.correction ? null : c.compte.ecart;
@@ -672,7 +683,9 @@
   function render() {
     const fl = Date.now() < flashJusqua ? flash : null;
     // the icon's list closes on another screen or another order, and when nothing is left in it
-    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") : "";
+    // « Passer au bac X ? » and « PAS VALIDÉ » are another screen too: a list left open sat over their big
+    // buttons and the first tap on one only closed it (pages-js#3)
+    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") + "|" + (E.bascule || "") + "|" + !!E.avertir : "";
     if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
     // the footer's list too, on another screen or order: a scan never opens a parcel under it
     if (ecranDe !== panneauDe) { panneauDe = ecranDe; panneau = null; }
@@ -683,7 +696,7 @@
     // Catherine's silence (footer()) is in the key as on or off only: its minutes never redraw the list.
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
-                               enLigne, raisons, raison, revoir, imprime, alertesOuvert, oubliesOuvert, finQuestion,
+                               enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
                                panneau, panneau === "pas-valides" ? pasValides : null]);
     if (vu === dessine) return;
     dessine = vu;
@@ -764,30 +777,32 @@
     if (bande) { alertesOuvert = false; envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
     if (!b || b.disabled) return;
     b.blur();
-    if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte);
-    else if (b.dataset.coche != null) { revoir = ""; envoyer("/poste/coche/" + b.dataset.coche); }
+    if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte, pour());
+    else if (b.dataset.coche != null) { revoir = ""; envoyer("/poste/coche/" + b.dataset.coche, pour()); }
     else if (b.dataset.imprimer != null) {   // the station answers once the sticker is out (the base, the Zebra)
       if (imprime !== null) return;
       imprime = b.dataset.imprimer;
       render();
       // given up at 30 s, the sticker may still be on its way: look before a second one (the station
-      // refuses one within a minute anyway)
-      envoyer("/poste/sav/etiquette/" + imprime, {}, 30000,
+      // refuses one while it is on its way, and for a minute after it is out)
+      envoyer("/poste/sav/etiquette/" + imprime, pour(), 30000,
               "Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer")
         .finally(() => { imprime = null; render(); });
     }
     else if (b.id === "b-revoir") { revoir = E && E.commande ? E.commande.e1 : ""; render(); }
     else if (b.id === "b-nombre") { revoir = ""; render(); }
-    else if (b.id === "b-valider") envoyer("/poste/valider");
+    else if (b.id === "b-plus") { depuis += 20; render(); }
+    else if (b.id === "b-moins") { depuis = Math.max(0, depuis - 20); render(); }
+    else if (b.id === "b-valider") envoyer("/poste/valider", pour());
     else if (b.id === "b-retour") envoyer("/poste/quitter");
-    else if (b.id === "b-bascule-oui") envoyer("/poste/basculer", {oui: true});
-    else if (b.id === "b-bascule-non") envoyer("/poste/basculer", {oui: false});
-    else if (b.id === "b-continuer") envoyer("/poste/basculer", {oui: false});   // « PAS VALIDÉ »: the question goes
-    else if (b.id === "b-valider-passer") envoyer("/poste/basculer", {oui: true, valider: true});
+    else if (b.id === "b-bascule-oui") envoyer("/poste/basculer", pour({oui: true}));
+    else if (b.id === "b-bascule-non") envoyer("/poste/basculer", pour({oui: false}));
+    else if (b.id === "b-continuer") envoyer("/poste/basculer", pour({oui: false}));   // « PAS VALIDÉ »: the question goes
+    else if (b.id === "b-valider-passer") envoyer("/poste/basculer", pour({oui: true, valider: true}));
     else if (b.id === "b-reimprimer") envoyer("/poste/etiquette");
     else if (b.id === "b-nepart") { raisons = true; raison = null; render(); }
     else if (b.dataset.raison) { raison = b.dataset.raison; render(); }
-    else if (b.id === "b-confirmer") { const r = raison; raisons = false; raison = null; envoyer("/poste/nepart", {raison: r}); }
+    else if (b.id === "b-confirmer") { const r = raison; raisons = false; raison = null; envoyer("/poste/nepart", pour({raison: r})); }
     else if (b.id === "b-annuler") { raisons = false; raison = null; render(); }
     else if (b.id === "b-fin") envoyer("/poste/fin_journee", {forcer: false});
     else if (b.id === "b-fin-oui") { finQuestion = null; envoyer("/poste/fin_journee", {forcer: true}); }
