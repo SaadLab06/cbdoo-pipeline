@@ -39,6 +39,24 @@ def test_the_recap_says_the_four_lines_of_the_spec():
     assert t[4] == "Pas expédiées : 1 : 1005 (Produit manquant)"
 
 
+def test_the_recap_names_the_orders_not_validated_and_counts_only_the_days_packing():
+    """upgrade-db#2 (12 Oct: 458883 never scanned, 458910 and 458922 photographed, never validated; the recap
+    said « Pas expédiées : 0 » and nothing else). A parcel of yesterday still waiting for Catherine is in the
+    day's lot (poste._reporter): not counted twice as packed, still not checked."""
+    conn = _db()
+    lot = JOUR.toordinal()
+    for e1, e4, e7 in (("1006", "B47", None), ("1007", "C13", None), ("1008", "A12", "2026-09-28 16:00:00")):
+        conn.execute("INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, e7) VALUES (?, 'GLS', ?, '[]', '[]', ?, ?)",
+                     (e1, e4, lot, e7))
+    conn.execute("INSERT INTO poste_photos (e1, fichier, prise) VALUES ('1007', '1007_1.jpg', '2026-09-29 14:12:33')")
+    t = texte(conn, JOUR).splitlines()
+    assert t[1] == "Colis terminés : 4 (Colissimo 2, Chronopost 1, GLS 1)"     # 1008 was packed yesterday
+    assert t[3] == "Pas contrôlés à 14h : 3 : 1003 ; 1004 ; 1008"
+    assert t[4] == "Pas expédiées : 1 : 1005 (Produit manquant)"             # set aside: not « pas validé »
+    assert t[5] == "Pas validés : 2 : 1006 (B47) ; 1007 (C13, photo prise)"
+    assert texte(_db(), JOUR).splitlines()[5] == "Pas validés : 0"
+
+
 def test_sent_once_at_18h_to_slack_else_to_a_file(tmp_path):
     conn, envois = _db(), []
     heure = [datetime(2026, 9, 29, 17, 59).timestamp()]

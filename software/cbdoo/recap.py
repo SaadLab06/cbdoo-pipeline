@@ -10,6 +10,7 @@ text file a day, so nothing is lost while the channel is being set up.
     En erreur / corrigés : 2 : 457730 (corrigé) : il manque l'huile ; 457744 (en erreur) : ...
     Pas contrôlés à 14h : 1 : 457751
     Pas expédiées : 1 : 457745 (Produit manquant)
+    Pas validés : 2 : 457752 (B47) ; 457760 (C13, photo prise)
 
 « 14h » is the setting controle_avant(): 14:00 until the real pickup time is set.
 """
@@ -58,12 +59,14 @@ def controle_avant(config: dict, reglages: Path | None = None) -> str:
 
 
 def texte(conn: sqlite3.Connection, jour: datetime, avant: str = CONTROLE_AVANT) -> str:
-    """The recap of one day: the orders the sheet gave the station that day (its lot). `avant` = the
-    pickup cutoff "HH:MM" (controle_avant)."""
+    """The recap of one day: the orders the sheet gave the station that day (its lot), an earlier day's
+    unfinished work in it (poste._reporter). `avant` = the pickup cutoff "HH:MM" (controle_avant)."""
     lot, j = jour.toordinal(), jour.strftime("%Y-%m-%d")
     rows = conn.execute("SELECT * FROM poste_commandes WHERE lot=? ORDER BY e1", (lot,)).fetchall()
     finis = [r for r in rows if r["e7"]]
-    par = Counter(r["e2"] for r in finis)
+    # packed THAT day: a parcel of yesterday still waiting for Catherine is in the day's lot, and was
+    # counted yesterday
+    par = Counter(r["e2"] for r in finis if r["e7"][:10] == j)
     erreurs = [r for r in rows if r["e9"]]
     limite = f"{j} {avant}:00"
     # checked before the cutoff: an answer given before then; a parcel sent back and redone after it
@@ -72,6 +75,12 @@ def texte(conn: sqlite3.Connection, jour: datetime, avant: str = CONTROLE_AVANT)
     h, mn = avant.split(":")
     heure = f"{int(h)}h" + ("" if mn == "00" else mn)   # 14h, 14h40
     npp = [r for r in rows if r["e10"] and r["e10_jour"] == j and not r["e7"]]
+    # never validated on the bench (the tablet's « pas validés », REPORT bug 3): no journal row, no photo in
+    # Drive, never seen by Catherine. Photographed ones are said: the parcel may be packed on a shelf
+    photos = {e1 for (e1,) in conn.execute(
+        "SELECT DISTINCT p.e1 FROM poste_photos p JOIN poste_commandes c ON c.e1 = p.e1"
+        " WHERE c.lot=? AND c.e7 IS NULL AND p.de IS NULL", (lot,))}
+    pas_valides = [r for r in rows if not r["e7"] and not (r["e10"] and r["e10_jour"] == j)]
 
     def liste(rs, f):
         return f"{len(rs)} : " + " ; ".join(f(r) for r in rs) if rs else "0"
@@ -79,11 +88,13 @@ def texte(conn: sqlite3.Connection, jour: datetime, avant: str = CONTROLE_AVANT)
     etat = {"OK": "corrigé", "Erreur": "en erreur", None: "à revalider"}
     return "\n".join([
         f"[P] Expédition du {jour:%d/%m/%Y}",
-        f"Colis terminés : {len(finis)}" + (" (" + ", ".join(f"{t} {par[t]}" for t in sorted(par, key=_ordre)) + ")"
-                                            if par else ""),
+        f"Colis terminés : {sum(par.values())}" + (" (" + ", ".join(f"{t} {par[t]}" for t in sorted(par, key=_ordre))
+                                                   + ")" if par else ""),
         "En erreur / corrigés : " + liste(erreurs, lambda r: f"{r['e1']} ({etat.get(r['e8'], r['e8'])}) : {r['e9']}"),
         f"Pas contrôlés à {heure} : " + liste(pas_vus, lambda r: r["e1"]),
         "Pas expédiées : " + liste(npp, lambda r: f"{r['e1']} ({r['e10']})"),
+        "Pas validés : " + liste(pas_valides, lambda r: f"{r['e1']} ({r['e4']}"
+                                 + (", photo prise)" if r["e1"] in photos else ")")),
     ])
 
 

@@ -47,6 +47,9 @@ IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap, and none for th
 EN_ROUTE = float("inf")   # _imprimes: a sticker still on its way, any second tap refused until it is out
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 VEILLE_S = 600.0       # Catherine's page silent this long while parcels wait for her: said on the bench
+# an earlier day's unfinished work comes into today's lot for this many days (_reporter): Friday's is
+# still there on a Tuesday after a long weekend; older work left long ago
+REPORT_JOURS = 4
 
 
 def _apercu(fichier: str) -> str:
@@ -533,6 +536,7 @@ class Poste:
                            "erreur": None if source else "feuille non configurée"}
         self._essai = float("-inf")
         self._lecture = threading.Lock()
+        self._reporte = None   # (lot, total_changes) of the last _reporter: nothing new, nothing to look at
 
     # -- the sheet --------------------------------------------------------------------
 
@@ -554,6 +558,7 @@ class Poste:
                     self.chargement["erreur"] = f"{type(e).__name__}: {e}"
                 return self._change()
             with self.lock:
+                self._reporter()   # yesterday's unfinished work first: _remplacer then sees it in today's lot
                 lot = self._lot()
                 n = self.conn.execute("SELECT COALESCE(MAX(lu), 0) + 1 FROM poste_commandes").fetchone()[0]
                 # the whole reading or none of it (2026-10-07): a row that raised halfway left the
@@ -607,15 +612,17 @@ class Poste:
         bacs = set(nouveaux.values())
         restes = [r for r in self.conn.execute(
             "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NULL", (lot,)) if r["e1"] not in nouveaux]
+        jour = self._jour()
         vieux = {r["lu"] for r in restes if r["e4"] in bacs
-                 and not (r["e10"] and r["e10_jour"] == self._jour())}   # set aside: bin freed
+                 and not (r["e10"] and r["e10_jour"] == jour)}   # set aside: bin freed
         for r in restes:
             if r["lu"] not in vieux:
                 continue
-            # photographed, never validated: it stays today's (counted, on the « pas validés » list, and
-            # its bin opens it before the new order) until it is validated or set aside. Sent to lot 0,
-            # 458527 left the count and could no longer be scanned (2026-10-08)
-            if self._photo(r["e1"]):
+            # photographed, never validated: it stays today's (counted, on the « pas validés » list) until it
+            # is validated or set aside; the new order gets the bin (_par_bac), it opens by its number. Sent
+            # to lot 0, 458527 left the count and could no longer be scanned (2026-10-08). Set aside today:
+            # it stays today's too, or the 18h recap's « Pas expédiées » lost it (459301)
+            if self._photo(r["e1"]) or (r["e10"] and r["e10_jour"] == jour):
                 continue
             if r["e1"] == self.cur:
                 if self.mode != "ouverte" or any(json.loads(r["coches"])) or json.loads(r["sav_coches"] or "{}"):
@@ -647,6 +654,7 @@ class Poste:
         if self.notes_site is None:
             return 0
         with self.lock:
+            self._reporter()
             # packed TODAY: the sheet's paste of yesterday, read before the morning's, puts yesterday's
             # shipped parcels in today's lot too, and Jay's after-sales notes on them are no packing
             e1s = [r["e1"] for r in self.conn.execute(
@@ -781,16 +789,44 @@ class Poste:
         return (row["client"] or "") if row is not None else ""
 
     def quel_bac(self, e1: str) -> dict:
-        """« Commande 458298 → bac B23 », 8 s on the tablet and the laptop, the open parcel untouched."""
+        """« Commande 458298 → bac B23 », 8 s on the tablet and the laptop, the open parcel untouched.
+        A parcel its bin may no longer open opens by its number instead, with no parcel open (nothing
+        printed: « Réimprimer » is on the tablet): one photographed and not validated (the « pas
+        validés » list; a later paste may have given its bin to a new order, _par_bac), and one set
+        aside in the last REPORT_JOURS days (« Ne part pas aujourd'hui » undone: the missing bag came)."""
         with self.lock:
+            self._reporter()
             row = self._row(e1)
-            if row is None or row["lot"] != self._lot():
-                self._flasher(f"Commande {e1} : pas dans les bacs du jour", 8.0)
+            rouvrir = row is not None and self._a_rouvrir(row)
+            if rouvrir and not (self.mode == "ouverte" and self.cur is not None):
+                deja = self._photo_vue(row) is not None
+                self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", e1, None, None, False
+                self.compte = {"essais": 0, "fait": deja, "ecart": None}
+                self._flasher(f"Commande {e1} (bac {row['e4']}) mise de côté ({row['e10']}) : reprise" if row["e10"]
+                              else f"Commande {e1} (bac {row['e4']}) : photo prise, pas validée", 8.0, info=True)
+                ouvert = self._change()
             else:
-                etat = (" (déjà emballée)" if row["e7"] else
-                        " (ne part pas aujourd'hui)" if row["e10"] and row["e10_jour"] == self._jour() else "")
-                self._flasher(f"Commande {e1} → bac {row['e4']}{etat}", 8.0, info=True)
-            return self._change()
+                if row is None or (row["lot"] != self._lot() and not rouvrir):
+                    self._flasher(f"Commande {e1} : pas dans les bacs du jour", 8.0)
+                else:
+                    etat = (" (déjà emballée)" if row["e7"] else
+                            " (ne part pas aujourd'hui)" if row["e10"] and row["e10_jour"] == self._jour() else
+                            " (mise de côté)" if row["e10"] else
+                            " (photo prise, pas validée)" if rouvrir else "")
+                    self._flasher(f"Commande {e1} → bac {row['e4']}{etat}", 8.0, info=True)
+                return self._change()
+        if self.note_site is not None:       # as scan: Jay's note of the parcel just opened, on the shop's time
+            threading.Thread(target=self._verifier_sav, args=(e1,), daemon=True).start()
+        return ouvert
+
+    def _a_rouvrir(self, row) -> bool:
+        """quel_bac opens this order by its number: not validated, and photographed in today's lot (an
+        earlier day's comes in by _reporter) or set aside in the last REPORT_JOURS days."""
+        if row["e7"] is not None:
+            return False
+        if row["e10"]:
+            return (row["e10_jour"] or "") >= self._seuil()
+        return row["lot"] == self._lot() and self._photo(row["e1"]) is not None
 
     def reimprimer(self) -> dict:
         """The tablet's "Réimprimer": the label jammed, or the printer was off at the scan."""
@@ -1055,12 +1091,52 @@ class Poste:
         run (Lukas, 2026-09-18) and moves the starting bin, so a reading is never the whole day:
         an order stays scannable until it is finished, the day turns or a later paste takes its
         bin (_remplacer, lot 0), not merely until the next export.
-        Yesterday's orders carry yesterday's day and drop out by themselves."""
+        Yesterday's orders carry yesterday's day and drop out by themselves, but for the work an earlier
+        day left unfinished (_reporter)."""
         return datetime.fromtimestamp(self.now()).toordinal()
 
+    def _seuil(self) -> str:
+        """"YYYY-MM-DD" of the oldest day whose unfinished work still counts (REPORT_JOURS)."""
+        return datetime.fromordinal(self._lot() - REPORT_JOURS).strftime("%Y-%m-%d")
+
+    def _reporter(self) -> None:
+        """The day turn (13 Oct: 458910 and 458922, photographed on the 12th and never validated, were in no
+        list and opened by nothing). Brings into today's lot what an earlier day of the last REPORT_JOURS
+        left unfinished, so every list of the day has it until it is done: a parcel photographed and not
+        validated (oubliés, pas validés, its number opens it), one validated and not answered by Catherine
+        (her queue, « À garder »: also one validated after midnight), one she sent back and nobody
+        corrected (the red band), one set aside today (the 18h recap). Under the lock, at every reading of
+        the day's lists; a look only, unless the day or the data changed. Nothing is validated, answered
+        or set aside here: the bench never decides that for the packer. Not an order set aside on an
+        earlier day (it stays aside: its number reopens it, quel_bac) nor one never photographed.
+        Lot 0 (its paste left the day, _remplacer) only for a parcel validated and not answered: one set
+        aside yesterday, reopened by its number and validated, would else ship unchecked and unheld."""
+        lot = self._lot()
+        if self._reporte == (lot, self.conn.total_changes):
+            return
+        seuil = self._seuil()
+        ou = ("lot < ? AND ("
+              "(lot > 0 AND e7 IS NULL AND e10 IS NULL AND e1 IN"
+              " (SELECT e1 FROM poste_photos WHERE de IS NULL AND prise >= ?))"
+              " OR (lot > 0 AND e7 IS NULL AND e10_jour = ?)"
+              " OR (e7 IS NOT NULL AND e8 IS NULL AND file_t >= ?)"
+              " OR (lot > 0 AND e8 = ? AND e8_a >= ?))")
+        args = (lot, seuil, self._jour(), seuil, ERREUR, seuil)
+        if self.conn.execute(f"SELECT 1 FROM poste_commandes WHERE {ou} LIMIT 1", args).fetchone() is not None:
+            with self.conn:
+                self.conn.execute(f"UPDATE poste_commandes SET lot=? WHERE {ou}", (lot, *args))
+        self._reporte = (lot, self.conn.total_changes)
+
     def _connu(self, code: str) -> bool:
-        return self.conn.execute("SELECT 1 FROM poste_commandes WHERE e4=? AND lot=?",
-                                 (code, self._lot())).fetchone() is not None
+        """A bin of the day's orders. Not one only a parcel packed on an earlier day knows (yesterday's
+        waiting for Catherine, _reporter, or yesterday's paste read again this morning): its bin was freed
+        at the packing, and it may be a new paste's not read yet, so the scan reads the sheet."""
+        self._reporter()   # the scan's first look: an earlier day's parcel in this bin is today's
+        jour = self._jour()
+        return self.conn.execute(
+            "SELECT 1 FROM poste_commandes WHERE e4=? AND lot=?"
+            " AND (e7 IS NULL OR substr(e7, 1, 10)=? OR substr(file_t, 1, 10)=?)",
+            (code, self._lot(), jour, jour)).fetchone() is not None
 
     def compter(self, n: int) -> dict:
         """"Nombre de produit ?" (Lukas, 2026-09-24), asked LAST (Saad, 2026-09-26): once every
@@ -1415,6 +1491,7 @@ class Poste:
             " ORDER BY prio DESC, file_t, e7", (self._lot(),)).fetchall()
 
     def _tete(self):
+        self._reporter()
         f = self._file()
         return f[0] if f else None
 
@@ -1430,6 +1507,7 @@ class Poste:
 
     def controle_etat(self) -> dict:
         with self.lock:
+            self._reporter()   # her queue keeps yesterday's parcels she has not answered
             file = self._file()
             row = file[0] if file else None
             self._ctrl_suivant(row)
@@ -1494,6 +1572,7 @@ class Poste:
         tablet's icon list) are named first and closing waits for « Oui » (forcer). Nothing is
         validated or set aside here: the bench never decides that for the packer."""
         with self.lock:
+            self._reporter()
             lot, jour = self._lot(), self._jour()
             restes = [{"e1": r["e1"], "e4": r["e4"]} for r in self.conn.execute(
                 "SELECT e1, e4, e10, e10_jour FROM poste_commandes WHERE lot=? AND e7 IS NULL ORDER BY e4",
@@ -1667,6 +1746,7 @@ class Poste:
 
     def etat(self) -> dict:
         with self.lock:
+            self._reporter()   # every push and every look of the tablet: the day turn is seen at once
             row = self._ouverte()
             commande = None
             if row is not None:
@@ -1744,16 +1824,21 @@ class Poste:
                     "fin_journee": self._fin_du_jour(), "catherine": self._veille()}
 
     def _oublies(self) -> list[dict]:
-        """Today's parcels photographed and never validated, whatever their lot, oldest photo first: the
-        team sees them before the day ends (the 98 / 101 of 2026-10-12 named no order). Not those set
-        aside today, nor the parcel open on the bench (it is on screen)."""
+        """Parcels photographed and never validated, oldest photo first: the team sees them before the day
+        ends (the 98 / 101 of 2026-10-12 named no order). Those of today's lot, an earlier day's included
+        (_reporter: 458910 and 458922 are still here on the 13th, "prise" then says the day too), and any
+        photographed today whatever its lot. Not those set aside today, nor the parcel open on the bench
+        (it is on screen)."""
         jour = self._jour()
-        return [{"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "", "prise": r["prise"][11:16]}
+        return [{"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
+                 "prise": r["prise"][11:16] if r["prise"][:10] == jour
+                 else f"{r['prise'][8:10]}/{r['prise'][5:7]} {r['prise'][11:16]}"}
                 for r in self.conn.execute(
                     "SELECT c.e1, c.e4, c.e2, c.client, MIN(p.prise) AS prise FROM poste_commandes c"
                     " JOIN poste_photos p ON p.e1 = c.e1 AND p.de IS NULL"
-                    " WHERE c.e7 IS NULL AND substr(p.prise, 1, 10) = ? AND (c.e10 IS NULL OR c.e10_jour IS NOT ?)"
-                    " GROUP BY c.e1 ORDER BY prise, c.e1", (jour, jour))
+                    " WHERE c.e7 IS NULL AND (c.lot = ? OR substr(p.prise, 1, 10) = ?)"
+                    " AND (c.e10 IS NULL OR c.e10_jour IS NOT ?)"
+                    " GROUP BY c.e1 ORDER BY prise, c.e1", (self._lot(), jour, jour))
                 if not (r["e1"] == self.cur and self.mode == "ouverte")]
 
     def _compteur(self, garder: list[dict] | None = None) -> dict:
@@ -1787,10 +1872,13 @@ class Poste:
         says why: {e1, e4, e2, client, raisons}."""
         jour, colis = self._jour(), []
         # packed or packed again TODAY: yesterday's paste read this morning puts yesterday's shipped
-        # parcels in today's lot too (relire_notes), and they are long gone
+        # parcels in today's lot too (relire_notes), and they are long gone. Not one Catherine has not
+        # answered or sent back, whatever its day: it was held then, it stays held (_reporter brings
+        # yesterday's into today's lot)
         for r in self.conn.execute(
                 "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL"
-                " AND (substr(e7, 1, 10)=? OR substr(file_t, 1, 10)=?)", (self._lot(), jour, jour)):
+                " AND (substr(e7, 1, 10)=? OR substr(file_t, 1, 10)=? OR e8 IS NULL OR e8=?)",
+                (self._lot(), jour, jour, ERREUR)):
             raisons = (["Erreur de Catherine : " + (r["e9"] or "(pas de note)")] if r["e8"] == ERREUR
                        else ["pas encore contrôlé par Catherine"] if r["e8"] is None else [])
             jay = self._jay_emballe(r)
@@ -1807,16 +1895,21 @@ class Poste:
         """The day's orders never validated on the bench (e7 NULL), by sack, each with its bin and how far
         it got: the counter's gap by name (Michal, 2026-10-08: "the list of orders that were not counted",
         82 / 94). Exactly its total minus its done: an order set aside today is out of both. Wider than
-        today's photos: an order never scanned is here too."""
+        today's photos: an order never scanned is here too. An earlier day's parcel photographed and not
+        validated is in today's lot (_reporter), its photo's day said."""
         with self.lock:
-            colis = []
+            self._reporter()
+            colis, jour = [], self._jour()
             for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NULL", (self._lot(),)):
-                if r["e10"] and r["e10_jour"] == self._jour():
+                if r["e10"] and r["e10_jour"] == jour:
                     continue
                 coches = json.loads(r["coches"])
                 n = sum(map(bool, coches))
+                photo = self._photo(r["e1"])
                 etape = ("ouvert sur le poste" if r["e1"] == self.cur
-                         else "photo prise, pas validée" if self._photo(r["e1"]) is not None
+                         else "photo prise, pas validée" if photo is not None and photo["prise"][:10] == jour
+                         else f"photo prise le {photo['prise'][8:10]}/{photo['prise'][5:7]}, pas validée"
+                         if photo is not None
                          else f"commencé : {n} / {len(coches)} coché(s)" if n or json.loads(r["sav_coches"] or "{}")
                          else "pas commencé")
                 colis.append({"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
@@ -1859,13 +1952,21 @@ class Poste:
             " ORDER BY e7 DESC LIMIT 1", (code, self._lot())).fetchone()
 
     def _par_bac(self, code: str):
-        # ponytail: the oldest unfinished parcel wins, so a bin freed this morning and given to
-        # a new order this afternoon opens the new one, the morning's being finished.
-        for row in self.conn.execute("SELECT * FROM poste_commandes WHERE e4=? AND lot=?",
-                                     (code, self._lot())):
-            if row["e7"] is None and not (row["e10"] and row["e10_jour"] == self._jour()):
-                return row
-        return None
+        """The unfinished order a bin scan opens. The bags in the bin first: an order not photographed nor
+        set aside today, the oldest one if several (a bin freed this morning and given to a new order this
+        afternoon opens the new one, the morning's being finished). Then a parcel photographed and not
+        validated: a later paste in its bin, or yesterday's in a bin of this morning's paste, never blocks
+        the new order (458901 / 458950); it opens by its number (quel_bac) and stays on the « pas validés »
+        list. Last, one set aside today: scanning its bin again takes it back (« Ne part pas aujourd'hui »
+        tapped, then the missing bag found), unless a later paste took the bin (a newer reading lists another
+        order in it): that bin's scan is the new order's, or its retake once packed; it opens by its number."""
+        jour, lot = self._jour(), self._lot()
+        dernier = self.conn.execute("SELECT MAX(lu) FROM poste_commandes WHERE e4=? AND lot=?", (code, lot)).fetchone()[0]
+        rows = [r for r in self.conn.execute(
+                    "SELECT * FROM poste_commandes WHERE e4=? AND lot=? AND e7 IS NULL ORDER BY rowid", (code, lot))
+                if not (r["e10"] and r["e10_jour"] == jour and r["lu"] is not None and r["lu"] < dernier)]
+        rang = lambda r: (bool(r["e10"] and r["e10_jour"] == jour), self._photo(r["e1"]) is not None)   # noqa: E731
+        return min(rows, key=rang, default=None)
 
     def _journal(self, row, statut: str, photo: str | None = None, raison: str = "") -> None:
         if self.journal is None:
