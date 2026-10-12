@@ -129,7 +129,7 @@ class Monde:
         self.enfants, self.tues, self.lances, self.http = [], [], [], []
         self.tours = self.max_tours = 0
         self.erreurs = []            # what a tour raised: the loop survives it now, the test must not
-        self.log = tmp_path / "station.log"
+        self.log = tmp_path / "logs"   # the folder of the day's files (2026-10-12)
         tour = rs.Veille.tour
 
         def tour_vue(veille):
@@ -197,6 +197,7 @@ class Monde:
         enfant = Enfant(9001 + len(self.enfants))
         self.enfants.append(enfant)
         self.lances.append(self.t)
+        self.popen_kw = kw
         if self.serveur is None:
             self.poste(enfant.pid, **self.neuf)
         else:
@@ -232,6 +233,18 @@ def test_nothing_on_the_port_starts_a_server_at_the_first_miss(monkeypatch, tmp_
     assert m.lances == [T0], m.lances
     assert "veille : démarrage du poste" in capsys.readouterr().out
     assert m.serveur["pid"] == 9001 and m.tues == []
+
+
+def test_the_server_it_starts_writes_the_days_file(monkeypatch, tmp_path):
+    """2026-10-12: the child inherited a handle to one station.log and wrote it in cp1252 forever.
+    Now it is told the logs folder (CBDOO_LOGS) and writes the day's file itself; the handle it is
+    given only catches a crash at start-up, and is closed here so a start every 5 s leaks none."""
+    m = Monde(monkeypatch, tmp_path)
+    m.veiller(tours=3)
+    kw = m.popen_kw
+    assert kw["env"][rs.logs.ENV] == str(tmp_path / "logs")
+    assert Path(kw["stdout"].name) == rs.logs.chemin_du_jour(tmp_path / "logs")
+    assert kw["stderr"] is kw["stdout"] and kw["stdout"].closed
 
 
 def test_a_slow_new_server_gets_its_own_three_misses(monkeypatch, tmp_path):
@@ -415,6 +428,97 @@ def test_a_taskkill_that_fails_is_tried_again_later(monkeypatch, tmp_path, panne
 
 
 # --------------------------------------------------------------------------------------------
+# port 8001, Catherine's door, kept open in its own thread (2026-10-12)
+
+
+class Horloge:
+    """A clock that only moves when the code waits, and ends the loop after `fin_apres` waits."""
+
+    def __init__(self, monkeypatch, fin_apres):
+        self.t, self.pauses, self.fin_apres = T0, [], fin_apres
+        monkeypatch.setattr(rs, "time", types.SimpleNamespace(monotonic=lambda: self.t, sleep=self.sleep,
+                                                              strftime=time.strftime))
+
+    def sleep(self, s):
+        self.pauses.append(s)
+        self.t += s
+        if len(self.pauses) >= self.fin_apres:
+            raise Fin
+
+
+def ni_processus_ni_sonde(monkeypatch):
+    """Port 8001's thread must never stop, start or probe anything: a healthy 8000 stays as it is."""
+    def interdit(*a, **kw):
+        raise AssertionError("port 8001's thread touched the bench")
+
+    monkeypatch.setattr(rs, "subprocess", types.SimpleNamespace(run=interdit, Popen=interdit,
+                                                                SubprocessError=subprocess.SubprocessError))
+    monkeypatch.setattr(rs, "urllib", types.SimpleNamespace(request=types.SimpleNamespace(urlopen=interdit)))
+
+
+def test_port_8001_is_opened_again_waiting_longer_each_time(monkeypatch, capsys):
+    """uvicorn on a port it cannot bind calls sys.exit(1), which ended the thread without a word:
+    Catherine's link stayed dead until the whole station restarted. Now each failure is a dated
+    line and a new try, the wait doubling up to five minutes."""
+    h = Horloge(monkeypatch, fin_apres=9)
+    ni_processus_ni_sonde(monkeypatch)
+    essais = []
+
+    def servir():
+        essais.append(h.t)
+        raise SystemExit(1)
+
+    with pytest.raises(Fin):
+        rs.garder_ouverte(servir, 8001)
+    assert h.pauses == [5, 10, 20, 40, 80, 160, 300, 300, 300]
+    assert len(essais) == 9
+    lignes = capsys.readouterr().out.splitlines()
+    assert len(lignes) == 9 and all(re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d porte distante : ", x) for x in lignes)
+    assert lignes[0].endswith("le port 8001 a échoué (SystemExit: 1), nouvel essai dans 5 s")
+
+
+def test_port_8001_that_served_a_long_while_starts_its_wait_over(monkeypatch, capsys):
+    h = Horloge(monkeypatch, fin_apres=4)
+    ni_processus_ni_sonde(monkeypatch)
+    tours = []
+
+    def servir():
+        tours.append(h.t)
+        if len(tours) == 3:
+            h.t += 3600   # served an hour, then stopped
+            return
+        raise OSError(10048, "only one usage of each socket address")
+
+    with pytest.raises(Fin):
+        rs.garder_ouverte(servir, 8001)
+    assert h.pauses == [5, 10, 5, 10]
+    assert "le port 8001 s'est arrêté, nouvel essai dans 5 s" in capsys.readouterr().out
+
+
+def test_port_8001_takes_the_processs_logging_setup(monkeypatch, tmp_path):
+    """log_config=None: uvicorn's own dictConfig no longer replaces the dated, masked setup, and no
+    log_level of its own (its "warning" raced with 8000's "info" for the same loggers)."""
+    configs = []
+
+    class Serveur:
+        def __init__(self, config):
+            self.config = config
+
+        def run(self):
+            raise SystemExit(1)
+
+    monkeypatch.setenv("CBDOO_PORT_DISTANT", "8001")
+    monkeypatch.setenv("CBDOO_DB", str(tmp_path / "cbdoo.db"))
+    monkeypatch.setattr(rs, "garder_ouverte", lambda servir, port: servir())
+    monkeypatch.setattr(rs, "threading", types.SimpleNamespace(
+        Thread=lambda target, args, **kw: types.SimpleNamespace(start=lambda: target(*args))))
+    uvicorn = types.SimpleNamespace(Config=lambda app, **kw: configs.append(kw) or kw, Server=Serveur)
+    with pytest.raises(SystemExit):
+        rs.porte_distante(uvicorn, types.SimpleNamespace(state=types.SimpleNamespace()))
+    assert configs == [{"host": "127.0.0.1", "port": 8001, "log_config": None}]
+
+
+# --------------------------------------------------------------------------------------------
 # --app: the desktop icon
 
 
@@ -438,6 +542,9 @@ class Icone:
         monkeypatch.setenv("CBDOO_PORT_DISTANT", "0")
         monkeypatch.setenv("CBDOO_DB", str(tmp_path / "cbdoo.db"))
         monkeypatch.setenv("CBDOO_PHOTOS", str(tmp_path / "photos"))
+        monkeypatch.delenv(rs.logs.ENV, raising=False)
+        monkeypatch.setattr(rs, "juste_apres_ouverture", lambda: False)   # not right after a boot
+        monkeypatch.setattr(rs.logs, "configurer", lambda: None)   # logging is global: left alone here
         monkeypatch.setattr(rs, "answering", self.answering)
         monkeypatch.setattr(rs, "open_window", self.fenetres.append)
         monkeypatch.setattr(rs, "veille_presente", lambda port: veille, raising=False)
@@ -489,6 +596,99 @@ def test_app_on_a_station_that_answers_only_opens_the_window(monkeypatch, tmp_pa
     assert icone.servi == [] and icone.fenetres == [f"http://localhost:{PORT}/poste?appareils=1"]
 
 
+def test_app_right_after_a_boot_waits_for_the_watchdog(monkeypatch, tmp_path):
+    """12 Oct: a reboot about 07:38, the icon at 07:41, the watchdog at 07:42. The icon found no
+    watchdog yet and served by itself. Right after a boot or a log-on, --app now waits for the
+    watchdog's mutex, then opens the window on the watchdog's server."""
+    icone = Icone(monkeypatch, tmp_path, veille=False, repond_apres=3)
+    vus, attentes = [], []
+    monkeypatch.setattr(rs, "juste_apres_ouverture", lambda: True)
+    monkeypatch.setattr(rs, "veille_presente", lambda port: vus.append(port) or len(vus) > 8)
+    monkeypatch.setattr(rs.time, "sleep", attentes.append)
+    icone.main()
+    assert icone.servi == [], "--app served before the watchdog had time to start"
+    assert icone.fenetres == [f"http://localhost:{PORT}/poste?appareils=1"]
+    assert attentes.count(1) == 8 and icone.boites == []
+
+
+def test_app_right_after_a_boot_serves_alone_when_no_watchdog_comes(monkeypatch, tmp_path):
+    """No watchdog after about 30 s (the Startup shortcut missing): --app serves, as before."""
+    icone = Icone(monkeypatch, tmp_path, veille=False, repond_apres=2)
+    attentes = []
+    monkeypatch.setattr(rs, "juste_apres_ouverture", lambda: True)
+    monkeypatch.setattr(rs.time, "sleep", attentes.append)
+    icone.main()
+    assert attentes.count(1) == rs.ATTENTE_VEILLE_S
+    assert len(icone.servi) == 1 and icone.servi[0]["log_config"] is None
+    assert icone.fenetres == [f"http://localhost:{PORT}/poste?appareils=1"]
+
+
+def test_app_long_after_a_boot_does_not_wait(monkeypatch, tmp_path):
+    icone = Icone(monkeypatch, tmp_path, veille=False, repond_apres=2)
+    attentes = []
+    monkeypatch.setattr(rs.time, "sleep", attentes.append)
+    icone.main()
+    assert 1 not in attentes and len(icone.servi) == 1
+
+
+@pytest.mark.parametrize("tic_ms, session_s, attendu", [
+    (120_000, 9_000.0, True),      # Windows started two minutes ago (auto-logon)
+    (18_000_000, 60.0, True),      # up five hours (a night update), logged on a minute ago
+    (18_000_000, 9_000.0, False),  # both long ago
+    (18_000_000, OSError("no shell process"), False),
+])
+def test_right_after_a_start_is_the_first_minutes_of_windows_or_of_the_log_on(monkeypatch, tic_ms, session_s, attendu):
+    def tic():
+        return tic_ms
+
+    monkeypatch.setattr(rs, "ctypes", types.SimpleNamespace(WinDLL=lambda nom: types.SimpleNamespace(GetTickCount64=tic),
+                                                            c_ulonglong=ctypes.c_ulonglong))
+
+    def age():
+        if isinstance(session_s, Exception):
+            raise session_s
+        return session_s
+
+    monkeypatch.setattr(rs, "age_session", age)
+    assert rs.juste_apres_ouverture() is attendu
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows shell")
+def test_the_log_on_age_is_read_from_the_shell():
+    try:
+        age = rs.age_session()
+    except OSError:
+        pytest.skip("no shell window in this session")
+    assert 0 < age < 10 * 365 * 24 * 3600
+    assert rs.juste_apres_ouverture() in (True, False)
+
+
+def test_the_watchdogs_server_writes_the_days_file(monkeypatch, tmp_path):
+    """Started by the watchdog (CBDOO_LOGS), the server writes its own lines into the day's file in
+    UTF-8, whatever handle it inherited, and both servers get the process's one logging setup."""
+    servi, configure = [], []
+    monkeypatch.setattr(sys, "argv", ["cbdoo-station.exe"])
+    monkeypatch.setattr(sys, "stdout", sys.stdout)   # put back after the test
+    monkeypatch.setattr(sys, "stderr", sys.stderr)
+    monkeypatch.setenv("CBDOO_PORT", str(PORT))
+    monkeypatch.setenv("CBDOO_PORT_DISTANT", "0")
+    monkeypatch.setenv(rs.logs.ENV, str(tmp_path / "logs"))
+    monkeypatch.setattr(rs.logs, "configurer", lambda: configure.append(1))
+    monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda *a, **kw: servi.append(kw)))
+    monkeypatch.setitem(sys.modules, "cbdoo.api", types.SimpleNamespace(app="api"))
+    rs.main()
+    journal = sys.stdout
+    try:
+        assert isinstance(journal, rs.logs.FichierDuJour) and sys.stderr is journal
+        print("Erreur Apps Script : Błąd")
+        journal.flush()
+    finally:
+        journal.close()
+    texte = rs.logs.chemin_du_jour(tmp_path / "logs").read_text(encoding="utf-8")
+    assert "Erreur Apps Script : Błąd" in texte and rs.logs.DATE.match(texte)
+    assert configure == [1] and servi[0]["log_config"] is None and servi[0]["port"] == PORT
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows named mutex")
 def test_app_sees_the_mutex_the_watchdog_holds():
     """The real kernel object, on a spare port's name, never the bench's."""
@@ -505,6 +705,119 @@ def test_app_sees_the_mutex_the_watchdog_holds():
     finally:
         k32.CloseHandle(ctypes.c_void_p(h))
     assert not rs.veille_presente(port)
+
+
+# --------------------------------------------------------------------------------------------
+# « Redémarrer le poste », the desktop icon (--redemarrer, 2026-10-12)
+
+
+class Bureau:
+    """The icon clicked: who holds the port and what tasklist calls it, the answer to the question
+    box, every stop and start. A stopped server keeps the port one second more (Windows ending it),
+    and a new one (PID 9001) answers `revient_apres` seconds after the click (None: never)."""
+
+    def __init__(self, monkeypatch, ok=True, ecoute=(4242,), images=None, veille=True, revient_apres=6):
+        self.t, self.ok, self.veille, self.revient_apres = T0, ok, veille, revient_apres
+        self.ecoute = list(ecoute)
+        self.images = {4242: "cbdoo-station.exe"} if images is None else images
+        self.boites, self.tues, self.lances, self.arrets = [], [], [], {}
+        user32 = types.SimpleNamespace(MessageBoxW=self.boite)
+        monkeypatch.setattr(rs, "ctypes", types.SimpleNamespace(windll=types.SimpleNamespace(user32=user32)))
+        monkeypatch.setattr(rs, "time", types.SimpleNamespace(monotonic=lambda: self.t, sleep=self.sleep,
+                                                              strftime=time.strftime))
+        monkeypatch.setattr(rs, "ecouteurs", self.ecouteurs)
+        monkeypatch.setattr(rs, "image", lambda pid: self.images.get(pid, ""))
+        monkeypatch.setattr(rs, "taskkill", self.taskkill)
+        monkeypatch.setattr(rs, "veille_presente", lambda port: self.veille)
+        monkeypatch.setattr(rs, "answering", lambda port: bool(self.ecouteurs(port)))
+        monkeypatch.setattr(rs, "subprocess", types.SimpleNamespace(Popen=self.popen,
+                                                                    SubprocessError=subprocess.SubprocessError))
+
+    def boite(self, hwnd, texte, titre, style):
+        self.boites.append((texte, style))
+        return 1 if self.ok else 2   # IDOK, IDCANCEL
+
+    def sleep(self, s):
+        self.t += s
+
+    def taskkill(self, *args):
+        assert int(args[1]) != os.getpid(), "the icon stopped itself"
+        self.tues.append(list(args))
+        self.arrets[int(args[1])] = self.t
+
+    def popen(self, cmd, **kw):
+        self.lances.append(cmd)
+
+    def ecouteurs(self, port):
+        self.ecoute = [p for p in self.ecoute if not (p in self.arrets and self.t - self.arrets[p] >= 1)]
+        if self.revient_apres is not None and self.t - T0 >= self.revient_apres and 9001 not in self.ecoute:
+            self.ecoute.append(9001)
+        return list(self.ecoute)
+
+
+def test_the_restart_icon_asks_first_and_cancel_touches_nothing(monkeypatch, capsys):
+    b = Bureau(monkeypatch, ok=False)
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    assert b.tues == [] and b.lances == [] and len(b.boites) == 1
+    assert "Pas pendant « Préparer les étiquettes »" in b.boites[0][0]
+    assert "Task" not in b.boites[0][0] and capsys.readouterr().out == ""
+
+
+def test_the_restart_icon_stops_only_the_server_and_the_watchdog_starts_the_next(monkeypatch, capsys):
+    b = Bureau(monkeypatch)
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    assert b.tues == [["/PID", "4242"]]   # no /T: an --app's child is the bench window
+    assert b.lances == []                 # the watchdog runs: it starts the new server itself
+    texte, style = b.boites[-1]
+    assert "a redémarré" in texte and style == 0x40
+    assert b.t - T0 >= 6   # the stopped server answering for a moment was not taken for the new one
+    out = capsys.readouterr().out
+    assert re.search(r"\d\d:\d\d:\d\d redémarrage : demandé depuis l'icône du bureau", out), out
+
+
+def test_the_restart_icon_starts_the_watchdog_when_none_runs(monkeypatch):
+    """An --app that served by itself after a boot: once stopped, nothing would start the next
+    server, so the icon starts --service, which starts it and keeps it."""
+    b = Bureau(monkeypatch, veille=False)
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    assert b.tues == [["/PID", "4242"]]
+    assert len(b.lances) == 1 and b.lances[0][-1] == "--service"
+    assert "a redémarré" in b.boites[-1][0]
+
+
+def test_the_restart_icon_never_stops_another_program(monkeypatch, capsys):
+    b = Bureau(monkeypatch, ecoute=(5150, os.getpid()),
+               images={5150: "python.exe", os.getpid(): "cbdoo-station.exe"})
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    assert b.tues == [] and b.lances == []
+    texte, style = b.boites[-1]
+    assert "python.exe (PID 5150)" in texte and style == 0x10
+    assert "on n'y touche pas" in capsys.readouterr().out
+
+
+def test_the_restart_icon_says_so_when_nothing_comes_back(monkeypatch):
+    b = Bureau(monkeypatch, revient_apres=None)
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    texte, style = b.boites[-1]
+    assert "ne répond pas encore" in texte and "station-2026-10-12.log" in texte and style == 0x30
+    assert b.t - T0 >= rs.REDEMARRAGE_S
+
+
+def test_the_restart_icon_with_nothing_on_the_port_waits_for_the_watchdog(monkeypatch):
+    b = Bureau(monkeypatch, ecoute=())
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    assert b.tues == [] and b.lances == [] and "a redémarré" in b.boites[-1][0]
+
+
+def test_the_restart_icon_never_claims_a_restart_it_did_not_do(monkeypatch):
+    """netstat found nobody (it failed) while a station answers: nothing was stopped, and the box
+    says so rather than « a redémarré »."""
+    b = Bureau(monkeypatch, ecoute=())
+    monkeypatch.setattr(rs, "answering", lambda port: True)
+    rs.redemarrer(PORT, Path("station-2026-10-12.log"))
+    assert b.tues == [] and b.lances == []
+    texte, style = b.boites[-1]
+    assert "rien n'a été arrêté" in texte and style == 0x30
 
 
 # --------------------------------------------------------------------------------------------
@@ -550,3 +863,14 @@ def test_the_setup_closes_the_bench_window_and_only_that_one(monkeypatch):
     # the station first: no --app is left to open a window again
     assert prepare.index("taskkill.exe") < prepare.index("FermerFenetresPoste();")
     assert re.search(r"usPostUninstall then\s+FermerFenetresPoste\(\);", texte)
+
+
+def test_the_desktop_has_the_restart_and_the_check_icons():
+    """2026-10-12: « Redémarrer le poste » instead of Task Manager, « Vérifier les appareils » where
+    the recovery card points, both on the desktop and in the Start menu."""
+    texte = ISS.read_text(encoding="utf-8-sig")
+    for dossier in ("{autodesktop}", "{autoprograms}\\CBDOO Station"):
+        assert (f'Name: "{dossier}\\Redémarrer le poste"; Filename: "{{app}}\\cbdoo-station.exe"; '
+                'Parameters: "--redemarrer"') in texte
+        assert (f'Name: "{dossier}\\Vérifier les appareils"; Filename: "{{app}}\\cbdoo-station.exe"; '
+                'Parameters: "--app /devices"') in texte

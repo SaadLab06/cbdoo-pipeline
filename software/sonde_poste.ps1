@@ -8,7 +8,10 @@
 $Every = 60; $Count = 30                      # one sample a minute for 30 minutes
 $base  = 'http://127.0.0.1:8000'
 $dir   = Join-Path $env:LOCALAPPDATA 'CBDOO Station'
-$logf  = Join-Path $dir 'station.log'
+# the day's log since 2026-10-12 (logs\station-YYYY-MM-DD.log); station.log on an older build
+$logf  = (Get-ChildItem (Join-Path $dir 'logs') -Filter 'station-*.log' -ErrorAction SilentlyContinue |
+          Sort-Object Name | Select-Object -Last 1).FullName
+if (-not $logf) { $logf = Join-Path $dir 'station.log' }
 $phot  = Join-Path $dir 'photos'
 $csv   = Join-Path $env:TEMP ('cbdoo-sonde-' + (Get-Date -Format 'yyyyMMdd-HHmm') + '.csv')
 $inv   = [Globalization.CultureInfo]::InvariantCulture
@@ -34,9 +37,9 @@ Get-NetTCPConnection -LocalPort 8000,8001 -State Listen -ErrorAction SilentlyCon
 Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up' |
   Select-Object Name, InterfaceDescription, LinkSpeed | Format-Table -AutoSize
 netsh wlan show interfaces
-Write-Host '--- station.log: watchdog lines, bind errors, tracebacks (last 4000 lines) ---' -ForegroundColor Cyan
-Get-Content $logf -Tail 4000 -ErrorAction SilentlyContinue |
-  Select-String 'veille :|10048|Traceback|Exception in|database is locked|MemoryError|keepalive ping|_loop_writing' |
+Write-Host "--- $logf : watchdog lines, bind errors, tracebacks (last 4000 lines) ---" -ForegroundColor Cyan
+Get-Content $logf -Tail 4000 -Encoding UTF8 -ErrorAction SilentlyContinue |
+  Select-String 'veille :|porte distante :|redémarrage :|10048|Traceback|Exception in|database is locked|MemoryError|keepalive ping|_loop_writing' |
   Select-Object -Last 30 | ForEach-Object { $_.Line }
 Write-Host '--- Windows events, last 8 h (low memory, crashes, hangs, Wi-Fi, USB, display) ---' -ForegroundColor Cyan
 Get-WinEvent -FilterHashtable @{LogName='System','Application'; Level=1,2,3; StartTime=(Get-Date).AddHours(-8)} -ErrorAction SilentlyContinue |

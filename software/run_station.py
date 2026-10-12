@@ -8,12 +8,16 @@ r"""Entry point PyInstaller builds into cbdoo-station.exe.
     cbdoo-station.exe --service       what Windows starts at log-on (the installer's Startup
                                       shortcut): no window, keeps a server running and starts
                                       it again if it stops or stops answering (D-v13 col 2)
+    cbdoo-station.exe --redemarrer    the « Redémarrer le poste » desktop icon: stops the server
+                                      that holds the port, and only it, then lets the watchdog
+                                      start a new one (or starts --service when none runs)
 
 --app on a station that already answers only opens the window: the server keeps serving the
 tablet whether the laptop's window is open or not. While the --service watchdog runs, --app never
 serves at all (2026-10-07): it waits for the watchdog's server and opens the window, so the one
 server on the port is always one the watchdog may stop. Built with console=False (no black window),
-so when nobody reads stdout the log goes to station.log next to the database.
+so when nobody reads stdout the log goes to logs\station-YYYY-MM-DD.log next to the database, one
+file a day (cbdoo/logs.py, 2026-10-12; the old single station.log is left where it was).
 CBDOO_BROWSER names the browser when Chrome and Edge are not in their usual places.
 """
 import contextlib
@@ -29,6 +33,8 @@ import urllib.request
 import webbrowser
 from http.client import HTTPException
 from pathlib import Path
+
+from cbdoo import logs
 
 BROWSERS = [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
             r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
@@ -89,13 +95,41 @@ def porte_distante(uvicorn, api) -> None:
     api.state.cle_sav = secret_sav
 
     def servir():
+        # log_config=None: the process's one setup (logs.configurer), dated and with the key masked
         config = uvicorn.Config(Porte(api, secret, secret_sav), host="127.0.0.1", port=port,
-                                log_level="warning")
+                                log_config=None)
         serveur = uvicorn.Server(config)
         serveur.install_signal_handlers = lambda: None   # uvicorn only does that in the main thread
         serveur.run()
 
-    threading.Thread(target=servir, daemon=True).start()
+    threading.Thread(target=garder_ouverte, args=(servir, port), name="cbdoo-porte-distante",
+                     daemon=True).start()
+
+
+PAUSE_PORTE = 5       # the first wait before port 8001 is opened again (2026-10-12)
+PAUSE_PORTE_MAX = 300
+
+
+def garder_ouverte(servir, port: int) -> None:
+    """Port 8001 kept open in its own thread (2026-10-12, REPORT plan item 11). Before, a server
+    that stopped (the port taken at start-up: uvicorn's sys.exit(1), which ends a thread without a
+    word) left Catherine's link dead until the next restart of the whole station. Now each stop is
+    a dated line and a new try, waiting twice as long each time up to PAUSE_PORTE_MAX. It never
+    touches port 8000: a healthy bench is never restarted for her door (the real 8001 failures were
+    the internet or Tailscale, which no restart cures)."""
+    pause = PAUSE_PORTE
+    while True:
+        debut = time.monotonic()
+        try:
+            servir()
+            raison = "s'est arrêté"
+        except (Exception, SystemExit) as ex:   # noqa: BLE001  SystemExit: the port could not be bound
+            raison = f"a échoué ({type(ex).__name__}: {ex})"
+        if time.monotonic() - debut > PAUSE_PORTE_MAX:
+            pause = PAUSE_PORTE   # it served a good while: a new failure, not the same one again
+        noter(f"le port {port} {raison}, nouvel essai dans {pause} s", qui="porte distante")
+        time.sleep(pause)
+        pause = min(pause * 2, PAUSE_PORTE_MAX)
 
 
 PANNE_S = 60   # a server that has not answered for this long is stopped and started again
@@ -104,11 +138,12 @@ RATES = 3      # probes missed in a row before the station counts as silent (202
 POSTE_EXE = "cbdoo-station.exe"   # the only program the watchdog may ever stop
 
 
-def noter(texte: str) -> None:
-    """A line of the watchdog's in station.log, and it never raises (2026-10-07): on a full disk
-    print() raised, which ended the watchdog's loop while its process kept the mutex."""
+def noter(texte: str, qui: str = "veille") -> None:
+    """A line of the watchdog's in the day's log, and it never raises (2026-10-07): on a full disk
+    print() raised, which ended the watchdog's loop while its process kept the mutex. `qui` names
+    another speaker: port 8001's thread, the restart icon (2026-10-12)."""
     with contextlib.suppress(Exception):
-        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} veille : {texte}", flush=True)
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {qui} : {texte}", flush=True)
 
 
 def taskkill(*args: str) -> None:
@@ -188,6 +223,69 @@ def veille_presente(port: int) -> bool:
     return ctypes.get_last_error() == 5   # ERROR_ACCESS_DENIED: it exists, another account's
 
 
+ATTENTE_VEILLE_S = 30   # how long --app waits for the watchdog right after Windows or a log-on starts
+DEMARRAGE_S = 600       # "right after": the first ten minutes
+
+
+def age_session() -> float:
+    """Seconds since this log-on: the age of the shell (explorer.exe), which Windows starts with
+    the session and which runs the Startup folder. Raises when it cannot be read."""
+    u32, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    u32.GetShellWindow.restype = ctypes.c_void_p
+    k32.OpenProcess.restype = ctypes.c_void_p
+    pid = ctypes.c_ulong()
+    u32.GetWindowThreadProcessId(ctypes.c_void_p(u32.GetShellWindow()), ctypes.byref(pid))
+    h = k32.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        raise OSError("no shell process")
+    try:
+        temps = [ctypes.c_ulonglong() for _ in range(4)]   # FILETIMEs: creation, exit, kernel, user
+        if not k32.GetProcessTimes(ctypes.c_void_p(h), *map(ctypes.byref, temps)):
+            raise OSError("GetProcessTimes")
+        maintenant = ctypes.c_ulonglong()
+        k32.GetSystemTimeAsFileTime(ctypes.byref(maintenant))
+        return (maintenant.value - temps[0].value) / 1e7
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+def juste_apres_ouverture() -> bool:
+    """True in the first DEMARRAGE_S of Windows or of this log-on, the minutes when the Startup
+    folder may not have run yet; False when neither can be read."""
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetTickCount64.restype = ctypes.c_ulonglong
+        if k32.GetTickCount64() / 1000 < DEMARRAGE_S:
+            return True
+        return age_session() < DEMARRAGE_S
+    except Exception:   # noqa: BLE001  not Windows, or the shell is gone: no wait, as before
+        return False
+
+
+def attendre_veille(port: int) -> bool:
+    """True when a --service watchdog runs for this port, waiting for it right after a start.
+
+    2026-10-12 (REPORT plan item 11): the desktop icon clicked before Windows ran the Startup
+    folder (12 Oct, a reboot about 07:38, the icon at 07:41, the watchdog at 07:42) found no
+    watchdog and served by itself. Windows starts the Startup folder some seconds, sometimes a
+    minute, after log-on: in those first minutes --app waits up to ATTENTE_VEILLE_S for the
+    watchdog's mutex before it decides none runs."""
+    if veille_presente(port):
+        return True
+    if not juste_apres_ouverture():
+        return False
+    for _ in range(ATTENTE_VEILLE_S):
+        time.sleep(1)
+        if veille_presente(port):
+            return True
+    return False
+
+
+def commande(*args: str) -> list[str]:
+    """This program with `args`: the exe once built, run_station.py from source."""
+    return [sys.executable, *args] if getattr(sys, "frozen", False) else [sys.executable, __file__, *args]
+
+
 class Veille:
     """What the watchdog remembers between two probes, one probe per tour() (2026-10-07).
 
@@ -197,13 +295,13 @@ class Veille:
     the watchdog stops whichever cbdoo-station.exe holds it, then starts its own. Nobody on the
     port starts one at the first miss, and a restart that cured nothing doubles the next wait."""
 
-    def __init__(self, port: int, log: Path):
-        self.port, self.log = port, log
-        self.cmd = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, __file__]
+    def __init__(self, port: int, dossier: Path):
+        self.port, self.dossier = port, dossier   # dossier: logs\, where the day's file is
+        self.cmd = commande()
         self.enfant = None        # the server this watchdog started (a Popen)
         self.rates = 0            # probes missed in a row
         self.muet_depuis = None   # when the first of them was missed (monotonic)
-        self.signale = False      # another program on the port, already in station.log
+        self.signale = False      # another program on the port, already in the log
         self.pause = PANNE_S      # silence allowed before the next restart
 
     def tour(self) -> None:
@@ -230,10 +328,22 @@ class Veille:
 
     def demarrer(self) -> None:
         noter("démarrage du poste")
-        # the child gets its own handle; closed here, a start that fails every 5 s leaks none
-        with open(self.log, "a", encoding="utf-8", buffering=1) as sortie:
+        # the child gets its own handle; closed here, a start that fails every 5 s leaks none. It
+        # only catches what Python cannot print (a crash at start-up): told CBDOO_LOGS, the server
+        # writes its own lines into the day's file, in UTF-8 and onto the next day's at midnight
+        # (2026-10-12; before, the inherited handle wrote cp1252 into one station.log forever)
+        try:
+            self.dossier.mkdir(parents=True, exist_ok=True)
+            sortie = open(logs.chemin_du_jour(self.dossier), "a", encoding="utf-8", buffering=1)
+        except OSError:
+            sortie = None   # no file for a crash at start-up, a server all the same
+        try:
             self.enfant = subprocess.Popen(self.cmd, stdout=sortie, stderr=sortie,
+                                           env={**os.environ, logs.ENV: str(self.dossier)},
                                            creationflags=0x08000000)   # CREATE_NO_WINDOW
+        finally:
+            if sortie is not None:
+                sortie.close()
         for _ in range(120):   # up to a minute to come up, then build the bench
             if answering(self.port):
                 try:
@@ -273,14 +383,14 @@ class Veille:
         return True
 
 
-def veiller(port: int, log: Path) -> None:
+def veiller(port: int, dossier: Path) -> None:
     """The watchdog behind --service. One per log-on (a named mutex), so a second one quits.
     It never serves: the server is a child, `cbdoo-station.exe` with no argument, so a crash
     of the server is a restart, never the end of the station."""
     if not ctypes.windll.kernel32.CreateMutexW(None, False, nom_veille(port)) or \
             ctypes.windll.kernel32.GetLastError() == 183:   # ERROR_ALREADY_EXISTS
         return
-    veille, vu = Veille(port, log), ""
+    veille, vu = Veille(port, dossier), ""
     while True:
         try:
             veille.tour()
@@ -297,20 +407,79 @@ def veiller(port: int, log: Path) -> None:
         time.sleep(5)
 
 
+REDEMARRAGE_S = 90   # how long « Redémarrer le poste » waits for the new server to answer
+
+
+def redemarrer(port: int, log: Path) -> None:
+    """« Redémarrer le poste », the desktop icon (2026-10-12, REPORT plan item 11): the restart that
+    needs no Task Manager, where ending the wrong cbdoo-station.exe can end the watchdog too. It stops
+    only the cbdoo-station.exe that holds the port (never the watchdog, which holds none, never
+    another program); the watchdog then starts a new server within seconds. With no watchdog (an
+    --app that served by itself after a boot) it starts --service, which starts the server and keeps
+    it. As after any restart, the open parcel's ticks and photos are in the database: the packer
+    scans its bin again (poste.py keeps the open parcel itself in memory)."""
+    boite = ctypes.windll.user32.MessageBoxW
+    if boite(None, "Redémarrer le poste d'expédition ?\n\nLes fenêtres se reconnectent seules. Sur la "
+             "tablette, rescannez le bac du colis en cours : ses coches et ses photos sont gardées.\n\n"
+             "Pas pendant « Préparer les étiquettes » ni pendant une impression.",
+             "CBDOO Station", 0x21) != 1:   # MB_OKCANCEL | MB_ICONQUESTION, 1 = IDOK
+        return
+    noter("demandé depuis l'icône du bureau", qui="redémarrage")
+    arretes, autres = [], []
+    for pid in ecouteurs(port):
+        nom = image(pid)
+        if pid != os.getpid() and nom.lower() == POSTE_EXE:
+            taskkill("/PID", str(pid))   # no /T: an --app's child is the bench window, it reconnects
+            arretes.append(pid)
+        else:
+            autres.append(f"{nom or 'un programme inconnu'} (PID {pid})")
+    if autres:
+        noter(f"le port {port} est tenu par {', '.join(autres)}, on n'y touche pas", qui="redémarrage")
+        boite(None, f"Le port {port} est tenu par {', '.join(autres)} : le poste ne peut pas "
+              f"redémarrer.\n\nDétails : {log}", "CBDOO Station", 0x10)
+        return
+    if not arretes and answering(port):   # netstat found nobody, yet a station answers
+        noter("rien trouvé sur le port, rien arrêté", qui="redémarrage")
+        boite(None, "Le poste d'expédition répond : rien n'a été arrêté.\n\nS'il reste bloqué, "
+              f"réessayez dans une minute.\n\nDétails : {log}", "CBDOO Station", 0x30)
+        return
+    if not veille_presente(port):
+        noter("pas de veille, démarrage de --service", qui="redémarrage")
+        subprocess.Popen(commande("--service"), creationflags=0x08000000)   # CREATE_NO_WINDOW
+    fin = time.monotonic() + REDEMARRAGE_S
+    while time.monotonic() < fin:
+        # a new server: the stopped one may answer for a moment while Windows ends it
+        if answering(port) and not set(ecouteurs(port)) & set(arretes):
+            boite(None, "Le poste d'expédition a redémarré.\n\nLes fenêtres ouvertes se reconnectent "
+                  "seules.", "CBDOO Station", 0x40)
+            return
+        time.sleep(1)
+    boite(None, "Le poste d'expédition ne répond pas encore.\n\nAttendez une minute, puis rouvrez "
+          f"« Poste d'expédition ».\n\nDétails : {log}", "CBDOO Station", 0x30)
+
+
 def main() -> None:
     port = int(os.environ.get("CBDOO_PORT", "8000"))
-    app = "--app" in sys.argv or "--service" in sys.argv
+    app = any(a in sys.argv for a in ("--app", "--service", "--redemarrer"))
     if app:   # an update or an uninstall replaces Program Files, never this folder
         data = Path(os.path.expandvars(r"%LOCALAPPDATA%\CBDOO Station"))
         os.environ.setdefault("CBDOO_DB", str(data / "cbdoo.db"))
         os.environ.setdefault("CBDOO_PHOTOS", str(data / "photos"))
-    log = Path(os.environ.get("CBDOO_DB", "data/cbdoo.db")).parent / "station.log"
-    if sys.stdout is None:   # no console: uvicorn's log formatter calls sys.stdout.isatty()
-        log.parent.mkdir(parents=True, exist_ok=True)
-        sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+    dossier = logs.dossier()
+    if sys.stdout is None or os.environ.get(logs.ENV):
+        # no console (the icons, the watchdog) or the watchdog's own server: the day's file, in
+        # UTF-8 (2026-10-12). uvicorn needs a stdout all the same: its setup writes to it
+        sys.stdout = sys.stderr = logs.FichierDuJour(dossier)
+    else:
+        logs.utf8(sys.stdout, sys.stderr)   # a console or a redirect: UTF-8 too, never cp1252
+    log = logs.chemin_du_jour(dossier)   # what a message box names
+
+    if "--redemarrer" in sys.argv:
+        redemarrer(port, log)
+        return
 
     if "--service" in sys.argv:
-        veiller(port, log)
+        veiller(port, dossier)
         return
 
     if app:
@@ -322,7 +491,8 @@ def main() -> None:
         # 2026-10-07: while the --service watchdog runs, it alone starts servers. An --app that
         # served by itself was a server the old watchdog never stopped, so a hung one waited for
         # a PC restart. Here --app waits for the watchdog's server and opens the window, nothing else.
-        if veille_presente(port):
+        # Right after a boot or a log-on it first gives the watchdog time to start (2026-10-12).
+        if attendre_veille(port):
             if not when_up(port, url):
                 print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} --app : le poste ne répond pas, "
                       "la veille le redémarre", flush=True)
@@ -335,10 +505,13 @@ def main() -> None:
     import uvicorn
     from cbdoo.api import app as api   # after the env above: the service reads it on import
 
+    # one logging setup for both servers, before either starts: dated lines, the key masked, the
+    # station's probes of itself left out (2026-10-12). log_config=None: uvicorn keeps it
+    logs.configurer()
     porte_distante(uvicorn, api)
 
     try:
-        uvicorn.run(api, host="0.0.0.0", port=port, log_level="info")
+        uvicorn.run(api, host="0.0.0.0", port=port, log_config=None)
     except SystemExit as ex:   # uvicorn exits on a port it cannot bind; say so, there is no console
         if app and ex.code:
             ctypes.windll.user32.MessageBoxW(

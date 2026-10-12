@@ -2,7 +2,7 @@
 ;     python software/make_station_setup.py --config label_button/private/config_live.json
 ; which compiles this file around dist\cbdoo-station\ (PyInstaller one-folder: the exe and _internal\).
 ;
-; The data (database, photos, station.log) lives in %LOCALAPPDATA%\CBDOO Station, outside {app}:
+; The data (database, photos, logs\) lives in %LOCALAPPDATA%\CBDOO Station, outside {app}:
 ; an update or an uninstall never touches the records of packed parcels.
 ; Saved as UTF-8 WITH a BOM, or Inno reads the accents wrong.
 
@@ -58,7 +58,12 @@ Name: "{autodesktop}\Poste d'expédition"; Filename: "{app}\cbdoo-station.exe"; 
 Name: "{autoprograms}\CBDOO Station\Poste d'expédition"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app"
 Name: "{autodesktop}\Étiquettes du jour"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /etiquettes"
 Name: "{autoprograms}\CBDOO Station\Étiquettes du jour"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /etiquettes"
+Name: "{autodesktop}\Vérifier les appareils"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /devices"
 Name: "{autoprograms}\CBDOO Station\Vérifier les appareils"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--app /devices"
+; the restart that needs no Task Manager: stops only the server on port 8000, the watchdog starts
+; a new one (or --service is started when none runs), 2026-10-12
+Name: "{autodesktop}\Redémarrer le poste"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--redemarrer"
+Name: "{autoprograms}\CBDOO Station\Redémarrer le poste"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--redemarrer"
 ; starts with Windows, no window, and starts the station again if it stops (D-v13 col 2)
 Name: "{commonstartup}\CBDOO Station"; Filename: "{app}\cbdoo-station.exe"; Parameters: "--service"
 

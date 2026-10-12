@@ -94,9 +94,10 @@ def app_mode():
               f"--app=http://localhost:{PORT}/poste?appareils=1" in seen, seen.strip())
         data = home / "CBDOO Station"
         check("--app keeps its data in LOCALAPPDATA", (data / "cbdoo.db").exists())
-        log = data / "station.log"
-        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-        check("--app with no console logs to station.log", "Uvicorn running" in text and "Traceback" not in text,
+        # one file a day in logs\ since 2026-10-12 (cbdoo/logs.py)
+        text = "".join(f.read_text(encoding="utf-8", errors="replace")
+                       for f in sorted((data / "logs").glob("station-*.log")))
+        check("--app with no console logs to the day's file", "Uvicorn running" in text and "Traceback" not in text,
               text[-300:])
         again = subprocess.run([str(EXE), "--app", "/devices"], env=env, timeout=60,
                                creationflags=subprocess.DETACHED_PROCESS)

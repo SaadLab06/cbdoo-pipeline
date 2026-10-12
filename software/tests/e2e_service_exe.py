@@ -59,8 +59,8 @@ try:
     subprocess.run(["taskkill", "/PID", pid, "/T", "/F"], capture_output=True)
     check("the server is gone", wait(lambda: not up(), 10))
     check("the watchdog starts it again", wait(up, 60))
-    log = work / "CBDOO Station" / "station.log"
-    check("restart is in station.log", "veille : démarrage du poste" in log.read_text(encoding="utf-8"))
+    texte = "".join(f.read_text(encoding="utf-8") for f in (work / "CBDOO Station" / "logs").glob("station-*.log"))
+    check("restart is in the day's log", "veille : démarrage du poste" in texte)
 finally:
     subprocess.run(["taskkill", "/IM", "cbdoo-station.exe", "/T", "/F"], capture_output=True)
 print("ALL PASS" if ok else "SOME FAILED", f"(work folder {work})")
