@@ -990,17 +990,19 @@ class Poste:
         corrected (the red band), one set aside today (the 18h recap). Under the lock, at every reading of
         the day's lists; a look only, unless the day or the data changed. Nothing is validated, answered
         or set aside here: the bench never decides that for the packer. Not an order set aside on an
-        earlier day (it stays aside: its number reopens it, quel_bac) nor one never photographed."""
+        earlier day (it stays aside: its number reopens it, quel_bac) nor one never photographed.
+        Lot 0 (its paste left the day, _remplacer) only for a parcel validated and not answered: one set
+        aside yesterday, reopened by its number and validated, would else ship unchecked and unheld."""
         lot = self._lot()
         if self._reporte == (lot, self.conn.total_changes):
             return
         seuil = self._seuil()
-        ou = ("lot > 0 AND lot < ? AND ("
-              "(e7 IS NULL AND e10 IS NULL AND e1 IN"
+        ou = ("lot < ? AND ("
+              "(lot > 0 AND e7 IS NULL AND e10 IS NULL AND e1 IN"
               " (SELECT e1 FROM poste_photos WHERE de IS NULL AND prise >= ?))"
-              " OR (e7 IS NULL AND e10_jour = ?)"
+              " OR (lot > 0 AND e7 IS NULL AND e10_jour = ?)"
               " OR (e7 IS NOT NULL AND e8 IS NULL AND file_t >= ?)"
-              " OR (e8 = ? AND e8_a >= ?))")
+              " OR (lot > 0 AND e8 = ? AND e8_a >= ?))")
         args = (lot, seuil, self._jour(), seuil, ERREUR, seuil)
         if self.conn.execute(f"SELECT 1 FROM poste_commandes WHERE {ou} LIMIT 1", args).fetchone() is not None:
             with self.conn:
@@ -1807,14 +1809,10 @@ class Poste:
         return f"/photos/{a if (self.photos / a).exists() else photo['fichier']}"
 
     def _fini_par_bac(self, code: str):
-        """The parcel packed last today from this bin, for a retake of its photo. Packed (or packed again)
-        TODAY: one of an earlier day in today's lot (_reporter, a paste read again) left its bin then, and
-        its red band or Catherine's queue is its way back."""
-        jour = self._jour()
+        """The parcel packed last today from this bin, for a retake of its photo."""
         return self.conn.execute(
             "SELECT * FROM poste_commandes WHERE e4=? AND lot=? AND e7 IS NOT NULL"
-            " AND (substr(e7, 1, 10)=? OR substr(file_t, 1, 10)=?)"
-            " ORDER BY e7 DESC LIMIT 1", (code, self._lot(), jour, jour)).fetchone()
+            " ORDER BY e7 DESC LIMIT 1", (code, self._lot())).fetchone()
 
     def _par_bac(self, code: str):
         """The unfinished order a bin scan opens. The bags in the bin first: an order not photographed nor
@@ -1823,10 +1821,13 @@ class Poste:
         validated: a later paste in its bin, or yesterday's in a bin of this morning's paste, never blocks
         the new order (458901 / 458950); it opens by its number (quel_bac) and stays on the « pas validés »
         list. Last, one set aside today: scanning its bin again takes it back (« Ne part pas aujourd'hui »
-        tapped, then the missing bag found)."""
-        jour = self._jour()
-        rows = self.conn.execute("SELECT * FROM poste_commandes WHERE e4=? AND lot=? AND e7 IS NULL ORDER BY rowid",
-                                 (code, self._lot())).fetchall()
+        tapped, then the missing bag found), unless a later paste took the bin (a newer reading lists another
+        order in it): that bin's scan is the new order's, or its retake once packed; it opens by its number."""
+        jour, lot = self._jour(), self._lot()
+        dernier = self.conn.execute("SELECT MAX(lu) FROM poste_commandes WHERE e4=? AND lot=?", (code, lot)).fetchone()[0]
+        rows = [r for r in self.conn.execute(
+                    "SELECT * FROM poste_commandes WHERE e4=? AND lot=? AND e7 IS NULL ORDER BY rowid", (code, lot))
+                if not (r["e10"] and r["e10_jour"] == jour and r["lu"] is not None and r["lu"] < dernier)]
         rang = lambda r: (bool(r["e10"] and r["e10_jour"] == jour), self._photo(r["e1"]) is not None)   # noqa: E731
         return min(rows, key=rang, default=None)
 

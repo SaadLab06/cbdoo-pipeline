@@ -237,6 +237,26 @@ def test_ne_part_pas_is_taken_back_by_its_bin_or_its_number(tmp_path):
     assert [r["e1"] for r in p._file()] == ["458101", "458103"]
 
 
+def test_a_bin_given_to_a_later_paste_retakes_its_packed_parcel_not_the_one_set_aside_before(tmp_path):
+    """Day turn review (bench-states#5 edge): set aside today, then its bin given to a later paste whose
+    order is packed. Scanning the bin again for a retake reopened the parcel set aside instead (its carrier
+    label printed again), and the packed one could no longer be retaken by its bin."""
+    clock = Clock(datetime(2026, 10, 13, 9, 0))
+    p, sheet = _poste(tmp_path, [order("458103", "A13"), order("458104", "A14")], clock)
+    p.scan("A13"); p.ne_part_pas("Autre")
+    clock.t += 600
+    sheet["orders"] = [order("458150", "A13")]
+    p.charger()
+    _photographier(p, "A13"); p.valider()
+    clock.t += 60
+    e = p.scan("A13")                                          # the photo was not good enough
+    assert e["mode"] == "correction" and e["commande"]["e1"] == "458150"
+    p.quitter()
+    e = p.scan("458103")                                       # the one set aside opens by its number
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "458103"
+    assert p._row("458103")["e7"] is None and p._row("458150")["e8"] is None
+
+
 def test_a_parcel_set_aside_today_stays_in_the_recap_after_a_later_paste(tmp_path):
     """bench-states#9: a later paste reusing ANOTHER bin of its paste sent it to lot 0, out of « Pas
     expédiées »."""
@@ -265,3 +285,51 @@ def test_yesterdays_bin_given_to_a_paste_not_read_yet_reads_the_sheet(tmp_path):
     clock.t += 11
     e = p.scan("A11")
     assert e["mode"] == "ouverte" and e["commande"]["e1"] == "459001"
+
+
+def test_an_order_set_aside_yesterday_whose_paste_left_the_day_reaches_catherine_once_validated(tmp_path):
+    """Day turn review: set aside on D, D's paste read again at 07:00 on D+1, the morning paste starts on its
+    bin again and sends it to lot 0. Its number reopens it (the missing bag came); validated, it stayed in
+    lot 0, out of Catherine's queue, « À garder » and the counter, while the journal sent it to Drive: it
+    could ship unchecked and unheld."""
+    clock = Clock(datetime(2026, 10, 13, 10, 0))
+    p, sheet = _poste(tmp_path, [order("459501", "A11"), order("459502", "A12")], clock)
+    p.scan("A11"); p.ne_part_pas("Produit manquant")
+    _photographier(p, "A12"); p.valider()
+    _verdict(p, OK)
+    clock.a(datetime(2026, 10, 14, 7, 0))
+    p = _redemarrer(p, sheet, clock)                           # the sheet still holds yesterday's paste
+    clock.a(datetime(2026, 10, 14, 9, 30))
+    sheet["orders"] = [order("459601", "A11")]                 # the morning paste starts at A11 again
+    p.charger()
+    assert p._row("459501")["lot"] == 0                        # its paste left the day, as before
+    e = p.scan("459501")
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "459501"
+    p.coche(0); p.compter(1); p.pedale(JPEG)
+    assert p.valider()["mode"] == "vert"
+    assert p._row("459501")["lot"] == p._lot() and p._row("459501")["e8"] is None
+    assert [r["e1"] for r in p._file()] == ["459501"]          # Catherine gets it
+    assert p.controle_etat()["colis"]["e1"] == "459501"
+    assert _garder(p) == {"459501": ["pas encore contrôlé par Catherine"]}   # held out of the sack
+    compteur = p.etat()["compteur"]
+    assert compteur["fait"] - compteur["controle"] == 1        # packed, not cleared yet
+
+
+def test_a_parcel_packed_yesterday_and_listed_again_reopens_by_its_bin_for_a_retake(tmp_path):
+    """Day turn review: a « packed today » filter on _fini_par_bac made the scan of a bin whose parcel was
+    packed yesterday, listed again by a later paste, do nothing and say nothing. It reopens for a retake as
+    before (the correction branch says « déjà emballée le DD/MM » on top of it); nothing is answered or
+    validated by the scan."""
+    clock = Clock(datetime(2026, 10, 12, 9, 0))
+    p, sheet = _poste(tmp_path, [order("453614", "A12")], clock)
+    _photographier(p, "A12"); p.valider()
+    _verdict(p, OK)
+    clock.a(datetime(2026, 10, 13, 9, 0))
+    sheet["orders"] = [order("453614", "B05")]                 # a later paste lists it again, in B05
+    p = _redemarrer(p, sheet, clock)
+    assert p.scan("B05")["mode"] == "correction"
+    p.quitter()
+    clock.t += 11
+    e = p.scan("B05")                                          # and again, after a reading
+    assert e["mode"] == "correction" and e["commande"]["e1"] == "453614"
+    assert p._row("453614")["e8"] == OK and p._row("453614")["e7"].startswith("2026-10-12")
