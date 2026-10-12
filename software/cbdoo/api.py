@@ -865,6 +865,7 @@ def listing_imprimer(body: PlanningIn | None = None):
         pages = planning.imprimer(nom, header, postes, export, rang=_exports_du_jour())
     except Exception as err:  # noqa: BLE001  printer off, queue gone: said, never a 500
         return {"ok": False, "problems": [f"L'imprimante n'a pas pris le travail ({err})."]}
+    _tournee_etape("4")   # step 4 of today's round, for a page reopened after a restart
     return {"ok": True, "imprimante": nom, "pages": pages, "postes": list(postes)}
 
 
@@ -1280,6 +1281,15 @@ def etiquettes(body: EtiquettesIn | None = None):
         # the single file is replaced at each click: a dated copy keeps every run printable
         shutil.copy2(fichier, (out / "historique").mkdir(exist_ok=True) or
                      out / "historique" / f"{now:%Y-%m-%d %H%M} {button.LABEL_FILE}")
+        # no folder popping up any more: the page previews the file and prints it (2026-09-26)
+        # the export's first and last bin, as the sheet gave them (Lukas, 2026-10-05: "add the last
+        # bin here, it's just for me to know")
+        pris = {button.cell_text(b).replace(button.GIFT, "").strip() for b in r["bins"].values()}
+        rang = sorted(r["active"].index(b) for b in pris if b in r["active"])
+        premier_bac, dernier_bac = (r["active"][rang[0]], r["active"][rang[-1]]) if rang else ("", "")
+        # the file is written: a round starts, whatever the memo says (bug 6: a restart must not lose it)
+        tournee = lambda non_note=False: _tournee_preparee(  # noqa: E731
+            now, export if trace is not None else None, fichier, r, premier_bac, dernier_bac, non_note)
         if memo_path is not None:   # only once the file exists: a failed click marks nothing
             try:   # no Google call here: nothing between the file and the memo can fail but the disk
                 button.mark_printed(memo_path, r["orders"], button.last_bin(r["active"], r["bins"].values()),
@@ -1287,22 +1297,169 @@ def etiquettes(body: EtiquettesIn | None = None):
             except OSError as err:
                 return fin(False, [
                     f"Étiquettes écrites dans {fichier}, mais le poste n'a pas pu noter ces commandes "
-                    f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."], r)
-        # no folder popping up any more: the page previews the file and prints it (2026-09-26)
-        # the export's first and last bin, as the sheet gave them (Lukas, 2026-10-05: "add the last
-        # bin here, it's just for me to know")
-        pris = {button.cell_text(b).replace(button.GIFT, "").strip() for b in r["bins"].values()}
-        rang = sorted(r["active"].index(b) for b in pris if b in r["active"])
+                    f"({err}) : imprimer ce fichier, et NE PAS recliquer sur ce même export."], r,
+                    tournee=tournee(non_note=True))
         return fin(True, [], r, etiquettes=len(r["labels"]), commandes=len(r["orders"]),
                    fichier=str(fichier), site=trace["site"] if trace else "",
-                   premier_bac=r["active"][rang[0]] if rang else "",
-                   dernier_bac=r["active"][rang[-1]] if rang else "")
+                   premier_bac=premier_bac, dernier_bac=dernier_bac, tournee=tournee())
     finally:
         _etiquettes_lock.release()
 
 
 def _etiquettes_out(cfg) -> Path:
     return Path(cfg.get("etiquettes_dir") or Path.home() / "Desktop" / "Étiquettes du jour")
+
+
+# -- the day's labels round, kept beside the memo (bug 6, 2026-10-12). A restart or a reload lost
+# « Étiquettes du jour » in the middle of a round: its progress lived in the page only, and a reloaded page
+# said « Cet export est déjà fait ». Each step that prints writes its time here, with the carrier refusals;
+# the page offers « Reprendre là où j'en étais » from it. Nothing here ever replays a click.
+
+#: re-entrant: a write reads the round under it. Reads take it too: on Windows os.replace fails on a file
+#: another thread holds open (both servers, 8000 and 8001, run in this one process)
+_tournee_lock = threading.RLock()
+
+
+def _tournee_path() -> Path:
+    """Beside the memo and the database, which an update keeps."""
+    return _memo_etiquettes().parent / "tournee_du_jour.json"
+
+
+def _tournee_lire() -> dict | None:
+    """Today's round as last written; None when there is none, it is another day's, or it cannot be read."""
+    import json
+    from datetime import datetime
+    try:
+        with _tournee_lock:
+            t = json.loads(_tournee_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(t, dict) or t.get("jour") != f"{datetime.now():%Y-%m-%d}":
+        return None
+    return t
+
+
+def _tournee_noter(maj, nouvelle: bool = False) -> None:
+    """maj(round) on today's round, then the whole file written again (a tmp file and os.replace, under a
+    lock: never half a file under the page that reads it). maj returning False writes nothing. Without
+    `nouvelle` a day with no round stays without one: only « Préparer » starts a round. Never raises: what
+    it records has already happened."""
+    import json
+    try:
+        with _tournee_lock:
+            t = {} if nouvelle else _tournee_lire()
+            if t is None or maj(t) is False:
+                return
+            p = _tournee_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_suffix(".tmp")
+            tmp.write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+            for essai in range(3):   # an antivirus or an indexer may hold it a moment
+                try:
+                    os.replace(tmp, p)
+                    break
+                except PermissionError:
+                    if essai == 2:
+                        raise
+                    time.sleep(0.05)
+    except Exception as err:  # noqa: BLE001  a full disk, a locked file: the click is done all the same
+        _noter(f"tournee : tournee_du_jour.json pas écrit ({type(err).__name__}: {err})")
+
+
+def _tournee_preparee(now, export: Path | None, fichier: Path, r: dict, premier: str, dernier: str,
+                      non_note: bool = False) -> dict:
+    """A « Préparer » that wrote its file starts the day's round (a later one replaces it). `export` None =
+    version B. `cle` and `cree` are written as the page reads them (/etiquettes/export, /etiquettes/apercu),
+    so a resumed page recognises its export and its file."""
+    from datetime import datetime
+    from .poste import button
+
+    def heure(p):   # a file's time as the pages print it; "" when it is gone already
+        try:
+            return f"{datetime.fromtimestamp(p.stat().st_mtime):%d/%m %H:%M}"
+        except OSError:
+            return ""
+    h = heure(export) if export is not None else ""
+    t = {"id": f"{now:%Y-%m-%d %H:%M:%S}", "jour": f"{now:%Y-%m-%d}", "version": "B" if export is None else "A",
+         "export": export.name if export is not None else "", "heure": h,
+         "cle": f"{export.name}|{h}" if export is not None else "",
+         "preparee": f"{now:%H:%M}", "fichier": f"{now:%Y-%m-%d %H%M} {button.LABEL_FILE}", "cree": heure(fichier),
+         "etiquettes": len(r["labels"]), "commandes": len(r["orders"]), "premier_bac": premier, "dernier_bac": dernier,
+         # the file is written but its orders are not noted (« NE PAS recliquer »): never prepared again
+         "non_note": non_note,
+         "etapes": {},          # "3" stickers, "4" planning, "5" carrier labels: the time each was printed
+         "transporteur": {},    # order -> what this round's carrier runs did with it (_tournee_transporteur)
+         "echec5": False, "fini": ""}
+    _tournee_noter(lambda x: x.update(t), nouvelle=True)
+    return t
+
+
+def _tournee_etape(etape: str, cree: str | None = None) -> None:
+    """A step of today's round printed now. With `cree`, only if the label file is still the round's."""
+    from datetime import datetime
+    quand = f"{datetime.now():%H:%M}"
+
+    def maj(t):
+        if cree is not None and t.get("cree") != cree:
+            return False
+        t.setdefault("etapes", {})[etape] = quand
+    _tournee_noter(maj)
+
+
+def _tournee_transporteur(creer: bool, envoyees: list[str], faites: list[dict], imprimees: bool,
+                          refusees: list[dict], ok: bool) -> None:
+    """A carrier run of the export in the sheet, per order: sent in a booking run, printed, or why not, in the
+    words of the page's warning. A reloaded page gets its hole guard back from it. A reprint's failure keeps
+    what an earlier run did; « Réimprimer une ancienne commande » never comes here."""
+    from datetime import datetime
+    quand, moment = f"{datetime.now():%H:%M}", time.time()
+
+    def maj(t):
+        c5 = t.setdefault("transporteur", {})
+        for o in envoyees if creer else []:
+            c5.setdefault(o, {})["tente"] = True
+        for f in faites:
+            s = c5.setdefault(f["commande"], {})
+            if imprimees:
+                s.update(imprimee=True, raison="", doute=False, quand=quand, t=moment)
+        for x in refusees if creer else []:
+            s = c5.setdefault(x["commande"], {})
+            if not s.get("imprimee"):   # the shop may still be booking it: the page holds it 5 minutes
+                s.update(raison=x["raison"], doute=bool(re.search("PEUT-ÊTRE|À VÉRIFIER", x["raison"])),
+                         quand=quand, t=moment)
+        if creer:
+            if ok:
+                t.setdefault("etapes", {})["5"] = quand
+            else:
+                t["echec5"] = True
+    _tournee_noter(maj)
+
+
+@app.get("/etiquettes/tournee")
+def etiquettes_tournee():
+    """Today's round as the station saved it, or None. A local file, no Google: it answers on a laptop
+    without internet too (12 Oct, the 07:38 restart came with no DNS)."""
+    return {"tournee": _tournee_lire()}
+
+
+class TourneeIn(BaseModel):
+    id: str = ""        # the round the page is on
+    fini: bool = False  # the page reached « C'est fini » with no bin left without its carrier label
+
+
+@app.post("/etiquettes/tournee")
+def etiquettes_tournee_poser(body: TourneeIn):
+    """The page reached the end of a round: it is not offered again. Only the round it names, so a window
+    left open on an older round cannot close a newer one."""
+    from datetime import datetime
+    quand = f"{datetime.now():%H:%M}"
+
+    def maj(t):
+        if not body.fini or t.get("id") != body.id or t.get("fini"):
+            return False
+        t["fini"] = quand
+    _tournee_noter(maj)
+    return {"ok": True, "tournee": _tournee_lire()}
 
 
 # -- Jay's page: one box, one button. On the workshop network at :8000/sav, from outside through
@@ -1568,6 +1725,12 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
     r = _imprimer_sachets(cfg, choix)
     if r["ok"]:   # at the Zebra now: written down after, never in its way
         _noter_impressions(cfg, chemin, choix, None if tout else list(rangs), bool(body and body.fichier))
+        if tout and not (body and body.fichier):   # the whole current file: step 3 of the round that wrote it
+            from datetime import datetime
+            try:
+                _tournee_etape("3", cree=f"{datetime.fromtimestamp(chemin.stat().st_mtime):%d/%m %H:%M}")
+            except OSError:   # the file went away after the print: nothing to say of the round
+                pass
     return r
 
 
@@ -2076,6 +2239,9 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                         echec[o])
             return (o, bacs.get(o, ""), qui, "pas demandée", "", "la boutique ne répondait plus : arrêté avant elle")
         _noter_transporteur(cfg, (ligne(o) for o in choix))
+        if not body.hors_export:   # an older export's order is no part of today's round (bug 6)
+            _tournee_transporteur(body.creer, [o for o in voulues if o in bacs], faites, imprimees > 0,
+                                  refusees, bool(faites) and not refus)
         return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom, "rapport": rapport,
                 "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
                 "refusees": refusees, "problems": refus}
