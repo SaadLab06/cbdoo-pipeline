@@ -986,6 +986,12 @@ def etiquettes_export():
               for r in order_bins if len(r) > 1}
     deja_liste = [{"commande": o, "quand": _quand_court(memo["commandes"].get(o, "")),
                    "bac": bac_de.get(o, ""), "ecartee": o in ecartees} for o in sorted(toutes - a_preparer)]
+    # 458921, 458883 (12 Oct): refused at the carrier step, prepared all the same, then skipped by the next
+    # export as « déjà faite » with nothing on screen. The shop says which ones still have no carrier label
+    sans = _sans_etiquette([c["commande"] for c in deja_liste if not c["ecartee"]])
+    for c in deja_liste:
+        if c["commande"] in sans:   # in the sheet: the carrier step books it; out of it: the old-order screen
+            c.update(sans_etiquette=True, transporteur=sans[c["commande"]], dans_feuille=c["commande"] in bac_de)
     quand = export.stat().st_mtime
     # « Préparer » reads Jay's notes on the shop when it is set up: then a check typed after the
     # download counts too, and nothing asks for a new export to wait for him (2026-10-08)
@@ -1013,6 +1019,36 @@ def _quand_court(quand: str) -> str:
         return datetime.strptime(quand, "%Y-%m-%d %H:%M").strftime("le %d/%m à %H:%M")
     except ValueError:
         return quand
+
+
+def _sans_etiquette(commandes) -> dict[str, str]:
+    """{order: its carrier ("" = none on the order)} of these orders that have no carrier label yet, from
+    one short status read of the shop's plugin. {} when the plugin is off or the shop does not answer in
+    time: step 1 then says nothing more, it never waits on the shop."""
+    if not commandes:
+        return {}
+    try:
+        shop = _boutique_etiquettes()
+        if shop is None:
+            return {}
+        shop.timeout = 5.0   # a status read: never the 90 s a booking may wait on the carrier
+        etat = shop.etat(list(commandes))
+    except Exception:  # noqa: BLE001  shop down or slow, a bad answer: nothing said, nothing blocked
+        return {}
+    return {o: str(s.get("carrier") or "") for o in commandes for s in [etat.get(o)] if s and not s.get("booked")}
+
+
+def _noter(texte: str) -> None:
+    """One dated line in station.log (2026-10-12). Under the watchdog stdout is station.log in the ANSI code
+    page (cp1252): a character it lacks (« ł », 🎁) is written escaped rather than losing the line. Never
+    raises: what it reports has already happened."""
+    ligne = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(str(texte).split())}"[:500]
+    for t in (ligne, ligne.encode("ascii", "backslashreplace").decode()):
+        try:
+            print(t, flush=True)
+            return
+        except Exception:  # noqa: BLE001  the escaped copy may still get through; a full disk says nothing
+            continue
 
 
 def _note_site():
@@ -1413,7 +1449,12 @@ def etiquettes_apercu(fichier: str = ""):
         raise HTTPException(404, "Ce fichier n'est plus dans « historique ».")
     _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
     commandes = _clics(cfg).get(chemin.name[:15], ("", {}))[1] if fichier else {}
-    etiquettes = [{**e, "cle": _bac_commande(e["bac"]), "commande": commandes.get(_bac_commande(e["bac"]), "")}
+    # when each sticker went to the Zebra, first and last ("" = never on record): the page asks before a
+    # reprint, with these times (2026-10-12)
+    vus = _impressions(cfg, _nom_impression(cfg, chemin))
+    fois = lambda e: vus.get(_cle_impression(e), ("", ""))  # noqa: E731
+    etiquettes = [{**e, "cle": _bac_commande(e["bac"]), "commande": commandes.get(_bac_commande(e["bac"]), ""),
+                   "imprimee": _quand_court(fois(e)[0][:16]), "derniere": _quand_court(fois(e)[1][:16])}
                   for e in etiquettes]
     cible, (w, h, dpi, source) = _stock_equipe(cfg)
     return {"etiquettes": etiquettes, "fichier": str(chemin),
@@ -1479,14 +1520,97 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
     if chemin is None:
         return {"ok": False, "problems": ["Ce fichier n'est plus dans « historique » : cliquez sur « ↻ Actualiser »."]}
     _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
-    choix = etiquettes if body is None or body.lignes is None else \
-        [etiquettes[i] for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
+    tout = body is None or body.lignes is None
+    rangs = range(len(etiquettes)) if tout else [i for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
+    choix = [etiquettes[i] for i in rangs]
     if not choix:
         return {"ok": False, "problems": ["Aucune étiquette à imprimer : cliquez d'abord sur « Étiquettes du jour »."]}
     if body is not None and body.fichier:   # a reprint of a named export: its order on each sticker (Lukas, 2026-10-08)
         commandes = _clics(cfg).get(chemin.name[:15], ("", {}))[1]
         choix = [{**e, "commande": commandes.get(_bac_commande(e["bac"]), "")} for e in choix]
-    return _imprimer_sachets(cfg, choix)
+    r = _imprimer_sachets(cfg, choix)
+    if r["ok"]:   # at the Zebra now: written down after, never in its way
+        _noter_impressions(cfg, chemin, choix, None if tout else list(rangs), bool(body and body.fichier))
+    return r
+
+
+# -- what went to the Zebra (2026-10-12). 458757: a reprint from « Réimprimer une ancienne commande » put a
+# sixth bag in the parcel, and on 12 Oct nobody could see which stickers had come out. Every sticker this
+# page prints is a line of impressions.csv beside journal.csv, and the page shows when each was first
+# printed before it prints one again.
+
+IMPRESSIONS_TETE = ["date", "fichier", "bac", "commande", "produit", "grammes", "motif"]
+
+
+def _nom_impression(cfg, chemin: Path) -> str:
+    """The name impressions.csv keeps for a label file: a dated copy's own; the current file by the copy its
+    click wrote beside it (shutil.copy2: same size and time), so its step-3 print and a later « Réimprimer
+    une ancienne commande » of the same labels are one file."""
+    from datetime import datetime
+    if chemin.parent.name == "historique":
+        return chemin.name
+    try:
+        st = chemin.stat()
+        for p in _historique(cfg):   # newest first: the current file's copy is the first one looked at
+            s = p.stat()
+            if s.st_size == st.st_size and int(s.st_mtime) == int(st.st_mtime):
+                return p.name
+        return f"{chemin.name} du {datetime.fromtimestamp(st.st_mtime):%Y-%m-%d %H%M}"
+    except OSError:
+        return chemin.name
+
+
+def _cle_impression(e) -> tuple[str, str, str]:
+    """A sticker as impressions.csv finds it again: its bin as the file writes it, its product, its grams."""
+    from .poste import button
+    return button.cell_text(e.get("bac")), button.cell_text(e.get("nom")), button.cell_text(e.get("poids"))
+
+
+def _impressions(cfg, nom: str) -> dict[tuple[str, str, str], tuple[str, str]]:
+    """{sticker: (first, last time it was printed)} of one label file. {} when none is on record, or when
+    impressions.csv cannot be read (open in Excel): the page then goes by the file's own time."""
+    import csv
+    vus: dict[tuple[str, str, str], tuple[str, str]] = {}
+    try:
+        with (_etiquettes_out(cfg) / "impressions.csv").open(encoding="utf-8-sig", errors="replace", newline="") as f:
+            # ponytail: ~300 lines an export; the plain test first keeps a year of them quick to read
+            for r in csv.reader((ligne for ligne in f if nom in ligne), delimiter=";"):
+                if len(r) >= 6 and r[1] == nom:
+                    k = (r[2], r[4], r[5])
+                    vus[k] = (vus.get(k, (r[0], ""))[0], r[0])
+    except (OSError, csv.Error):
+        pass
+    return vus
+
+
+def _noter_impressions(cfg, chemin: Path, choix: list[dict], rangs: list[int] | None, ancienne: bool) -> None:
+    """Each sticker just sent, one line of impressions.csv (motif: first print or reprint, and from where),
+    and the job one line of station.log. Never a reason for a print to fail: the labels are already out."""
+    import csv
+    from datetime import datetime
+    try:
+        nom = _nom_impression(cfg, chemin)
+        vus = _impressions(cfg, nom)
+        commandes = _clics(cfg).get(nom[:15], ("", {}))[1]   # the click that wrote the file names each bin's order
+        source = "ancienne commande" if ancienne else "fichier entier" if rangs is None else "sélection"
+        quand = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
+        lignes = []
+        for e in choix:
+            bac, produit, grammes = k = _cle_impression(e)
+            lignes.append([quand, nom, bac, e.get("commande") or commandes.get(_bac_commande(bac), ""), produit, grammes,
+                           f"{'réimpression' if k in vus else 'impression'} ({source})"])
+        _noter(f"etiquettes : {len(choix)} envoyée{'s' if len(choix) > 1 else ''} à la Zebra, {nom}, {source}"
+               + ("" if rangs is None else f", n° {', '.join(str(i + 1) for i in rangs)}"))
+        journal = _etiquettes_out(cfg) / "impressions.csv"
+        neuf = not journal.exists()
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        with journal.open("a", newline="", encoding="utf-8-sig" if neuf else "utf-8") as f:
+            w = csv.writer(f, delimiter=";")
+            if neuf:
+                w.writerow(IMPRESSIONS_TETE)
+            w.writerows(lignes)
+    except Exception as err:  # noqa: BLE001  open in Excel, a full disk: the print is done all the same
+        _noter(f"etiquettes : impressions.csv pas écrit ({type(err).__name__}: {err})")
 
 
 def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
@@ -1711,6 +1835,46 @@ def transporteur_etat(commandes: str | None = None):
                           for o, b in commandes for s in [etat.get(o, {})]]}
 
 
+TRANSPORTEUR_TETE = ["date", "export", "commande", "bac", "transporteur", "résultat", "suivi", "raison"]
+#: a failed order's place after the re-check (transporteur_imprimer's issue), in the journal's words
+ISSUES = {"rien de réservé": "refusée", "PEUT-ÊTRE": "peut-être réservée", "RÉSERVÉE": "réservée",
+          "À VÉRIFIER": "à vérifier", "": "pas réimprimée"}
+
+
+def _noter_transporteur(cfg, lignes) -> None:
+    """Each order of a carrier run, (order, bin, carrier, outcome, tracking, why): one dated line in
+    station.log and one in transporteur_journal.csv beside journal.csv (2026-10-12: a refusal lived in the
+    page's memory only, so 458921 and 458883 left no trace once it reloaded). An order the sheet no longer
+    holds gets its export and bin from journal.csv. Never a reason for the run to fail: its parcels are
+    booked already."""
+    import csv
+    from datetime import datetime
+    try:
+        lignes, ou = list(lignes), {}
+        clics = _clics(cfg)
+        for cle in sorted(clics):   # the newest click that prepared an order wins
+            export, bacs = clics[cle]
+            ou.update({o: (export, b) for b, o in bacs.items()})
+        quand = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
+        rows = []
+        for o, bac, qui, resultat, suivi, raison in lignes:
+            export, bac = ou.get(o, ("", ""))[0], bac or ou.get(o, ("", ""))[1]
+            raison = " ".join(str(raison).split())   # a proxy's HTML page on one line
+            _noter(f"transporteur : commande {o} bac {bac or '?'} {qui or '?'} : {resultat}"
+                   + (f", suivi {suivi}" if suivi else "") + (f" ({raison})" if raison else ""))
+            rows.append([quand, export, o, bac, qui, resultat, suivi, raison])
+        chemin = _etiquettes_out(cfg) / "transporteur_journal.csv"
+        neuf = not chemin.exists()
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        with chemin.open("a", newline="", encoding="utf-8-sig" if neuf else "utf-8") as f:
+            w = csv.writer(f, delimiter=";")
+            if neuf:
+                w.writerow(TRANSPORTEUR_TETE)
+            w.writerows(rows)
+    except Exception as err:  # noqa: BLE001  open in Excel, a full disk: the run is done all the same
+        _noter(f"transporteur : transporteur_journal.csv pas écrit ({type(err).__name__}: {err})")
+
+
 class TransporteurIn(BaseModel):
     commandes: list[str] = []   # exactly the orders the page showed and the user confirmed
     creer: bool = False         # True books what has no label yet; False only reprints, never books
@@ -1743,6 +1907,8 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         return {"ok": False, "rien_reserve": True, "problems": ["Déjà en cours, patientez."]}
     try:
         def avant(probleme):   # refused before anything was booked
+            if body.creer:   # a booking click that booked nothing: station.log says it too (2026-10-12)
+                _noter(f"transporteur : rien de créé pour {', '.join(voulues)} : {probleme}")
             return {"ok": False, "rien_reserve": True, "problems": [probleme]}
 
         try:
@@ -1753,7 +1919,7 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         if nom is None:
             return avant("Imprimante EXPÉDITION introuvable sur ce PC : rien n'est créé. Ajoutez "
                          "\"transporteur_imprimante\": \"<nom exact>\" dans label_button\\config.json.")
-        bacs = dict(commandes)
+        bacs, etat = dict(commandes), {}
         if body.creer:
             partie = [o for o in voulues if o not in bacs]
             if body.hors_export:
@@ -1814,27 +1980,29 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
             except (OSError, ValueError, transporteur.EtiquetteRefusee):
                 apres = None
 
-        def dit(o, why):
+        def issue(o):   # where a failed order stands once the shop was asked again
             s = None if apres is None else apres.get(o, {})
             if not body.creer:
-                fin = ""
-            elif s is not None and s.get("booked"):
-                fin = " → RÉSERVÉE chez le transporteur : NE PAS la recréer"
-            elif o in incertains:
-                fin = (" → PEUT-ÊTRE en cours de réservation : ne rien refaire (ni ici ni dans WordPress), "
-                       "« Actualiser » dans 5 minutes")
-            elif s is None:
-                fin = " → À VÉRIFIER (« Actualiser ») avant de recommencer"
-            else:
-                fin = " → rien de réservé"
-            return f"{why}{fin}"
+                return ""
+            if s is not None and s.get("booked"):
+                return "RÉSERVÉE"
+            if o in incertains:
+                return "PEUT-ÊTRE"
+            return "À VÉRIFIER" if s is None else "rien de réservé"
+
+        def dit(o, why):
+            return why + {"": "", "RÉSERVÉE": " → RÉSERVÉE chez le transporteur : NE PAS la recréer",
+                          "PEUT-ÊTRE": (" → PEUT-ÊTRE en cours de réservation : ne rien refaire (ni ici ni dans "
+                                        "WordPress), « Actualiser » dans 5 minutes"),
+                          "À VÉRIFIER": " → À VÉRIFIER (« Actualiser ») avant de recommencer",
+                          "rien de réservé": " → rien de réservé"}[issue(o)]
         # each order the shop refused or did not answer for, and why, for the page's warning (Michal, 2026-10-08);
         # the page finds the other holes in the pile (never asked, no carrier, not printed) from its own state
         refusees = [{"commande": o, "bac": bacs.get(o, "?"), "raison": dit(o, why)} for o, why in echecs]
         refus = [f"{r['bac']} · {r['commande']} : {r['raison']}" for r in refusees]
         rien_reserve = not faites and (not body.creer or (apres is not None and not incertains
                                                           and not any(s.get("booked") for s in apres.values())))
-        imprimees, rapport = 0, ""
+        imprimees, rapport, pas_imprimees = 0, "", False
         if faites:
             reglages = _reglages()
             try:
@@ -1844,10 +2012,25 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                     int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
                     (reglages["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
             except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
+                pas_imprimees = True
                 refus.insert(0, f"Étiquettes créées mais PAS imprimées ({err}) : rallumez "
                                 f"l'imprimante, puis « Réimprimer » (rien n'est recréé).")
         if rapport:
             rapport = f"Taille {reglages['taille']} %, décalage {reglages['droite_mm']} mm · {rapport}"
+        # every order of the run, its outcome dated in station.log and transporteur_journal.csv (2026-10-12)
+        faite, echec = {f["commande"]: f for f in faites}, dict(echecs)
+
+        def ligne(o):   # (order, bin, carrier, outcome, tracking, why)
+            f, qui = faite.get(o), (etat.get(o) or {}).get("carrier", "")
+            if f:
+                fait = "créée" if f["nouvelle"] else "déjà créée" if body.creer else "réimprimée"
+                return (o, f["bac"], f["transporteur"] or qui, fait + (", PAS imprimée" if pas_imprimees else ""),
+                        f["suivi"], "")
+            if o in echec:
+                return (o, bacs.get(o, ""), qui, ISSUES[issue(o)], ((apres or {}).get(o) or {}).get("tracking", ""),
+                        echec[o])
+            return (o, bacs.get(o, ""), qui, "pas demandée", "", "la boutique ne répondait plus : arrêté avant elle")
+        _noter_transporteur(cfg, (ligne(o) for o in choix))
         return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom, "rapport": rapport,
                 "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
                 "refusees": refusees, "problems": refus}

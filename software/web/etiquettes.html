@@ -229,6 +229,7 @@
       </ol>
     </div>
     <div id="etat1" class="msg" role="status"></div>
+    <div id="transp1" class="msg" role="status"></div>
     <div id="sav1" class="msg" role="status"></div>
     <div class="actions">
       <button id="verifier" class="btn sec" type="button" hidden>↻ Chercher l'export à nouveau</button>
@@ -823,7 +824,7 @@
       bloc(e, "ok", `✓ Export de ${heure} : étiquettes préparées`, avis.concat(["Cliquez sur « Étape suivante »."]));
     } else if (situation === "fait") {
       bloc(e, "note", `Cet export (${heure}) est déjà fait`,
-           avis.concat([total === 1 ? "Sa commande a déjà ses étiquettes." : `Ses ${total} commandes ont déjà leurs étiquettes.`,
+           avis.concat([total === 1 ? "Sa commande a déjà ses étiquettes sachets." : `Ses ${total} commandes ont déjà leurs étiquettes sachets.`,
             "Aucune commande avec « - » dans « État d'export » sur WooCommerce ? Alors il n'y a rien à faire pour le moment.",
             "Sinon, pour les nouvelles commandes : faites un nouvel export (les étapes ci-dessus).",
             "Pour réimprimer les étiquettes de cet export : « Réimprimer les étiquettes de cet export »."]));
@@ -837,6 +838,7 @@
                        dejaLignes(),
                        ["Cliquez sur le bouton jaune « Étape suivante »."]));
     }
+    transp1();
     savMontrer();
   }
   // « 1 déjà faite avant » says which (Saad, 2026-10-08): the order, the export that prepared it, its bin
@@ -844,9 +846,32 @@
     const MAX = 8, reste = dejaListe.length - MAX;
     const l = dejaListe.slice(0, MAX).map((c) => `Commande ${c.commande} : ` +
       (c.ecartee ? "mise de côté sur ce fichier (« Continuer sans »)" : `déjà préparée avec l'export ${c.quand || "d'avant"}`) +
-      (c.bac ? `, bac ${c.bac}` : "") + ".");
+      (c.bac ? `, bac ${c.bac}` : "") + "." + (c.sans_etiquette ? " ⚠️ Sans étiquette transporteur (voir ci-dessous)." : ""));
     if (reste > 0) l.push(`… et ${nb(reste, "autre")}.`);
     return l;
+  }
+  // 458921, 458883 (12 Oct): refused at the carrier step, prepared all the same, then « déjà faite » in the next
+  // export with nothing on screen. The station asks the shop which « déjà faites » still have no carrier label
+  // (a shop that does not answer: no box, never a stop). In every step-1 view of an export.
+  function transp1() {
+    const liste = versionA && ["pret", "vieux", "fait"].includes(situation) ? dejaListe.filter((c) => c.sans_etiquette) : [];
+    if (!liste.length) { vider("transp1"); return; }
+    const MAX = 12, ou = $("transp1");
+    bloc(ou, "note", liste.length > 1 ? `⚠️ ${liste.length} commandes déjà faites n'ont pas d'étiquette transporteur`
+                                      : "⚠️ 1 commande déjà faite n'a pas d'étiquette transporteur",
+         liste.slice(0, MAX).map((c) => `Commande #${c.commande}${c.bac ? ` · bac ${c.bac}` : ""} · ` +
+           (c.transporteur ? c.transporteur.replace(/^./, (x) => x.toUpperCase()) : "aucun transporteur sur la commande") +
+           (c.dans_feuille ? " · encore dans la feuille" : ""))
+           .concat(liste.length > MAX ? [`… et ${nb(liste.length - MAX, "autre")}.`] : []));
+    for (const [dans, texte] of [
+      [true, "Encore dans la feuille : créez-la à l'étape « Transporteur » (pastille en haut), avant de préparer un nouvel export."],
+      [false, "Plus dans la feuille : corrigez-la dans WooCommerce si le transporteur l'a refusée, puis « Réimprimer une " +
+              "ancienne commande » › « Créer l'étiquette transporteur ». Une seule fois : jamais en plus dans WordPress."]]) {
+      if (!liste.some((c) => !!c.dans_feuille === dans)) continue;
+      const p = document.createElement("p");
+      p.className = "aide"; p.textContent = texte;
+      ou.append(p);
+    }
   }
   // -- Jay's check before the export (Michal, 2026-10-06): how many orders of THIS export the SAV has
   // not seen yet. Said on step 1 and above « Préparer », never a lock: Lukas may always go on.
@@ -1113,7 +1138,11 @@
       imprime = false; echec5 = false; reprise = false; transpOk = false; avisNouveau = false;
       // no re-read here: an export landing during the 2 minutes must not wipe this round before it is printed;
       // a later read shows it as waiting (« Un nouvel export est arrivé ») until « Recommencer »
-      if (versionA && ok) { situation = "fait"; deja = total; neuves = 0; }
+      if (versionA && ok) {
+        situation = "fait"; deja = total; neuves = 0;
+        // the paste replaced the sheet: an order done before it is in the sheet no more (the old-order screen books it)
+        dejaListe = dejaListe.map((c) => ({...c, dans_feuille: false}));
+      }
       etat1();
       vider("imp3", "planres", "tres", "manque5", "manque6");
       plan4();
@@ -1199,6 +1228,31 @@
     boutons();
   };
   $("aucune").onclick = () => { choisies.clear(); boutons(); };
+  // 458757 (9 Oct): a reprint picked by hand is one bag more in the parcel, and nothing asked. Before chosen
+  // labels go again: each one, and when it was first printed (impressions.csv, sent with /etiquettes/apercu)
+  function confirmerReimpression(liste, sansTrace) {   // sansTrace: what to say of a label with no print on record
+    const MAX = 12, cadeau = (e) => String(e.bac || "").includes("🎁");
+    const lignes = liste.slice(0, MAX).map((e) => {
+      const bac = cadeau(e) ? "CADEAU " + e.bac.replace("🎁", "").trim() : e.bac;
+      const quand = !e.imprimee ? sansTrace : `déjà imprimée ${e.imprimee}` +
+        (e.derniere && e.derniere !== e.imprimee ? `, et encore ${e.derniere}` : "");
+      return `• ${bac} · ${e.nom}${e.poids ? ` ${e.poids} g` : ""} : ${quand}`;
+    });
+    if (liste.length > MAX) lignes.push(`… et ${nb(liste.length - MAX, "autre")}`);
+    return confirm([liste.length > 1 ? `Réimprimer ces ${liste.length} étiquettes ?` : "Réimprimer cette étiquette ?", "",
+                    ...lignes, "", "Attention : une réimpression = un sachet de plus dans le colis. " +
+                    "Seulement pour une étiquette perdue, déchirée ou mal imprimée.",
+                    ...(liste.some(cadeau) ? ["Un cadeau ? Son étiquette sort au milieu des autres « CADEAU » : cherchez-la d'abord dans la pile."] : [])]
+                   .join("\n"));
+  }
+  function maintenant() {   // "le 12/10 à 14:14", as the station writes a print's time
+    const d = new Date(), z = (x) => String(x).padStart(2, "0");
+    return `le ${z(d.getDate())}/${z(d.getMonth() + 1)} à ${z(d.getHours())}:${z(d.getMinutes())}`;
+  }
+  function notees(liste) {   // printed just now: a next reprint of them asks with this time
+    const t = maintenant();
+    for (const e of liste) { e.imprimee = e.imprimee || t; e.derniere = t; }
+  }
   async function imprimer(lignes) {
     const n = lignes ? lignes.length : etiquettes.length;
     if (!lignes && imprime && !confirm(n === 1 ? "Cette étiquette est déjà imprimée. La réimprimer ?"
@@ -1208,6 +1262,11 @@
     if (!lignes && !imprime && (reprise || !fichierOk())
         && !confirm(`Ces étiquettes ont été préparées ${jour === aujourdhui() ? "aujourd'hui" : "le " + jour} à ${h}, ` +
                     "pas maintenant. Les imprimer quand même ?")) return;
+    // chosen labels: asked unless they are this round's own, never printed yet (a test label before the roll)
+    const neuf = fichierOk() && !reprise && !imprime, choix = lignes ? lignes.map((i) => etiquettes[i]) : [];
+    if (lignes && (!neuf || choix.some((e) => e.imprimee))
+        && !confirmerReimpression(choix, neuf ? "pas encore imprimée" : imprime ? "déjà imprimée avec tout le fichier"
+                                         : `préparée le ${jour} à ${h}, sans doute déjà imprimée`)) return;
     for (const b of ["imprimer", "selection"]) $(b).disabled = true;
     bloc($("imp3"), "info", `Envoi de ${nb(n, "étiquette")} à la Zebra…`);
     try {
@@ -1215,7 +1274,8 @@
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({lignes})});
       if (r.ok) {
         if (!lignes) { imprime = true; if (fichierOk()) fait.add(3); }   // a file this round did not prepare never counts
-        choisies.clear();
+        notees(lignes ? choix : etiquettes);
+        choisies.clear();   // nothing stays ticked for a second click to send again
         bloc($("imp3"), "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "envoyées" : "envoyée"} à la Zebra`,
              [lignes ? (r.imprimees > 1 ? "Vérifiez qu'elles sont bien sorties." : "Vérifiez qu'elle est bien sortie.")
                      : `Comptez les étiquettes sorties : il doit y en avoir ${r.imprimees}.`,
@@ -1760,15 +1820,21 @@
   $("aImprimer").onclick = async () => {
     const lignes = [...aChoix].sort((x, y) => x - y), fichier = aNom;
     if (!lignes.length || !fichier || aOccupe) return;   // never "" here: that is the current file
+    // always a reprint here: each label and when it went out first; a file from before the print record, its own time
+    const choix = lignes.map((i) => aEtiq[i]);
+    if (!confirmerReimpression(choix, `préparée le ${fichier.slice(8, 10)}/${fichier.slice(5, 7)} à ` +
+                                      `${fichier.slice(11, 13)}:${fichier.slice(13, 15)}, sans doute déjà imprimée`)) return;
     aOccupe = true; aBoutons();
     bloc($("aRes"), "info", `Envoi de ${nb(lignes.length, "étiquette")} à la Zebra…`);
     try {
       const r = await lire("/etiquettes/imprimer", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({lignes, fichier})});
       if (r.ok) {
+        notees(choix);
+        if (aNom === fichier) aChoix.clear();   // 458757: B34 was still ticked when the screen came back at 14:37
         bloc($("aRes"), "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "envoyées" : "envoyée"} à la Zebra`,
              [r.imprimees > 1 ? "Vérifiez qu'elles sont bien sorties." : "Vérifiez qu'elle est bien sortie.",
-              "Elles restent cochées : un nouveau clic les réimprime. Pour d'autres : « Tout désélectionner »."]);
+              "Plus rien n'est coché : une autre étiquette ? Cochez-la, puis « Imprimer »."]);
       } else {
         bloc($("aRes"), "err", "Rien n'est imprimé", r.problems.concat(["Vérifiez que la Zebra est allumée, puis recliquez."]), true);
       }
