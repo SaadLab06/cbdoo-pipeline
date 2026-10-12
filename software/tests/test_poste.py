@@ -284,13 +284,14 @@ def test_the_oublies_list_names_todays_parcels_photographed_and_not_validated(tm
     _photos(p, "A34")
     p.cur, p.mode = None, "scan"
     assert [o["e1"] for o in p.etat()["oublies"]] == ["458856"]
-    clock.t += DAY                                            # yesterday's photos: not today's list
-    assert p.etat()["oublies"] == []
+    clock.t += DAY                                            # the next day it is still listed, its day said
+    assert [(o["e1"], o["prise"]) for o in p.etat()["oublies"]] == [("458856", "12/10 14:29")]
 
 
-def test_a_later_paste_on_its_bin_keeps_a_photographed_parcel_and_the_bin_opens_it_first(tmp_path):
+def test_a_later_paste_on_its_bin_keeps_a_photographed_parcel_and_its_number_opens_it(tmp_path):
     """458527 (A01, 2026-10-08): photographed, left by a bin switch, then a later paste took A01 and
-    _remplacer sent it to lot 0: out of the count, and no scan could open it again."""
+    _remplacer sent it to lot 0: out of the count, and no scan could open it again. The bin is the new
+    order's (458901 blocked 458950, 2026-10-12): the photographed one opens by its number."""
     p, clock, sheet = _douze_oct(tmp_path)
     _photos(p, "C13")
     p.cur, p.mode = None, "scan"
@@ -300,10 +301,11 @@ def test_a_later_paste_on_its_bin_keeps_a_photographed_parcel_and_the_bin_opens_
     assert p._row("458910")["lot"] == p._lot()                # kept, photo and all
     assert p._row("458922")["lot"] == 0                       # not photographed: gone with its paste, as before
     assert p._compteur()["total"] == 3 and [o["e1"] for o in p.etat()["oublies"]] == ["458910"]
-    e = p.scan("C13")                                         # its bin opens it before the new order
+    assert p.scan("C13")["commande"]["e1"] == "459000"        # the bin holds the new order's bags
+    p.quitter()
+    e = p.scan("458910")                                      # typed on the laptop: photo and count kept
     assert e["commande"]["e1"] == "458910" and e["commande"]["photo"] and e["compteur"]["fait"] == 0
     assert p.valider()["mode"] == "vert"
-    assert p.scan("C13")["commande"]["e1"] == "459000"        # then the bin is the new order's
 
 
 def test_valider_puis_passer_over_http(tmp_path):
@@ -352,7 +354,8 @@ def test_ne_part_pas_frees_the_bin_for_today_only(setup):
     e = p.ne_part_pas("Produit manquant")
     assert e["mode"] == "scan" and e["commande"] is None
     assert e["compteur"]["total"] == 1                # left today's count
-    assert p.scan("A12")["mode"] == "scan"            # bin freed
+    assert p.scan("A12")["commande"]["e1"] == "453614"   # scanned again: taken back (the missing bag came)
+    p.quitter()
     clock.t += DAY                                    # tomorrow's export has it again
     p.charger()
     assert p.scan("A12")["commande"]["e1"] == "453614"
@@ -381,7 +384,7 @@ def test_rescanning_a_finished_or_freed_bin_does_not_reread_the_sheet(setup):
     p.scan("A12"); p.ne_part_pas("Autre")
     clock.t += 11
     assert p.scan("A11")["mode"] == "correction"       # packed today: reopens for a retake
-    assert p.scan("A12")["commande"]["e1"] == "453615"  # freed (ne part pas): ignored
+    assert p.scan("A12")["commande"]["e1"] == "453614"  # set aside: taken back, known without a reading
     assert len(reads) == 1                            # a reading takes ~16 s on the real sheet
 
 
@@ -892,7 +895,8 @@ def test_an_order_survives_the_next_export_and_dies_with_the_day(setup):
     sheet["orders"] = [order("454100", "A11", [("BIG BUDDHA", "2 g")])]
     assert p.scan("A12")["mode"] == "vert"           # yesterday's unpacked bin: nothing opens
     assert p.scan("A11")["commande"]["e1"] == "454100"   # the bin is somebody else's now
-    assert p._compteur()["total"] == 1
+    # 454100, and yesterday's two parcels Catherine has not checked yet (_reporter); 453614 died with the day
+    assert p._compteur()["total"] == 3 and p._row("453614")["lot"] != p._lot()
 
 
 def test_a_paste_starting_again_at_a11_replaces_the_morning_paste(setup):
@@ -2271,12 +2275,15 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     p.corriger("458002"); p.pedale(JPEG); p.valider()
     raisons = {x["e1"]: x["raisons"] for s in p.etat()["garder"] for x in s["colis"]}
     assert raisons["458002"] == ["pas encore contrôlé par Catherine"]
-    # the next morning yesterday's paste is read again into the new day: those parcels left yesterday
+    # the next morning yesterday's paste is read again into the new day: those she cleared left yesterday,
+    # those she has not answered were held and still are (r12, 2026-10-12)
     clock.t += DAY
     p2 = Poste(p.conn, tmp_path / "photos", source=lambda: commandes, now=clock)
     p2.charger()
     e = p2.etat()
-    assert e["garder"] == [] and e["compteur"]["controle"] == e["compteur"]["fait"] == 4   # nothing left to hold
+    assert {x["e1"]: x["raisons"] for s in e["garder"] for x in s["colis"]} == {
+        "458002": ["pas encore contrôlé par Catherine"], "458004": ["pas encore contrôlé par Catherine"]}
+    assert (e["compteur"]["fait"], e["compteur"]["controle"]) == (4, 2)
 
 
 def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatch):

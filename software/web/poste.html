@@ -650,8 +650,8 @@
   function oublies(cls) {
     const d = el("div", cls);
     if (cls === "liste-oublies") d.dataset.oublies = "1";
-    d.append(el("div", "q", "Pas validés : Catherine ne les recevra pas. Scannez le bac, puis « Valider la photo »"
-                            + " ou « Ne part pas aujourd'hui »"));
+    d.append(el("div", "q", "Pas validés : Catherine ne les recevra pas. Scannez le bac ou tapez le numéro sur le portable,"
+                            + " puis « Valider la photo » ou « Ne part pas aujourd'hui »"));
     E.oublies.forEach(o => {
       const l = el("div", "a-corriger", [o.e4, o.client, o.e1, o.e2].filter(Boolean).join(" · "));
       l.append(el("div", "pb", "Photo prise à " + o.prise + ", jamais validée"));
