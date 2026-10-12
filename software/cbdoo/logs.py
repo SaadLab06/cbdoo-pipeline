@@ -145,6 +145,22 @@ class SansSondes(logging.Filter):
             return True
 
 
+class SansReset(logging.Filter):
+    """Leaves out one asyncio traceback, and only that one (2026-10-12, verdict #24): a client that
+    hung up first (a tablet off the Wi-Fi, a probe closed with the answer unread) makes the
+    proactor's shutdown() of the socket raise ConnectionResetError (WinError 10054) in
+    _call_connection_lost. The answer had already gone out; its 6 lines buried the real errors.
+    Any other asyncio error, and a reset anywhere else, still shows."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            erreur = record.exc_info[1] if record.exc_info else None
+            return not (isinstance(erreur, ConnectionResetError)
+                        and "_ProactorBasePipeTransport._call_connection_lost" in record.getMessage())
+        except Exception:   # noqa: BLE001  a record it cannot read: kept
+            return True
+
+
 def config_uvicorn() -> dict:
     """One logging setup for both uvicorn servers of the process (8000, and Catherine's 8001):
     applied once by run_station.py, both servers then get log_config=None so that neither puts
@@ -153,7 +169,7 @@ def config_uvicorn() -> dict:
     return {
         "version": 1,
         "disable_existing_loggers": False,
-        "filters": {"sondes": {"()": SansSondes}},
+        "filters": {"sondes": {"()": SansSondes}, "reset": {"()": SansReset}},
         "formatters": {"date": date_},
         "handlers": {
             "default": {"formatter": "date", "class": "logging.StreamHandler", "stream": "ext://sys.stderr"},
@@ -164,6 +180,7 @@ def config_uvicorn() -> dict:
             "uvicorn": {"handlers": ["default"], "level": "INFO", "propagate": False},
             "uvicorn.error": {"level": "INFO"},
             "uvicorn.access": {"handlers": ["access"], "level": "INFO", "propagate": False},
+            "asyncio": {"filters": ["reset"]},   # its lines still go where they went, minus that one
         },
     }
 

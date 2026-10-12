@@ -7,6 +7,7 @@ import ctypes
 import fnmatch
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -116,6 +117,22 @@ class Enfant:
         return self.code
 
 
+class Reponse:
+    """An answer of the pretend station. One closed with its body unread is noted: that is what
+    ended the probe's socket on a reset and put a traceback in the day's log (verdict #24)."""
+
+    def __init__(self, url, non_lues):
+        self.url, self.non_lues, self.lue = url, non_lues, False
+
+    def read(self):
+        self.lue = True
+        return b"{}"
+
+    def close(self):
+        if not self.lue:
+            self.non_lues.append(self.url)
+
+
 class Monde:
     """The pretend PC: who listens on the port and how it answers, what tasklist says of each PID,
     every taskkill and every Popen, and a clock that only moves when the watchdog waits."""
@@ -127,6 +144,7 @@ class Monde:
         self.neuf = {"carriers": True, "etat": True}   # how a server the watchdog starts behaves
         self.images = {}             # PID -> program name, what tasklist answers
         self.enfants, self.tues, self.lances, self.http = [], [], [], []
+        self.non_lues = []           # the answers closed with their body unread
         self.tours = self.max_tours = 0
         self.erreurs = []            # what a tour raised: the loop survives it now, the test must not
         self.log = tmp_path / "logs"   # the folder of the day's files (2026-10-12)
@@ -166,7 +184,7 @@ class Monde:
         if self.t < self.pendu_jusqu_a or not self.serveur["carriers" if url.endswith("/carriers") else "etat"]:
             self.t += timeout   # a hung server lets the client wait its whole timeout
             raise TimeoutError("timed out")
-        return types.SimpleNamespace(close=lambda: None)
+        return Reponse(url, self.non_lues)
 
     def run(self, cmd, **kw):
         if cmd[0] == "netstat":
@@ -425,6 +443,58 @@ def test_a_taskkill_that_fails_is_tried_again_later(monkeypatch, tmp_path, panne
     assert len(essais) == 2, essais
     assert [c for _, c in m.tues] == [["/PID", "4242", "/F"]]
     assert len(m.lances) == 1 and m.lances[0] > essais[1] and m.serveur["pid"] == 9001
+
+
+def test_every_probe_reads_its_answer_before_hanging_up(monkeypatch, tmp_path):
+    """2026-10-12, verdict #24: the probes closed with the body unread, the socket then ended on a
+    reset, and asyncio wrote a ConnectionResetError traceback into the day's log (2,160 of them in
+    the old station.log). The start's /carriers, the bench built right after it, the 5 s probe:
+    each one now reads its answer."""
+    m = Monde(monkeypatch, tmp_path)
+    m.veiller(tours=6)
+    assert len(m.lances) == 1
+    base = f"http://127.0.0.1:{PORT}"
+    assert {(base + "/carriers", 1), (base + "/poste/etat", 30), (base + "/poste/etat", 4)} <= set(m.http)
+    assert m.non_lues == []
+
+
+def serveur_qui_ecoute(appels: int):
+    """A real HTTP server on loopback for `appels` requests, which notes how each client hung up:
+    "fin" (a clean close) or "reset" (WinError 10054, what asyncio's traceback was about). Its
+    answer is bigger than what urllib reads along with the headers (128 KiB on Python 3.14), so a
+    client that closes without reading it always leaves bytes unread, not only now and then."""
+    corps = b"x" * (1 << 20)
+    serveur, fins = socket.create_server(("127.0.0.1", 0)), []
+
+    def servir():
+        with serveur:
+            for _ in range(appels):
+                conn, _ = serveur.accept()
+                with conn:
+                    conn.settimeout(10)
+                    demande = b""
+                    while b"\r\n\r\n" not in demande:
+                        demande += conn.recv(4096)
+                    try:
+                        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
+                                     b"Connection: close\r\n\r\n%s" % (len(corps), corps))
+                        fins.append("fin" if conn.recv(1) == b"" else "encore")
+                    except (ConnectionResetError, ConnectionAbortedError):
+                        fins.append("reset")
+
+    fil = threading.Thread(target=servir, daemon=True)
+    fil.start()
+    return serveur.getsockname()[1], fins, fil
+
+
+def test_the_probes_hang_up_cleanly_on_a_real_socket():
+    """The same, on a real connection: answering() and sonde() end it with a clean close, never the
+    reset that made asyncio log a traceback on the station's side."""
+    port, fins, fil = serveur_qui_ecoute(2)
+    assert rs.answering(port) is True
+    assert rs.sonde(port) is True
+    fil.join(10)
+    assert fins == ["fin", "fin"], fins
 
 
 # --------------------------------------------------------------------------------------------
