@@ -1080,6 +1080,67 @@ def test_labels_go_on_without_the_orders_the_shop_refuses_and_print_what_was_typ
     assert "batch « 4471 »" in journal[-1] and "fichier écrit" in journal[-1]
 
 
+def _evenements(tmp_path) -> list[dict]:
+    import json
+    from cbdoo import logs
+    chemin = logs.chemin_du_jour(tmp_path / "logs", "evenements", ".jsonl")
+    return [json.loads(x) for x in chemin.read_text(encoding="utf-8").splitlines()]
+
+
+def test_a_labels_click_leaves_one_event_line_and_keeps_its_raw_export(tmp_path, monkeypatch):
+    """2026-10-12 (REPORT bug 8): a click left only journal.csv, cut at 300 characters, and the raw
+    exports stayed in Downloads. Each click is now one JSON line in logs\\evenements-<day>.jsonl
+    (what was asked, what was answered, the export read) and its export is copied once into
+    Étiquettes du jour\\exports\\."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    with TestClient(api.app) as c:
+        shop["statut"] = "cancelled"
+        assert c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["ok"] is False
+        shop["statut"] = "processing"
+        assert c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["ok"] is True
+    refus, fait = _evenements(tmp_path)
+    assert [(e["quoi"], e["ok"], e["export"]) for e in (refus, fait)] == [
+        ("etiquettes", False, "export.xlsx"), ("etiquettes", True, "export.xlsx")]
+    assert "annulée" in " ".join(refus["problems"]) and refus["demande"]["premier_bac"] == "A11"
+    assert (fait["etiquettes"], fait["commandes"], fait["premier_bac"]) == (1, 2, "A11")
+    assert fait["fichier"].endswith("EXPORT ETIQUETTE.xlsx") and fait["duree_s"] >= 0
+    assert (tmp_path / "out" / "exports" / "export.xlsx").exists()
+
+
+def test_a_click_that_crashes_is_noted_and_the_notes_never_stop_a_click(tmp_path, monkeypatch):
+    """A 500 leaves its line with the error; an archive that cannot be written and an event writer
+    that raises cost their own line, never the click."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import logs
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "exports").write_text("un fichier là où le dossier devrait être")
+    run = button.run
+
+    def panne(*a, **kw):
+        raise RuntimeError("Google a répondu 503")
+
+    monkeypatch.setattr(button, "run", panne)
+    with TestClient(api.app, raise_server_exceptions=False) as c:
+        assert c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).status_code == 500
+        (ligne,) = _evenements(tmp_path)
+        assert (ligne["ok"], ligne["erreur"], ligne["export"]) == (False, "RuntimeError: Google a répondu 503",
+                                                                  "export.xlsx")
+        monkeypatch.setattr(button, "run", run)
+
+        def disque_plein(*a, **kw):
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(logs, "evenement", disque_plein)
+        ok = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
+    assert ok["ok"] is True and (tmp_path / "out" / "EXPORT ETIQUETTE.xlsx").exists()
+
+
 # -- Jay's check before the export (Michal, 2026-10-06): said to Lukas, never a stop --
 
 def test_jays_number_and_the_payment_date_decide_which_orders_he_has_seen(monkeypatch):

@@ -850,6 +850,63 @@ def _downloads(cfg) -> Path:
     return Path(cfg.get("downloads") or Path.home() / "Downloads")
 
 
+# -- what a click did, written down where it can be read the day after (2026-10-12, REPORT bug 8:
+# the labels click left only journal.csv cut at 300 characters, carrier runs and reprints nothing,
+# and none of the 8 raw exports of 9 and 12 Oct existed anywhere but in the laptop's Downloads).
+
+_clic = threading.local()   # the export the click in this worker thread read, for its event line
+
+
+def _evenement_route(quoi: str):
+    """One JSON line in logs\\evenements-<day>.jsonl per call of the endpoint it wraps: what was
+    asked, the answer (ok, problems, what was written) or the error that made it a 500, the export
+    read and how long it took. POST /etiquettes for now; the carrier runs and the print jobs take the
+    same decorator. Nothing here can fail the call or change its answer."""
+    import functools
+
+    def decorer(f):
+        @functools.wraps(f)
+        def appel(*args, **kwargs):
+            t0, reponse, erreur = time.monotonic(), None, None
+            _clic.export = None
+            try:
+                reponse = f(*args, **kwargs)
+                return reponse
+            except Exception as err:
+                erreur = f"{type(err).__name__}: {err}"
+                raise
+            finally:
+                _noter_evenement(quoi, t0, kwargs, reponse, erreur)
+        return appel
+    return decorer
+
+
+def _noter_evenement(quoi, t0, kwargs, reponse, erreur) -> None:
+    from . import logs
+    try:
+        champs = {"duree_s": round(time.monotonic() - t0, 1)}
+        body = kwargs.get("body")
+        if body is not None:
+            champs["demande"] = body.model_dump() if hasattr(body, "model_dump") else body
+        if getattr(_clic, "export", None):
+            champs["export"] = _clic.export
+        if erreur is not None:
+            champs.update(ok=False, erreur=erreur)
+        elif isinstance(reponse, dict):
+            champs.update(reponse)
+        logs.evenement(logs.dossier(line.cfg.db_path), quoi, champs)
+    except Exception:  # noqa: BLE001  a line lost, never a click
+        pass
+
+
+def _archiver_export(export: Path, cfg) -> None:
+    """The raw export this click reads, copied once into Étiquettes du jour\\exports\\: the file
+    the day's labels came from, kept off Downloads (which people empty). Never stops the click."""
+    from . import logs
+    _clic.export = export.name
+    logs.archiver(export, _etiquettes_out(cfg) / "exports")
+
+
 # -- Jay's check before the export (Michal, 2026-10-06). Jay types the last order he checked (the
 # gifts added in the notes), the step that prepares the labels says how many of ITS orders he has
 # not seen yet. It informs Lukas, it never blocks him.
@@ -1048,6 +1105,7 @@ def _verifier_site(button, todo, export, done):
 
 
 @app.post("/etiquettes")
+@_evenement_route("etiquettes")
 def etiquettes(body: EtiquettesIn | None = None):
     """Version A (spec html/table-export-etiquettes-lumecav-v1.html, phase B): takes the newest
     export in Downloads, drops the orders already produced, checks it against the shop, pastes
@@ -1097,6 +1155,7 @@ def etiquettes(body: EtiquettesIn | None = None):
             if premier and colle:
                 memo_path = _memo_etiquettes()
                 export = button.find_export(_downloads(cfg))
+                _archiver_export(export, cfg)
                 rows = button.read_export(export)
                 memo = button.load_printed(memo_path)
                 done, cle_export = memo["commandes"], button.export_key(export)
