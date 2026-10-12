@@ -135,8 +135,10 @@ python -m PyInstaller cbdoo-station.spec --noconfirm --clean
 `cbdoo-station.spec` is the source of truth for the exe and is tracked in git (2026-10-12;
 before, `.gitignore`'s `software/*.spec` kept it out, so no checkout could rebuild a Setup):
 one folder, `../label_button` on the path for `button`, the uvicorn, Google and pyserial hidden
-imports, no console window, the icon. Edit the spec, never regenerate it from a `pyinstaller` command line: the old long form
-that used to stand here (`--onefile`, no `button`, a console) built an exe that no longer starts.
+imports, no console window, the icon, only the pages of `web/` (`*.html`, `*.js`) and only the
+discovery documents the code builds a client from (`DOCUMENTS`: Sheets v4). Edit the spec, never
+regenerate it from a `pyinstaller` command line: the old long form that used to stand here
+(`--onefile`, no `button`, a console) built an exe that no longer starts.
 
 That produces `dist\cbdoo-station\` (`cbdoo-station.exe` plus `_internal\`): one folder, not
 one file, since 2026-09-24, because the one-file exe unpacked 249 MB into `%TEMP%` at every start

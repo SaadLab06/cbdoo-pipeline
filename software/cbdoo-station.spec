@@ -11,20 +11,28 @@ hiddenimports += ['serial', 'serial.tools.list_ports', 'serial.tools.list_ports_
 # Start-up speed (measured 2026-09-24: 16-18 s to answer, against 2.8 s from source). The
 # one-file exe unpacked 8,208 files / 249 MB into %TEMP% on EVERY start (11.4 s of it), so:
 # one folder (COLLECT below), only the Sheets discovery document out of googleapiclient's
-# 575 (96 MB), and none of the optional packages the build PC happens to have, which
-# openpyxl, pydantic and websockets only import when present (checked: the station runs
+# 575 (see DOCUMENTS below), and none of the optional packages the build PC happens to have,
+# which openpyxl, pydantic and websockets only import when present (checked: the station runs
 # with every one of them blocked).
 EXCLUDES = ['numpy', 'lxml', 'matplotlib', 'matplotlib_inline', 'IPython', 'ipykernel',
             'jupyter_client', 'jedi', 'zmq', 'tkinter', '_pytest', 'pytest', 'bs4', 'nbformat',
             'jsonschema', 'lark', 'rich', 'pygments', 'werkzeug', 'pandas', 'trio']
+
+# The discovery documents the code builds a client from: label_button/button.py's
+# build("sheets", "v4") is the only googleapiclient client the station makes (the parcel
+# photos reach Drive through the Apps Script, never the Drive API). A new build() call needs
+# its document here, or it fails on the bench with UnknownApiNameOrVersion (tests/test_build.py).
+DOCUMENTS = ['sheets.v4.json']
 
 
 a = Analysis(
     ['run_station.py'],
     pathex=['../label_button'],
     binaries=[],
-    datas=[('web', 'web')] + collect_data_files(
-        'googleapiclient', includes=['discovery_cache/documents/sheets.v4.json']),
+    # only the pages the station serves (2026-10-12, verify2 installer#1): ('web', 'web') took the
+    # whole folder, git-ignored files too, and Claude's .omc\state went to the client's laptop
+    datas=[('web/*.html', 'web'), ('web/*.js', 'web')] + collect_data_files(
+        'googleapiclient', includes=['discovery_cache/documents/' + d for d in DOCUMENTS]),
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
@@ -33,6 +41,11 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+# pyinstaller-hooks-contrib's hook-googleapiclient.model collects all 575 discovery documents
+# whatever `includes` says above (91 MB of a 158 MB bundle, verify2 installer#2): the others go
+a.datas = [d for d in a.datas
+           if 'discovery_cache/documents/' not in d[0].replace('\\', '/')
+           or d[0].replace('\\', '/').rsplit('/', 1)[-1] in DOCUMENTS]
 pyz = PYZ(a.pure)
 
 exe = EXE(

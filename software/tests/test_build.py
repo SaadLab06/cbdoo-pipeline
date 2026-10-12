@@ -1,8 +1,14 @@
 """What builds the bench's exe and its Setup (cbdoo-station.spec, make_station_setup.py): the spec
-is in git, so a checkout of a Setup's commit rebuilds that Setup (verify2 installer#0, 2026-10-12).
-Nothing here runs PyInstaller or Inno Setup."""
+is in git, so a checkout of a Setup's commit rebuilds that Setup (verify2 installer#0, 2026-10-12);
+only the pages and the discovery documents the code uses go in (installer#1, #2). Nothing here runs
+PyInstaller or Inno Setup: the spec runs against a pretend PyInstaller."""
+import glob
+import os
+import re
 import shutil
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -36,3 +42,97 @@ def test_the_spec_is_the_one_folder_windowed_build_with_the_label_button():
     assert "'serial'" in texte                            # the scanner in USB COM mode
     assert "console=False" in texte and "icon='desktop/cbdoo.ico'" in texte
     assert "exclude_binaries=True" in texte and "COLLECT(" in texte   # one folder, not one file
+
+
+# what pyinstaller-hooks-contrib's hook-googleapiclient.model adds to every build, whatever the spec
+# asks: all 575 discovery documents in the real bundle, a few stand for them here
+DOCUMENTS_DU_HOOK = ["sheets.v4.json", "drive.v3.json", "gmail.v1.json", "youtube.v3.json"]
+
+
+def construire(monkeypatch, racine: Path) -> list[str]:
+    """Runs the spec as PyInstaller does from `racine` (its folder), with PyInstaller faked, and
+    returns what COLLECT puts in the bundle's _internal\\, as dest/paths."""
+    vu = {}
+
+    def toc(datas):   # PyInstaller's reading of `datas`: a folder whole (dotfiles too), a glob
+        sortie = []   # as glob.glob expands it (no dotfiles, no subfolders), else the file
+        for src, dest in datas:
+            chemin = racine / src
+            if chemin.is_dir():
+                sortie += [(os.path.join(dest, str(p.relative_to(chemin))), str(p), "DATA")
+                           for p in chemin.rglob("*") if p.is_file()]
+            elif any(c in src for c in "*?["):
+                sortie += [(os.path.join(dest, os.path.basename(p)), p, "DATA")
+                           for p in glob.glob(str(chemin))]
+            else:
+                sortie.append((os.path.join(dest, os.path.basename(src)), src, "DATA"))
+        return sortie
+
+    class Analysis:
+        def __init__(self, scripts, datas=(), **kw):
+            documents = os.path.join("googleapiclient", "discovery_cache", "documents")
+            self.datas = toc(datas) + [(os.path.join(documents, n), n, "DATA") for n in DOCUMENTS_DU_HOOK] \
+                + [(os.path.join("certifi", "cacert.pem"), "cacert.pem", "DATA")]
+            self.pure, self.scripts, self.binaries = [], [], []
+
+    def collect(exe, binaries, datas, **kw):
+        vu["bundle"] = [d[0].replace("\\", "/") for d in datas]
+
+    hooks = types.ModuleType("PyInstaller.utils.hooks")
+    hooks.collect_submodules = lambda paquet: []
+    hooks.collect_data_files = lambda paquet, includes=(), **kw: [
+        (f"site-packages/{paquet}/{i}", os.path.dirname(f"{paquet}/{i}")) for i in includes]
+    for nom in ("PyInstaller", "PyInstaller.utils"):
+        monkeypatch.setitem(sys.modules, nom, types.ModuleType(nom))
+    monkeypatch.setitem(sys.modules, "PyInstaller.utils.hooks", hooks)
+    rien = lambda *a, **kw: None   # noqa: E731
+    exec(compile(SPEC.read_text(encoding="utf-8"), str(SPEC), "exec"),
+         {"Analysis": Analysis, "PYZ": rien, "EXE": rien, "COLLECT": collect, "SPECPATH": str(racine)})
+    return vu["bundle"]
+
+
+def pages_servies() -> set[str]:
+    """Every file of web\\ that api.py answers with."""
+    return set(re.findall(r'WEB / "([^"]+)"', (SW / "cbdoo" / "api.py").read_text(encoding="utf-8")))
+
+
+def test_only_the_pages_go_into_the_exe(monkeypatch, tmp_path):
+    """('web', 'web') bundled the whole folder: on the build PC, git-ignored agent state in
+    web\\.omc\\state (session ids, dev paths, a failed command) went into Program Files on the
+    client's laptop. Now only web\\*.html and web\\*.js, and every page the station serves."""
+    web = tmp_path / "web"
+    (web / ".omc" / "state").mkdir(parents=True)
+    (web / "brouillon").mkdir()
+    for p in (SW / "web").iterdir():
+        if p.is_file():
+            shutil.copy2(p, web / p.name)
+    (web / ".omc" / "state" / "mission-state.json").write_text("{}")
+    (web / "brouillon" / "essai.html").write_text("<p>")
+    bundle = {d for d in construire(monkeypatch, tmp_path) if d.startswith("web/")}
+    assert pages_servies() >= {"poste.html", "controle.html", "etiquettes.html", "zoom.js"}
+    assert {f"web/{n}" for n in pages_servies()} <= bundle
+    assert not [d for d in bundle if ".omc" in d or "brouillon" in d], bundle
+    assert all(re.fullmatch(r"web/[\w.-]+\.(html|js)", d) for d in bundle), bundle
+
+
+def documents_utilises() -> set[str]:
+    """The discovery document of every googleapiclient client the bundled code builds."""
+    sources = [*(SW / "cbdoo").glob("*.py"), SW / "run_station.py", SW.parent / "label_button" / "button.py"]
+    appels = set()
+    for f in sources:
+        appels |= set(re.findall(r'\bbuild\(\s*"(\w+)",\s*"(\w+)"', f.read_text(encoding="utf-8")))
+    return {f"{api}.{version}.json" for api, version in appels}
+
+
+def test_only_the_discovery_documents_the_code_uses_go_into_the_exe(monkeypatch, tmp_path):
+    """The contrib hook collected all 575 discovery documents (91 MB of a 158 MB bundle) although
+    the spec asked for sheets.v4.json only. The station builds one client, button.py's Sheets v4:
+    that document stays (without it build() fails on the bench), the others go."""
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "poste.html").write_text("<p>")
+    (tmp_path / "web" / "zoom.js").write_text("")
+    bundle = construire(monkeypatch, tmp_path)
+    documents = {d.rsplit("/", 1)[1] for d in bundle if "discovery_cache/documents/" in d}
+    assert "sheets.v4.json" in documents_utilises()
+    assert documents == documents_utilises(), documents
+    assert "certifi/cacert.pem" in bundle   # every other data file untouched
