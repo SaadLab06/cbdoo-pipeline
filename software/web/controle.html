@@ -296,20 +296,30 @@ async function api(path, opts) {
   if (!r.ok) throw new Error((await r.text()).slice(0, 200));
   return r.json();
 }
+// The station answered: drawn apart from the call, so a drawing error is never « Le poste ne répond pas »
+// (verify2, 2026-10-12: a TypeError in the red panel read as the station down, after F5 too)
+function afficher(etat) {
+  S = etat; lien(true); err("");
+  try { rendre(); }
+  catch (e) { err("Erreur d'affichage : " + e.message + ". Appuyez sur F5 ; si elle revient, prévenez Saad."); }
+}
 // une action à la fois : deux clics rapides sur « Valider » ne valident pas deux colis
 async function agir(path, body) {
   if (occupe) return;
   occupe = true;
+  var etat = null;
   try {
-    S = await api(path, { method: "POST", headers: { "Content-Type": "application/json" },
-                          body: body === undefined ? null : JSON.stringify(body) });
-    lien(true); err(""); rendre();
+    etat = await api(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                             body: body === undefined ? null : JSON.stringify(body) });
   } catch (e) { err("Erreur : " + e.message); }
   finally { occupe = false; }
+  if (etat) afficher(etat);
 }
 async function charger() {
-  try { S = await api("/controle/etat"); lien(true); err(""); rendre(); }
-  catch (e) { lien(false); err("Le poste ne répond pas. La page réessaie toute seule."); }
+  var etat = null;
+  try { etat = await api("/controle/etat"); }
+  catch (e) { lien(false); err("Le poste ne répond pas. La page réessaie toute seule."); return; }
+  afficher(etat);
 }
 
 // the server's _nom_ligne, word for word: the preview below is the note it writes
@@ -317,11 +327,18 @@ function libelle(l) {
   return (l.cadeau ? "🎁 " : "") + (l.nom + " " + (l.var || "")).trim() + (l.sav === "ajout" ? " (ajouté par Jay)" : "");
 }
 
+// what she picked, as the server's _choisis reads it: in list order, a pick past the parcel's lines dropped
+// (a bag Jay removed while her red panel was open: the station kept its place, verify2 pages-js#0)
+function choisis() {
+  var n = S.colis.lignes.length;
+  return S.sel.filter(function (i) { return i >= 0 && i < n; }).sort(function (a, b) { return a - b; });
+}
+
 // l'aperçu, pendant qu'elle tape ; le serveur recalcule la même phrase à l'envoi
 function apercuNote() {
   var c = S.colis, fois = {}, noms = [];
   // two bags of the same product picked: « 2 × NOM », as the server writes it
-  S.sel.slice().sort(function (a, b) { return a - b; }).forEach(function (i) {
+  choisis().forEach(function (i) {
     var k = libelle(c.lignes[i]);
     if (!fois[k]) noms.push(k);
     fois[k] = (fois[k] || 0) + 1;
@@ -337,7 +354,7 @@ function apercuNote() {
   return note ? base + " : " + note : base;
 }
 function peutEnvoyer() {
-  if (S.sel.length > 0 || S.etape < 3) return true;
+  if (choisis().length > 0 || S.etape < 3) return true;
   return S.etape >= S.colis.etapes.length ? !!(S.note || "").trim() : true;
 }
 

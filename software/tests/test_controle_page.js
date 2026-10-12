@@ -6,6 +6,8 @@
  *   - a « Corrigé » parcel says what she flagged the first time and tags that product, a bag Jay
  *     added after the export included (its own question, « (ajouté par Jay) »);
  *   - « Fin de journée » tapped on the bench: her empty page says no more parcels are coming today.
+ * And the second verification round (verify2): a pick past the parcel's lines is dropped and a drawing error
+ * is never « Le poste ne répond pas » (pages-js#0).
  *
  *   node software/tests/test_controle_page.js [path/to/controle.html]
  */
@@ -89,9 +91,10 @@ function construire(html) {   // enough of an HTML parser for this page's own ma
 }
 
 // -- the page, against its station ------------------------------------------------------------
-async function ouvrir(etat) {
-  const racine = construire(HTML), ecouteurs = {}, appels = [];
-  const f = {etat, appels, racine};
+// `version`: what GET /version answers (an Error = the station is restarting); f.zoom = the photo open full screen
+async function ouvrir(etat, {version = {}} = {}) {
+  const racine = construire(HTML), ecouteurs = {}, appels = [], tics = [];
+  const f = {etat, appels, racine, version, recharges: 0, zoom: false};
   const document = {
     activeElement: null,
     getElementById: (id) => racine.tous((n) => n.id === id)[0] || null,
@@ -101,7 +104,8 @@ async function ouvrir(etat) {
       return racine.tous((n) => n.classList.contains(cls))
         .flatMap((c) => c.tous((n) => n !== c && n.tagName === tag.toUpperCase()));
     },
-    querySelector: (sel) => {   // "[data-a=envoyer]"
+    querySelector: (sel) => {   // "[data-a=envoyer]", or zoom.js's viewer while it is open
+      if (sel === '.zp:not([hidden])') return f.zoom ? new Noeud('div') : null;
       const [, k, v] = String(sel).match(/^\[data-(\w+)=(\w+)\]$/);
       return racine.tous((n) => n.dataset[k] === v)[0] || null;
     },
@@ -109,16 +113,18 @@ async function ouvrir(etat) {
   };
   const fetch = (url, opts = {}) => {
     appels.push({url, opts});
-    return Promise.resolve({ok: true, status: 200, json: async () => f.etat, text: async () => ''});
+    const corps = url === '/version' ? f.version : f.etat;
+    if (corps instanceof Error) return Promise.reject(corps);
+    return Promise.resolve({ok: true, status: 200, json: async () => corps, text: async () => ''});
   };
   const sandbox = {
     console: {log() {}, info() {}, warn() {}, error() {}},
     document, fetch,
     WebSocket: class { constructor() { this.onmessage = null; this.onclose = null; } },
-    location: {origin: 'http://localhost:8000'},
+    location: {origin: 'http://localhost:8000', href: 'http://localhost:8000/controle', reload: () => { f.recharges++; }},
     Image: class {},
     zoomPhoto: Object.assign(() => {}, {garder() {}}),
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    setTimeout: () => 0, clearTimeout() {}, setInterval: (fn, ms) => { tics.push({fn, ms}); return 0; }, clearInterval() {},
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -127,6 +133,12 @@ async function ouvrir(etat) {
     $: (id) => document.getElementById(id),
     // a new state from the station, as her 5 s refresh fetches it
     recharger: async (e) => { f.etat = e; vm.runInContext('charger()', sandbox); await vider(); },
+    // the page's own `var`s, as its script sees them
+    lire: (expr) => vm.runInContext(expr, sandbox),
+    // n ticks of the page's interval(s) of `ms`, each followed by what it set off
+    tic: async (ms, n = 1) => {
+      for (let i = 0; i < n; i++) { tics.filter((t) => t.ms === ms).forEach((t) => t.fn()); await vider(); }
+    },
   });
   await vider();
   return f;
@@ -214,6 +226,35 @@ test('« Fin de journée » on the bench: the empty page says no more parcels to
   await f.recharger(etat());   // reopened (a late parcel), or the next morning
   assert.strictEqual(f.$('vide').textContent, 'Rien à contrôler pour le moment.');
   assert.ok(!f.$('vide').classList.contains('fin'));
+});
+
+// 453614 (verify2 pages-js#0): her red panel open on SEED WEED, Jay removes it after the packing, the packer
+// corrects and validates; the station keeps sel [1] over a parcel that now has one line, and her tap adds 0
+const RESTE = colis({e1: '453614', photo: '/photos/453614_2.jpg', lignes: [ligne('OLIVETTE AMNESIA', '6 g')],
+                     etapes: debut('453614', 1).concat([{q: 'OLIVETTE AMNESIA 6 g', n: '', i: [0]}])});
+
+test('a pick past the parcel\'s lines (the bag left it) is dropped as the station drops it: no exception, never « hors ligne »', async () => {
+  const f = await ouvrir(etat({attente: 1, colis: RESTE, etape: 4, erreur: true, sel: [1, 0]}));
+  assert.strictEqual(f.$('err').hidden, true, 'no red bar: ' + f.$('err').textContent);
+  assert.strictEqual(f.$('lien').textContent, 'en ligne');
+  assert.strictEqual(f.$('apercu').textContent, 'il manque OLIVETTE AMNESIA 6 g', 'only a product still in the parcel');
+  assert.strictEqual(f.$('prods').tous((n) => n.classList.contains('pchip')).length, 1);
+  // only the stale pick left: nothing named, so « Envoyer » waits for a note at the recap, as the station would
+  await f.recharger(etat({attente: 1, colis: RESTE, etape: 4, erreur: true, sel: [1]}));
+  assert.strictEqual(f.$('err').hidden, true, f.$('err').textContent);
+  assert.strictEqual(f.$('apercu').textContent, '');
+  assert.strictEqual(f.racine.tous((n) => n.dataset.a === 'envoyer')[0].disabled, true);
+  assert.strictEqual(f.$('lien').textContent, 'en ligne');
+});
+
+test('a drawing error says so, never « Le poste ne répond pas »: the station did answer', async () => {
+  const f = await ouvrir(etat({attente: 1, colis: colis({lignes: [ligne('X', '1 g')]}), etape: 0}));   // no etapes
+  assert.strictEqual(f.$('lien').textContent, 'en ligne', 'the station answered');
+  assert.ok(!f.$('err').hidden && f.$('err').textContent.includes("Erreur d'affichage"), f.$('err').textContent);
+  assert.ok(!f.$('err').textContent.includes('ne répond pas'), f.$('err').textContent);
+  await f.recharger(etat({attente: 1, colis: cinq, etape: 3}));   // the next answer draws: the bar goes
+  assert.strictEqual(f.$('err').hidden, true);
+  assert.strictEqual(f.$('pas-q').textContent, '5 × ' + FEUILLES);
 });
 
 (async () => {
