@@ -156,10 +156,16 @@ python make_station_setup.py --config ../label_button/private/config_live.json
 `CBDOO-Station-Setup.exe` installs the exe plus the label button's `config.json` and key into
 Program Files (the station reads the day's orders from the same Google Sheet as the label
 button: `cbdoo/poste.py`, SOFTWARE_PLAN.md §9), adds the desktop and Start-menu icons ("Poste
-d'expédition", "Vérifier les appareils"), opens TCP 8000 to private networks for the tablet,
-and stops a running station before replacing it. The icons run `cbdoo-station.exe --app`: no
-console window, and the database, photos, `printer.txt` and `station.log` live in
-`%LOCALAPPDATA%\CBDOO Station`, so an update or an uninstall never touches them. An update is
+d'expédition", "Étiquettes du jour", "Vérifier les appareils", "Redémarrer le poste"), opens TCP
+8000 to private networks for the tablet, and stops a running station before replacing it. The
+icons run `cbdoo-station.exe --app`: no console window, and the database, photos, `printer.txt`
+and the logs live in `%LOCALAPPDATA%\CBDOO Station`, so an update or an uninstall never touches
+them. The logs are one file a day since 2026-10-12 (`cbdoo/logs.py`): `logs\station-YYYY-MM-DD.log`
+(UTF-8, dated lines, Catherine's key masked, the station's probes of itself left out) and
+`logs\evenements-YYYY-MM-DD.jsonl` (one JSON line per « Préparer les étiquettes » click); each
+click's raw WooCommerce export is copied into `Étiquettes du jour\exports\`. "Redémarrer le
+poste" (`--redemarrer`) stops only the server on port 8000 and lets the watchdog start a new
+one: never Task Manager. An update is
 the new Setup run over the old one. On the tablet: `http://<laptop>:8000/poste`. Printer setup
 lives in the `/devices` page (`LineService.set_printer`): no config file to hand-edit.
 

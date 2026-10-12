@@ -135,7 +135,7 @@ manual's **USB COM / USB virtual serial** setup barcode once: the scanner become
 and the station reads it itself (`cbdoo/douchette.py`), with WordPress or anything else in front.
 The station exe takes the PC's only USB serial port by itself, and looks again every 5 s, so no
 restart is needed; `"douchette_port": "COM5"` in `label_button\config.json` names it when there
-are several, `""` switches it off. `station.log` says *"douchette lue sur COMx (mode COM)"*. In
+are several, `""` switches it off. The day's log (`logs\station-YYYY-MM-DD.log`) says *"douchette lue sur COMx (mode COM)"*. In
 COM mode the scanner types nothing, so the keyboard check page above no longer sees it: test it on
 the bench instead (scan a bin, the tablet opens it).
 
