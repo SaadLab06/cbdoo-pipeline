@@ -6,7 +6,10 @@
  *     « Réimprimer une ancienne commande »; nothing is sent when the answer is no; the ticks are cleared
  *     after a print; this round's own labels never printed yet go without a question;
  *   - Bug 5 (458921, 458883, 12 Oct): step 1 shows the « déjà faites » that still have no carrier label,
- *     with the way to book each one.
+ *     with the way to book each one;
+ *   - Bug 7 / M14 (12 Oct: the first stickers of the roll were missing, "je peux pas les voir"): « Réimprimer
+ *     une ancienne commande » shows the file « Par bac » or « Dans l'ordre d'impression » (file order, each
+ *     label's n°), remembered on this PC; « du n° … au n° … » ticks a run and « Imprimer » still asks first.
  *
  *   node software/tests/test_etiquettes_page.js [path/to/etiquettes.html]
  */
@@ -82,7 +85,7 @@ class Noeud {
 // -- the page, its station and its confirm() ---------------------------------------------------
 const vider = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 
-async function ouvrir(routes) {
+async function ouvrir(routes, memoire) {   // memoire: this PC's localStorage, as {key: value}; none = a private window
   const ids = {}, sections = [];
   for (const m of HTML.matchAll(/<(\w+)([^>]*?)\sid="([^"]+)"([^>]*)>/g)) {
     const n = new Noeud(m[1]);
@@ -122,6 +125,8 @@ async function ouvrir(routes) {
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     scrollTo() {}, addEventListener() {},
   };
+  if (memoire === 'bloque') Object.defineProperty(ctx, 'localStorage', {get() { throw new Error('SecurityError'); }});
+  else if (memoire) ctx.localStorage = {getItem: (k) => (k in memoire ? memoire[k] : null), setItem: (k, v) => { memoire[k] = String(v); }};
   ctx.window = ctx;
   vm.createContext(ctx);
   process.on('unhandledRejection', (e) => p.erreurs.push(e));
@@ -279,6 +284,132 @@ test('« Réimprimer une ancienne commande »: always asked, ticks cleared after
   await p.$('aImprimer').onclick();
   assert.ok(/• CADEAU B34 · AMNESIA HAZE 8 g : déjà imprimée le \d\d\/\d\d à \d\d:\d\d/.test(p.questions[2]), p.questions[2]);
   assert.strictEqual(p.posts('/etiquettes/imprimer').length, 1);
+  assert.deepStrictEqual(p.erreurs, []);
+});
+
+// the 12 Oct 07:36 roll (n° 1 to 3 never came out): file order, which is print order, is not bin order
+const NOM12 = '2026-10-12 0736 EXPORT ETIQUETTE.xlsx';
+const BACS12 = {B34: '458901', A36: '458902', A46: '458903', A34: '458904'};
+const ROULEAU = [etq('B34', 'SUPREME 50%', 2), etq('A36', 'SUPREME 50%', 4), etq('A46', 'SUPREME 50%', 4),
+                 etq('B34🎁', 'AMNESIA HAZE', 8), etq('A34', 'TROPICAL LEMON', 20)]
+  .map((e) => Object.assign(e, {commande: BACS12[e.cle]}));
+function roulement() {
+  return station({
+    '/etiquettes/fichiers': {fichiers: [{nom: NOM12, quand: '12/10 07:36', export: 'orders-2026-10-12-07-35-10.xlsx',
+                                         commandes: 4, bacs: BACS12}]},
+    ['/etiquettes/apercu?fichier=' + encodeURIComponent(NOM12)]: {etiquettes: ROULEAU, cree: '12/10 07:36',
+                                                                  imprimante: 'ZDesigner', stock: STOCK},
+    '/poste/client/458901': {client: 'Jean D.'}, '/poste/client/458904': {client: ''}});
+}
+const cartes = (p) => p.$('aListe').tous((n) => n.classList.contains('etq'));
+const champ = (c, cls) => c.enfants.find((x) => x.className === cls)._texte;
+const rangs = (p) => cartes(p).map((c) => String(c.dataset.i));
+const numeros = (p) => cartes(p).map((c) => champ(c, 'num'));
+const cochees = (p) => cartes(p).filter((c) => c.classList.contains('on')).map((c) => champ(c, 'num'));
+const chercher = async (p, num) => { p.$('aNum').value = num; await p.$('aRecherche').onsubmit({preventDefault() {}}); await vider(); };
+
+test("« Dans l'ordre d'impression » shows the labels as they leave the roll, each with its n°, and is remembered", async () => {
+  const memoire = {};
+  const p = await ouvrir(roulement(), memoire);
+  p.$('ancien').onclick();
+  await vider();
+  // « Par bac » first: one box per order, A34 before B34, the gift with its bin
+  assert.ok(p.$('aVueBac').className === 'cur' && p.$('aVueBac').attributs['aria-pressed'] === 'true');
+  assert.deepStrictEqual(rangs(p), ['4', '1', '2', '0', '3']);
+  assert.strictEqual(p.$('aListe').tous((n) => n.tagName === 'INPUT').length, 4, 'a box per order');
+  assert.ok(p.$('aPlage').hidden, 'no « du n° … au n° … » by bin');
+  // the print order: the file's order, each label with its n°, its bin and its order
+  p.$('aVueOrdre').onclick();
+  assert.deepStrictEqual(rangs(p), ['0', '1', '2', '3', '4']);
+  assert.deepStrictEqual(numeros(p), ['n° 1', 'n° 2', 'n° 3', 'n° 4', 'n° 5']);
+  assert.deepStrictEqual(cartes(p).map((c) => champ(c, 'b')), ['B34', 'A36', 'A46', 'CADEAU B34', 'A34']);
+  assert.strictEqual(champ(cartes(p)[3], 'o'), 'Commande 458901');
+  assert.strictEqual(p.$('aListe').className, 'ordre', 'the n° drawn big');
+  assert.strictEqual(p.$('aListe').tous((n) => n.tagName === 'INPUT').length, 0, 'one run, no box per order');
+  assert.ok(!p.$('aPlage').hidden && p.$('aVueOrdre').className === 'cur' && p.$('aVueBac').className === '');
+  assert.ok(p.$('aVueOrdre').attributs['aria-pressed'] === 'true' && p.$('aVueBac').attributs['aria-pressed'] === 'false');
+  assert.ok(p.$('aAide').textContent.includes('le n° 1 en premier'), p.$('aAide').textContent);
+  assert.strictEqual(memoire['cbdoo.reimpression_vue'], 'ordre', 'kept on this PC');
+  // a tick survives the switch, both ways
+  p.$('aListe').onclick({target: p.carte('aListe', '3')});
+  p.$('aVueBac').onclick();
+  assert.ok(p.carte('aListe', '3').classList.contains('on') && p.$('aImprimer').textContent.includes("l'étiquette cochée"));
+  assert.strictEqual(memoire['cbdoo.reimpression_vue'], 'bac');
+  assert.deepStrictEqual(rangs(p), ['4', '1', '2', '0', '3']);
+  // the next opening on this PC is in print order straight away
+  memoire['cbdoo.reimpression_vue'] = 'ordre';
+  const p2 = await ouvrir(roulement(), memoire);
+  p2.$('ancien').onclick();
+  await vider();
+  assert.deepStrictEqual(numeros(p2), ['n° 1', 'n° 2', 'n° 3', 'n° 4', 'n° 5']);
+  // a search in print order: its order alone, at its places in the roll, ticked
+  await chercher(p2, '458901');
+  assert.deepStrictEqual(numeros(p2), ['n° 1', 'n° 4']);
+  assert.deepStrictEqual(cochees(p2), ['n° 1', 'n° 4']);
+  assert.ok(p2.$('aTrouve').textContent.includes('Commande 458901 → bac B34'));
+  // storage refused (a private window): « Par bac », and the switch still works
+  const p3 = await ouvrir(roulement(), 'bloque');
+  p3.$('ancien').onclick();
+  await vider();
+  assert.deepStrictEqual(rangs(p3), ['4', '1', '2', '0', '3']);
+  p3.$('aVueOrdre').onclick();
+  assert.deepStrictEqual(rangs(p3), ['0', '1', '2', '3', '4']);
+  assert.deepStrictEqual(p.erreurs.concat(p2.erreurs, p3.erreurs), []);
+});
+
+test('« du n° … au n° … » ticks that run of the roll; « Imprimer » still asks first, then sends those lines', async () => {
+  const p = await ouvrir(roulement(), {'cbdoo.reimpression_vue': 'ordre'});
+  p.$('ancien').onclick();
+  await vider();
+  const plage = (du, au) => { p.$('aDu').value = du; p.$('aAu').value = au; p.$('aPlage').onsubmit({preventDefault() {}}); };
+  p.$('aListe').onclick({target: p.carte('aListe', '4')});   // n° 5 picked by hand first (12 Oct's n° 61)
+  plage('1', '3');
+  assert.deepStrictEqual(cochees(p), ['n° 1', 'n° 2', 'n° 3', 'n° 5'], 'added to the tick already there');
+  assert.ok(p.$('aImprimer').textContent.includes('4 étiquettes cochées'), p.$('aImprimer').textContent);
+  assert.ok(p.$('aRes').textContent.includes('3 étiquettes cochées : du n° 1 au n° 3'), p.$('aRes').textContent);
+  // wave 1's confirm still fires: no = nothing goes to the Zebra
+  p.reponses.push(false);
+  await p.$('aImprimer').onclick();
+  await vider();
+  assert.strictEqual(p.questions.length, 1);
+  const q = p.questions[0];
+  assert.ok(q.startsWith('Réimprimer ces 4 étiquettes ?'), q);
+  assert.ok(q.includes('• B34 · SUPREME 50% 2 g : préparée le 12/10 à 07:36, sans doute déjà imprimée'), q);
+  assert.ok(q.includes('• A34 · TROPICAL LEMON 20 g') && q.includes('une réimpression = un sachet de plus'), q);
+  assert.deepStrictEqual(p.posts('/etiquettes/imprimer'), [], 'no: nothing sent');
+  // yes: one job of the named file, in file order (the station writes impressions.csv from this call)
+  await p.$('aImprimer').onclick();
+  await vider();
+  assert.strictEqual(p.questions.length, 2);
+  assert.deepStrictEqual(p.posts('/etiquettes/imprimer').map((a) => a.corps), [{lignes: [0, 1, 2, 4], fichier: NOM12}]);
+  assert.deepStrictEqual(cochees(p), [], 'ticks cleared after the print');
+  // ticked again by a range: the confirm now says when they just went out
+  plage('2', '2');
+  p.reponses.push(false);
+  await p.$('aImprimer').onclick();
+  assert.ok(/^Réimprimer cette étiquette \?/.test(p.questions[2]), p.questions[2]);
+  assert.ok(/• A36 · SUPREME 50% 4 g : déjà imprimée le \d\d\/\d\d à \d\d:\d\d/.test(p.questions[2]), p.questions[2]);
+  assert.strictEqual(p.posts('/etiquettes/imprimer').length, 1);
+  p.$('aAucune').onclick();
+  // one n° alone, a range typed backwards, and ranges outside the file
+  plage('4', '');
+  assert.deepStrictEqual(cochees(p), ['n° 4']);
+  p.$('aAucune').onclick();
+  plage('3', '2');
+  assert.deepStrictEqual(cochees(p), ['n° 2', 'n° 3']);
+  p.$('aAucune').onclick();
+  for (const [du, au] of [['2', '9'], ['0', '2'], ['', '']]) {
+    plage(du, au);
+    assert.deepStrictEqual(cochees(p), [], `${du}-${au}`);
+    assert.ok(p.$('aRes').textContent.includes('Plage impossible') && p.$('aRes').textContent.includes('de 1 à 5'));
+  }
+  // a search narrowed the screen: a range shows the whole roll again, nothing ticked stays out of sight
+  await chercher(p, '458904');
+  assert.deepStrictEqual(numeros(p), ['n° 5']);
+  plage('1', '1');
+  assert.deepStrictEqual(numeros(p), ['n° 1', 'n° 2', 'n° 3', 'n° 4', 'n° 5']);
+  assert.deepStrictEqual(cochees(p), ['n° 1', 'n° 5']);
+  assert.strictEqual(p.$('aTrouve').textContent.trim(), '');
   assert.deepStrictEqual(p.erreurs, []);
 });
 

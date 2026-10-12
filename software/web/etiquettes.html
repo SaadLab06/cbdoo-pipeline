@@ -156,6 +156,15 @@
   .etq .l { left:6cqw; } .etq .p { right:6cqw; }
   .etq .o { position:absolute; bottom:1cqh; left:0; right:0; text-align:center; font-size:8cqh; font-weight:400; }
   .etq .num { position:absolute; top:3cqh; left:4cqw; font:400 9cqh system-ui, sans-serif; color:#9ca3af; }
+  /* « Réimprimer une ancienne commande », « Dans l'ordre d'impression » (12 Oct, M14: the first stickers of the
+     roll were missing and nobody could see which): the n° is the label's place in the roll, read at a glance */
+  .vue { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 10px; }
+  .vue button { font:inherit; font-size:14px; font-weight:600; padding:6px 12px; border:1px solid var(--line); border-radius:7px;
+                background:#fff; color:var(--ink); cursor:pointer; }
+  .vue button:hover { background:var(--pill); }
+  .vue button.cur { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }   /* the view on screen, as the step on screen */
+  @media (max-width:760px) { .vue button { min-height:44px; } }
+  #aListe.ordre .etq .num { top:5cqh; left:5cqw; font:800 17cqh system-ui, sans-serif; color:var(--ink); }
 
   /* carrier labels (Export 3): made once by the shop's plugin, printed on ZDesigner EXPÉDITION */
   table.t { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
@@ -386,8 +395,16 @@
           <button id="aTransp" class="btn sec" type="button" hidden></button>
           <button id="aAucune" class="btn sec" type="button" hidden>Tout désélectionner</button>
           <button id="aTout" class="btn sec" type="button" hidden>Voir toutes les commandes</button></span></div>
-      <p class="small muted">Cochez une commande pour toutes ses étiquettes, ou cliquez sur une seule étiquette (elle devient jaune).
+      <div class="vue" role="group" aria-label="Affichage des étiquettes">
+        <button id="aVueBac" class="cur" type="button" aria-pressed="true">Par bac</button>
+        <button id="aVueOrdre" type="button" aria-pressed="false">Dans l'ordre d'impression</button></div>
+      <p class="small muted" id="aAide">Cochez une commande pour toutes ses étiquettes, ou cliquez sur une seule étiquette (elle devient jaune).
         Elles sortent dans l'ordre du fichier.</p>
+      <form class="champ" id="aPlage" hidden>
+        <label for="aDu">Du n°</label><input id="aDu" inputmode="numeric" autocomplete="off" placeholder="1">
+        <label for="aAu">au n°</label><input id="aAu" inputmode="numeric" autocomplete="off" placeholder="3">
+        <button class="btn sec" type="submit">Cocher ces étiquettes</button>
+        <small>Le n° est la place de l'étiquette dans le rouleau : le n° 1 sort en premier. Cochez la plage, puis « Imprimer ».</small></form>
       <div id="aRes" class="msg" role="status"></div>
       <div id="aListe"></div>
     </div>
@@ -1564,6 +1581,12 @@
   const aDoute = new Map();
   const aChoix = new Set();   // lines of the file on screen, as the server numbers them
   const parBac = (x, y) => x.localeCompare(y, "fr", {numeric: true});   // A9 before A11
+  // two views of the file (12 Oct, M14: "il manque qlq étiquettes du début de liste, et je peux pas les voir", the
+  // screen grouped them by bin): « Par bac », or « Dans l'ordre d'impression », each label at its place in the roll
+  // with its n°, and « du n° … au n° … » to tick a run of them. The view chosen is kept on this PC.
+  const VUE = "cbdoo.reimpression_vue";
+  let aOrdre = false, aStock = null;
+  try { aOrdre = localStorage.getItem(VUE) === "ordre"; } catch (e) { /* private window: « Par bac » */ }
   function modeAnciens(oui) {
     if (oui && unique) modeUnique(false);
     anciens = oui;
@@ -1609,24 +1632,11 @@
       aEtiq.forEach((e, i) => { const k = e.cle || "?"; aGroupes.set(k, (aGroupes.get(k) || []).concat(i)); });
       aCles = [...aGroupes.keys()].sort(parBac);
       for (const i of [...aChoix]) if (i >= aEtiq.length) aChoix.delete(i);
-      const s = a.stock, inconnue = aEtiq.some((e) => !e.commande);
+      const inconnue = aEtiq.some((e) => !e.commande);
+      aStock = a.stock;
       $("aInfo").textContent = `${nb(aCles.length, "commande")} · ${nb(aEtiq.length, "étiquette")} · Zebra : ${a.imprimante || "introuvable"}` +
         (inconnue ? " · numéro de commande inconnu pour certains bacs (absents de journal.csv)" : "");
-      const liste = $("aListe");
-      liste.textContent = "";
-      for (const k of aCles) {
-        if (aCherche && k !== aCherche) continue;   // a search shows its order alone
-        const lignes = aGroupes.get(k), cmd = aEtiq[lignes[0]].commande;
-        const tete = document.createElement("label"), cb = document.createElement("input"), t = document.createElement("span");
-        tete.className = "cmd";
-        cb.type = "checkbox"; cb.dataset.cle = k;
-        t.textContent = `${k} · ${cmd ? "commande " + cmd : "commande inconnue"} · ${nb(lignes.length, "étiquette")}`;
-        tete.append(cb, t);
-        const g = document.createElement("div");
-        g.className = "grille";
-        for (const i of lignes) g.append(carte(aEtiq[i], i, s));
-        liste.append(tete, g);
-      }
+      aDessiner();
       $("aBloc").hidden = false;
       vider("aErr");
     } catch (e) {
@@ -1638,6 +1648,72 @@
     }
     aBoutons();
   }
+  function aDessiner() {   // the file on screen in the view chosen; the ticks stay as they are
+    $("aVueBac").className = aOrdre ? "" : "cur"; $("aVueBac").setAttribute("aria-pressed", String(!aOrdre));
+    $("aVueOrdre").className = aOrdre ? "cur" : ""; $("aVueOrdre").setAttribute("aria-pressed", String(aOrdre));
+    $("aPlage").hidden = !aOrdre;
+    $("aAide").textContent = aOrdre
+      ? "Les étiquettes comme elles sortent du rouleau, quand tout le fichier est imprimé : le n° 1 en premier. " +
+        "Cliquez sur une étiquette (elle devient jaune), ou cochez une plage « du n° … au n° … »."
+      : "Cochez une commande pour toutes ses étiquettes, ou cliquez sur une seule étiquette (elle devient jaune). " +
+        "Elles sortent dans l'ordre du fichier.";
+    const liste = $("aListe"), s = aStock;
+    liste.textContent = "";
+    liste.className = aOrdre ? "ordre" : "";
+    if (!aNom) return;   // no file open: never another file's labels
+    if (aOrdre) {   // file order is print order: the server sends the chosen lines sorted, one sticker each
+      const g = document.createElement("div");
+      g.className = "grille";
+      aEtiq.forEach((e, i) => {
+        if (aCherche && (e.cle || "?") !== aCherche) return;   // a search shows its order alone, at its places in the roll
+        const d = carte(e, i, s);
+        d.querySelector(".num").textContent = "n° " + (i + 1);
+        g.append(d);
+      });
+      liste.append(g);
+      return;
+    }
+    for (const k of aCles) {
+      if (aCherche && k !== aCherche) continue;   // a search shows its order alone
+      const lignes = aGroupes.get(k), cmd = aEtiq[lignes[0]].commande;
+      const tete = document.createElement("label"), cb = document.createElement("input"), t = document.createElement("span");
+      tete.className = "cmd";
+      cb.type = "checkbox"; cb.dataset.cle = k;
+      t.textContent = `${k} · ${cmd ? "commande " + cmd : "commande inconnue"} · ${nb(lignes.length, "étiquette")}`;
+      tete.append(cb, t);
+      const g = document.createElement("div");
+      g.className = "grille";
+      for (const i of lignes) g.append(carte(aEtiq[i], i, s));
+      liste.append(tete, g);
+    }
+  }
+  function aVue(ordre) {
+    aOrdre = ordre;
+    try { localStorage.setItem(VUE, ordre ? "ordre" : "bac"); } catch (e) { /* private window: for this visit only */ }
+    aDessiner(); aBoutons();
+  }
+  $("aVueBac").onclick = () => aVue(false);
+  $("aVueOrdre").onclick = () => aVue(true);
+  // « du n° … au n° … » (12 Oct: n° 1 to 3 and 61 never came out of the roll): ticks that run, added to what is
+  // ticked already; « Imprimer » then asks and prints it as any chosen label (the confirm, impressions.csv)
+  $("aPlage").onsubmit = (ev) => {
+    ev.preventDefault();
+    if (!aNom || aOccupe) return;
+    const n = aEtiq.length, lu = (id) => parseInt(String($(id).value).replace(/\D/g, ""), 10);
+    let du = lu("aDu"), au = lu("aAu");
+    if (Number.isNaN(au)) au = du;   // « du n° 61 » alone: that one label
+    if (du > au) [du, au] = [au, du];
+    if (!(du >= 1 && au <= n)) {
+      bloc($("aRes"), "note", "Plage impossible", [`Tapez des n° de 1 à ${n}, par exemple du n° 1 au n° 3.`]);
+      return;
+    }
+    if (aCherche) { aCherche = ""; vider("aTrouve"); }   // every label it ticks is on screen
+    for (let i = du - 1; i < au; i++) aChoix.add(i);
+    aDessiner(); aBoutons();
+    const k = au - du + 1;
+    bloc($("aRes"), "info", `${nb(k, "étiquette")} ${k > 1 ? "cochées" : "cochée"} : ` + (k > 1 ? `du n° ${du} au n° ${au}` : `n° ${du}`),
+         [`${k > 1 ? "Vérifiez-les" : "Vérifiez-la"} en jaune, puis cliquez sur « ${$("aImprimer").textContent} ».`]);
+  };
   const aCommandes = () => aCles.filter((k) => aGroupes.get(k).some((i) => aChoix.has(i)))   // chosen, numbered, in bin order
                                 .map((k) => aEtiq[aGroupes.get(k)[0]].commande).filter(Boolean);
   function aBoutons() {
