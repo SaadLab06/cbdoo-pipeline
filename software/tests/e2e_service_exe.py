@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
 EXE = Path(__file__).resolve().parents[1] / "dist" / "cbdoo-station" / "cbdoo-station.exe"
@@ -24,9 +25,10 @@ def check(name, cond):
 
 def up():
     try:
-        urllib.request.urlopen(f"http://127.0.0.1:{PORT}/carriers", timeout=1).close()
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/carriers", timeout=1) as r:
+            r.read()   # read before closing, as the watchdog does (a reset otherwise, verdict #24)
         return True
-    except OSError:
+    except (OSError, HTTPException):   # HTTPException: a server killed in the middle of its answer
         return False
 
 

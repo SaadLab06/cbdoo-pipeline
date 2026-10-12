@@ -43,11 +43,21 @@ BROWSERS = [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
             r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"]
 
 
+def demander(port: int, chemin: str, timeout: float) -> None:
+    """GET a page of the station itself, its whole answer read before hanging up (2026-10-12,
+    verdict #24). Closed with the body still unread, the socket ended on a reset instead of a clean
+    close, and asyncio on the server's side wrote a 6-line ConnectionResetError traceback into the
+    day's log now and then (2,160 of them in the old station.log, 30 to 90 a day). Raises what
+    urlopen and read raise: OSError (an HTTP 500 too), HTTPException (an answer cut short)."""
+    with contextlib.closing(urllib.request.urlopen(f"http://127.0.0.1:{port}{chemin}", timeout=timeout)) as r:
+        r.read()
+
+
 def answering(port: int) -> bool:
     try:
-        urllib.request.urlopen(f"http://127.0.0.1:{port}/carriers", timeout=1).close()
+        demander(port, "/carriers", 1)
         return True
-    except OSError:
+    except (OSError, HTTPException):
         return False
 
 
@@ -161,7 +171,7 @@ def sonde(port: int) -> bool:
     4 s to answer. /carriers touches none of the bench (no Poste.lock, no push channel, no
     journal), so a station whose bench was stuck kept answering it and was never restarted."""
     try:
-        urllib.request.urlopen(f"http://127.0.0.1:{port}/poste/etat", timeout=4).close()
+        demander(port, "/poste/etat", 4)
         return True
     except (OSError, HTTPException):   # an HTTP 500 is an HTTPError, so an OSError too
         return False
@@ -348,7 +358,7 @@ class Veille:
         for _ in range(120):   # up to a minute to come up, then build the bench
             if answering(self.port):
                 try:
-                    urllib.request.urlopen(f"http://127.0.0.1:{self.port}/poste/etat", timeout=30).close()
+                    demander(self.port, "/poste/etat", 30)
                 except (OSError, HTTPException):
                     pass
                 break

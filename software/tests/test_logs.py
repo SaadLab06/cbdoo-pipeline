@@ -1,6 +1,7 @@
 """The station's own log files (cbdoo/logs.py, 2026-10-12): one file a day, UTF-8, a date on
 every line, Catherine's key masked, the station's probes of itself left out, one JSON line per
 business event and a copy of each raw export. Nothing here may ever raise into a click."""
+import asyncio
 import io
 import json
 import logging
@@ -193,13 +194,13 @@ def test_only_the_stations_own_good_probes_are_left_out():
 @pytest.fixture
 def uvicorn_loggers():
     """dictConfig is global: the uvicorn loggers are put back as they were after the test."""
-    noms = ["uvicorn", "uvicorn.error", "uvicorn.access"]
+    noms = ["uvicorn", "uvicorn.error", "uvicorn.access", "asyncio"]
     avant = {n: (logging.getLogger(n).handlers[:], logging.getLogger(n).level, logging.getLogger(n).propagate,
-                 logging.getLogger(n).disabled) for n in noms}
+                 logging.getLogger(n).disabled, logging.getLogger(n).filters[:]) for n in noms}
     yield
-    for n, (h, niveau, propage, coupe) in avant.items():
+    for n, (h, niveau, propage, coupe, filtres) in avant.items():
         lg = logging.getLogger(n)
-        lg.handlers[:], lg.level, lg.propagate, lg.disabled = h, niveau, propage, coupe
+        lg.handlers[:], lg.level, lg.propagate, lg.disabled, lg.filters[:] = h, niveau, propage, coupe, filtres
 
 
 def test_both_servers_lines_are_dated_masked_and_filtered(monkeypatch, uvicorn_loggers):
@@ -219,6 +220,38 @@ def test_both_servers_lines_are_dated_masked_and_filtered(monkeypatch, uvicorn_l
     assert "192.168.1.13:60830" in lignes[1]
     ws = err.getvalue()
     assert logs.DATE.match(ws) and "/ws?k=***" in ws and "Ab3" not in ws
+
+
+def test_only_the_proactors_reset_traceback_stays_out_of_the_days_file(monkeypatch, tmp_path, uvicorn_loggers):
+    """2026-10-12, verdict #24: a client that hung up first (a probe, a tablet off the Wi-Fi) made
+    asyncio log 6 lines of ConnectionResetError from _call_connection_lost, the most common traceback
+    of the old station.log. That record goes; any other asyncio error, and a reset elsewhere, stays.
+    Logged by asyncio's own exception handler into the day's file, as in the exe (no handler on the
+    root logger: Python's last resort writes it to stderr)."""
+    f = logs.FichierDuJour(tmp_path, aujourdhui=Jour(JOUR))
+    monkeypatch.setattr("sys.stdout", f)
+    monkeypatch.setattr("sys.stderr", f)
+    logs.configurer()
+    racine, boucle = logging.getLogger().handlers[:], asyncio.new_event_loop()
+    logging.getLogger().handlers[:] = []   # pytest's own, put back below
+    try:
+        def rappel_rate(message, erreur):
+            boucle.call_exception_handler({"message": message, "exception": erreur})
+
+        perdu = "Exception in callback _ProactorBasePipeTransport._call_connection_lost()"
+        rappel_rate(perdu, ConnectionResetError(10054, "An existing connection was forcibly closed"))
+        rappel_rate(perdu, ConnectionAbortedError(10053, "connexion interrompue"))   # not a reset: shows
+        rappel_rate("Exception in callback Poste.pousser()", ConnectionResetError(10054, "ailleurs"))
+        rappel_rate("Task exception was never retrieved", ValueError("un vrai bug"))
+    finally:
+        logging.getLogger().handlers[:] = racine
+        boucle.close()
+    f.flush()
+    texte = (tmp_path / "station-2026-10-12.log").read_text(encoding="utf-8")
+    assert "forcibly closed" not in texte, texte
+    assert texte.count("ConnectionResetError") == 1 and "ailleurs" in texte and "Poste.pousser()" in texte
+    assert "ConnectionAbortedError" in texte and "ValueError: un vrai bug" in texte
+    assert all(logs.DATE.match(ligne) for ligne in texte.splitlines())
 
 
 def test_an_event_is_one_json_line_in_the_days_file(tmp_path):
