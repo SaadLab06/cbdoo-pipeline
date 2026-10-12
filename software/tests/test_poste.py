@@ -2271,12 +2271,50 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     p.corriger("458002"); p.pedale(JPEG); p.valider()
     raisons = {x["e1"]: x["raisons"] for s in p.etat()["garder"] for x in s["colis"]}
     assert raisons["458002"] == ["pas encore contrôlé par Catherine"]
-    # the next morning yesterday's paste is read again into the new day: those parcels left yesterday
+    # the next morning yesterday's paste is read again: those parcels left yesterday and stay in their day
     clock.t += DAY
     p2 = Poste(p.conn, tmp_path / "photos", source=lambda: commandes, now=clock)
     p2.charger()
     e = p2.etat()
-    assert e["garder"] == [] and e["compteur"]["controle"] == e["compteur"]["fait"] == 4   # nothing left to hold
+    assert e["garder"] == [] and e["compteur"]["controle"] == e["compteur"]["fait"] == e["compteur"]["total"] == 0
+
+
+def test_a_parcel_packed_on_an_earlier_day_and_listed_again_stays_in_its_day(setup):
+    """Verdict #23 (12-13 Oct): the first reading of a day can list orders packed the day before (the sheet
+    still holds that paste at 07:00, a restore, a hand paste). Moved into the new day, 80 parcels of 12 Oct
+    made the 13 Oct footer say 80 / 81 before anything was packed, « Test du poste » offered them for
+    deletion, A01 reopened 458759 for a retake and the 18h recap counted them. A parcel packed before today
+    keeps its day and its bin; an order of that paste never packed joins today, as before."""
+    from datetime import datetime
+    from cbdoo import recap
+    p, clock, sheet, *_ = setup
+    sheet["orders"] = sheet["orders"] + [order("453616", "A13", [("SEED WEED", "1 g")])]
+    clock.t += 11
+    p.charger()
+    _emballer(p, clock, "A11"); _verdict(p, OK)
+    _emballer(p, clock, "A12"); _verdict(p, OK)
+    hier, lu = p._lot(), p._row("453614")["lu"]
+    assert p._compteur()["fait"] == 2 and len(p.termines()) == 2
+
+    clock.t += DAY                                   # the next morning, yesterday's paste still in the sheet,
+    sheet["orders"][1] = order("453614", "B40", [("OLIVETTE AMNESIA", "6 g")], e2="Chronopost")  # one moved by hand
+    p.charger()
+    c = p._compteur()
+    assert (c["fait"], c["total"], c["controle"]) == (0, 1, 0)          # was 2 / 3, contrôlés 2
+    assert p.termines() == []                                           # « Test du poste » offers nothing
+    assert p.scan("A11")["mode"] == p.scan("B40")["mode"] == "vert"   # nothing opens, no retake of yesterday's
+    row = p._row("453614")
+    assert (row["lot"], row["e4"], row["e8"]) == (hier, "A12", OK) and row["lu"] > lu
+    assert recap.texte(p.conn, datetime.fromtimestamp(clock.t)).splitlines()[1] == "Colis terminés : 0"
+    assert recap.texte(p.conn, datetime.fromtimestamp(clock.t - DAY)).splitlines()[1] == \
+        "Colis terminés : 2 (Chronopost 1, GLS 1)"                      # yesterday's recap keeps them
+
+    sheet["orders"] = [order("454100", "A11", [("BIG BUDDHA", "2 g")])]   # the morning's paste
+    clock.t += 60
+    p.charger()
+    _emballer(p, clock, "A11")
+    c = p._compteur()
+    assert (c["fait"], c["total"]) == (1, 2) and [t["e1"] for t in p.termines()] == ["454100"]
 
 
 def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatch):

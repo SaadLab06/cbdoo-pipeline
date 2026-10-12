@@ -538,7 +538,7 @@ class Poste:
                     self.chargement["erreur"] = f"{type(e).__name__}: {e}"
                 return self._change()
             with self.lock:
-                lot = self._lot()
+                lot, jour = self._lot(), self._jour()
                 n = self.conn.execute("SELECT COALESCE(MAX(lu), 0) + 1 FROM poste_commandes").fetchone()[0]
                 # the whole reading or none of it (2026-10-07): a row that raised halfway left the
                 # write transaction open until some later commit, and the journal waited on it
@@ -553,6 +553,13 @@ class Poste:
                                 " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
                                  c.get("note", ""), c.get("client", "")))
+                        elif row["e7"] and row["e7"][:10] < jour:
+                            # packed on an earlier day and listed again (the sheet still holding that paste
+                            # at the morning's first reading, a restore, a hand paste): it left with its day.
+                            # Moved into today's lot, 12 Oct's 80 parcels made 13 Oct's footer say 80 / 81
+                            # before anything was packed, « Test du poste » offered them and the recap counted
+                            # them (verdict #23). Its day, bin and lines stay; the reading number says it was read
+                            self.conn.execute("UPDATE poste_commandes SET lu=? WHERE e1=?", (n, c["e1"]))
                         elif not _prendre_note(row, c.get("note", "")):
                             # a paste the labels were not made from: the note the bench first saw stays,
                             # and so do the lines, the ticks and the count built from it (the reading's
