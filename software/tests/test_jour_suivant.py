@@ -315,11 +315,12 @@ def test_an_order_set_aside_yesterday_whose_paste_left_the_day_reaches_catherine
     assert compteur["fait"] - compteur["controle"] == 1        # packed, not cleared yet
 
 
-def test_a_parcel_packed_yesterday_and_listed_again_reopens_by_its_bin_for_a_retake(tmp_path):
+def test_a_parcel_packed_yesterday_and_listed_again_says_so_by_its_bin(tmp_path):
     """Day turn review: a « packed today » filter on _fini_par_bac made the scan of a bin whose parcel was
-    packed yesterday, listed again by a later paste, do nothing and say nothing. It reopens for a retake as
-    before (the correction branch says « déjà emballée le DD/MM » on top of it); nothing is answered or
-    validated by the scan."""
+    packed yesterday, listed again by a later paste, do nothing and say nothing. Since verdict #23 a parcel
+    Catherine cleared keeps its day (charger): the scan says « déjà emballée le DD/MM : partie ce jour-là »
+    and reopens nothing, it left that day (no retake of a shipped parcel, nothing counted today); nothing
+    is answered or validated by the scan."""
     clock = Clock(datetime(2026, 10, 12, 9, 0))
     p, sheet = _poste(tmp_path, [order("453614", "A12")], clock)
     _photographier(p, "A12"); p.valider()
@@ -327,9 +328,11 @@ def test_a_parcel_packed_yesterday_and_listed_again_reopens_by_its_bin_for_a_ret
     clock.a(datetime(2026, 10, 13, 9, 0))
     sheet["orders"] = [order("453614", "B05")]                 # a later paste lists it again, in B05
     p = _redemarrer(p, sheet, clock)
-    assert p.scan("B05")["mode"] == "correction"
-    p.quitter()
+    e = p.scan("B05")
+    assert e["mode"] != "correction" and p.cur is None
+    assert e["flash"]["texte"] == "Commande 453614 déjà emballée le 12/10 à 09:00 : partie ce jour-là, rien à refaire"
     clock.t += 11
     e = p.scan("B05")                                          # and again, after a reading
-    assert e["mode"] == "correction" and e["commande"]["e1"] == "453614"
+    assert e["mode"] != "correction" and e["flash"]["texte"].startswith("Commande 453614 déjà emballée le 12/10")
     assert p._row("453614")["e8"] == OK and p._row("453614")["e7"].startswith("2026-10-12")
+    assert p._row("453614")["lot"] < p._lot()                  # still yesterday's: not counted today
