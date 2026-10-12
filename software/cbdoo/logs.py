@@ -9,7 +9,8 @@ date, 66% the station probing itself, cp1252 and UTF-8 mixed, Catherine's key in
 
 A day's file is picked when a line is written, never renamed: the watchdog and the server it
 starts both append to the same file, and Windows cannot rename a file another process holds open
-(the reason TimedRotatingFileHandler is no use here). Nothing in this module may raise into a
+(the reason TimedRotatingFileHandler is no use here). Each appends through an append-only handle
+(ouvrir_en_ajout), so their lines never land on each other. Nothing in this module may raise into a
 request or a print: a line that cannot be written is lost, the click is not.
 """
 from __future__ import annotations
@@ -50,6 +51,46 @@ def masquer(texte: str) -> str:
     return CLE.sub(r"\1***", texte)
 
 
+# CreateFileW's flags (kernel32): FILE_APPEND_DATA without FILE_WRITE_DATA is what open() cannot ask for
+FILE_APPEND_DATA, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL = 0x4, 0x1, 0x2, 4, 0x80
+
+
+def ouvrir_en_ajout(chemin: Path):
+    """`chemin` opened to append UTF-8 text line by line, where several processes append at once:
+    the watchdog, the server it started, an icon (2026-10-12, verify2 files-concurrency#6).
+
+    open("a") is not enough on Windows: the C runtime seeks to the end, then writes, and between
+    the two another process's line lands on the same bytes (two writers, 20,000 lines each: 4,317
+    torn lines, the watchdog's « poste bloqué » among them). A handle with FILE_APPEND_DATA and no
+    FILE_WRITE_DATA makes Windows put every write at the end itself, in one step, whatever the
+    other handles do. Raises OSError as open() does. Elsewhere, open("a"): O_APPEND is atomic."""
+    if os.name != "nt":
+        return open(chemin, "a", encoding="utf-8", errors="replace", buffering=1)
+    import ctypes
+    import msvcrt
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = (ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p)
+    # the share mode open() gives too: others may read and append, nobody renames a file in use
+    h = k32.CreateFileW(str(chemin), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, None,
+                        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, None)
+    if h is None or h == ctypes.c_void_p(-1).value:   # INVALID_HANDLE_VALUE
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        fd = msvcrt.open_osfhandle(h, os.O_APPEND)
+    except OSError:
+        k32.CloseHandle(ctypes.c_void_p(h))
+        raise
+    try:
+        f = open(fd, "a", encoding="utf-8", errors="replace", buffering=1)
+    except Exception:
+        os.close(fd)
+        raise
+    f.buffer.raw.name = str(chemin)   # named like open(chemin): a Popen, a test, a message box
+    return f
+
+
 class FichierDuJour:
     """sys.stdout and sys.stderr of a station nobody reads on a console: the day's file, opened
     again when the day changes. UTF-8 whatever the Windows code page, the key masked, and the date
@@ -81,8 +122,8 @@ class FichierDuJour:
             except OSError:
                 pass
         self.dossier.mkdir(parents=True, exist_ok=True)
-        self._f = open(chemin_du_jour(self.dossier, self.nom, jour=jour), "a", encoding="utf-8",
-                       errors="replace", buffering=1)
+        # append-only: the watchdog and its server write this file at the same time
+        self._f = ouvrir_en_ajout(chemin_du_jour(self.dossier, self.nom, jour=jour))
 
     def _dater(self, texte: str) -> str:
         sortie = []
