@@ -705,14 +705,16 @@ def camera_page():
 
 @app.post("/poste/quitter")
 def poste_quitter():
-    """"Retour au scan": the open parcel closes, nothing recorded."""
+    """"Retour au scan": the open parcel closes, nothing recorded; photographed and not validated,
+    the tablet asks first."""
     return _poste().quitter()
 
 
 @app.post("/poste/basculer")
 def poste_basculer(body: dict):
-    """The answer to "Passer au bac X ?": {"oui": true} opens X, anything else stays."""
-    return _poste().basculer(body.get("oui") is True)
+    """The answer to "Passer au bac X ?": {"oui": true} opens X, anything else stays. A parcel
+    photographed and not validated: {"oui": true, "valider": true} = « Valider puis passer au bac X »."""
+    return _poste().basculer(body.get("oui") is True, body.get("valider") is True)
 
 
 @app.post("/poste/valider")

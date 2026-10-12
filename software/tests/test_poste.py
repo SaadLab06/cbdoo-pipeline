@@ -125,6 +125,211 @@ def test_retour_au_scan_records_nothing(setup):
     assert p.scan("A11")["commande"]["e4"] == "A11"   # its bin again: the parcel reopens
 
 
+# -- a parcel photographed and not validated is never dropped (bug 3, 2026-10-12) ------------------
+# The real rows of 2026-10-12 (software/History/cbdoo.db): 458910 (C13) and 458922 (C25) ticked,
+# counted and photographed twice, then left by another bin and « Oui » (station.log 360627-360675 and
+# 362497-362518); A22 458810 and A34 458856 are the half-packed parcels the packer went back to.
+DOUZE_OCT = [
+    {"e1": "458910", "e2": "GLS", "e4": "C13", "attendu": 5, "client": "Marie Curie",
+     "lignes": [["ORIGINAL AFGHAN", "2 g", False], ["ICE O LATOR HASH", "2 g", False], ["STATIC", "2 g", False],
+                ["3X FILTRÉ 80%", "4 g", False], ["AMNESIA HAZE", "4 g", True]]},
+    {"e1": "458922", "e2": "GLS", "e4": "C25", "attendu": 2,
+     "lignes": [["AMNESIA HAZE", "2 g", True], ["AK-47 CBD", "20 g", False]]},
+    {"e1": "458810", "e2": "Chronopost", "e4": "A22", "attendu": 6,
+     "lignes": [["WHITE WIDOW V3", "1 g", False], ["MOBYDICK", "1 g", False], ["AMNESIA HAZE", "2 g", True],
+                ["SMALL BUD EMERALD JACK", "4 g", False], ["SMALL BUD SHIVA HAZE", "4 g", False],
+                ["TRIM SOLEIL", "20 g", False]]},
+    {"e1": "458856", "e2": "Chronopost", "e4": "A34", "attendu": 3,
+     "lignes": [["AMNESIA HAZE", "4 g", True], ["TROPICAL LEMON", "20 g", False], ["AK-47 CBD", "20 g", False]]},
+]
+
+
+def _douze_oct(tmp_path):
+    """The bench at 14:12:33 on 2026-10-12 (458910's first photo), with the journal on."""
+    from datetime import datetime
+    from cbdoo.journal import Journal
+    clock = Clock(datetime(2026, 10, 12, 14, 12, 33).timestamp())
+    sheet = {"orders": [dict(o) for o in DOUZE_OCT]}
+    conn = db.connect(tmp_path / "p.db")
+    j = Journal(conn, tmp_path / "photos", envoyer=lambda c: None)
+    p = Poste(conn, tmp_path / "photos", source=lambda: sheet["orders"], now=clock, journal=j)
+    p.charger()
+    return p, clock, sheet
+
+
+def _photos(p, bac):
+    """What the packer did on C13 and C25: every line ticked, the count, both pedal presses."""
+    e = p.scan(bac)
+    for i, ok in enumerate(e["commande"]["coches"]):
+        if not ok:
+            p.coche(i)
+    p.compter(p._row(e["commande"]["e1"])["attendu"])
+    p.pedale(JPEG, suite_etiquette=True)
+    return p.pedale_etiquette(JPEG)
+
+
+def _ligne_journal(p, ref):
+    r = p.conn.execute("SELECT charge FROM poste_journal WHERE ref=?", (ref,)).fetchone()
+    return json.loads(r[0]) if r else None
+
+
+def test_the_458910_bin_switch_never_drops_a_photographed_parcel(tmp_path):
+    p, *_ = _douze_oct(tmp_path)
+    p.scan("A22")
+    for i in range(5):                                        # 5 of 6, then C13: nothing photographed,
+        p.coche(i)                                            # the plain question, as before
+    e = p.scan("C13")
+    assert e["bascule"] == "C13" and e["avertir"] is None
+    assert p.basculer(True)["commande"]["e1"] == "458910"
+    e = _photos(p, "C13")
+    assert e["commande"]["photo"] and e["commande"]["photo_etiquette"]
+
+    e = p.scan("A22")                                         # 14:13, the next bin on the laptop scanner
+    assert e["commande"]["e1"] == "458910" and e["bascule"] == "A22"
+    assert e["avertir"] == {"vers": "A22", "valider": True}
+    e = p.basculer(True)                                      # « Oui » from a page of before: never a drop
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "458910" and e["bascule"] is None
+    assert e["flash"]["texte"].startswith("Colis 458910 pas validé")
+    row = p._row("458910")
+    assert row["e7"] is None and row["lot"] == p._lot() and _ligne_journal(p, "458910-expedie") is None
+    p.scan("A22")
+    e = p.basculer(False)                                     # « Continuer ce colis »
+    assert e["commande"]["e1"] == "458910" and e["bascule"] is None and e["avertir"] is None
+
+    e = p.quitter()                                           # « Retour au scan » asks too
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "458910"
+    assert e["avertir"] == {"vers": None, "valider": True}
+    e = p.scan("C13")                                         # its own bin: he stays, the question goes
+    assert e["avertir"] is None and e["mode"] == "ouverte"
+    p.quitter()
+    assert p.basculer(False)["avertir"] is None               # « Continuer ce colis » there too
+    assert p.etat()["commande"]["e1"] == "458910"
+
+
+def test_valider_puis_passer_records_the_parcel_as_valider_does_then_opens_the_next_bin(tmp_path):
+    p, *_ = _douze_oct(tmp_path / "bascule")
+    _photos(p, "C13")
+    p.scan("A22")
+    e = p.basculer(True, valider=True)                        # « Valider puis passer au bac A22 »
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "458810" and e["avertir"] is None
+    # no green screen on the way: its sack is said on A22's screen
+    assert e["flash"] == {"texte": "Colis 458910 validé : déposez-le dans le sac GLS", "ms": 8000, "info": True}
+    assert e["compteur"]["fait"] == 1 and [r["e1"] for r in p._file()] == ["458910"]   # Catherine's queue
+
+    twin, *_ = _douze_oct(tmp_path / "valider")               # the same parcel, « Valider la photo »
+    _photos(twin, "C13")
+    assert twin.valider()["mode"] == "vert"
+    cols = ("e7", "e8", "e8_a", "file_t", "prio", "corrige", "note_emballe", "sav_coches", "e10")
+    assert {k: p._row("458910")[k] for k in cols} == {k: twin._row("458910")[k] for k in cols}
+    assert p._row("458910")["e7"] == "2026-10-12 14:12:33"
+    photos = "SELECT fichier, validee FROM poste_photos WHERE e1='458910' ORDER BY id"
+    assert [tuple(r) for r in p.conn.execute(photos)] == [tuple(r) for r in twin.conn.execute(photos)] \
+        == [("458910_1.jpg", 1), ("458910_1_etiquette.jpg", 0)]
+    ligne = _ligne_journal(p, "458910-expedie")                # queued for Drive and the sheet
+    assert ligne == _ligne_journal(twin, "458910-expedie")
+    assert ligne["statut"] == "Expédié" and ligne["photo"] == "458910_1.jpg"
+    assert ligne["photo_etiquette"] == "458910_1_etiquette.jpg" and ligne["articles"] == 5
+
+
+def test_valider_puis_passer_is_offered_only_when_valider_would_go_through(tmp_path):
+    p, *_ = _douze_oct(tmp_path)
+    p.scan("C13")
+    for i in range(5):
+        p.coche(i)
+    p.compter(5)
+    p.pedale(JPEG, suite_etiquette=True)                      # the label still not taken yet
+    e = p.scan("A22")
+    assert e["avertir"] == {"vers": "A22", "valider": False}
+    e = p.basculer(True, valider=True)                        # sent anyway (a screen a moment old)
+    assert e["commande"]["e1"] == "458910" and e["bascule"] == "A22"   # refused: the question stays
+    assert e["flash"]["texte"] == "Appuyez encore sur la pédale : il manque la photo de l'étiquette"
+    assert p._row("458910")["e7"] is None
+    assert p.pedale_etiquette(JPEG)["avertir"] == {"vers": "A22", "valider": True}
+
+
+def test_ne_part_pas_on_the_question_sets_it_aside_as_before(tmp_path):
+    p, *_ = _douze_oct(tmp_path)
+    _photos(p, "C13")
+    p.scan("A22")
+    e = p.ne_part_pas("Autre")                                # from « Passer au bac A22 ? »: A22 opens next
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "458810"
+    row = p._row("458910")
+    assert (row["e10"], row["e10_jour"], row["e7"]) == ("Autre", "2026-10-12", None)
+    assert _ligne_journal(p, "458910-nepart")["raison"] == "Autre"
+    assert _ligne_journal(p, "458910-expedie") is None
+    assert e["compteur"]["total"] == 3 and e["oublies"] == []   # left today's count, held back on purpose
+    p.quitter()                                               # A22 has no photo: closes, as before
+    _photos(p, "C25")
+    assert p.quitter()["avertir"] == {"vers": None, "valider": True}
+    e = p.ne_part_pas("Produit manquant")                     # from « Retour au scan »: the scan screen
+    assert e["mode"] == "scan" and e["commande"] is None and p._row("458922")["e10"] == "Produit manquant"
+
+
+def test_the_oublies_list_names_todays_parcels_photographed_and_not_validated(tmp_path):
+    """The 98 / 101 of 2026-10-12 named nobody: 458883, 458910 and 458922 had to be found in the DB."""
+    p, clock, _ = _douze_oct(tmp_path)
+    _photos(p, "C13")
+    assert p.etat()["oublies"] == []                          # open on the bench: on screen, not forgotten
+    p.cur, p.mode = None, "scan"                              # left (a restart, or a station of before)
+    clock.t += 17 * 60
+    _photos(p, "C25")
+    p.cur, p.mode = None, "scan"
+    assert p.etat()["oublies"] == [
+        {"e1": "458910", "e4": "C13", "e2": "GLS", "client": "Marie Curie", "prise": "14:12"},
+        {"e1": "458922", "e4": "C25", "e2": "GLS", "client": "", "prise": "14:29"}]
+    assert p.scan("C13")["oublies"][0]["e1"] == "458922"     # scanned again: its photo and count are there
+    assert p.valider()["mode"] == "vert"
+    p.scan("C25")
+    assert p.ne_part_pas("Autre")["oublies"] == []            # validated, or held back on purpose
+    _photos(p, "A34")
+    p.cur, p.mode = None, "scan"
+    assert [o["e1"] for o in p.etat()["oublies"]] == ["458856"]
+    clock.t += DAY                                            # yesterday's photos: not today's list
+    assert p.etat()["oublies"] == []
+
+
+def test_a_later_paste_on_its_bin_keeps_a_photographed_parcel_and_the_bin_opens_it_first(tmp_path):
+    """458527 (A01, 2026-10-08): photographed, left by a bin switch, then a later paste took A01 and
+    _remplacer sent it to lot 0: out of the count, and no scan could open it again."""
+    p, clock, sheet = _douze_oct(tmp_path)
+    _photos(p, "C13")
+    p.cur, p.mode = None, "scan"
+    sheet["orders"] = [order("459000", "C13", [("BIG BUDDHA", "2 g")]), order("459001", "C25", [("SEED WEED", "1 g")])]
+    clock.t += 60
+    p.charger()
+    assert p._row("458910")["lot"] == p._lot()                # kept, photo and all
+    assert p._row("458922")["lot"] == 0                       # not photographed: gone with its paste, as before
+    assert p._compteur()["total"] == 3 and [o["e1"] for o in p.etat()["oublies"]] == ["458910"]
+    e = p.scan("C13")                                         # its bin opens it before the new order
+    assert e["commande"]["e1"] == "458910" and e["commande"]["photo"] and e["compteur"]["fait"] == 0
+    assert p.valider()["mode"] == "vert"
+    assert p.scan("C13")["commande"]["e1"] == "459000"        # then the bin is the new order's
+
+
+def test_valider_puis_passer_over_http(tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    from cbdoo.gantry import FakeGantry
+    from cbdoo.service import Config, LineService
+
+    api.line = LineService(Config(db_path=str(tmp_path / "api.db"), photos_dir=str(tmp_path / "photos"),
+                                  dry_run=True), printer=lambda z: None, motion=FakeGantry())
+    api.poste, *_ = _douze_oct(tmp_path)
+    try:
+        with TestClient(api.app) as c:
+            _photos(api.poste, "C13")
+            assert c.post("/poste/scan", json={"code": "A22"}).json()["avertir"]["vers"] == "A22"
+            assert c.post("/poste/basculer", json={"oui": True}).json()["commande"]["e1"] == "458910"
+            assert c.post("/poste/quitter").json()["avertir"] == {"vers": None, "valider": True}
+            assert c.post("/poste/basculer", json={"oui": False}).json()["avertir"] is None
+            c.post("/poste/scan", json={"code": "A22"})
+            e = c.post("/poste/basculer", json={"oui": True, "valider": True}).json()
+            assert e["commande"]["e1"] == "458810" and api.poste._row("458910")["e7"]
+    finally:
+        api.poste = None
+
+
 def test_the_pedal_on_the_green_screen_retakes_and_keeps_the_first_time(setup):
     p, clock, *_ = setup
     p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
