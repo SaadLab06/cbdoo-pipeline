@@ -7,7 +7,8 @@
  *     added after the export included (its own question, « (ajouté par Jay) »);
  *   - « Fin de journée » tapped on the bench: her empty page says no more parcels are coming today.
  * And the second verification round (verify2): a pick past the parcel's lines is dropped and a drawing error
- * is never « Le poste ne répond pas » (pages-js#0).
+ * is never « Le poste ne répond pas » (pages-js#0); after a new Setup the page reloads itself once, between
+ * two questions (upgrade-db#1).
  *
  *   node software/tests/test_controle_page.js [path/to/controle.html]
  */
@@ -255,6 +256,44 @@ test('a drawing error says so, never « Le poste ne répond pas »: the station 
   await f.recharger(etat({attente: 1, colis: cinq, etape: 3}));   // the next answer draws: the bar goes
   assert.strictEqual(f.$('err').hidden, true);
   assert.strictEqual(f.$('pas-q').textContent, '5 × ' + FEUILLES);
+});
+
+test('a new Setup: her page reloads itself once, never in the middle of a parcel she started, a photo or her list', async () => {
+  const f = await ouvrir(etat({attente: 2, colis: cinq, etape: 2}), {version: {build: 'aaa'}});
+  await f.tic(3000, 10);   // /version every 30 s: the same pages
+  assert.strictEqual(f.recharges, 0);
+  f.version = new Error('Failed to fetch');   // the Setup runs: the station is down for a minute
+  await f.tic(3000, 10);
+  assert.strictEqual(f.recharges, 0, 'a station that does not answer is no new Setup');
+  assert.strictEqual(f.$('err').hidden, true, 'and nothing is said for it');
+  f.version = {build: 'bbb'};   // back, with new pages
+  await f.tic(3000, 10);
+  assert.strictEqual(f.recharges, 0, 'checklist started (etape 2): it waits');
+  await f.recharger(etat({attente: 2, colis: cinq, etape: 0, erreur: true, sel: [0]}));
+  await f.tic(3000, 3);
+  assert.strictEqual(f.recharges, 0, 'her red panel is open: it waits');
+  await f.recharger(etat({attente: 1, colis: cinq, etape: 0}));   // the next parcel, not started
+  f.zoom = true;
+  await f.tic(3000, 3);
+  assert.strictEqual(f.recharges, 0, 'the photo open full screen: it waits');
+  f.zoom = false;
+  f.$('tiroir').hidden = false;
+  await f.tic(3000, 3);
+  assert.strictEqual(f.recharges, 0, 'her list of the day open: it waits');
+  f.$('tiroir').hidden = true;
+  await f.tic(3000);
+  assert.strictEqual(f.recharges, 1, 'between two questions: reloaded');
+  await f.tic(3000, 20);
+  assert.strictEqual(f.recharges, 1, 'once');
+  // nothing to control: reloaded at once; an older station without a build never reloads anything
+  const g = await ouvrir(etat(), {version: {build: 'aaa'}});
+  g.version = {build: 'bbb'};
+  await g.tic(3000, 10);
+  assert.strictEqual(g.recharges, 1);
+  const h = await ouvrir(etat(), {version: {pid: 1}});
+  h.version = {pid: 2};
+  await h.tic(3000, 30);
+  assert.strictEqual(h.recharges, 0);
 });
 
 (async () => {

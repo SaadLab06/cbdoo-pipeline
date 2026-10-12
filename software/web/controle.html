@@ -588,5 +588,36 @@ try {
 } catch (e) { /* le rafraîchissement périodique suffit */ }
 setInterval(function () { if (!occupe && !(S && S.erreur)) charger(); }, 5000);
 charger();
+
+// -- a new Setup installed: this page reloads itself, once (verify2 upgrade-db#1, 2026-10-12) -----------------
+// After the install her open page kept the old code, so the new « Fin de journée » never showed. /version names
+// the pages the station serves (`build`); another one than at the opening = new pages. Never in the middle of
+// anything: no click in flight, no red panel, the parcel's checklist not started (her finger may be on the next
+// ✓), the photo not open full screen, her list of the day closed.
+function suivreVersion() {
+  var chargee = null, nouvelle = false, rechargee = false, tics = 0;
+  function libre() {
+    return !occupe && !document.querySelector(".zp:not([hidden])") && $("tiroir").hidden
+      && !(S && S.colis && (S.erreur || S.etape > 0));
+  }
+  function essayer() {
+    if (!nouvelle || rechargee || !libre()) return;
+    rechargee = true;
+    // the page fetched past the browser's cache first, so the reload cannot show the old one again
+    fetch(location.href, { cache: "reload" }).catch(function () {}).then(function () { location.reload(); });
+  }
+  function voir() {
+    fetch("/version", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+      var b = v && v.build;
+      if (!b) return;   // an older station names no build: nothing to compare
+      if (chargee === null) chargee = b;
+      else if (b !== chargee) { nouvelle = true; essayer(); }
+    }).catch(function () { /* the station is restarting: asked again at the next tick */ });
+  }
+  voir();
+  // every 3 s: the moment she is free, once new pages are known; /version itself every 30 s
+  setInterval(function () { if (nouvelle) essayer(); else if (++tics % 10 === 0) voir(); }, 3000);
+}
+suivreVersion();
 </script>
 </html>
