@@ -638,8 +638,8 @@ def _coupure():
     return err
 
 
-@pytest.mark.parametrize("cas", ["TransportError", "ServerNotFoundError", "gaierror", "TimeoutError",
-                                 "ConnectionError", "OSError"])
+@pytest.mark.parametrize("cas", ["TransportError", "ServerNotFoundError", "gaierror", "ConnectionError",
+                                 "refused", "OSError"])
 def test_no_network_is_sans_internet_and_never_a_label_error(cas):
     """The laptop without DNS: each call was a bare 500 for two hours. Now one plain French message,
     and NOT a LabelError: apply_sav and read_listing carry on past those."""
@@ -650,8 +650,8 @@ def test_no_network_is_sans_internet_and_never_a_label_error(cas):
     err = {"TransportError": _coupure(),
            "ServerNotFoundError": httplib2.ServerNotFoundError("Unable to find the server at sheets.googleapis.com"),
            "gaierror": socket.gaierror(11001, "getaddrinfo failed"),
-           "TimeoutError": TimeoutError("timed out"),
            "ConnectionError": ConnectionResetError(10054, "connexion fermée par l'hôte distant"),
+           "refused": ConnectionRefusedError(10061, "connexion refusée"),
            "OSError": OSError(10065, "hôte inaccessible")}[cas]
 
     class Coupe:
@@ -683,16 +683,198 @@ def test_google_too_busy_or_down_is_said_apart_from_the_wifi(status):
     assert "Rien n'est perdu" in str(e.value)
 
 
-def test_a_request_google_refuses_for_another_reason_is_raised_as_it_was():
+@pytest.mark.parametrize("status", [400, 401, 409])
+def test_a_request_google_refuses_for_another_reason_is_said_with_its_status(status):
+    """network#1: any other 4xx was re-raised, a bare 500 on every label, carrier and planning endpoint.
+    A LabelError naming the status and Google's own reason instead."""
     import httplib2
     from googleapiclient.errors import HttpError
 
     class Mauvaise:
         def execute(self):
-            raise HttpError(httplib2.Response({"status": 400}), b'{"error": {"message": "Unable to parse range"}}')
+            raise HttpError(httplib2.Response({"status": status}), b'{"error": {"message": "Unable to parse range"}}')
 
-    with pytest.raises(HttpError):
+    with pytest.raises(lb.LabelError) as e:
         lb.google_call(Mauvaise(), "label-button@proj.iam.gserviceaccount.com")
+    assert f"(erreur {status} : Unable to parse range)" in str(e.value) and "Rien n'est produit" in str(e.value)
+    assert isinstance(e.value.__cause__, HttpError)
+
+
+def test_google_too_slow_is_never_said_as_no_internet():
+    """network#6: a read timeout (Google's name found, its answer late) said « Le PC n'a pas internet :
+    vérifiez son Wi-Fi ou la Livebox » while the health line said « internet ok ». A 408 is the same."""
+    import socket
+
+    import httplib2
+    from google.auth.exceptions import TransportError
+    from googleapiclient.errors import HttpError
+
+    enveloppe = TransportError("timed out")   # google.auth fetching the token, a timeout under it
+    enveloppe.__cause__ = socket.timeout("timed out")
+    for err in (TimeoutError("timed out"), socket.timeout("The read operation timed out"), enveloppe,
+                HttpError(httplib2.Response({"status": 408}), b'{"error": {"message": "Request timeout"}}')):
+        class Lent:
+            def execute(self, err=err):
+                raise err
+
+        with pytest.raises(lb.GoogleNeRepondPas) as e:
+            lb.google_call(Lent(), "label-button@proj.iam.gserviceaccount.com")
+        assert e.value.titre == "Google ne répond pas" and not isinstance(e.value, lb.LabelError)
+        assert "pas internet" not in str(e.value) and "Rien n'est perdu" in str(e.value)
+        assert e.value.__cause__ is err
+
+
+def test_a_cut_or_unreadable_answer_is_google_not_answering():
+    """network#1: a cut answer (IncompleteRead, met over real TLS), a broken status line, a body that is no
+    JSON (googleapiclient hands back the text of a proxy's page) were bare 500s. Now the same « try again »
+    as a 5xx, the planning and the labels never read as empty."""
+    import http.client
+
+    from google.auth.exceptions import TransportError
+
+    enveloppe = TransportError("token cut")
+    enveloppe.__cause__ = http.client.IncompleteRead(b"x" * 40, 5013)
+    for err in (http.client.IncompleteRead(b"x" * 40, 5013), http.client.BadStatusLine("NOT HTTP AT ALL"),
+                ValueError("Expecting value: line 1 column 1"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "x"),
+                enveloppe):
+        class Coupee:
+            def execute(self, err=err):
+                raise err
+
+        with pytest.raises(lb.GoogleNeRepondPas) as e:
+            lb.google_call(Coupee(), "label-button@proj.iam.gserviceaccount.com")
+        assert e.value.titre == "Google ne répond pas" and "Rien n'est perdu" in str(e.value)
+        assert "coupée ou illisible" in str(e.value) and "Wi-Fi" not in str(e.value)
+
+    class Portail:
+        def execute(self):
+            return "<html>proxy</html>"
+
+    with pytest.raises(lb.GoogleNeRepondPas, match="coupée ou illisible"):
+        lb.google_call(Portail(), "label-button@proj.iam.gserviceaccount.com")
+
+
+def test_a_sheets_answer_without_its_ranges_is_never_read_as_empty_tabs(tmp_path, monkeypatch):
+    """A 200 that is JSON but not the answer asked (no « valueRanges », or one range short) gave a
+    KeyError, a bare 500; read as empty it would have been a sheet with no order."""
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps({"client_email": "label-button@proj.iam.gserviceaccount.com"}), encoding="utf-8")
+    reponses = []
+
+    class Requete:
+        def __init__(self, res):
+            self.res = res
+
+        def execute(self):
+            return self.res
+
+    class Api:
+        def get(self, **k):
+            return Requete(reponses.pop(0))
+
+        def values(self):
+            return self
+
+        def batchGet(self, **k):
+            return Requete(reponses.pop(0))
+
+    monkeypatch.setattr(lb, "sheets_api", lambda credentials: Api())
+    reponses.append({"properties": {"title": "copie"}, "sheets": [{"properties": {"title": "Feuil1"}}]})
+    sheet = lb.GoogleSheet("1AbC", key)
+    for mauvaise in ({}, {"valueRanges": [{"values": [["x"]]}]}, {"valueRanges": None}):
+        reponses.append(mauvaise)
+        with pytest.raises(lb.GoogleNeRepondPas):
+            sheet.get_many([("Feuil1", "A1:B"), ("Feuil1", "C1:D")])
+    reponses.append({"valueRanges": [{"values": [["x"]]}, {}]})   # an empty range has no "values": empty
+    assert sheet.get_many([("Feuil1", "A1:B"), ("Feuil1", "C1:D")]) == [[["x"]], []]
+    reponses.append({"spreadsheetId": "1AbC"})   # the tab titles missing: never a bare 500 either
+    with pytest.raises(lb.GoogleNeRepondPas):
+        lb.GoogleSheet("1AbC", key)
+
+
+@pytest.fixture
+def faux_google():
+    """A Sheets server on 127.0.0.1 behind the REAL httplib2, so the exceptions are the ones the station meets
+    (verify2/network/r3_google_matrix.py). googleapiclient's execute() is copied in short: importing it costs
+    ~15 s here (google.api_core checks every installed package), and it passes httplib2's errors on as they are,
+    raises HttpError from 300 up and hands back the text of a body that is no JSON. `mode` picks the answer."""
+    import socket
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    etat = {"mode": "ok"}
+    normal = json.dumps({"valueRanges": [{"range": "A1", "values": [["x"]]}]}).encode()
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def _envoyer(self, code, body, coupe=False):
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=UTF-8")
+            self.send_header("Content-Length", str(len(body) + (5000 if coupe else 0)))
+            self.end_headers()
+            self.wfile.write(body[:40] if coupe else body)
+
+        def do_GET(self):
+            mode, _, arg = etat["mode"].partition(":")
+            if mode == "garbage":
+                self.wfile.write(b"NOT HTTP AT ALL\r\n\r\n")
+            elif mode == "hang":
+                time.sleep(float(arg))
+            elif mode == "truncated":
+                self._envoyer(200, normal, coupe=True)
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+            elif mode == "http":
+                self._envoyer(int(arg), json.dumps({"error": {"code": int(arg), "message": f"fake {arg}"}}).encode())
+            elif mode == "html":
+                self._envoyer(200, b"<html>proxy</html>")
+            else:
+                return self._envoyer(200, normal)
+            self.close_connection = True
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    http = httplib2.Http(timeout=0.5)
+    url = f"http://127.0.0.1:{srv.server_port}/v4/spreadsheets/x/values:batchGet"
+
+    class Requete:   # googleapiclient.http.HttpRequest.execute, num_retries 0, JsonModel
+        def execute(self):
+            resp, content = http.request(url, "GET")
+            if resp.status >= 300:
+                raise HttpError(resp, content, uri=url)
+            texte = content.decode("utf-8")
+            try:
+                return json.loads(texte)
+            except json.JSONDecodeError:
+                return texte
+
+    def appel(mode):
+        etat["mode"] = mode
+        return lb.google_call(Requete(), "robot@x")
+
+    yield appel
+    srv.shutdown()
+    srv.server_close()
+
+
+@pytest.mark.parametrize("mode,attendu", [("truncated", lb.GoogleNeRepondPas), ("garbage", lb.GoogleNeRepondPas),
+                                          ("html", lb.GoogleNeRepondPas), ("hang:2", lb.GoogleNeRepondPas),
+                                          ("http:400", lb.LabelError), ("http:401", lb.LabelError),
+                                          ("http:503", lb.GoogleNeRepondPas)])
+def test_every_way_the_real_client_fails_is_said_never_raised_bare(faux_google, mode, attendu):
+    assert faux_google("ok") == {"valueRanges": [{"range": "A1", "values": [["x"]]}]}
+    with pytest.raises(attendu) as e:
+        faux_google(mode)
+    assert "Le PC n'a pas internet" != getattr(e.value, "titre", "")   # Google's side, never the Wi-Fi
 
 
 def test_a_blip_never_silently_drops_jays_bags_or_the_box_catalogue():
@@ -810,6 +992,76 @@ def test_version_a_never_makes_an_order_twice(tmp_path):
     memo.write_text("{broken", encoding="utf-8")   # never read a broken memo as "nothing printed"
     with pytest.raises(lb.LabelError, match="illisible"):
         lb.load_printed(memo)
+
+
+def test_the_memo_is_never_lost_to_a_page_reading_it(tmp_path):
+    """files-concurrency#2: on Windows os.replace fails (WinError 5) while another handle has the memo open,
+    and an open fails during the replace. A second window's GET /etiquettes/export reading it during
+    « Préparer » ended the click in « NE PAS recliquer », its orders unmarked (1 to 2 clicks in 40). Every
+    read and write of the memo now takes one lock, in both directions."""
+    import threading
+
+    memo = tmp_path / "etiquettes_imprimees.json"
+    lb.mark_printed(memo, ["1"], "A01", "2026-10-13 07:00")
+    stop, erreurs = threading.Event(), []
+
+    def autre_fenetre():
+        while not stop.is_set():
+            try:
+                lb.load_printed(memo)
+            except OSError as err:
+                erreurs.append(err)
+
+    t = threading.Thread(target=autre_fenetre)
+    t.start()
+    try:
+        for i in range(300):
+            lb.mark_printed(memo, [str(1000 + i)], "A02", "2026-10-13 07:01")
+    finally:
+        stop.set()
+        t.join()
+    assert erreurs == [] and len(lb.load_printed(memo)["commandes"]) == 301
+
+
+def test_a_memo_held_open_a_moment_outside_the_station_is_waited_for(tmp_path, monkeypatch):
+    """No lock of ours reaches an antivirus or the indexer: the replace and the read are tried again for
+    about half a second. Busy for longer: the error is raised, and the page says « NE PAS recliquer »."""
+    import threading
+
+    memo = tmp_path / "etiquettes_imprimees.json"
+    lb.mark_printed(memo, ["1"], "A01", "2026-10-13 07:00")
+    lecteur = open(memo, encoding="utf-8")   # another process reading it (WinError 5 on a replace)
+    fermer = threading.Timer(0.1, lecteur.close)
+    fermer.start()
+    lb.mark_printed(memo, ["2"], "A02", "2026-10-13 07:01")
+    fermer.join()
+    assert set(lb.load_printed(memo)["commandes"]) == {"1", "2"}
+
+    vrai_replace, vrai_read = lb.Path.replace, lb.Path.read_text
+    essais = {"replace": 0, "read": 0}
+
+    def replace_occupe(self, cible):
+        essais["replace"] += 1
+        if essais["replace"] <= 2:
+            raise PermissionError(13, "Accès refusé")
+        return vrai_replace(self, cible)
+
+    def read_occupe(self, *a, **k):
+        essais["read"] += 1
+        if essais["read"] == 1:
+            raise PermissionError(13, "Accès refusé")
+        return vrai_read(self, *a, **k)
+
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lb.Path, "replace", replace_occupe)
+    monkeypatch.setattr(lb.Path, "read_text", read_occupe)
+    lb.mark_printed(memo, ["3"], "A03", "2026-10-13 07:02")
+    assert essais == {"replace": 3, "read": 2}
+    assert set(lb.load_printed(memo)["commandes"]) == {"1", "2", "3"}
+    monkeypatch.setattr(lb.Path, "replace", lambda self, cible: (_ for _ in ()).throw(PermissionError(13, "occupé")))
+    with pytest.raises(PermissionError):   # still busy: never silent, api.py says it and marks the round
+        lb.mark_printed(memo, ["4"], "A04", "2026-10-13 07:03")
+    assert "4" not in lb.load_printed(memo)["commandes"]
 
 
 def test_first_bin_proposed_after_the_last_one_used():
@@ -1176,6 +1428,80 @@ def test_a_gift_of_the_same_product_as_jays_line_stays_a_bag():
     kdo1 = ["B21.nt", "30g Small Bud OG", "1", "4450", "Fleur", "", "", "SMALL BUD OG", "30", ""]
     out, warnings = lb.apply_sav([kdo1], note, bins, base, variable)
     assert [(l[0], l[8]) for l in out] == [("B21.nt", "30"), ("B21", "30")] and warnings == []
+
+
+def test_a_team_kdo_gift_listed_with_a_gift_mark_never_counts_against_the_real_gift():
+    """labels-diff#0: the report may list the team's own « KDO1: 4g X » gift with 🎁 (« B26🎁 10g California
+    Dream », 05/10). Counted with the order's real gift of X, it made the real gift look like the echo of Jay's
+    « Ajouter 4 g X »: its sticker was dropped, 3 bags and 2 stickers. Only rows spelt "X - N grammes" count."""
+    base = [["4427", "1", "Fleur", "CBD", "GORILLA GLUE", ""], ["4478", "1", "Fleur", "CBD", "GREEN BOMB", ""]]
+    paye = ["A11", "GREEN BOMB - 10 grammes", "1", "4478", "Fleur", "1", "CBD", "GREEN BOMB", "10"]
+    cadeau = ["A11🎁", "GORILLA GLUE - 4 grammes", "1", "4427", "Fleur", "2", "CBD", "GORILLA GLUE", "4"]
+    kdo1 = ["A11🎁", "4g Gorilla Glue", "1", "4427", "Fleur", "1", "CBD", "GORILLA GLUE", "4"]
+    note, gift = "Ajouter KDO1: 4g Gorilla Glue; Ajouter 4 g GORILLA GLUE.", ["&#x1f381; - GORILLA GLUE - 4 grammes"]
+    r = _clic("A11", "2001", [paye, cadeau, kdo1], [["A11"] + kdo1[1:]], note, gift, base)   # + its KDO-tab copy
+    trois = [("A11", "GORILLA GLUE - 4 grammes"), ("A11🎁", "4g Gorilla Glue"), ("A11🎁", "GORILLA GLUE - 4 grammes")]
+    assert sorted((l[0], l[1]) for l in r["labels"] if l[7] == "GORILLA GLUE") == trois
+    assert r["warnings"] == [] and r["par_commande"] == {}
+    # the sheet's echo of Jay's line beside them still goes: one sticker per bag, three
+    echo = ["A11🎁", "GORILLA GLUE - 4 grammes", "1", "4427", "Fleur", "1", "CBD", "GORILLA GLUE", "4"]
+    r = _clic("A11", "2001", [paye, cadeau, kdo1, echo], [], note, gift, base)
+    assert sorted((l[0], l[1]) for l in r["labels"] if l[7] == "GORILLA GLUE") == trois
+    assert len(r["warnings"]) == 1 and "doublon retiré" in r["warnings"][0]
+
+
+def test_the_sheets_row_for_a_line_the_station_cannot_print_stays():
+    """labels-diff#1: the guard dropped the sheet's row for Jay's line before knowing the station could print
+    it. The base unreadable (tab renamed) or not knowing Jay's spelling, the bag had no sticker at all and left
+    the bench's list, while the page said « les lignes de Jay s'impriment depuis la base produit »."""
+    cadeau = ["B23🎁", "SMALL BUD OG - 22 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "22", ""]
+    echo = ["B23.nt", "SMALL BUD OG - 50 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "50", ""]
+    note, bins, gifts = {"458741": "Ajouter 50 g SMALL BUD OG."}, {"458741": "B23"}, {"458741": [("SMALL BUD OG", 1)]}
+    illisible = lambda: (_ for _ in ()).throw(lb.LabelError("onglet absent"))   # noqa: E731
+    autre = lambda: _base(["4478", "1", "Fleur", "CBD", "GREEN BOMB", ""])         # noqa: E731
+    for base, pourquoi in ((illisible, "mais la base produit est illisible (onglet absent)"),
+                           (autre, "produit absent de la base produit")):
+        journal = {}
+        out, warnings = lb.apply_sav([cadeau, echo], note, bins, base, gifts, journal)
+        assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23.nt", "50")]
+        assert warnings == [f"commande 458741 : la note dit « Ajouter 50 g SMALL BUD OG », {pourquoi} : l'étiquette "
+                            "que la feuille en donne (« B23.nt SMALL BUD OG - 50 grammes ») est gardée, vérifiez ce sachet."]
+        assert journal == {"458741": warnings}
+    # the base reads and knows it: the station prints it, the sheet's row goes as before
+    out, warnings = lb.apply_sav([cadeau, echo], note, bins, lambda: _base(["4450", "1", "Fleur", "CBD Small",
+                                                                            "SMALL BUD OG", ""]), gifts)
+    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23", "50")] and "doublon retiré" in warnings[0]
+    # nothing in the sheet for it: still done by hand, the real gift untouched
+    out, warnings = lb.apply_sav([cadeau], note, bins, illisible, gifts)
+    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22")] and warnings[0].endswith("pas d'étiquette, à faire à la main.")
+    # a kept row printing another product still never prints silently: the title's name, the rest asked
+    faux = ["A13.nt", "QUEEN CALI HAZE - 2 grammes", "1", "4392", "Fleur", "1", "CBD", "AMNESIA HAZE", "2", ""]
+    out, warnings = lb.apply_sav([faux], {"458679": "ajouter 2 g QUEEN CALI HAZE"}, {"458679": "A13"}, illisible)
+    assert [(l[0], l[3], l[7], l[8]) for l in out] == [("A13.nt", "", "QUEEN CALI HAZE", "2")]
+    assert len(warnings) == 2 and "est gardée" in warnings[0] and "batch et catégorie à compléter" in warnings[1]
+
+
+def test_a_box_bag_naming_two_products_prints_as_the_planning_says():
+    """labels-diff#2: the 15/09 catalogue's « BOX HYDROPONIQUE 80g » lists « 20 gramme de CALI FROZEN »
+    printed « CALI KUSH ». The name check rewrote the sticker to CALI FROZEN while the planning, opened from
+    the same row, said CALI KUSH. A box's bags come from the catalogue, never from a note: said, as it is."""
+    boxes = [BOXES[0], ["BOX HYDROPONIQUE 80g", "BOX HYDROPONIQUE 80g", "", "", "#N/A", "", "BOX HYDROPONIQUE 80g", "80"],
+             ["", "20 gramme de CALI FROZEN", "", "4440", "Fleur", "CBD hydro", "CALI KUSH", "20", "CALI KUSH"]]
+    report = [HEADER, ["A11", "BOX HYDROPONIQUE 80g", "1", "", "", "", "", "", "", ""]]
+    _, labels, _ = lb.build_labels(report, [], lb.parse_boxes(boxes))
+    lus, journal = [], {}
+    out, warnings = lb.apply_sav(labels, {}, {"458000": "A11"}, lambda: lus.append(1) or _base(
+        ["4441", "1", "Fleur", "CBD hydro", "CALI FROZEN", ""]), par_commande=journal)
+    sachet = next(l for l in out if l[1] == "20 gramme de CALI FROZEN")
+    assert (sachet[3], sachet[7]) == ("4440", "CALI KUSH") and lus == []   # never rewritten, the base never read
+    assert warnings == [f"{sachet[0]} « 20 gramme de CALI FROZEN » imprime « CALI KUSH » : cette ligne de « ContenuBox » "
+                        "nomme deux produits, étiquette faite telle quelle (le planning dit pareil) : vérifiez ce "
+                        "sachet et le catalogue."]
+    assert journal == {"458000": warnings}
+    listing = [["Transporteur", "N°", "", "", "Emplacement", "Commande", "Produit", "Quantité"],
+               ["Colissimo", "458000", "", "", "A11", "458000", "BOX HYDROPONIQUE 80g", "1"]]
+    planning = [r[6] for rows in lb.picking_list(listing, lb.parse_boxes(boxes)).values() for r in rows]
+    assert any("CALI KUSH" in p for p in planning) and not any("CALI FROZEN" in p for p in planning)
 
 
 def test_the_exports_gift_lines_name_their_product():

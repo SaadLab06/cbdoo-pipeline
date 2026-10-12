@@ -245,16 +245,36 @@ REESSAYER = ("Rien n'est perdu : ne redémarrez pas le poste et ne collez rien �
              "« Chercher l'export à nouveau » (ou recliquez sur le même bouton).")
 
 
+def _illisible() -> GoogleNeRepondPas:
+    """A cut answer, a broken status line, a 200 that is no Sheets answer (a proxy's page): Google's side
+    or the line's, never the operator's. The same « try again » as a 5xx, never a bare 500."""
+    return GoogleNeRepondPas("Google a envoyé une réponse coupée ou illisible. "
+                             + REESSAYER.format(quand="Dans quelques minutes"))
+
+
+def _dans_la_chaine(err, types) -> bool:
+    """err, or what it was raised from, is one of `types`: google.auth wraps httplib2's errors."""
+    vus = set()
+    while err is not None and id(err) not in vus:
+        if isinstance(err, types):
+            return True
+        vus.add(id(err))
+        err = err.__cause__ or err.__context__
+    return False
+
+
 def google_call(request, email: str):
-    """Send one Sheets API request, and turn "no access" into what to do about it, and "no network"
-    into SansInternet."""
+    """Send one Sheets API request, and turn "no access" into what to do about it, "no network" into
+    SansInternet, and a slow, cut or unreadable answer into GoogleNeRepondPas: never a bare 500."""
+    import http.client
+
     import httplib2
     from google.auth.exceptions import RefreshError, TransportError
     from googleapiclient.errors import HttpError
 
     try:
         with _sheets_lock:   # the one client is shared by every thread: one request at a time
-            return request.execute()
+            res = request.execute()
     except RefreshError as err:
         # Google refuses the key itself: a PC clock a few minutes off (met 2026-09-15, 12 min
         # fast) or a key deleted in Google Cloud
@@ -269,16 +289,33 @@ def google_call(request, email: str):
                 f"Google refuse l'accès ({err.resp.status}). Vérifiez : la copie est partagée avec "
                 f"{email} en Éditeur, l'ID dans config.json est celui de la copie, et « Google "
                 "Sheets API » est activée dans le projet Google Cloud.") from err
-        if err.resp.status == 429 or err.resp.status >= 500:
+        if err.resp.status in (408, 429) or err.resp.status >= 500:
             raise GoogleNeRepondPas(f"Google ne répond pas pour le moment (erreur {err.resp.status}). "
                                     + REESSAYER.format(quand="Dans quelques minutes")) from err
-        raise
+        # 400, 401, 409...: Google read the request and refused it. Said with its reason, never a bare 500
+        raise LabelError(f"Google a refusé la demande du poste (erreur {err.resp.status} : {err.reason}). Rien "
+                         "n'est produit : recliquez ; si le même message revient, vérifiez que les onglets de la "
+                         "feuille n'ont pas été renommés et que la clé du bouton est toujours valable.") from err
+    except (http.client.HTTPException, ValueError) as err:
+        # IncompleteRead (an answer cut short), BadStatusLine, a body that is no JSON
+        raise _illisible() from err
     except (TransportError, httplib2.HttpLib2Error, OSError) as err:
+        if _dans_la_chaine(err, http.client.HTTPException):   # google.auth's token answer cut short
+            raise _illisible() from err
+        if _dans_la_chaine(err, TimeoutError):
+            # Google's name was found (no DNS error) but its answer did not come in time: Google slow, or
+            # the line, rarely the Wi-Fi itself; never « pas d'internet » for it, the team restarted the box
+            raise GoogleNeRepondPas("Google met trop de temps à répondre. Si google.fr ne s'ouvre pas non plus sur "
+                                    "ce PC, vérifiez son Wi-Fi ou la Livebox. "
+                                    + REESSAYER.format(quand="Dans quelques minutes")) from err
         # the 2026-10-12 chain: socket.gaierror, then httplib2's ServerNotFoundError, then google.auth's
-        # TransportError while fetching the token; a timeout or a refused connection is an OSError too
+        # TransportError while fetching the token; a refused or unreachable connection is an OSError too
         raise SansInternet("Le PC n'arrive pas à joindre Google : vérifiez son Wi-Fi ou la Livebox (google.fr "
                            "doit s'ouvrir sur ce PC). "
                            + REESSAYER.format(quand="Quand internet revient")) from err
+    if not isinstance(res, dict):   # a 200 that is no JSON (a proxy's page): googleapiclient hands its text back
+        raise _illisible()
+    return res
 
 
 # One Sheets client for the whole process, and one Sheets request at a time. build() leaves about
@@ -320,8 +357,11 @@ class GoogleSheet:
         self.id = spreadsheet_id
         meta = self._run(self.api.get(spreadsheetId=spreadsheet_id,
                                       fields="properties.title,sheets.properties.title"))
-        self.title = meta["properties"]["title"]
-        self.titles = [s["properties"]["title"] for s in meta["sheets"]]
+        try:
+            self.title = meta["properties"]["title"]
+            self.titles = [s["properties"]["title"] for s in meta["sheets"]]
+        except (KeyError, TypeError) as err:   # a JSON that is no sheet: never a bare 500
+            raise _illisible() from err
 
     def _run(self, request):
         return google_call(request, self.email)
@@ -332,8 +372,13 @@ class GoogleSheet:
         res = self._run(self.api.values().batchGet(
             spreadsheetId=self.id, ranges=[a1(t, c) for t, c in ranges],
             valueRenderOption="FORMATTED_VALUE"))
-        return [[[cell_text(v) for v in row] for row in vr.get("values", [])]
-                for vr in res["valueRanges"]]
+        try:   # one range each, as asked: an answer without them is never read as empty tabs
+            vrs = res["valueRanges"]
+            if len(vrs) != len(ranges):
+                raise ValueError(f"{len(vrs)} plages pour {len(ranges)}")
+            return [[[cell_text(v) for v in row] for row in vr.get("values", [])] for vr in vrs]
+        except (KeyError, TypeError, AttributeError, ValueError) as err:
+            raise _illisible() from err
 
     def get(self, tab, cells):
         return self.get_many([(tab, cells)])[0]
@@ -842,35 +887,40 @@ def gift_lines(export_rows) -> dict[str, list]:
     return out
 
 
-def _doublons(bags, notes, bins, cadeaux) -> tuple[list, list]:
-    """(bags, [(order, warning)]): the sheet's own row for a line of Jay's, taken out BEFORE any line is
-    applied, so a "retirer" never uses it up. Since 2026-10-09 the team's sheet also turns "Ajouter N g X"
-    into a row, with the batch and the name of the order's gift: one bag, two stickers, one of them
-    another product (A13 / 458679 printed AMNESIA HAZE for QUEEN CALI HAZE). The station owns those lines
-    (docs/CONTRAT_NOTE_COMMANDE.md) and prints them from the product base. The sheet's row is spelt "X - N
-    grammes" in the order's bin, X the line's product and N its grams: a ".nt" row goes (the team's own
-    "KDO1:" gifts are spelt "2g X"); a 🎁 row goes when it prints another product, or when it is one 🎁
-    bag of X more than the export's gift lines give (`cadeaux`; not known: one). A lone gift row printing
-    its own name is the order's real gift and stays: 458552's gift SMALL BUD OG 30 g plus "Ajouter 30 g
-    SMALL BUD OG" is two bags."""
+def _doublons(bags, notes, bins, cadeaux, imprimable=lambda nom: True) -> tuple[list, list, dict]:
+    """(bags, [(order, warning)], {(order, line number): [the sheet's rows kept]}): the sheet's own row for
+    a line of Jay's, taken out BEFORE any line is applied, so a "retirer" never uses it up. Since 2026-10-09
+    the team's sheet also turns "Ajouter N g X" into a row, with the batch and the name of the order's gift:
+    one bag, two stickers, one of them another product (A13 / 458679 printed AMNESIA HAZE for QUEEN CALI
+    HAZE). The station owns those lines (docs/CONTRAT_NOTE_COMMANDE.md) and prints them from the product
+    base. The sheet's row is spelt "X - N grammes" in the order's bin, X the line's product and N its grams:
+    a ".nt" row goes (the team's own "KDO1:" gifts are spelt "2g X"); a 🎁 row goes when it prints another
+    product, or when it is one 🎁 bag of X more than the export's gift lines give (`cadeaux`; not known:
+    one). Only the 🎁 rows spelt that way are counted: a team KDO1 gift the report lists with 🎁 ("4g X")
+    is no echo and no export gift line covers it. A lone gift row printing its own name is the order's
+    real gift and stays: 458552's gift SMALL BUD OG 30 g plus "Ajouter 30 g SMALL BUD OG" is two bags.
+    Only for a line the station really prints (`imprimable(name)`: the base reads and knows it): else the
+    sheet's row is that bag's only sticker and stays, returned so the warning names it."""
     code = lambda lab: cell_text(lab[0]).replace(GIFT, "").partition(".")[2]          # noqa: E731
     faux = lambda lab: not _meme_produit(_titre(lab[1])[0], lab[7])                   # noqa: E731
-    bags, dits = list(bags), []
+    bags, dits, gardes = list(bags), [], {}
     for order, note in sorted(notes.items()):
         b = bins.get(order)
-        for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
+        for ligne, (verbe, n, g, nom, texte) in enumerate(sav_lines(note) if b else []):
             if verbe != "ajouter" or g is None:   # a removal or a weightless line: the sheet makes no row
                 continue
+            # a line the station cannot print: its rows are only looked for, on a copy, and stay
+            pris = bags if imprimable(nom) else list(bags)
 
             def vise(lab):   # spelt "X - N grammes" in the bin, X the line's product, N its grams
                 x, w, report = _titre(lab[1])
                 return report and _bac(lab) == b and _grams(w) == g and _meme_produit(x, nom)
 
             for _ in range(n):   # the station adds n bags: n rows of the sheet at most
-                lab = next((l for l in bags if vise(l) and code(l) == "nt"), None)
+                lab = next((l for l in pris if vise(l) and code(l) == "nt"), None)
                 if lab is None:
-                    de_x = [l for l in bags if _bac(l) == b and not code(l) and GIFT in cell_text(l[0])
-                            and _meme_produit(_titre(l[1])[0] or l[7], nom)]
+                    de_x = [l for l in pris if _bac(l) == b and not code(l) and GIFT in cell_text(l[0])
+                            and _titre(l[1])[2] and _meme_produit(_titre(l[1])[0], nom)]
                     donnes = (sum(q for p, q in cadeaux[order] if _meme_produit(p, nom))
                               if cadeaux is not None and order in cadeaux else None)
                     total, propres = sum(max(1, _qty(l[2])) for l in de_x), sum(not faux(l) for l in de_x)
@@ -883,24 +933,29 @@ def _doublons(bags, notes, bins, cadeaux) -> tuple[list, list]:
                     # misnamed: _noms_sains fixes it); its own name only past them, never the last one
                     if (total <= (donnes or 0)) if faux(lab) else (total <= max(donnes or 0, 1) or propres < 2):
                         break
-                i = next(i for i, l in enumerate(bags) if l is lab)
+                i = next(i for i, l in enumerate(pris) if l is lab)
                 q = _qty(lab[2])
-                bags[i:i + 1] = [lab[:2] + [str(q - 1)] + lab[3:]] if q > 1 else []
+                pris[i:i + 1] = [lab[:2] + [str(q - 1)] + lab[3:]] if q > 1 else []
+                if pris is not bags:
+                    gardes.setdefault((order, ligne), []).append(f"« {cell_text(lab[0])} {cell_text(lab[1])} »")
+                    continue
                 imprime = f" imprimée « {cell_text(lab[7])} »" if faux(lab) else ""
                 dits.append((order, f"commande {order} ({b}) : la feuille donnait aussi « {cell_text(lab[0])} "
                                     f"{cell_text(lab[1])} »{imprime} pour « {texte} » : doublon retiré, les "
                                     "lignes de Jay s'impriment depuis la base produit."))
-    return bags, dits
+    return bags, dits, gardes
 
 
-def _noms_sains(rows, base, ajoutes) -> tuple[list, list]:
+def _noms_sains(rows, base, ajoutes, catalogue=False) -> tuple[list, list]:
     """(rows, [(bin, warning)]): a bag whose "Nom produit" is another product than its own "Produit
     report" never prints silently (the 4 such rows of 1,999 since 2026-09-25 were all echoes of a note).
     Left by _doublons it is printed as its title says, from the product base (`base()` = (base, why it
     cannot be read)); a product the base does not know keeps the title's name, its batch and category
     asked on the page (completer). The same bag already added from a note in that bin is an echo after
     all: it goes, never a correct-looking second bag. The team's own spellings ("2g Lifter USA", a box's
-    "4 grammes de TOAD VENOM") may shorten a name: one key inside the other is the same product."""
+    "4 grammes de TOAD VENOM") may shorten a name: one key inside the other is the same product.
+    `catalogue`: a box's bags, from « ContenuBox », never from a note. The planning prints the same row,
+    so a row naming two products is said and printed as it is: the picker and the sticker agree."""
     out, dits = [], []
     for lab in rows:
         x, g, report = _titre(lab[1])
@@ -912,6 +967,12 @@ def _noms_sains(rows, base, ajoutes) -> tuple[list, list]:
             out.append(lab)
             continue
         ici = f"{cell_text(lab[0])} « {cell_text(lab[1])} » imprimait « {nom} »"
+        if catalogue:
+            out.append(lab)
+            dits.append((_bac(lab), f"{cell_text(lab[0])} « {cell_text(lab[1])} » imprime « {nom} » : cette ligne de "
+                                    "« ContenuBox » nomme deux produits, étiquette faite telle quelle (le planning dit "
+                                    "pareil) : vérifiez ce sachet et le catalogue."))
+            continue
         if any(_bac(a) == _bac(lab) and _grams(a[8]) == _grams(g) and _meme_produit(a[7], x) for a in ajoutes):
             dits.append((_bac(lab), f"{ici} : déjà fait d'après la note de la commande, pas d'étiquette en double."))
             continue
@@ -998,13 +1059,17 @@ def apply_sav(labels, notes, bins, products, cadeaux=None, par_commande=None) ->
                 lu["db"], lu["illisible"] = {}, str(err)
         return lu["db"], lu["illisible"]
 
-    bags, dits = _doublons(bags, notes, bins, cadeaux)
+    def imprimable(nom):   # a line printed from the base: the sheet's row for it may go (_doublons)
+        db, _ = base()
+        return same_product(nom, {k: r[4] for k, r in db.items()}) is not None
+
+    bags, dits, gardes = _doublons(bags, notes, bins, cadeaux, imprimable)
     for order, dit in dits:
         warnings.append(dit)
         par_commande.setdefault(order, []).append(dit)
     for order, note in sorted(notes.items()):
         b = bins.get(order)
-        for verbe, n, g, nom, texte in (sav_lines(note) if b else []):
+        for ligne, (verbe, n, g, nom, texte) in enumerate(sav_lines(note) if b else []):
             dit = f"commande {order} : la note dit « {texte} »"
             if verbe == "retirer":   # spelt as the order's own labels: a brand left out still finds it
                 ici = [lab for lab in (boxes if g is None else bags) if bac(lab) == b]
@@ -1034,16 +1099,22 @@ def apply_sav(labels, notes, bins, products, cadeaux=None, par_commande=None) ->
                 db, illisible = base()
                 p = db.get(same_product(nom, {k: r[4] for k, r in db.items()}))
                 if p is None:
-                    warnings.append(f"{dit}, mais la base produit est illisible ({illisible}) : pas "
-                                    "d'étiquette, à faire à la main." if illisible else
-                                    f"{dit}, produit absent de la base produit : pas d'étiquette.")
+                    pourquoi = (f"mais la base produit est illisible ({illisible})" if illisible
+                                else "produit absent de la base produit")
+                    garde = gardes.get((order, ligne))
+                    if garde:   # the sheet's own row for it stays: the bag keeps that sticker
+                        dit = (f"{dit}, {pourquoi} : l'étiquette que la feuille en donne ({', '.join(garde)}) "
+                               "est gardée, vérifiez ce sachet.")
+                        par_commande.setdefault(order, []).append(dit)
+                    warnings.append(dit if garde else f"{dit}, {pourquoi} : pas d'étiquette, à faire à la main."
+                                    if illisible else f"{dit}, {pourquoi} : pas d'étiquette.")
                     continue
                 batch, vt, t1, t2, name, _ = p
                 # no DDM: the report leaves it empty on every label today (2026-09-15 sheet)
                 added.append([b, f"{name} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
                               t2, name, str(g), ""])
     bags, dits = _noms_sains(bags, base, added)
-    boxes, dits_box = _noms_sains(boxes, base, [])
+    boxes, dits_box = _noms_sains(boxes, base, [], catalogue=True)
     commande = {b: o for o, b in bins.items()}
     for b, dit in dits + dits_box:
         warnings.append(dit)
@@ -1144,12 +1215,31 @@ def from_sheet(sheet, box_suffixes=None) -> dict:
 # second click on the same export never makes the same labels twice.
 # --------------------------------------------------------------------------------------
 
+#: the memo is read by every page call and replaced by « Préparer ». On Windows os.replace fails (WinError 5)
+#: on a file another thread holds open, and an open fails during the replace: both servers (8000, 8001) run
+#: in this one process, so every read and write of it takes this lock (re-entrant: a write reads under it)
+_memo_lock = threading.RLock()
+
+
+def _occupe_reessaye(faire, essais=10, pause=0.05):
+    """faire(), tried again for about half a second while Windows says the file is in use (an antivirus,
+    the indexer, another process: no lock of ours reaches them). Still busy after that: raised."""
+    for essai in range(essais):
+        try:
+            return faire()
+        except PermissionError:
+            if essai == essais - 1:
+                raise
+            time.sleep(pause)
+
+
 def load_printed(path: Path) -> dict:
     """{"commandes": {order: "2026-09-25 09:14"}, "dernier_bac": "A23", "ecartees": {export file:
     [orders left out of it]}}. A broken file stops the button instead of being read as empty:
     empty would print every order again."""
     try:
-        memo = json.loads(path.read_text(encoding="utf-8"))
+        with _memo_lock:
+            memo = json.loads(_occupe_reessaye(lambda: path.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {"commandes": {}, "dernier_bac": "", "ecartees": {}}
     except ValueError as err:
@@ -1168,16 +1258,17 @@ def mark_printed(path: Path, orders, last_bin: str, when: str, ecartees=None) ->
     """ecartees = {export_key: [orders]}: the orders this click left out of that file. Only the
     newest export file matters, so another file's list replaces the old one."""
     # ponytail: grows by ~40 orders a day (a few KB a month); prune by date if it ever matters
-    memo = load_printed(path)
-    memo["commandes"].update({o: when for o in orders})
-    memo["dernier_bac"] = last_bin
-    for cle, sans in (ecartees or {}).items():
-        if sans:
-            memo["ecartees"] = {cle: sorted(set(memo["ecartees"].get(cle, [])) | set(sans))}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(memo, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)   # a crash mid-write never leaves half a file
+    with _memo_lock:   # read and replaced as one: no page call opens it in between (files-concurrency#2)
+        memo = load_printed(path)
+        memo["commandes"].update({o: when for o in orders})
+        memo["dernier_bac"] = last_bin
+        for cle, sans in (ecartees or {}).items():
+            if sans:
+                memo["ecartees"] = {cle: sorted(set(memo["ecartees"].get(cle, [])) | set(sans))}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(memo, ensure_ascii=False, indent=1), encoding="utf-8")
+        _occupe_reessaye(lambda: tmp.replace(path))   # a crash mid-write never leaves half a file
 
 
 def drop_printed(export_rows, printed) -> list:
