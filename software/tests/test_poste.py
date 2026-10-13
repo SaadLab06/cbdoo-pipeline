@@ -275,8 +275,8 @@ def test_the_oublies_list_names_todays_parcels_photographed_and_not_validated(tm
     _photos(p, "C25")
     p.cur, p.mode = None, "scan"
     assert p.etat()["oublies"] == [
-        {"e1": "458910", "e4": "C13", "e2": "GLS", "client": "Marie Curie", "prise": "14:12"},
-        {"e1": "458922", "e4": "C25", "e2": "GLS", "client": "", "prise": "14:29"}]
+        {"e1": "458910", "e4": "C13", "e2": "GLS", "client": "Marie Curie", "prise": "14:12", "bac_pris": False},
+        {"e1": "458922", "e4": "C25", "e2": "GLS", "client": "", "prise": "14:29", "bac_pris": False}]
     assert p.scan("C13")["oublies"][0]["e1"] == "458922"     # scanned again: its photo and count are there
     assert p.valider()["mode"] == "vert"
     p.scan("C25")
@@ -306,6 +306,57 @@ def test_a_later_paste_on_its_bin_keeps_a_photographed_parcel_and_its_number_ope
     e = p.scan("458910")                                      # typed on the laptop: photo and count kept
     assert e["commande"]["e1"] == "458910" and e["commande"]["photo"] and e["compteur"]["fait"] == 0
     assert p.valider()["mode"] == "vert"
+
+
+def test_the_pas_valides_list_says_when_its_bin_now_opens_another_order(tmp_path):
+    """T25 polish: the list said « Scannez le bac » for a parcel whose bin a later paste gave to another
+    order, and that scan opened the new order. bac_pris: the bin's scan opens another order, the page then
+    says to type the order number instead."""
+    p, clock, sheet = _douze_oct(tmp_path)
+    _photos(p, "C13")
+    p.cur, p.mode = None, "scan"
+    assert [(o["e1"], o["bac_pris"]) for o in p.etat()["oublies"]] == [("458910", False)]   # C13 opens it
+    sheet["orders"] = [order("459000", "C13", [("BIG BUDDHA", "2 g")])]
+    clock.t += 60
+    p.charger()
+    assert [(o["e1"], o["bac_pris"]) for o in p.etat()["oublies"]] == [("458910", True)]
+    e = p.scan("C13")
+    assert e["commande"]["e1"] == "459000"                    # the scan is the new order's, as the list says
+    p.coche(0); p.pedale(JPEG); p.valider()
+    p.quitter()
+    assert [(o["e1"], o["bac_pris"]) for o in p.etat()["oublies"]] == [("458910", False)]   # packed: C13 is free
+    assert p.scan("C13")["commande"]["e1"] == "458910"
+
+
+def test_a_busy_database_never_fails_the_screens_reads(tmp_path, capsys):
+    """T25 polish: etat() and controle_etat() carry an earlier day's unfinished work over through _reporter,
+    an UPDATE. Another writer holding the database past the wait made it raise, and GET /poste/etat or
+    /controle/etat answer 500. Skipped this time with one line in the log, done at the next look."""
+    from datetime import datetime
+    clock = Clock(datetime(2026, 10, 12, 14, 0).timestamp())
+    sheet = {"orders": [order("458910", "C13", [("SEED WEED", "1 g")])]}
+    conn = db.connect(tmp_path / "p.db")
+    p = Poste(conn, tmp_path / "photos", source=lambda: sheet["orders"], now=clock)
+    p.charger()
+    p.scan("C13"); p.coche(0); p.pedale(JPEG)
+    p.cur, p.mode = None, "scan"                              # photographed, never validated, left
+    clock.t += DAY                                            # the next morning: carried over at the first look
+    conn.execute("PRAGMA busy_timeout = 0")                   # the 5 s wait, run out at once
+    capsys.readouterr()
+    autre = sqlite3.connect(str(tmp_path / "p.db"), timeout=0)
+    autre.execute("BEGIN IMMEDIATE")                          # another writer holds the database
+    try:
+        e = p.etat()
+        assert e["mode"] == "scan" and e["oublies"] == []     # not carried over this time
+        lignes = capsys.readouterr().out.splitlines()
+        assert len(lignes) == 1 and lignes[0].startswith("[cbdoo]") and "locked" in lignes[0], lignes
+        assert p.controle_etat()["attente"] == 0
+        assert len(capsys.readouterr().out.splitlines()) == 1
+    finally:
+        autre.rollback()
+        autre.close()
+    assert [o["e1"] for o in p.etat()["oublies"]] == ["458910"]   # the next look does it
+    assert p._row("458910")["lot"] == p._lot() and capsys.readouterr().out == ""
 
 
 def test_valider_puis_passer_over_http(tmp_path):
@@ -1127,6 +1178,38 @@ def test_a_retake_not_validated_is_asked_before_it_is_left(setup, tmp_path):
     site["453614"] = "Ajouter 4 g WHITE WIDOW V3."
     q.relire_notes()
     assert q.quitter()["mode"] == "scan" and q.etat()["bandes"][0]["e1"] == "453614"
+
+
+def test_an_order_number_typed_on_a_correction_with_its_new_photo_not_validated_leaves_nothing(setup):
+    """T25 polish (setup2 review): an order number typed on the laptop while a correction's new photo waited
+    for « Valider » opened that order (quel_bac, a photographed one or one set aside) and left the
+    correction without a word: Catherine kept the old photo. Its bin scan and « Retour au scan » ask first
+    (bench-states#8); the number now says so and opens nothing."""
+    p, clock, sheet, *_ = setup
+    sheet["orders"].append(order("453616", "A13", [("SEED WEED", "1 g")]))
+    p.charger()
+    for bac in ("A12", "A13"):                                    # photographed, never validated, then left
+        p.scan(bac); p.coche(0); p.pedale(JPEG)
+        p.cur, p.mode = None, "scan"                              # (a restart): on the « pas validés » list
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    clock.t += 60
+    assert p.scan("A11")["mode"] == "correction"                  # its photo was not good enough
+    e = p.scan("453614")                                          # no new photo yet: nothing to lose, it opens
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "453614"
+    p.cur, p.mode = None, "scan"
+    p.scan("A11")
+    p.pedale(JPEG)                                                # the correction's new photo
+    for _ in range(2):                                            # typed, and typed again: said, nothing left
+        e = p.scan("453616")
+        assert e["mode"] == "correction" and e["commande"]["e1"] == "453615"
+        assert e["commande"]["photo"] == "/photos/453615_2.jpg"
+        assert e["flash"]["texte"] == ("Nouvelle photo du colis 453615 pas validée : « Valider la photo »,"
+                                       " ou « Retour au scan »")
+    assert p._photo_validee("453615")["fichier"] == "453615_1.jpg"
+    assert p.valider()["mode"] == "scan" and p._photo_validee("453615")["fichier"] == "453615_2.jpg"
+    e = p.scan("453616")                                          # validated: the number opens it now
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "453616"
+    assert "photo prise, pas validée" in e["flash"]["texte"]
 
 
 def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):

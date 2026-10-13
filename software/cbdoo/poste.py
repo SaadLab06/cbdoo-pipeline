@@ -13,6 +13,7 @@ the sheet's, never one this station invents.
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import re
@@ -822,6 +823,12 @@ class Poste:
             self._reporter()
             row = self._row(e1)
             rouvrir = row is not None and self._a_rouvrir(row)
+            if rouvrir and self.mode == "correction" and self._reprise(self._ouverte()):
+                # a correction photographed again and not validated: never left by a number, as its bin scan
+                # and « Retour au scan » ask first (bench-states#8); typed again, still said, nothing opens
+                self._flasher(f"Nouvelle photo du colis {self.cur} pas validée : « Valider la photo »,"
+                              " ou « Retour au scan »", 8.0)
+                return self._change()
             if rouvrir and not (self.mode == "ouverte" and self.cur is not None):
                 deja = self._photo_vue(row) is not None
                 self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", e1, None, None, False
@@ -1147,8 +1154,16 @@ class Poste:
               " OR (lot > 0 AND e8 = ? AND e8_a >= ?))")
         args = (lot, seuil, self._jour(), seuil, ERREUR, seuil)
         if self.conn.execute(f"SELECT 1 FROM poste_commandes WHERE {ou} LIMIT 1", args).fetchone() is not None:
-            with self.conn:
-                self.conn.execute(f"UPDATE poste_commandes SET lot=? WHERE {ou}", (lot, *args))
+            try:
+                with self.conn:
+                    self.conn.execute(f"UPDATE poste_commandes SET lot=? WHERE {ou}", (lot, *args))
+            except sqlite3.OperationalError as e:
+                # another writer held the database past its wait (db.connect): etat() and controle_etat() are
+                # GETs, a 500 there freezes both screens. Skipped this time, _reporte left as it was, so the
+                # next call (a push, a look) carries the work over. A log it cannot write loses the line only
+                with contextlib.suppress(Exception):
+                    print(f"[cbdoo] report du jour remis au prochain appel : base occupée ({e})", flush=True)
+                return
         self._reporte = (lot, self.conn.total_changes)
 
     def _connu(self, code: str) -> bool:
@@ -1852,11 +1867,18 @@ class Poste:
         ends (the 98 / 101 of 2026-10-12 named no order). Those of today's lot, an earlier day's included
         (_reporter: 458910 and 458922 are still here on the 13th, "prise" then says the day too), and any
         photographed today whatever its lot. Not those set aside today, nor the parcel open on the bench
-        (it is on screen)."""
+        (it is on screen). "bac_pris": a later paste gave its bin to another order, whose bags that scan opens
+        (_par_bac): the page then says to type the order number, never « Scannez le bac » (T25)."""
         jour = self._jour()
+
+        def pris(r) -> bool:
+            autre = self._par_bac(r["e4"])
+            return autre is not None and autre["e1"] != r["e1"]
+
         return [{"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
                  "prise": r["prise"][11:16] if r["prise"][:10] == jour
-                 else f"{r['prise'][8:10]}/{r['prise'][5:7]} {r['prise'][11:16]}"}
+                 else f"{r['prise'][8:10]}/{r['prise'][5:7]} {r['prise'][11:16]}",
+                 "bac_pris": pris(r)}
                 for r in self.conn.execute(
                     "SELECT c.e1, c.e4, c.e2, c.client, MIN(p.prise) AS prise FROM poste_commandes c"
                     " JOIN poste_photos p ON p.e1 = c.e1 AND p.de IS NULL"
