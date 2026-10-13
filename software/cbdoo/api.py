@@ -17,6 +17,7 @@ import socket
 import sys
 import threading
 import time
+import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -25,7 +26,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import carrier, db, douchette, woo, zpl
+from . import carrier, db, douchette, pedale_globale, woo, zpl
 from .journal import journal_depuis_config
 from .poste import Poste, source_depuis_config
 from .service import Config, LineService, StationError
@@ -90,6 +91,12 @@ async def lifespan(_: FastAPI):
         print(f"[cbdoo] douchette : config.json illisible ({e}), seul le mode clavier marche")
     # fond: the reader thread never waits on a Google reading (network#4)
     douchette.demarrer(reglage, lambda code: _poste().scan(code, fond=True), exclus={p for p, _ in ports.values()})
+    # the pedal from any window too (Lukas, 2026-10-13): F13 caught here, the bench window told
+    try:
+        globale = _cfg_etiquettes().get("pedale_globale", getattr(sys, "frozen", False))
+    except (OSError, ValueError):
+        globale = getattr(sys, "frozen", False)
+    pedale_globale.demarrer(globale, _appui_pedale)
 
     # WooCommerce intake. The PC pulls; see cbdoo/woo.py for why there is no webhook.
     poller = woo.from_env(line.import_order, already_known=_order_exists)
@@ -157,6 +164,29 @@ def _fanout(msg: dict) -> None:
             asyncio.run_coroutine_threadsafe(_safe_send(ws, msg), boucle)
         except RuntimeError:   # that server's loop is closed: its socket is gone with it
             _sockets.pop(ws, None)
+
+
+# the bench windows' sockets (the one that runs the cameras says "banc" on its line): the pedal goes to
+# them only, Catherine's page reloads on any message
+_bancs: dict = {}
+
+
+def _appui_pedale() -> None:
+    """F13 from any window (pedale_globale): the bench window takes the photo. With the hot key the
+    window's own key path never fires, so no bench window listening is said on the tablet, never a press
+    lost in silence (the window closed, or reloading). Logged, so the press and its photo line
+    (/poste/pedale) give the whole wait in station.log."""
+    bancs = list(_bancs.items())
+    for ws, boucle in bancs:
+        try:
+            asyncio.run_coroutine_threadsafe(_safe_send(ws, {"topic": "pedale"}), boucle)
+        except RuntimeError:   # that server's loop is closed: its socket is gone with it
+            _bancs.pop(ws, None)
+    with contextlib.suppress(Exception):   # a log that cannot be written never costs the press
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} pedale : appui" + ("" if bancs else ", fenetre du poste fermee"),
+              flush=True)
+    if not bancs:
+        _poste().dire("Pédale : la fenêtre du poste est fermée sur le portable. Ouvrez « Poste d'expédition »")
 
 
 async def _safe_send(ws: WebSocket, msg: dict) -> None:
@@ -530,13 +560,17 @@ async def ws(sock: WebSocket):
         while True:
             # the bench's tablet pings every 5 s (2026-10-07): the answer tells it the line is alive,
             # and a socket dropped by one failed send gets its updates back instead of going deaf
-            if await sock.receive_text() == "ping":
+            texte = await sock.receive_text()
+            if texte == "ping":
                 _sockets[sock] = boucle
                 await sock.send_json({"topic": "pong"})
+            elif texte == "banc":   # the bench window that runs the cameras: the pedal goes to it
+                _bancs[sock] = boucle
     except WebSocketDisconnect:
         pass
     finally:
         _sockets.pop(sock, None)
+        _bancs.pop(sock, None)
 
 
 @app.get("/fill")
@@ -650,6 +684,13 @@ def poste_compte(n: int, body: ColisIn = ColisIn()):
     return p.pour(body.e1, lambda: p.compter(n))
 
 
+@app.post("/poste/recompter")
+def poste_recompter(body: ColisIn = ColisIn()):
+    """A touch on the red « Compté X, attendu Y »: the count asked again (Lukas, 2026-10-13)."""
+    p = _poste()
+    return p.pour(body.e1, p.recompter)
+
+
 @app.post("/poste/coche/{i}")
 def poste_coche(i: int, body: ColisIn = ColisIn()):
     p = _poste()
@@ -658,11 +699,26 @@ def poste_coche(i: int, body: ColisIn = ColisIn()):
 
 @app.post("/poste/pedale")
 async def poste_pedale(request: Request, apercu: int = 0, etiquette: int = 0, etiquette_apercu: int = 0,
-                       etiquette_manque: str = "", suite: str = "", etiquette_seule: int = 0):
+                       etiquette_manque: str = "", suite: str = "", etiquette_seule: int = 0, ms: str = ""):
     """Raw JPEG body from the laptop's camera, like /ship/photo. With ?apercu=N the body starts
     with the N-byte light copy for the screens, then the original: one request, no multipart.
     The second camera (the shipping label, 2026-10-04) comes after, in the same press:
-    ?etiquette_apercu=A&etiquette=J, its A-byte light copy then its J-byte original, last."""
+    ?etiquette_apercu=A&etiquette=J, its A-byte light copy then its J-byte original, last.
+    ?ms=P-C: the bench's own times for this press (photo, light copy), logged with the station's."""
+    debut = time.perf_counter()
+    try:
+        return await _poste_pedale(request, apercu, etiquette, etiquette_apercu, etiquette_manque, suite,
+                                   etiquette_seule)
+    finally:
+        # "images still slow" (2026-10-13): one line a press, so the slow part is read, not guessed
+        if re.fullmatch(r"\d{1,6}-\d{1,6}", ms):
+            p, c = ms.split("-")
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} pedale : {'etiquette' if etiquette_seule else 'colis'} "
+                  f"photo {p} ms, copie {c} ms, envoi+poste {round((time.perf_counter() - debut) * 1000)} ms",
+                  flush=True)
+
+
+async def _poste_pedale(request, apercu, etiquette, etiquette_apercu, etiquette_manque, suite, etiquette_seule):
     corps = await request.body()
     n, a2, j2 = max(apercu, 0), max(etiquette_apercu, 0), max(etiquette, 0)
     # the body is read here, the rest (files, the bench's lock) in a worker thread: the loop that

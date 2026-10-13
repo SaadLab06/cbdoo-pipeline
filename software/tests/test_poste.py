@@ -592,6 +592,48 @@ def test_the_screens_get_the_light_copy_and_the_original_stays_whole(tmp_path):
         api.poste = None
 
 
+def test_each_press_logs_its_times_and_the_station_pedal_reaches_the_screens(tmp_path, capsys):
+    """2026-10-13, « images still slow »: each press leaves one line in station.log with the bench's
+    own times, read instead of guessed; a forged ?ms never reaches the log. F13 caught by the station
+    (pedale_globale) is logged and pushed, so the bench window takes the photo from behind any window."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    from cbdoo.gantry import FakeGantry
+    from cbdoo.service import Config, LineService
+
+    api.line = LineService(Config(db_path=str(tmp_path / "api.db"), photos_dir=str(tmp_path / "photos"),
+                                  dry_run=True), printer=lambda z: None, motion=FakeGantry())
+    api.poste = p = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos",
+                          source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")])])
+    p.charger()
+    try:
+        with TestClient(api.app) as c:
+            c.post("/poste/scan", json={"code": "A11"})
+            c.post("/poste/coche/0")
+            jpeg = {"content": JPEG, "headers": {"content-type": "image/jpeg"}}
+            assert c.post("/poste/pedale?ms=1840-310", **jpeg).json()["commande"]["photo"]
+            c.post("/poste/pedale?etiquette_seule=1&ms=2600-290", **jpeg)
+            c.post("/poste/pedale?ms=1%0A2026-01-01%20faux", **jpeg)
+            api._appui_pedale()   # no bench window: said on the screens, never a press lost in silence
+            assert "fenêtre du poste est fermée" in c.get("/poste/etat").json()["flash"]["texte"]
+            with c.websocket_connect("/ws") as banc:
+                banc.send_text("banc")
+                banc.send_text("ping")
+                assert banc.receive_json() == {"topic": "pong"}   # "banc" taken in before the press
+                api._appui_pedale()
+                assert banc.receive_json() == {"topic": "pedale"}
+            assert not api._bancs, "a bench window gone is forgotten"
+        out = capsys.readouterr().out
+        assert re.search(r"pedale : colis photo 1840 ms, copie 310 ms, envoi\+poste \d+ ms", out)
+        assert re.search(r"pedale : etiquette photo 2600 ms, copie 290 ms", out)
+        assert "faux" not in out and out.count("pedale : colis") == 1
+        assert re.search(r"\d\d:\d\d:\d\d pedale : appui, fenetre du poste fermee", out)
+        assert re.search(r"\d\d:\d\d:\d\d pedale : appui$", out, re.MULTILINE)
+    finally:
+        api.poste = None
+
+
 def test_one_pedal_press_keeps_both_cameras_and_catherine_sees_both(tmp_path):
     """2026-10-04: a second camera films the shipping label. One press sends both stills (parcel
     then label, each with its light copy); they stay paired, a retake replaces both, a bad label
@@ -820,12 +862,26 @@ def test_the_list_is_the_labels_of_the_bin_one_line_per_bag():
         ("OLIVETTE AMNESIA", "6 g", True),                              # 🎁 in the bin
         ("BOX PARTAGE", "10 g", False),                                 # the box's own label
         ("SUPREME 50%", "2 g", False), ("CHEESY ICEOLATOR", "2 g", False)]))  # the box's bags
-    # what the packer counts: A11 = 2 SEED WEED + grinder + gift, A12 = the 🎁 bag + the box as one
-    assert {c["e4"]: c["attendu"] for c in commandes_de_la_feuille(feuille)} == {"A11": 4, "A12": 2}
+    # what the packer counts: A11 = 2 SEED WEED + grinder + gift, A12 = the 🎁 bag + the box's 2 bags, never
+    # the box's own label (Lukas, 2026-10-13: a WeNeed box is loose bags, « Compté 9, attendu 4 » on A28)
+    assert {c["e4"]: c["attendu"] for c in commandes_de_la_feuille(feuille)} == {"A11": 4, "A12": 3}
     # the tablet's order (2026-10-07): smallest bag first, a box as one block after, no weight last
     ordre = {c["e4"]: [l[0] for l in c["lignes"]] for c in commandes_de_la_feuille(feuille)}
     assert ordre["A11"] == ["BIG BUDDHA CHEESE", "SEED WEED", "SEED WEED", "GRINDER CBDOO 420"]
     assert ordre["A12"] == ["OLIVETTE AMNESIA", "BOX PARTAGE", "SUPREME 50%", "CHEESY ICEOLATOR"]
+    # the box's label is its bags' heading: nothing to tick; [its place, its bags]
+    assert {c["e4"]: c["titres"] for c in commandes_de_la_feuille(feuille)} == {"A11": [], "A12": [[1, 2]]}
+    # ordered twice: one heading, its bags twice, each counted (review 2026-10-13)
+    deux = Feuille({**feuille.tabs, T["report"]: [head, ["A12", "BOX PARTAGE", "2", "", "#N/A", "", "", "BOX PARTAGE", "10"]],
+                    T["kdo"]: [], T["order_bins"]: [["453614", "A12"]]})
+    (c,) = commandes_de_la_feuille(deux)
+    assert [l[0] for l in c["lignes"]] == ["BOX PARTAGE", "SUPREME 50%", "SUPREME 50%", "CHEESY ICEOLATOR",
+                                           "CHEESY ICEOLATOR"] and c["titres"] == [[0, 4]] and c["attendu"] == 4
+    # a box the catalogue gives no bags: no heading, a line to tick and count, done by hand
+    vide = Feuille({**deux.tabs, T["boxes"]: [["", "Produit report"],
+                                              ["BOX PARTAGE", "BOX PARTAGE", "", "", "#N/A", "", "BOX PARTAGE", "10"]]})
+    (c,) = commandes_de_la_feuille(vide)
+    assert c["titres"] == [] and c["attendu"] == 2 and [l[0] for l in c["lignes"]] == ["BOX PARTAGE"] * 2
 
 
 def test_the_tablet_lists_the_smallest_bag_first():
@@ -855,8 +911,8 @@ def test_the_bench_keeps_what_the_labels_cannot_make():
     })
     (c,) = commandes_de_la_feuille(feuille)
     assert sorted(l[0] for l in c["lignes"]) == ["BOX HIVER", "NOUVELLE FLEUR - 10 grammes"] and c["attendu"] == 2
-    # a known box whose bags have no batch (missing from the base) is still ONE thing in the bin;
-    # a "#N/A" bin is no bin: that order is not on the bench, nothing is filed under "#N/A"
+    # a known box whose bags have no batch (missing from the base) still counts its bags, never its own
+    # label (Lukas, 2026-10-13); a "#N/A" bin is no bin: that order is not on the bench, nothing is filed under "#N/A"
     T2 = dict(feuille.tabs)
     T2[T["boxes"]] = [["", "Produit report"], ["BOX MIXTE", "BOX MIXTE", "", "", "", "", "BOX MIXTE", "10"],
                       ["", "5 g de X", "", "", "#N/A", "", "X", "5"], ["", "5 g de Y", "", "", "#N/A", "", "Y", "5"]]
@@ -864,7 +920,7 @@ def test_the_bench_keeps_what_the_labels_cannot_make():
                        ["#N/A", "AMNESIA - 4 grammes", "1", "4400", "Fleur", "1", "CBD", "AMNESIA", "4"]]
     T2[T["order_bins"]] = [["453615", "A11"], ["453616", "#N/A"]]
     cmds = commandes_de_la_feuille(Feuille(T2))
-    assert [(c["e1"], c["e4"], c["attendu"]) for c in cmds] == [("453615", "A11", 1)]
+    assert [(c["e1"], c["e4"], c["attendu"]) for c in cmds] == [("453615", "A11", 2)]
 
 
 def _compte(tmp_path, attendu=3):
@@ -902,6 +958,62 @@ def test_a_wrong_count_asks_again_then_lets_the_photo_through_with_the_gap(tmp_p
     assert e["commande"]["compte"]["fait"] is False
     e = p.compter(4)                                              # still wrong: a real gap
     assert e["commande"]["compte"] == {"fait": True, "ecart": {"compte": 4, "attendu": 3}}
+
+
+def test_a_box_label_is_its_bags_heading_and_the_red_gap_counts_again(tmp_path):
+    """Lukas, 2026-10-13 (A28, 458925): « BOX WENEED » was a line to tick and the box counted as one,
+    « Compté 9, attendu 4 ». The box's own label is now its bags' heading (done, nothing to tick, its
+    touch ignored) and the bags are counted; a touch on the red gap asks the count again, two tries
+    again, and never once the photo is taken."""
+    o = order("458925", "A28", [("CALIFORNIA DREAM", "1 g"), ("BOX WENEED", "5 g"), ("WENEED | TARMAC", "1 g"),
+                                ("WENEED | TOAD VENOM", "1 g")])
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos",
+              source=lambda: [{**o, "attendu": 3, "titres": [[1, 2]]}], now=Clock())
+    p.charger()
+    e = p.scan("A28")
+    lignes = e["commande"]["lignes"]
+    assert [l["titre"] for l in lignes] == [False, True, False, False]
+    assert e["commande"]["coches"] == [False, True, False, False]   # the heading is done from the start
+    assert p.coche(1)["commande"]["coches"][1] is True                # its touch changes nothing
+    for i in (0, 2, 3):
+        e = p.coche(i)
+    assert e["commande"]["coches"] == [True] * 4
+    p.compter(9)
+    e = p.compter(9)                                                  # wrong twice: the red gap
+    assert e["commande"]["compte"] == {"fait": True, "ecart": {"compte": 9, "attendu": 3}}
+    e = p.recompter()                                                 # touched: counted again
+    assert e["commande"]["compte"] == {"fait": False, "ecart": None}
+    assert p.compter(3)["commande"]["compte"] == {"fait": True, "ecart": None}
+    p.recompter()                                                     # no gap: nothing to do
+    assert p.etat()["commande"]["compte"]["fait"] is True
+    # after the photo the gap stays: the photo shows what is in
+    p.compte = {"essais": 2, "fait": True, "ecart": {"compte": 2, "attendu": 3}}
+    p.pedale(JPEG)
+    assert p.recompter()["commande"]["compte"]["ecart"] == {"compte": 2, "attendu": 3}
+
+
+def test_jay_removing_a_box_takes_out_its_bags_and_their_count(tmp_path):
+    """Review 2026-10-13: « Retirer BOX WENEED » marked the heading alone (delta -1) while the count had
+    become its bags: the bags stayed to tick and the count was off. Now the heading and every bag under it
+    come out, the count loses its bags; an old heading with no bag count (Setup 1108) still reads."""
+    site = {"453614": ""}
+    p, commandes = _jay(tmp_path, site, [("CALIFORNIA DREAM", "1 g"), ("BOX WENEED", "5 g"),
+                                         ("WENEED | TARMAC", "1 g"), ("WENEED | TOAD VENOM", "1 g")])
+    commandes[0].update(attendu=3, titres=[[1, 2]])
+    p.charger()
+    site["453614"] = "Retirer BOX WENEED."
+    p.relire_notes()
+    e = p.scan("A12")["commande"]
+    assert [l["sav"] for l in e["lignes"]] == [None, "retrait", "retrait", "retrait"]
+    assert e["sav"]["delta"] == -2 and e["coches"] == [False, True, True, True]
+    assert p.compter(1)["commande"]["compte"]["fait"] is False    # not before the one bag left is ticked
+    p.coche(0)
+    assert p.compter(1)["commande"]["compte"] == {"fait": True, "ecart": None}
+    from cbdoo.poste import _etapes
+    assert _etapes(p._row("453614"))[2]["q"] == "1 produit(s) sur la photo ?"
+    # a heading stored by Setup 1108 (its place alone): read, its bags unknown, nothing breaks
+    p.conn.execute("UPDATE poste_commandes SET titres='[1]' WHERE e1='453614'")
+    assert p.etat()["commande"]["lignes"][1]["titre"] is True
 
 
 def test_a_parcel_already_photographed_is_not_counted_again(tmp_path):

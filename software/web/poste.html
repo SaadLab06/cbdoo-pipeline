@@ -63,10 +63,10 @@
   .bandeau .t { font-size:38px; font-weight:800; line-height:1.15; }
   .bandeau .s { font-size:22px; margin-top:2px; }
   .bandeau.blanc { background:var(--white); color:var(--fg); }
-  .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-bottom-color:var(--orange-line); }
-  .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-bottom-color:var(--rouge-line); }
+  .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-color:var(--orange-line); }
+  .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-color:var(--rouge-line); }
   /* the second press is missing (Saad, 2026-10-05): impossible to miss, so no parcel leaves with one photo */
-  .bandeau.rappel { background:#dc2626; color:#fff; border-bottom-color:#991b1b; animation:rappel .8s ease-in-out infinite alternate; }
+  .bandeau.rappel { background:#dc2626; color:#fff; border-color:#991b1b; animation:rappel .8s ease-in-out infinite alternate; }
   @keyframes rappel { to { background:#ea580c; } }
   @media (prefers-reduced-motion: reduce) { .bandeau.rappel { animation:none; } }
 
@@ -81,6 +81,23 @@
   /* « Valider en gros bouton » (Lukas, 2026-10-08): under the products, never scrolled away;
      it gives way first when Catherine's red bands stack up, the list keeps at least one line */
   .btn.valider { flex:0 1 112px; height:auto; min-height:72px; font-size:46px; margin-bottom:10px; }
+  /* « Valider la photo » yellow (Lukas, 2026-10-13): the one button that ends a parcel, apart from the
+     green ticks. only light: the tablet darkens the page (Chrome's auto dark), never this button */
+  .btn.jaune { background:#facc15; border-color:#a16207; color:#1a1d29; color-scheme:only light; }
+  /* the instruction under the products, right above « Valider » (Lukas, 2026-10-13): what is done on
+     top, what to do next under it; on top it mixed the two */
+  /* it gives way before « Valider » when Jay's lines and the order note take the height (2026-10-08:
+     a button pushed off the screen could not be touched) */
+  .gauche .bandeau { flex:0 1 auto; min-height:0; overflow:hidden; justify-content:flex-start; padding:8px 18px;
+                     border-width:2px; border-style:solid; border-radius:12px; }
+  .gauche .bandeau .t { flex:none; font-size:32px; }   /* squeezed, the title stays, the detail gives way */
+  .gauche .bandeau .s { font-size:20px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  /* a long order (Lukas, 2026-10-13): a bar always there says the list goes on below; the tablet's
+     own scroll bar only shows while a finger moves the list */
+  .defile { flex:1; min-height:84px; display:flex; gap:10px; }
+  .piste { flex:none; width:16px; position:relative; border-radius:8px; background:var(--gris-bg); }
+  .piste[hidden] { display:none; }
+  .pouce { position:absolute; left:0; right:0; border-radius:8px; background:var(--gris); }
   /* « ← Revoir les produits » / « Nombre de produit → »: a finger's size, not the small grey ones */
   .btn.moyen { width:auto; height:56px; font-size:24px; padding:0 22px; }
   /* real variety names are longer than the mockup's: a name wraps, it is never cut */
@@ -91,6 +108,11 @@
   .ligne .case { flex:none; width:56px; height:56px; margin-left:4px; border:3px solid var(--gris-line); border-radius:12px; background:var(--white); display:flex; align-items:center; justify-content:center; padding:0; }
   .ligne.ok .case { background:var(--vert-bg); border-color:var(--vert); color:var(--vert); font-size:38px; font-weight:900; }
   .ligne.ok .nom, .ligne.ok .var { text-decoration:line-through; color:var(--gris-line); }
+  /* a box's own label (Lukas, 2026-10-13): the heading of its bags, nothing to tick, never counted */
+  .ligne.titre { min-height:0; padding:12px 0 4px; border-bottom:0; }
+  .ligne.titre .nom, .ligne.titre .var { font-size:26px; color:var(--gris); }
+  /* « Compté 9, attendu 4 » touched: the count again (Lukas, 2026-10-13) */
+  button.bandeau { width:100%; text-align:left; cursor:pointer; }
   /* Jay's changes after the export (2026-10-08): the tag and the sticker button under the name, so a
      long name never pushes the box out of the list. A bag he removed is not to tick: never crossed out
      (crossed out means ticked here), red, its box off */
@@ -335,8 +357,9 @@
     return b;
   }
 
-  function bandeau(cls, t, s) {
-    const d = el("div", "bandeau " + cls);
+  function bandeau(cls, t, s, id) {   // with an id, a button (the count's gap: touched, counted again)
+    const d = el(id ? "button" : "div", "bandeau " + cls);
+    if (id) d.id = id;
     d.append(el("div", "t", t));
     if (s) d.append(el("div", "s", s));
     return d;
@@ -420,6 +443,20 @@
     return d;
   }
 
+  // the bar beside the product list: there only when the list does not fit, its thumb shows which
+  // part of the list is on screen and how much is left below (Lukas, 2026-10-13)
+  function piste(liste) {
+    const p = liste.nextElementSibling;
+    if (!p || !p.classList.contains("piste")) return;
+    p.hidden = liste.scrollHeight <= liste.clientHeight + 1;
+    if (p.hidden) return;
+    // read after the bar shows: it narrows the list, lines may wrap. In px, the thumb kept whole in its track
+    const H = liste.scrollHeight, h = liste.clientHeight, rail = p.clientHeight;
+    const pouce = Math.max(24, rail * h / H), fin = Math.max(1, H - h);
+    p.firstChild.style.height = pouce + "px";
+    p.firstChild.style.top = Math.min(1, liste.scrollTop / fin) * (rail - pouce) + "px";
+  }
+
   function pied(extra) {
     const p = el("div", "pied-actions");
     p.append(bouton("btn petit retour", "← Retour au scan", {id: "b-retour"}), ...extra);
@@ -442,8 +479,8 @@
                      bouton("btn choix", "Annuler", {id: "b-annuler"}));
       } else {
         choix.append(bouton("btn choix", "Continuer ce colis", {id: "b-continuer"}));
-        if (a.valider) choix.append(a.vers ? bouton("btn", "Valider puis passer au bac " + a.vers, {id: "b-valider-passer"})
-                                           : bouton("btn", "Valider la photo", {id: "b-valider"}));
+        if (a.valider) choix.append(a.vers ? bouton("btn jaune", "Valider puis passer au bac " + a.vers, {id: "b-valider-passer"})
+                                           : bouton("btn jaune", "Valider la photo", {id: "b-valider"}));
         if (!reprise) choix.append(bouton("btn choix", "Ne part pas aujourd'hui", {id: "b-nepart"}));
       }
       corpsA.append(choix);
@@ -492,7 +529,7 @@
     let t, s = "";
     if (fl) t = fl;
     else if (compter) { t = "Vérifiez les produits"; s = "Touchez la case ✓ pour la décocher, ou « Nombre de produit → »"; }
-    else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Il en manque un ou il y en a un de trop : vérifiez, puis appuyez sur la pédale"; }
+    else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Touchez ici pour recompter, ou vérifiez puis appuyez sur la pédale"; }
     // a correction of Jay's change: his lines first, then the new photo
     else if (!tout) {
       t = reste + " produit(s) à valider";
@@ -505,12 +542,21 @@
     else if (c.etiquette_attendue) { t = "APPUYEZ ENCORE SUR LA PÉDALE"; s = "2e photo : l'étiquette d'expédition, sous la caméra 2"; }
     // a correction: what to fix stays in view, the icon's list is closed most of the time
     else { t = "Vérifiez la photo, puis validez"; if (c.correction) s = c.e9 || ""; }
+    const ton = fl && flashInfo ? "orange" : fl || (ecart && !c.photo) ? "rouge" : c.etiquette_attendue && tout ? "rappel" : "orange";
 
     const corps = el("div", "corps"), gauche = el("div", "gauche"), liste = el("div", "liste");
     c.lignes.forEach((l, i) => {
       // Jay's changes after the export (2026-10-08): a bag he added is a line to tick, one he removed
       // is not (the server counts it done, its box is off). One of his already in the bin or the parcel
       // and off his list since (sav "sortir"): to take out, its box ticked once it is out
+      if (l.titre) {   // a box's own label: its bags' heading, nothing to tick (Lukas, 2026-10-13)
+        const titre = el("div", "ligne titre" + (l.sav === "retrait" ? " retrait" : ""));
+        titre.append(el("span", "nom", "📦 " + l.nom), el("span", "var", l.var));
+        // Jay took the whole box out: said on its heading, its bags each say it too
+        if (l.sav === "retrait") titre.append(el("span", "jay retrait", "retiré par Jay : ne pas mettre"));
+        liste.append(titre);
+        return;
+      }
       const retire = l.sav === "retrait", sortir = l.sav === "sortir", ok = c.coches[i] && !retire;
       const ligne = el("div", "ligne" + (ok ? " ok" : "") + (retire ? " retrait" : "") + (sortir ? " sortir" : ""));
       // in correction the packed list is read-only, but for what Jay changed since
@@ -534,7 +580,12 @@
       ligne.append(cases);
       liste.append(ligne);
     });
-    gauche.append(liste);
+    // the list, its bar (piste()), then what to do next under them (Lukas, 2026-10-13)
+    const defile = el("div", "defile"), barreL = el("div", "piste");
+    barreL.append(el("div", "pouce"));
+    liste.addEventListener("scroll", () => piste(liste));
+    defile.append(liste, barreL);
+    gauche.append(defile, bandeau(ton, t, s, !fl && ecart && !c.photo ? "b-recompter" : null));
     corps.append(gauche);
     if (c.photo) {   // the photo card appears only once a photo is taken
       const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!c.photo_etiquette || !!c.etiquette_attendue;
@@ -561,7 +612,7 @@
       // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing).
       // Big, under the products, always in view (Lukas, 2026-10-08: « Valider en gros bouton »)
       const ok = tout && !c.etiquette_attendue;
-      gauche.append(bouton("btn valider" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
+      gauche.append(bouton("btn valider jaune" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
       bas.append(carte, el("div", "astuce", c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
                                                               : "Photo floue ? Appuyez de nouveau sur la pédale"));
       corps.append(bas);
@@ -582,8 +633,7 @@
         .concat(c.etiquette && !compter ? etiquette(c.etiquette) : [])
         .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]));
     }
-    const ton = fl && flashInfo ? "orange" : fl || (ecart && !c.photo) ? "rouge" : c.etiquette_attendue && tout ? "rappel" : "orange";
-    return [sous].concat(c.correction ? [] : [barre(c, tout)], [bandeau(ton, t, s), corps, actions, footer()]);
+    return [sous].concat(c.correction ? [] : [barre(c, tout)], [corps, actions, footer()]);
   }
 
   // what Catherine sent back, and the parcels Jay changed since their packing (b.sav): ONE red icon top
@@ -762,7 +812,7 @@
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
     if (ordre !== listeDe) { listeDe = ordre; haut = 0; }
-    if (apres) apres.scrollTop = haut;
+    if (apres) { apres.scrollTop = haut; piste(apres); }
     const apresA = $("#screen .liste-alertes");
     if (apresA) apresA.scrollTop = hautA;
     const apresP = $("#screen .panneau");
@@ -801,6 +851,7 @@
     }
     else if (b.id === "b-revoir") { revoir = E && E.commande ? E.commande.e1 : ""; render(); }
     else if (b.id === "b-nombre") { revoir = ""; render(); }
+    else if (b.id === "b-recompter") { revoir = ""; envoyer("/poste/recompter", pour()); }
     else if (b.id === "b-plus") { depuis += 20; render(); }
     else if (b.id === "b-moins") { depuis = Math.max(0, depuis - 20); render(); }
     else if (b.id === "b-valider") envoyer("/poste/valider", pour());
@@ -843,10 +894,11 @@
   // still said « en ligne » and only caught up at the 15 s backstop, ~10 s late after every scan
   // (2026-10-07). Now it pings every 5 s; no word from the station for 12 s = a new connection.
   let sock = null, entendu = 0, appel = 0;
+  let surPedale = null;   // the bench window's photo(), once it runs the devices (demarrer)
   function connecter() {
     const ws = sock = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
     appel = Date.now();
-    ws.onopen = () => { enLigne = true; entendu = Date.now(); rafraichir(); };
+    ws.onopen = () => { enLigne = true; entendu = Date.now(); if (surPedale) ws.send("banc"); rafraichir(); };
     ws.onclose = () => {
       if (sock !== ws) return;   // an old line we already replaced
       enLigne = false; render(); setTimeout(connecter, 3000);
@@ -855,6 +907,8 @@
       entendu = Date.now();
       const m = JSON.parse(ev.data);
       if (m.topic === "poste") recevoir(m.etat);
+      // the pedal pressed with another window in front (cbdoo/pedale_globale.py): only THE bench window has it
+      else if (m.topic === "pedale" && surPedale) surPedale();
     };
   }
   // A line given up is said at once (2026-10-07): the footer said « en ligne » until the new one opened.
@@ -1042,7 +1096,10 @@
       if (!cams[i].v.srcObject && Date.now() >= cams[i].prochain) ouvrirCam(i);
     };
 
-    async function photoEtiquette(aJour) {
+    // « images still slow » (2026-10-13): each press tells the station how long the camera took
+    // (from the press, a camera switched on included) and the light copy; station.log has the line
+    const duree = (t0, t1) => "ms=" + Math.max(0, Math.round(t1 - t0)) + "-" + Math.max(0, Math.round(Date.now() - t1));
+    async function photoEtiquette(aJour, t0) {
       const cam = cams[1], v = cam.v, deja = !!v.srcObject;
       couper(cams[0]);
       if (!deja) await ouvrirCam(1);
@@ -1055,13 +1112,14 @@
           if (v.videoWidth) jpeg = await cliche(cam);
         }
       } catch (e) { cam.err = cam.err || e.name || "erreur"; }
+      const t1 = Date.now();
       if (!jpeg) {   // said on the tablet and to Catherine; « Valider » is then allowed
         if (aJour()) await envoyer("/poste/pedale?etiquette_seule=1&etiquette_manque=" + encodeURIComponent(cam.err || "vide"), {}, 30000);
         return;
       }
       const petit = await apercu(jpeg);
       if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
-      await envoyer("/poste/pedale?etiquette_seule=1" + (petit ? "&apercu=" + petit.size : ""),
+      await envoyer("/poste/pedale?etiquette_seule=1&" + duree(t0, t1) + (petit ? "&apercu=" + petit.size : ""),
                     petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
     }
 
@@ -1069,8 +1127,9 @@
     // goes to the server every 250 ms as raw grey pixels (no JPEG to encode or decode), and the
     // server ticks every line itself once all the bags are seen (Poste.camera). The width sent
     // is the one chosen on /camera, 1920 until then. A hidden window (the laptop's screen asleep
-    // mid-parcel) keeps reading, at 1 frame/s: stopping it left the bags to tick by hand, and the
-    // Web Lock below already keeps a second window from reading at all (2026-10-07). A frame the
+    // mid-parcel) keeps reading: stopping it left the bags to tick by hand, and the Web Lock below
+    // already keeps a second window from reading at all (2026-10-07). At full pace since the bench
+    // window may sit behind someone's work (2026-10-13, Chrome flags in run_station.py). A frame the
     // server has not taken in 5 s is dropped: the loop went on waiting for it for good.
     const lecteur = document.createElement("canvas"), gl = lecteur.getContext("2d", {willReadFrequently: true});
     let qrLargeur = 1920;
@@ -1089,11 +1148,12 @@
           finally { clearTimeout(t); }
         }
       } catch (e) { console.warn("lecture QR", e); }
-      setTimeout(boucleQR, document.hidden ? 1000 : 250);
+      setTimeout(boucleQR, 250);
     }
 
     let occupe = false, appui = 0;   // appui: the number of the press that holds occupe
     const photo = async () => {
+      const t0 = Date.now();
       if (occupe || !E) return;   // a pedal bounce must not send two shots
       if (!E.commande) { montrer("Scannez un bac d'abord", 3000); render(); return; }   // silence looked like a dead pedal on the 2026-09-15 call
       occupe = true;
@@ -1109,16 +1169,17 @@
         accorder();
       }, 30000);
       try {
-        if (etiquetteSuivante()) { await photoEtiquette(aJour); return; }   // press 2: the label
+        if (etiquetteSuivante()) { await photoEtiquette(aJour, t0); return; }   // press 2: the label
         if (cams[1].v.srcObject) couper(cams[1]);
         // not live (held by another window, plugged in late): asked again right now, not at the next reload
         if (!cams[0].v.srcObject) await ouvrirCam(0);
         if (cams[0].v.srcObject && !cams[0].v.videoWidth) await prete(cams[0].v);   // still busy: say it at once
         if (!cams[0].v.videoWidth) { montrer(pourquoiCam(cams[0]), 5000); render(); return; }
         // press 1: the parcel; with a label camera the server then waits for its still (press 2)
-        const jpeg = await cliche(cams[0]), petit = await apercu(jpeg);
+        const jpeg = await cliche(cams[0]), t1 = Date.now(), petit = await apercu(jpeg);
         if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
         const q = voulue(1) ? ["suite=etiquette"] : [];
+        q.push(duree(t0, t1));
         if (petit) q.push("apercu=" + petit.size);
         await envoyer("/poste/pedale" + (q.length ? "?" + q.join("&") : ""),
                       petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
@@ -1147,12 +1208,13 @@
       if (cam.ic && cam.ic.track.readyState === "live") {
         try {
           const jpeg = await limite(cam.ic.takePhoto(cam.taille), 5000, "takePhoto");
+          if (jpeg.type === "image/jpeg" && cam.stillOk === cam.ic) return jpeg;   // size checked once a stream (a 4K decode a press)
           if (jpeg.type === "image/jpeg") {   // the server only takes JPEG
             // some webcams' "photo" is smaller than their own video (the 1080p label camera's
             // looked like 400p, 2026-10-05): the still is kept only if it is at least the video's size
             const bmp = await limite(createImageBitmap(jpeg), 5000, "createImageBitmap", b => b.close()), w = bmp.width;
             bmp.close();
-            if (w >= v.videoWidth) return jpeg;
+            if (w >= v.videoWidth) { cam.stillOk = cam.ic; return jpeg; }
             console.warn("photo " + w + " px < vidéo " + v.videoWidth + " px : image vidéo");
           }
         } catch (e) { console.warn("takePhoto a échoué, image vidéo", e); }
@@ -1225,6 +1287,8 @@
       addEventListener("visibilitychange", () => { if (!document.hidden) { reprendre(); accorder(); } });
       boucleQR();
       addEventListener("keydown", clavier);
+      surPedale = photo;
+      if (sock && sock.readyState === 1) sock.send("banc");   // the line opened before the lock: say it now
       $("#pedale-test").hidden = false;
       $("#pedale-test").onclick = photo;
     }

@@ -74,7 +74,12 @@ def open_window(url: str) -> None:
                       # a cold start of this profile was the slow part of opening a window
                       # (2026-09-24: the station hands over in 0.4 s): skip Chrome's own extras
                       "--no-first-run", "--no-default-browser-check", "--disable-sync",
-                      "--disable-component-update", "--disable-extensions"])
+                      "--disable-component-update", "--disable-extensions",
+                      # the bench window behind another one, or minimised, keeps full speed: its
+                      # cameras, the pedal and the QR loop work while someone uses the laptop (Lukas,
+                      # 2026-10-13). Chrome otherwise slows a covered window's timers to 1 s, then 1 min
+                      "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+                      "--disable-background-timer-throttling"])
 
 
 def when_up(port: int, url: str) -> bool:

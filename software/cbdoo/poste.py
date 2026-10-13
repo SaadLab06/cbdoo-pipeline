@@ -111,7 +111,10 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      # (NULL = never), the ticks of the bags he added, the note the parcel was validated with
                      ("note_site", "TEXT"), ("sav_coches", "TEXT"), ("note_emballe", "TEXT"),
                      # JSON: the names (_nom_ligne) of the lines she picked at her last « Erreur »
-                     ("e9_sel", "TEXT")]
+                     ("e9_sel", "TEXT"),
+                     # JSON [[place, bags], ...]: a box's own label in `lignes` and how many of its bags follow
+                     # it (Lukas, 2026-10-13): their heading on the tablet, nothing to tick, never counted
+                     ("titres", "TEXT")]
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -285,11 +288,26 @@ def _sav_de(avant, maintenant, lignes) -> dict:
     return s
 
 
+def _titres(row) -> dict[int, int]:
+    """{place of a box's own label in `lignes`: how many of its bags follow it} (Lukas, 2026-10-13).
+    None for a row read before; Setup 2026.10.13.1108 kept the places alone (its bags: 0)."""
+    brut = json.loads(row["titres"] or "[]") if "titres" in row.keys() else []
+    return dict(e if isinstance(e, list) else (e, 0) for e in brut)
+
+
 def _vue(row, note) -> tuple[list, dict]:
     """(the parcel's lines [name, weight, gift, sav], sav_de) with the shop's note `note`: the export's
     lines, one Jay removed marked "retrait", then the bags he added, "ajout"."""
     lignes = json.loads(row["lignes"])
     s = sav_de(row["note_export"] or "", note, lignes)
+    # Jay removing a box (« Retirer BOX WENEED »): its label and every bag under it come out. The label is
+    # never counted, its bags are: the count loses its bags, not one (review 2026-10-13)
+    for t, k in _titres(row).items():
+        if t in s["retraits"]:
+            sacs = [i for i in range(t + 1, t + 1 + k) if i not in s["retraits"]]
+            for i in sacs:
+                s["retraits"][i] = s["retraits"][t]
+            s["delta"] += 1 - len(sacs)
     return ([[n, v, g, "retrait" if i in s["retraits"] else None] for i, (n, v, g) in enumerate(lignes)]
             + [[a["nom"], a["var"], a["cadeau"], "ajout"] for a in s["ajouts"]]), s
 
@@ -336,9 +354,12 @@ def _etapes(row) -> list[dict]:
     # the customer's name too (Michal, 2026-10-08): on a far or blurred label photo the order
     # number cannot be read, and Catherine checked the name instead
     client = (row["client"] or "") if "client" in row.keys() else ""
+    # the bags on the photo, the bench's count: a box's own label is no product (Lukas, 2026-10-13)
+    titres = _titres(row)
+    sachets = sum(1 for i, l in enumerate(_emballe(row)) if l[3] != "retrait" and i not in titres)
     out = [{"q": f"Commande {row['e1']}{' ' + client if client else ''} ?", "n": ""},
            {"q": f"Transporteur {row['e2']} ?", "n": ""},
-           {"q": f"{len(lignes)} produit(s) sur la photo ?", "n": ""}]
+           {"q": f"{sachets} produit(s) sur la photo ?", "n": ""}]
     for ii in groupes.values():
         out.append({"q": _fois(len(ii), _nom_ligne(lignes[ii[0]])), "n": "", "i": ii})
     return out
@@ -430,6 +451,7 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     labels, _ = button.apply_sav(labels, notes, bins, lambda: button.read_products(sheet),
                                  button.gift_lines(export))
     par_bac, attendu = defaultdict(list), Counter()
+    boites, avec_sachets = {}, set()   # (bin, box code) -> its labels; the boxes that have bags
     for lab in labels:
         bac, _, code = lab[0].replace(button.GIFT, "").partition(".")   # A12🎁, A13.BSD, A14.nt
         if button.cell_text(bac) in button.MISSING:
@@ -443,11 +465,20 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         # name, then its bags, one code A13.BSD) after the bags; what has no weight (a grinder) last
         g = re.fullmatch(r"(\d+(?:[.,]\d+)?) g", var)
         rang = (1, code) if code and code != "nt" else (0, float(g[1].replace(",", "."))) if g else (2, "")
-        par_bac[bac] += [(rang, [nom, var, button.GIFT in lab[0]]) for _ in range(n)]
-        # what the packer counts in the bin: a box is one thing (its own label, never its bags, even
-        # a bag with no batch now that a missing batch no longer stops the labels), a gift note is
-        # one more bag (Lukas, 2026-09-24)
-        if not code or code == "nt" or isinstance(lab, button.BoxTitle):
+        titre = isinstance(lab, button.BoxTitle)
+        cle = (bac, code) if code and code != "nt" else None   # the box a label belongs to
+        par_bac[bac] += [(rang, [nom, var, button.GIFT in lab[0]], cle, titre) for _ in range(n)]
+        # what the packer counts in the bin: every bag, a gift note one more (Lukas, 2026-09-24), and a
+        # box's bags one by one, never the box's own label (Lukas, 2026-10-13: « Compté 9, attendu 4 »
+        # on A28, a WeNeed box is 5 loose bags). A box the catalogue gives no bags is its label alone: one
+        if titre:
+            boites[(bac, code)] = boites.get((bac, code), 0) + n
+        else:
+            attendu[bac] += n
+            if code and code != "nt":
+                avec_sachets.add((bac, code))
+    for (bac, code), n in boites.items():
+        if (bac, code) not in avec_sachets:
             attendu[bac] += n
 
     head = export[0] if export else []
@@ -470,8 +501,19 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
     out = []
     for o, b in bins.items():
         e1, e4 = button.cell_text(o), b.replace(button.GIFT, "")
+        # a box with bags: its label ONCE, as their heading (ordered twice: one heading, its bags twice); a
+        # box the catalogue gives no bags stays a line to tick and count, done by hand (review 2026-10-13)
+        lignes, tete = [], {}   # box -> [its heading's place, its bags]
+        for _, l, cle, titre in sorted(par_bac.get(e4, []), key=lambda x: x[0]):   # stable: the label first
+            if titre and cle in avec_sachets:
+                if cle in tete:
+                    continue
+                tete[cle] = [len(lignes), 0]
+            elif cle in tete:
+                tete[cle][1] += 1
+            lignes.append(l)
         out.append({"e1": e1, "e2": transporteur(titres.get(e1, "")), "e4": e4,
-                    "lignes": [l for _, l in sorted(par_bac.get(e4, []), key=lambda x: x[0])],
+                    "lignes": lignes, "titres": sorted(tete.values()),
                     "attendu": attendu.get(e4, 0),
                     "note": notes.get(e1, "") if e1 in dans_export else None,
                     "client": clients.get(e1, "")})
@@ -568,13 +610,14 @@ class Poste:
                     for c in commandes:
                         lignes = json.dumps(c["lignes"], ensure_ascii=False)
                         vide = json.dumps([False] * len(c["lignes"]))
+                        titres = json.dumps(c.get("titres") or [])
                         row = self._row(c["e1"])
                         if row is None:
                             self.conn.execute(
                                 "INSERT INTO poste_commandes (e1, e2, e4, lignes, coches, lot, lu, attendu,"
-                                " note_export, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                " note_export, client, titres) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 (c["e1"], c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"),
-                                 c.get("note", ""), c.get("client", "")))
+                                 c.get("note", ""), c.get("client", ""), titres))
                         elif row["e7"] and row["e7"][:10] < jour and row["e8"] == OK:
                             # packed on an earlier day, cleared by Catherine and listed again (the sheet still
                             # holding that paste at the morning's first reading, a restore, a hand paste): it
@@ -603,16 +646,18 @@ class Poste:
                             # lines kept (packed, or open on the bench): the note they were built from too,
                             # or sav_de would read Jay's lines against another note
                             note = c.get("note", "") if row["lignes"] == lignes else row["note_export"]
+                            # the same lines, the same headings (a parcel read before 13 Oct gets them)
                             self.conn.execute("UPDATE poste_commandes SET e2=?, e4=?, lot=?, lu=?, attendu=?,"
-                                              " note_export=?, client=? WHERE e1=?",
+                                              " note_export=?, client=?, titres=? WHERE e1=?",
                                               (c["e2"], c["e4"], lot, n, c.get("attendu"), note,
-                                               c.get("client", ""), c["e1"]))
+                                               c.get("client", ""),
+                                               titres if row["lignes"] == lignes else row["titres"], c["e1"]))
                         else:   # new lines for this order (a new export): old ticks no longer apply
                             self.conn.execute(
                                 "UPDATE poste_commandes SET e2=?, e4=?, lignes=?, coches=?, sav_coches=NULL,"
-                                " lot=?, lu=?, attendu=?, note_export=?, client=? WHERE e1=?",
+                                " lot=?, lu=?, attendu=?, note_export=?, client=?, titres=? WHERE e1=?",
                                 (c["e2"], c["e4"], lignes, vide, lot, n, c.get("attendu"), c.get("note", ""),
-                                 c.get("client", ""), c["e1"]))
+                                 c.get("client", ""), titres, c["e1"]))
                     self._remplacer({c["e1"]: c["e4"] for c in commandes}, lot)
                 self.chargement = {"commandes": len(commandes), "erreur": None,
                                    "a": datetime.fromtimestamp(self.now()).strftime("%H:%M")}
@@ -813,6 +858,13 @@ class Poste:
             row = self._row(e1)
         return (row["client"] or "") if row is not None else ""
 
+    def dire(self, texte: str) -> dict:
+        """A word on both screens from outside the bench window: the pedal pressed with no bench window
+        to take the photo (api._appui_pedale, 2026-10-13)."""
+        with self.lock:
+            self._flasher(texte)
+            return self._change()
+
     def quel_bac(self, e1: str) -> dict:
         """« Commande 458298 → bac B23 », 8 s on the tablet and the laptop, the open parcel untouched.
         A parcel its bin may no longer open opens by its number instead, with no parcel open (nothing
@@ -934,8 +986,10 @@ class Poste:
         if self.mode == "correction" and row["e1"] == self.cur and row["e7"] is not None:
             return self._liste_correction(row, faits, s), s
         coches, n = json.loads(row["coches"]), len(vue) - len(s["ajouts"])
+        titres = _titres(row)   # a box's own label: its bags' heading
         out = [{"nom": l[0], "var": l[1], "cadeau": l[2], "sav": l[3], "texte": s["retraits"].get(i), "g": None,
-                "cle": None, "i": i, "coche": l[3] == "retrait" or bool(coches[i])} for i, l in enumerate(vue[:n])]
+                "cle": None, "i": i, "titre": i in titres,
+                "coche": l[3] == "retrait" or i in titres or bool(coches[i])} for i, l in enumerate(vue[:n])]
         out += [{"nom": a["nom"], "var": a["var"], "cadeau": a["cadeau"], "sav": "ajout", "texte": a["texte"],
                  "g": a["g"], "cle": a["id"], "i": None, "coche": a["id"] in faits} for a in s["ajouts"]]
         ids = {a["id"] for a in s["ajouts"]}
@@ -1196,6 +1250,17 @@ class Poste:
                 self._flasher(f"{n} ne correspond pas : recomptez les produits du bac")
             return self._change()
 
+    def recompter(self) -> dict:
+        """A touch on the red « Compté 9, attendu 4 » (Lukas, 2026-10-13): the count asked again, two tries
+        again. Only before the photo, as the red band itself: after it, the photo shows what is in."""
+        with self.lock:
+            row = self._ouverte()
+            if (row is None or self.mode != "ouverte" or not self.compte or not self.compte.get("ecart")
+                    or self._photo_vue(row) is not None):
+                return self.etat()
+            self.compte = {"essais": 0, "fait": False, "ecart": None}
+            return self._change()
+
     def _compte_fait(self, row) -> bool:
         # an order read before this version has no count: it goes straight to the list
         return row["attendu"] is None or not self.compte or self.compte["fait"]
@@ -1212,7 +1277,7 @@ class Poste:
             l = liste[i]
             # in correction the list is read-only, as in the mockup, but for what Jay changed after the
             # packing; a line he removed has nothing to tick
-            if l["cle"] is None and (l["sav"] == "retrait" or self.mode == "correction"):
+            if l["cle"] is None and (l["sav"] == "retrait" or l.get("titre") or self.mode == "correction"):
                 return self.etat()
             # every write commits or rolls back on its own (2026-10-07): a write that failed left the
             # connection inside its transaction, and every later one failed until a restart
@@ -1804,7 +1869,8 @@ class Poste:
                     # the bags he added after it (sav "ajout", to tick; imprimable: a sticker can print),
                     # then one of his to take out ("sortir"); in correction see _liste_correction
                     "lignes": [{"nom": l["nom"], "var": l["var"], "cadeau": l["cadeau"], "sav": l["sav"],
-                                "texte": l["texte"], "imprimable": l["sav"] == "ajout" and l["g"] is not None}
+                                "texte": l["texte"], "imprimable": l["sav"] == "ajout" and l["g"] is not None,
+                                "titre": bool(l.get("titre"))}
                                for l in liste],
                     "coches": [l["coche"] for l in liste],
                     **self._photos(photo),   # parcel and label: light copies, originals for the zoom

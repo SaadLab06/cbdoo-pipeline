@@ -12,7 +12,7 @@
  *   - the pause ends at once when something changes (a device plugged, the window shown again,
  *     a new parcel), and a camera only slow to start is kept, never next to the other one;
  *   - a second bench window runs nothing and says so; the one bench window keeps reading QRs
- *     while hidden (the laptop's screen asleep), at 1 frame/s instead of 4.
+ *     while hidden (the laptop's screen asleep, or the window behind someone's work), at full pace.
  * And Jay's changes after the export (2026-10-08): his added bags to tick and print, his removed ones
  * not to tick, his bands short over an open parcel.
  *
@@ -520,7 +520,7 @@ test('a QR frame the station never takes is dropped after 5 s and the loop goes 
   sain(nav);
 });
 
-test('the QR loop keeps reading while the window is hidden (screen asleep mid-parcel), at 1 frame/s', async () => {
+test('the QR loop keeps reading at full pace while the window is hidden (behind other work, 2026-10-13)', async () => {
   const nav = navigateur();
   const f = nav.ouvrir({appareils: true, etat: etat(colis())});
   await nav.avancer(2000);
@@ -531,7 +531,7 @@ test('the QR loop keeps reading while the window is hidden (screen asleep mid-pa
   const n = f.appelsVers('/poste/qr').length;
   await nav.avancer(4000);
   const caches = f.appelsVers('/poste/qr').length - n;
-  assert.ok(caches >= 3 && caches <= 5, 'about 1 frame/s while hidden, got ' + caches + ' in 4 s');
+  assert.ok(caches >= 14 && caches <= 17, 'about 4 frames/s while hidden, got ' + caches + ' in 4 s');
   f.document.hidden = false;
   f.emettre('visibilitychange', {});
   await nav.avancer(1000);   // the frame planned while hidden, 1 s away at most
@@ -1676,6 +1676,64 @@ test('« PAS VALIDÉ » or « Passer au bac X ? » arriving: an open list closes
       sain(nav);
     }
   }
+});
+
+// -- 2026-10-13: the bench laptop free while packing, and Lukas's tablet layout ----------------
+test('the pedal from any window: the station\'s « pedale » message takes the photo on the bench window only, and the press sends its times', async () => {
+  const nav = navigateur();
+  const banc = nav.ouvrir({appareils: true, etat: etat(colis(PRET))});
+  const tab = nav.ouvrir({etat: etat(colis(PRET))});
+  await nav.avancer(500);
+  banc.sockets[0].ouvrir();
+  tab.sockets[0].ouvrir();
+  await nav.avancer(1000);
+  banc.sockets[0].message({topic: 'pedale'});
+  tab.sockets[0].message({topic: 'pedale'});
+  await nav.avancer(2000);
+  const envois = banc.appelsVers('/poste/pedale');
+  assert.strictEqual(envois.length, 1, 'the bench window took and sent the photo');
+  assert.ok(/[?&]ms=\d+-\d+(&|$)/.test(envois[0].url), 'with its times for station.log: ' + envois[0].url);
+  assert.strictEqual(tab.appelsVers('/poste/pedale').length, 0, 'the tablet takes nothing');
+  assert.ok(banc.sockets[0].envoyes.includes('banc'), 'the bench window names itself on its line: the pedal goes to it');
+  assert.ok(!tab.sockets[0].envoyes.includes('banc'), 'the tablet never does');
+  sain(nav);
+});
+
+test('the instruction sits under the products, right above a yellow « Valider la photo » (Lukas)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis(Object.assign({}, PRET, {photo: '/photos/453615_1.apercu.jpg',
+                                                                         photo_hd: '/photos/453615_1.jpg'}))));
+  const {les} = ecranDe(f);
+  const [gauche] = les('gauche');
+  const ordre = gauche.enfants.map((n) => n.className.split(/\s+/)[0]);
+  assert.deepStrictEqual(ordre, ['defile', 'bandeau', 'btn'], 'list, then the instruction, then the button');
+  assert.ok(gauche.enfants[1].textContent.includes('Vérifiez la photo, puis validez'));
+  assert.ok(gauche.enfants[2].className.split(/\s+/).includes('jaune'), 'the button is yellow');
+  assert.ok(les('defile')[0].enfants.some((n) => n.className === 'piste'), 'the list has its scroll bar');
+  assert.strictEqual(les('bandeau').length, 1, 'no instruction left on top');
+  sain(nav);
+});
+
+test('a box\'s own label is a heading with nothing to tick, and the red « Compté X, attendu Y » is a button that counts again (Lukas)', async () => {
+  const nav = navigateur();
+  const box = colis({lignes: [ligne('CALIFORNIA DREAM', '1 g'), Object.assign(ligne('BOX WENEED', '5 g'), {titre: true}),
+                              ligne('WENEED | TARMAC', '1 g')],
+                     coches: [true, true, true], compte: {fait: true, ecart: {compte: 9, attendu: 2}}});
+  const f = await ouvrirEnLigne(nav, etat(box));
+  const {les, clic} = ecranDe(f);
+  const [titre] = les('titre');
+  assert.ok(titre && titre.textContent.includes('BOX WENEED'), 'the box is shown');
+  assert.ok(!titre.tous((n) => n.tagName === 'BUTTON').length, 'with nothing to touch');
+  assert.strictEqual(les('case').length, 2, 'only its bags and the other bag have a box');
+  const [gap] = les('bandeau');
+  assert.ok(gap.tagName === 'BUTTON' && gap.id === 'b-recompter' && gap.textContent.includes('Compté 9, attendu 2'));
+  clic(gap);
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/recompter').length, 1, 'touched: the station asks the count again');
+  f.pousser(etat(Object.assign({}, box, {compte: {fait: true, ecart: null}})));
+  await nav.avancer(100);
+  assert.notStrictEqual(les('bandeau')[0].tagName, 'BUTTON', 'no gap: a plain instruction');
+  sain(nav);
 });
 
 (async () => {
