@@ -733,7 +733,7 @@ class Poste:
                 if avant is not None:   # packed on an earlier day, listed again: it left then (verdict #23)
                     h = avant["e7"]
                     self._flasher(f"Commande {avant['e1']} déjà emballée le {h[8:10]}/{h[5:7]} à {h[11:16]}"
-                                  " : partie ce jour-là, rien à refaire", 8.0, info=True)
+                                  " : rien à refaire", 8.0, info=True)
                     return self._change()
                 return self._deja_emballee(fini)
             self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", row["e1"], None, None, False

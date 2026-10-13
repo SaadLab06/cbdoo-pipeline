@@ -318,7 +318,7 @@ def test_an_order_set_aside_yesterday_whose_paste_left_the_day_reaches_catherine
 def test_a_parcel_packed_yesterday_and_listed_again_says_so_by_its_bin(tmp_path):
     """Day turn review: a « packed today » filter on _fini_par_bac made the scan of a bin whose parcel was
     packed yesterday, listed again by a later paste, do nothing and say nothing. Since verdict #23 a parcel
-    Catherine cleared keeps its day (charger): the scan says « déjà emballée le DD/MM : partie ce jour-là »
+    Catherine cleared keeps its day (charger): the scan says « déjà emballée le DD/MM : rien à refaire »
     and reopens nothing, it left that day (no retake of a shipped parcel, nothing counted today); nothing
     is answered or validated by the scan."""
     clock = Clock(datetime(2026, 10, 12, 9, 0))
@@ -330,7 +330,7 @@ def test_a_parcel_packed_yesterday_and_listed_again_says_so_by_its_bin(tmp_path)
     p = _redemarrer(p, sheet, clock)
     e = p.scan("B05")
     assert e["mode"] != "correction" and p.cur is None
-    assert e["flash"]["texte"] == "Commande 453614 déjà emballée le 12/10 à 09:00 : partie ce jour-là, rien à refaire"
+    assert e["flash"]["texte"] == "Commande 453614 déjà emballée le 12/10 à 09:00 : rien à refaire"
     clock.t += 11
     e = p.scan("B05")                                          # and again, after a reading
     assert e["mode"] != "correction" and e["flash"]["texte"].startswith("Commande 453614 déjà emballée le 12/10")
