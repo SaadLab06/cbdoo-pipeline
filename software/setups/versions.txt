@@ -29,3 +29,4 @@
 2026.10.12.2028  stabilite-12oct           9dc0679  Merge setup1/bench-first-note into the Setup 1 integration (version A, transporteur)
 2026.10.13.0016  corrections-13oct         7cc542c  Merge setup2/build into the Setup 2 integration (version A, transporteur)
 2026.10.13.0120  suivi-13oct               bfd0bdb  Bench: « déjà emballée le JJ/MM à HH:MM : rien à refaire » (a late par (version A, transporteur)
+2026.10.13.0748  parti-a-la-main           72d5216  Bench: « Parti à la main », a reason that records a parcel sent by han (version A, transporteur)
