@@ -34,3 +34,5 @@
 2026.10.13.1108  box-recompter             3d11b28  Setups: parti-a-la-main logged (version A, transporteur) + uncommitted changes + not in git: cbdoo/pedale_globale.py
 2026.10.13.1116  box-jay                   3d11b28  Setups: parti-a-la-main logged (version A, transporteur) + uncommitted changes + not in git: cbdoo/pedale_globale.py
 2026.10.13.1122  parti-main-bouton         2dd5e2c  Setups: pedale-fond, box-recompter, box-jay logged (version A, transporteur) + uncommitted changes
+2026.10.13.1132  13oct-complet             15ad03c  Setups: parti-main-bouton logged (version A, transporteur)
+!! 2026.10.13.1053 pedale-fond, 1108 box-recompter, 1116 box-jay, 1122 parti-main-bouton: EMPTY, they carry the 07:48 exe (parti-a-la-main), make_station_setup.py was run without the PyInstaller rebuild. Files deleted. 1132 13oct-complet is the real one.
