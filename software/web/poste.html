@@ -431,10 +431,12 @@
 
     // another bin scanned, or « Retour au scan », on a parcel photographed and not validated: never a
     // silent « Oui » (2026-10-12: 458910 and 458922 left that way, Catherine never got them). Three
-    // choices; « Valider » only when the station would take it; « Ne part pas » asks its reason here
+    // choices; « Valider » only when the station would take it; « Ne part pas » asks its reason here.
+    // A retake (validated once, c.termine): Catherine has its first photo, and the station ignores
+    // « Ne part pas » for a validated parcel, so it is not offered (T25)
     if (E.avertir && !c.correction) {
-      const a = E.avertir, choix = el("div", "bascule trois"), corpsA = el("div", "corps");
-      if (raisons) {
+      const a = E.avertir, choix = el("div", "bascule trois"), corpsA = el("div", "corps"), reprise = c.termine;
+      if (raisons && !reprise) {
         choix.append(...RAISONS.map(x => bouton("btn choix" + (raison === x ? " on" : ""), x, {raison: x})),
                      bouton("btn" + (raison ? "" : " pale"), "Confirmer", {id: "b-confirmer", disabled: !raison}),
                      bouton("btn choix", "Annuler", {id: "b-annuler"}));
@@ -442,12 +444,14 @@
         choix.append(bouton("btn choix", "Continuer ce colis", {id: "b-continuer"}));
         if (a.valider) choix.append(a.vers ? bouton("btn", "Valider puis passer au bac " + a.vers, {id: "b-valider-passer"})
                                            : bouton("btn", "Valider la photo", {id: "b-valider"}));
-        choix.append(bouton("btn choix", "Ne part pas aujourd'hui", {id: "b-nepart"}));
+        if (!reprise) choix.append(bouton("btn choix", "Ne part pas aujourd'hui", {id: "b-nepart"}));
       }
       corpsA.append(choix);
-      return [bandeau("rouge", "PAS VALIDÉ : Catherine ne le recevra pas",
-                      fl || (raisons ? "Ne part pas aujourd'hui : la raison, puis Confirmer"
-                                     : "Colis " + c.e1 + " (bac " + c.e4 + ") : photo prise, mais « Valider la photo » pas touché")),
+      return [bandeau("rouge", reprise ? "Nouvelle photo pas validée : Catherine garde la première"
+                                       : "PAS VALIDÉ : Catherine ne le recevra pas",
+                      fl || (raisons && !reprise ? "Ne part pas aujourd'hui : la raison, puis Confirmer"
+                             : "Colis " + c.e1 + " (bac " + c.e4 + ") : " + (reprise ? "nouvelle " : "")
+                               + "photo prise, mais « Valider la photo » pas touché")),
               corpsA, footer()];
     }
 
@@ -657,15 +661,21 @@
 
   // today's parcels photographed and never validated (2026-10-12, 458910 and 458922): Catherine never
   // gets them, nor Drive. Their bin opens them again, photo and count kept. `cls`: the footer's list over
-  // the screen (a touch beside it closes it), or the scan screen's own
+  // the screen (a touch beside it closes it), or the scan screen's own. A bin a later paste gave to
+  // another order (o.bac_pris) opens that one: such a line says to type the order number (T25), and the
+  // heading then leaves each line to say how
   function oublies(cls) {
-    const d = el("div", cls);
+    const d = el("div", cls), pris = E.oublies.some(o => o.bac_pris);
     if (cls === "liste-oublies") d.dataset.oublies = "1";
-    d.append(el("div", "q", "Pas validés : Catherine ne les recevra pas. Scannez le bac ou tapez le numéro sur le portable,"
+    d.append(el("div", "q", "Pas validés : Catherine ne les recevra pas. "
+                            + (pris ? "Ouvrez chacun comme dit sur sa ligne," : "Scannez le bac ou tapez le numéro sur le portable,")
                             + " puis « Valider la photo » ou « Ne part pas aujourd'hui »"));
     E.oublies.forEach(o => {
       const l = el("div", "a-corriger", [o.e4, o.client, o.e1, o.e2].filter(Boolean).join(" · "));
-      l.append(el("div", "pb", "Photo prise à " + o.prise + ", jamais validée"));
+      l.append(el("div", "pb", "Photo prise à " + o.prise + ", jamais validée"
+                               + (o.bac_pris ? " : le bac " + o.e4 + " est à une autre commande, tapez le numéro de commande "
+                                               + o.e1 + " sur le portable"
+                                  : pris ? " : scannez le bac " + o.e4 : "")));
       d.append(l);
     });
     return d;

@@ -1234,6 +1234,31 @@ test('« Retour au scan » on it asks the same; « Valider » only when the stat
   sain(nav);
 });
 
+// T25 polish: a retake (validated once, its new photo not validated) asked with « Ne part pas aujourd'hui »,
+// which the station ignores for a validated parcel, and « Catherine ne le recevra pas », when she has its
+// first photo already
+test('« PAS VALIDÉ » on a retake: no « Ne part pas », and Catherine keeps the first photo', async () => {
+  const nav = navigateur();
+  const REPRISE = colis(Object.assign({}, PRET, {e1: '458910', e4: 'C13', e2: 'GLS', termine: true,
+    photo: '/photos/458910_2.apercu.jpg'}));
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(REPRISE), {bascule: 'A22', avertir: {vers: 'A22', valider: true}}));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  const tete = les('bandeau')[0];
+  assert.ok(tete.className.includes('rouge'), 'still the red question');
+  assert.ok(tete.textContent.includes('Nouvelle photo pas validée : Catherine garde la première'), tete.textContent);
+  assert.ok(!tete.textContent.includes('ne le recevra pas'), 'she has its first photo');
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Continuer ce colis', 'Valider puis passer au bac A22']);
+  assert.ok(!id('b-nepart'), 'no button that does nothing');
+  f.pousser(Object.assign(etat(REPRISE), {avertir: {vers: null, valider: true}}));   // « Retour au scan »
+  await nav.avancer(100);
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Continuer ce colis', 'Valider la photo']);
+  clic(id('b-valider'));
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/valider').length, 1);
+  sain(nav);
+});
+
 test('the parcels not validated: « ⚠ 2 pas validés » by the counter, the list on a touch, and on the scan screen', async () => {
   const nav = navigateur();
   const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: 'Marie Curie', prise: '14:12'},
@@ -1268,6 +1293,27 @@ test('the parcels not validated: « ⚠ 2 pas validés » by the counter, the li
   f.pousser(etat(null));
   await nav.avancer(100);
   assert.ok(!puce() && les('oublies-scan').length === 0, 'none left: nothing said');
+  sain(nav);
+});
+
+// T25 polish: a later paste gave the bin to another order, and its scan opens that one: « Scannez le bac »
+// sent the packer to the wrong parcel. That line says to type the order number instead
+test('a bin taken by a later paste: its line says « tapez le numéro de commande », never « Scannez le bac »', async () => {
+  const nav = navigateur();
+  const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: 'Marie Curie', prise: '14:12', bac_pris: true},
+                   {e1: '458922', e4: 'C25', e2: 'GLS', client: '', prise: '14:29', bac_pris: false}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {oublies}));
+  const {les} = ecranDe(f);
+  const liste = les('oublies-scan')[0];
+  const lignes = liste.tous((n) => n.className === 'a-corriger');
+  assert.ok(!liste.textContent.includes('Scannez le bac'), 'no blanket « Scannez le bac »: ' + liste.textContent);
+  assert.ok(lignes[0].textContent.includes('tapez le numéro de commande 458910'), lignes[0].textContent);
+  assert.ok(!lignes[0].textContent.includes('scannez le bac'), 'its bin opens another order');
+  assert.ok(lignes[1].textContent.includes('scannez le bac C25'), lignes[1].textContent);
+  f.pousser(Object.assign(etat(null), {oublies: oublies.slice(0, 1)}));
+  await nav.avancer(100);
+  assert.ok(les('oublies-scan')[0].textContent.includes('tapez le numéro de commande 458910'));
+  assert.ok(!les('oublies-scan')[0].textContent.includes('Scannez le bac'));
   sain(nav);
 });
 
