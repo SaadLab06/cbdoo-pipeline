@@ -28,3 +28,4 @@
 2026.10.08.1723  notes-jay-icone           93c65ba  Jay's notes count even after the export; Catherine's red bands become  (version A, transporteur)
 2026.10.12.2028  stabilite-12oct           9dc0679  Merge setup1/bench-first-note into the Setup 1 integration (version A, transporteur)
 2026.10.13.0016  corrections-13oct         7cc542c  Merge setup2/build into the Setup 2 integration (version A, transporteur)
+2026.10.13.0120  suivi-13oct               bfd0bdb  Bench: « déjà emballée le JJ/MM à HH:MM : rien à refaire » (a late par (version A, transporteur)
