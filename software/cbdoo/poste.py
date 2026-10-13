@@ -1552,6 +1552,24 @@ class Poste:
                 return self._change()
         return self.scan(code)          # outside the lock, as basculer
 
+    def parti_a_la_main(self, e1: str) -> dict:
+        """« Parti à la main » straight from the « Pas validés » list (Saad, 2026-10-13: the reason inside
+        « Ne part pas aujourd'hui » was not found). The same record as that reason: the journal says sent by
+        hand with its photo, the parcel leaves the list. Only a parcel that list shows; the one open on the
+        bench goes through its own screen."""
+        with self.lock:
+            if e1 not in {o["e1"] for o in self._oublies()}:
+                self._flasher(f"Commande {e1} : plus dans les pas validés")
+                return self._change()
+            row = self._row(e1)
+            with self.conn:
+                self.conn.execute("UPDATE poste_commandes SET e10=?, e10_jour=? WHERE e1=?",
+                                  (A_LA_MAIN, self._jour(), e1))
+            photo = self._photo(e1)
+            self._journal(row, A_LA_MAIN, photo["fichier"] if photo else None)
+            self._flasher(f"Commande {e1} : notée partie à la main", info=True)
+            return self._change()
+
     def termines(self) -> list[dict]:
         """Today's finished parcels, newest first: what « Test du poste » offers to delete."""
         with self.lock:

@@ -357,3 +357,21 @@ def test_a_parcel_sent_by_hand_leaves_the_list_and_is_journaled_as_sent_by_hand(
     assert j["statut"] == "Parti à la main" and j["raison"] == "" and j["photo"] == p._photo("458922")["fichier"]
     assert _journal(p, "458922-nepart") is None
     assert p._row("458922")["e7"] is None and p.controle_etat()["attente"] == 0
+
+
+def test_parti_a_la_main_straight_from_the_pas_valides_list(tmp_path):
+    """Saad, 2026-10-13: the reason inside « Ne part pas aujourd'hui » was not found. The list's own button
+    records the same thing without opening the parcel; never one the list does not show."""
+    clock = Clock(datetime(2026, 10, 12, 14, 29))
+    p, sheet = _poste(tmp_path, [order("458922", "C25")], clock)
+    _photographier(p, "C25")
+    p.quitter()
+    clock.a(datetime(2026, 10, 13, 8, 0))
+    p = _redemarrer(p, sheet, clock)
+    assert p.parti_a_la_main("999999")["flash"]["texte"] == "Commande 999999 : plus dans les pas validés"
+    e = p.parti_a_la_main("458922")
+    assert e["mode"] == "scan" and e["oublies"] == [] and _pas_valides(p) == {}
+    j = _journal(p, "458922-main")
+    assert j["statut"] == "Parti à la main" and j["photo"] == p._photo("458922")["fichier"]
+    assert _journal(p, "458922-nepart") is None and p.controle_etat()["attente"] == 0
+    assert p.parti_a_la_main("458922")["flash"]["texte"] == "Commande 458922 : plus dans les pas validés"

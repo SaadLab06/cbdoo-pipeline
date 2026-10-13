@@ -1736,6 +1736,28 @@ test('a box\'s own label is a heading with nothing to tick, and the red « Compt
   sain(nav);
 });
 
+test('« Parti à la main » on a « pas validés » line: a first touch asks, the second records it (Saad, 2026-10-13)', async () => {
+  const nav = navigateur();
+  const oublies = [{e1: '458922', e4: 'C25', e2: 'GLS', client: 'Carmelo Di vincenzo', prise: '12/10 14:29', bac_pris: false}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {oublies}));
+  const {les, clic} = ecranDe(f);
+  const bouton = () => les('main')[0];
+  assert.ok(bouton() && bouton().tagName === 'BUTTON' && bouton().textContent.includes('Parti à la main'), 'on the line');
+  clic(bouton());
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/parti-a-la-main').length, 0, 'not on the first touch');
+  assert.ok(bouton().textContent.includes('Confirmer'), 'it asks');
+  await nav.avancer(5100);
+  assert.ok(!bouton().textContent.includes('Confirmer'), 'not confirmed within 5 s: back to the plain button');
+  clic(bouton());
+  await nav.avancer(100);
+  clic(bouton());
+  await nav.avancer(100);
+  const [a] = f.appelsVers('/poste/parti-a-la-main');
+  assert.ok(a && JSON.parse(a.opts.body).e1 === '458922', 'the second touch records it for that order');
+  sain(nav);
+});
+
 (async () => {
   let echecs = 0;
   for (const t of tests) {

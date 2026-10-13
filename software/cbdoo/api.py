@@ -684,6 +684,16 @@ def poste_compte(n: int, body: ColisIn = ColisIn()):
     return p.pour(body.e1, lambda: p.compter(n))
 
 
+class MainIn(BaseModel):
+    e1: str
+
+
+@app.post("/poste/parti-a-la-main")
+def poste_parti_a_la_main(body: MainIn):
+    """« Parti à la main » on a line of the « Pas validés » list (Saad, 2026-10-13)."""
+    return _poste().parti_a_la_main(body.e1.strip())
+
+
 @app.post("/poste/recompter")
 def poste_recompter(body: ColisIn = ColisIn()):
     """A touch on the red « Compté X, attendu Y »: the count asked again (Lukas, 2026-10-13)."""

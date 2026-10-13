@@ -177,6 +177,8 @@
   .oublies-scan { flex:1; align-self:flex-start; max-height:100%; overflow:auto; border:3px solid #dc2626; border-radius:12px; }
   .liste-oublies .q, .oublies-scan .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
   .btn.petit.retour { margin-left:0; }
+  .a-corriger .btn.main { width:auto; height:52px; font-size:22px; margin-top:8px; padding:0 20px; }
+  .a-corriger .btn.main.confirmer { background:#dc2626; border-color:#991b1b; color:#fff; }
   .pied-actions { flex:none; min-height:70px; padding:6px 32px 8px; display:flex; align-items:center; gap:16px; }
   .raisons { flex:1; display:flex; align-items:center; gap:10px; }
   .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
@@ -249,6 +251,7 @@
   const RAISONS = ["Produit manquant", "Autre", "Parti à la main"];   // the last: it left, outside the station
 
   let E = null;                        // the last state the server sent
+  let mainDe = null;                   // the « pas validés » line whose « Parti à la main » asks to confirm
   let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
   let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
   // « Nombre de produit ? » → back to the ticked list (Lukas, 2026-10-08): the order whose list is
@@ -726,6 +729,11 @@
                                + (o.bac_pris ? " : le bac " + o.e4 + " est à une autre commande, tapez le numéro de commande "
                                                + o.e1 + " sur le portable"
                                   : pris ? " : scannez le bac " + o.e4 : "")));
+      // sent by hand, said from here (Saad, 2026-10-13): a second touch confirms, it then leaves the list
+      const b = bouton("btn main" + (mainDe === o.e1 ? " confirmer" : " choix"),
+                       mainDe === o.e1 ? "Confirmer : parti à la main" : "Parti à la main", {});
+      b.dataset.main = o.e1;
+      l.append(b);
       d.append(l);
     });
     return d;
@@ -757,7 +765,7 @@
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
-                               panneau, panneau === "pas-valides" ? pasValides : null]);
+                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
@@ -852,6 +860,14 @@
     else if (b.id === "b-revoir") { revoir = E && E.commande ? E.commande.e1 : ""; render(); }
     else if (b.id === "b-nombre") { revoir = ""; render(); }
     else if (b.id === "b-recompter") { revoir = ""; envoyer("/poste/recompter", pour()); }
+    else if (b.dataset.main) {   // « Parti à la main » on the list: a first touch asks, the second records
+      if (mainDe === b.dataset.main) { mainDe = null; envoyer("/poste/parti-a-la-main", {e1: b.dataset.main}); }
+      else {   // asked for 5 s: a red « Confirmer » left there is never touched by mistake later
+        const e1 = mainDe = b.dataset.main;
+        render();
+        setTimeout(() => { if (mainDe === e1) { mainDe = null; render(); } }, 5000);
+      }
+    }
     else if (b.id === "b-plus") { depuis += 20; render(); }
     else if (b.id === "b-moins") { depuis = Math.max(0, depuis - 20); render(); }
     else if (b.id === "b-valider") envoyer("/poste/valider", pour());
