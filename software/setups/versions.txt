@@ -33,3 +33,4 @@
 2026.10.13.1053  pedale-fond               3d11b28  Setups: parti-a-la-main logged (version A, transporteur) + uncommitted changes + not in git: cbdoo/pedale_globale.py
 2026.10.13.1108  box-recompter             3d11b28  Setups: parti-a-la-main logged (version A, transporteur) + uncommitted changes + not in git: cbdoo/pedale_globale.py
 2026.10.13.1116  box-jay                   3d11b28  Setups: parti-a-la-main logged (version A, transporteur) + uncommitted changes + not in git: cbdoo/pedale_globale.py
+2026.10.13.1122  parti-main-bouton         2dd5e2c  Setups: pedale-fond, box-recompter, box-jay logged (version A, transporteur) + uncommitted changes
