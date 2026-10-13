@@ -336,3 +336,24 @@ def test_a_parcel_packed_yesterday_and_listed_again_says_so_by_its_bin(tmp_path)
     assert e["mode"] != "correction" and e["flash"]["texte"].startswith("Commande 453614 déjà emballée le 12/10")
     assert p._row("453614")["e8"] == OK and p._row("453614")["e7"].startswith("2026-10-12")
     assert p._row("453614")["lot"] < p._lot()                  # still yesterday's: not counted today
+
+
+def test_a_parcel_sent_by_hand_leaves_the_list_and_is_journaled_as_sent_by_hand(tmp_path):
+    """12-13 Oct (Saad): 458922 photographed and never validated, then packed and sent by hand on a manual
+    day. « Ne part pas aujourd'hui » › « Parti à la main » clears it from the « pas validés » list and the
+    red banner, writes « Parti à la main » to the parcel journal with its photo (never « Ne part pas »), and
+    keeps it out of Catherine's queue."""
+    clock = Clock(datetime(2026, 10, 12, 14, 29))
+    p, sheet = _poste(tmp_path, [order("458922", "C25")], clock)
+    _photographier(p, "C25")
+    p.quitter()
+    clock.a(datetime(2026, 10, 13, 8, 0))
+    p = _redemarrer(p, sheet, clock)
+    assert "458922" in _pas_valides(p) and [o["e1"] for o in p.etat()["oublies"]] == ["458922"]
+    assert p.quel_bac("458922")["commande"]["e1"] == "458922"     # typed on the laptop: it opens
+    e = p.ne_part_pas("Parti à la main")
+    assert e["mode"] == "scan" and p.etat()["oublies"] == [] and _pas_valides(p) == {}
+    j = _journal(p, "458922-main")
+    assert j["statut"] == "Parti à la main" and j["raison"] == "" and j["photo"] == p._photo("458922")["fichier"]
+    assert _journal(p, "458922-nepart") is None
+    assert p._row("458922")["e7"] is None and p.controle_etat()["attente"] == 0

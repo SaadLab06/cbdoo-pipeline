@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import zpl
-from .journal import EXPEDIE, NEPART, charge as ligne_journal
+from .journal import A_LA_MAIN, EXPEDIE, NEPART, charge as ligne_journal
 from .service import StationError
 
 try:                  # bundled into cbdoo-station.exe (cbdoo-station.spec)
@@ -37,7 +37,7 @@ except ImportError:   # a checkout: the label button sits next to software/
     import button
 
 TRANSPORTEURS = ["Colissimo", "Chronopost", "GLS"]
-RAISONS = ["Produit manquant", "Autre"]
+RAISONS = ["Produit manquant", "Autre", A_LA_MAIN]   # A_LA_MAIN: it left, outside the station
 OK, ERREUR = "OK", "Erreur"
 CTRL_VIDE = {"e1": None, "photo": None, "etape": 0, "erreur": False, "sel": [], "note": ""}
 FLASH_S = 3.0
@@ -1475,7 +1475,11 @@ class Poste:
             with self.conn:
                 self.conn.execute("UPDATE poste_commandes SET e10=?, e10_jour=? WHERE e1=?",
                                   (raison, self._jour(), row["e1"]))
-            self._journal(row, NEPART, raison=raison)
+            if raison == A_LA_MAIN:     # sent by hand: the journal says so, with its photo if one was taken
+                photo = self._photo(row["e1"])
+                self._journal(row, A_LA_MAIN, photo["fichier"] if photo else None)
+            else:
+                self._journal(row, NEPART, raison=raison)
             # chosen on « Passer au bac X ? » for a parcel photographed and not validated: X opens next
             code = self.bascule
             self.mode, self.cur, self.bascule, self.retour = "scan", None, None, False

@@ -1195,7 +1195,7 @@ test('photographed, not validated, another bin scanned: « PAS VALIDÉ » with t
   clic(id('b-nepart'));
   await nav.avancer(100);
   assert.ok(les('bandeau')[0].textContent.includes('PAS VALIDÉ'), 'still the question');
-  assert.deepStrictEqual(textes(les('trois')[0]), ['Produit manquant', 'Autre', 'Confirmer', 'Annuler']);
+  assert.deepStrictEqual(textes(les('trois')[0]), ['Produit manquant', 'Autre', 'Parti à la main', 'Confirmer', 'Annuler']);
   assert.ok(id('b-confirmer').disabled, 'a reason first');
   clic(les('trois')[0].enfants[1]);
   await nav.avancer(100);

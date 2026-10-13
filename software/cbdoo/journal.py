@@ -28,6 +28,8 @@ from typing import Callable
 from . import db
 
 EXPEDIE, NEPART = "Expédié", "Ne part pas"
+# a parcel packed and sent outside the station (a manual day), recorded as sent, never as « Ne part pas »
+A_LA_MAIN = "Parti à la main"
 PAUSE_S = 30.0
 PAUSE_MAX_S = 300.0   # the longest wait between two tries while Google keeps refusing
 
@@ -55,7 +57,8 @@ def charge(row, statut: str, quand: datetime, photos_prises: int = 0,
     lignes = [l for l in lignes if l[3:4] != ["retrait"]]
     n = Counter(nom(l) for l in lignes)
     champs = set(row.keys())   # a bench database from before the control station has neither
-    return {"ref": f"{row['e1']}-{'expedie' if statut == EXPEDIE else 'nepart'}", "statut": statut,
+    suffixe = {EXPEDIE: "expedie", A_LA_MAIN: "main"}.get(statut, "nepart")
+    return {"ref": f"{row['e1']}-{suffixe}", "statut": statut,
             "controle": row["e8"] if "e8" in champs else None,
             "note_erreur": (row["e9"] or "") if "e9" in champs else "",
             "date": quand.strftime("%Y-%m-%d"), "heure": quand.strftime("%H:%M:%S"),

@@ -224,7 +224,7 @@
   const $ = s => document.querySelector(s);
   const APPAREILS = new URLSearchParams(location.search).has("appareils");
   const TRANSPORTEURS = ["Colissimo", "Chronopost", "GLS"];
-  const RAISONS = ["Produit manquant", "Autre"];
+  const RAISONS = ["Produit manquant", "Autre", "Parti à la main"];   // the last: it left, outside the station
 
   let E = null;                        // the last state the server sent
   let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
