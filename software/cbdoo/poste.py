@@ -562,7 +562,9 @@ class Poste:
         # reads the shop's customer note of one order at its scan, notes_site those of the day's lot
         # every minute (suivre_notes); what they say is kept per order (note_site column), never in memory
         self.note_site, self.notes_site = note_site, notes_site
-        self._imprimes: dict[tuple, float] = {}   # (order, line key): when its sticker was sent (imprimer_sav)
+        # (order, line key): when its sticker was sent (imprimer_sav); (order, "transporteur"): its carrier
+        # label reprinted from the tablet (reimprimer_transporteur)
+        self._imprimes: dict[tuple, float] = {}
         conn.executescript(SCHEMA)
         _ajouter_colonnes(conn)   # a bench installed before the control station
         # ponytail: the open parcel is kept in memory; after a restart the packer scans the
@@ -1352,7 +1354,10 @@ class Poste:
         so we can print it from tablette"): the open parcel's carrier label, ALREADY MADE, out again on the
         EXPÉDITION printer. imprimer(order) is « Étiquettes du jour »'s own reprint (api._reimprimer_transporteur),
         never a booking: {"pas_faite": True} = none made yet, said, and made there. Outside the lock: the shop
-        and the sheet take seconds. `pour`: the parcel on the tablet's screen (_plus_ouvert)."""
+        and the sheet take seconds. `pour`: the parcel on the tablet's screen (_plus_ouvert). As imprimer_sav
+        (two stickers, 2026-10-08): a second tap, from any screen, prints nothing while the first is on its
+        way, however long the shop takes (the tablet gives up at 60 s), nor within IMPRIME_S of it coming
+        out (review 2026-10-14); a failed one can be tried again at once."""
         with self.lock:
             refus = self._plus_ouvert(pour)
             if refus is not None:
@@ -1361,14 +1366,26 @@ class Poste:
             if row is None or self.mode not in ("ouverte", "correction"):
                 return self.etat()
             e1 = row["e1"]
+            cle = (e1, "transporteur")   # never a line's key: those are "i|n" (imprimer_sav)
+            t = self._imprimes.get(cle, float("-inf"))
+            if t == EN_ROUTE:
+                self._flasher("Étiquette transporteur encore en route : attendez qu'elle sorte de l'imprimante", 8.0)
+                return self._change()
+            if self.now() - t < IMPRIME_S:
+                self._flasher("Étiquette transporteur déjà réimprimée : regardez l'imprimante avant de réimprimer", 8.0)
+                return self._change()
+            self._imprimes[cle] = EN_ROUTE
         try:
             r = imprimer(e1)
         except Exception as e:                          # noqa: BLE001  said on the tablet, never a 500
             r = {"ok": False, "problems": [f"{type(e).__name__}: {e}"]}
         with self.lock:
             if r.get("ok"):
+                self._imprimes[cle] = self.now()        # the minute counts from the label out, not the tap
                 self._flasher(f"Étiquette transporteur de la commande {e1} réimprimée", 8.0, info=True)
-            elif r.get("pas_faite"):
+                return self._change()
+            self._imprimes.pop(cle, None)
+            if r.get("pas_faite"):
                 self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
                               " « Étiquettes du jour »", 8.0)
             else:

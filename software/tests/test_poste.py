@@ -1364,8 +1364,11 @@ def test_a_packed_parcel_reopened_shows_its_validated_photos_to_look_at_only(set
 def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(setup):
     """Lukas, 2026-10-14: « Réimprimer l'étiquette transporteur » on the tablet, a parcel open or in correction.
     The reprint itself is api._reimprimer_transporteur (« Étiquettes du jour »'s, creer False); here what the
-    bench says of each answer, and that a tablet still showing another parcel prints nothing (bench-states#6)."""
-    p, *_ = setup
+    bench says of each answer, that a tablet still showing another parcel prints nothing (bench-states#6), and
+    that a second tap prints nothing while the first is on its way nor for IMPRIME_S after it came out, as
+    Jay's stickers (review 2026-10-14: a slow shop let the tablet give up and a second confirm print twice)."""
+    from cbdoo.poste import IMPRIME_S
+    p, clock, *_ = setup
     appels = []
 
     def imprimer(r):
@@ -1376,10 +1379,8 @@ def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(
 
     p.scan("A11")
     assert p.etat()["commande"]["transporteur_actif"] is False         # carrier labels off here: no button
-    e = p.reimprimer_transporteur(imprimer({"ok": True}), "453615")
+    e = p.reimprimer_transporteur(imprimer({"ok": False, "pas_faite": True}), "453615")
     assert appels == ["453615"] and e["mode"] == "ouverte"
-    assert e["flash"] == {"texte": "Étiquette transporteur de la commande 453615 réimprimée", "ms": 8000, "info": True}
-    e = p.reimprimer_transporteur(imprimer({"ok": False, "pas_faite": True}))
     assert e["flash"]["texte"] == ("Pas encore d'étiquette transporteur pour la commande 453615 : faites-la depuis"
                                    " « Étiquettes du jour »") and not e["flash"]["info"]
     e = p.reimprimer_transporteur(imprimer({"ok": False, "problems": ["Déjà en cours, patientez."]}))
@@ -1390,6 +1391,26 @@ def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(
 
     assert p.reimprimer_transporteur(panne)["flash"]["texte"] == ("Étiquette transporteur non réimprimée :"
                                                                   " TimeoutError: timed out")
+    pendant = []
+
+    def lente(e1):   # a second tap (the other tablet, the laptop) while the shop still answers the first
+        appels.append(e1)
+        pendant.append(p.reimprimer_transporteur(imprimer({"ok": True}), "453615")["flash"]["texte"])
+        return {"ok": True}
+
+    n = len(appels)                                                    # a failed one is tried again at once
+    e = p.reimprimer_transporteur(lente, "453615")
+    assert e["flash"] == {"texte": "Étiquette transporteur de la commande 453615 réimprimée", "ms": 8000, "info": True}
+    assert appels[n:] == ["453615"]
+    assert pendant == ["Étiquette transporteur encore en route : attendez qu'elle sorte de l'imprimante"]
+    clock.t += IMPRIME_S - 1
+    e = p.reimprimer_transporteur(imprimer({"ok": True}), "453615")    # out a moment ago: look first
+    assert e["flash"]["texte"] == "Étiquette transporteur déjà réimprimée : regardez l'imprimante avant de réimprimer"
+    assert len(appels) == n + 1
+    clock.t += 1
+    p.reimprimer_transporteur(imprimer({"ok": True}), "453615")        # its minute is over
+    assert len(appels) == n + 2
+
     n = len(appels)
     e = p.reimprimer_transporteur(imprimer({"ok": True}), "453614")    # another parcel on that screen
     assert e["flash"]["texte"].startswith("Le colis 453614 n'est plus ouvert") and len(appels) == n
@@ -1397,6 +1418,7 @@ def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(
     assert p.valider()["mode"] == "vert"
     p.reimprimer_transporteur(imprimer({"ok": True}))                  # its green screen: no parcel open, nothing printed
     assert len(appels) == n
+    clock.t += IMPRIME_S
     assert p.scan("A11")["mode"] == "correction"                       # packed, reopened: it reprints too
     p.reimprimer_transporteur(imprimer({"ok": True}), "453615")
     assert appels[n:] == ["453615"]
@@ -1405,19 +1427,24 @@ def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(
 def test_reimprimer_l_etiquette_transporteur_over_http(tmp_path, monkeypatch):
     """The tablet's button calls /poste/etiquette-transporteur: the shop asked first whether the label exists,
     then « Étiquettes du jour »'s reprint (creer False) on EXPÉDITION. Never a booking, never from a page that
-    sends no JSON; a label never made is said as such; carrier labels off, said too."""
+    sends no JSON (the shop not even asked); never a step of today's labels round (hors_export); a reprint's
+    read never waits a booking's 90 s; a dead printer never says « créées »; a label never made is said as
+    such; carrier labels off, said too."""
     pytest.importorskip("fastapi")
+    from datetime import datetime
     from fastapi.testclient import TestClient
     from cbdoo import api, transporteur as tr
 
     class Boutique:
         def __init__(self):
-            self.booked, self.made, self.lus = {"453615"}, [], []
+            self.booked, self.made, self.lus, self.etats, self.delais = {"453615"}, [], [], 0, []
 
         def etat(self, orders):
+            self.etats += 1
             return {o: {"id": int(o), "carrier": "chronopost", "booked": o in self.booked} for o in orders}
 
         def etiquette(self, o, creer=False):
+            self.delais.append(self.timeout)
             if creer:
                 self.made.append(o)
             if o not in self.booked:
@@ -1425,14 +1452,22 @@ def test_reimprimer_l_etiquette_transporteur_over_http(tmp_path, monkeypatch):
             self.lus.append(o)
             return {"pdf": f"%PDF-{o}".encode(), "transporteur": "chronopost", "suivi": f"XT{o}", "nouvelle": False}
 
-    shop, jobs, cfg = Boutique(), [], {"etiquettes_dir": str(tmp_path / "out")}
+    def imprimer(nom, pdfs, *a):
+        if panne:
+            raise RuntimeError("printer offline")
+        jobs.append((nom, pdfs))
+        return len(pdfs), ""
+
+    shop, jobs, panne, cfg = Boutique(), [], [True], {"etiquettes_dir": str(tmp_path / "out")}
     monkeypatch.setattr(api, "_boutique_etiquettes", lambda: shop)
     monkeypatch.setattr(api, "_commandes_du_jour", lambda: (cfg, [("453615", "A11"), ("453614", "A12")]))
     monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
     monkeypatch.setattr(api, "_reglages_path", lambda: tmp_path / "transporteur_reglages.json")
     monkeypatch.setattr(api, "_tournee_path", lambda: tmp_path / "tournee_du_jour.json")
     monkeypatch.setattr(tr, "imprimante_expedition", lambda voulue="": "ZDesigner EXPÉDITION")
-    monkeypatch.setattr(tr, "imprimer", lambda nom, pdfs, *a: (jobs.append((nom, pdfs)), (len(pdfs), ""))[1])
+    monkeypatch.setattr(tr, "imprimer", imprimer)
+    tour = {"id": "x", "jour": f"{datetime.now():%Y-%m-%d}", "etapes": {}, "transporteur": {}}   # today's round
+    (tmp_path / "tournee_du_jour.json").write_text(json.dumps(tour), encoding="utf-8")
     api.poste = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos", transporteur_actif=True,
                       source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")]),
                                       order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
@@ -1440,18 +1475,27 @@ def test_reimprimer_l_etiquette_transporteur_over_http(tmp_path, monkeypatch):
     try:
         with TestClient(api.app) as c:
             assert c.post("/poste/scan", json={"code": "A11"}).json()["commande"]["transporteur_actif"] is True
+            # no JSON (a form or a beacon from another site): refused before the shop is asked anything
+            e = c.post("/poste/etiquette-transporteur").json()
+            assert e["flash"]["texte"] == ("Étiquette transporteur non réimprimée : Requête refusée : seule la page"
+                                           " du poste imprime.") and shop.etats == 0
+            e = c.post("/poste/etiquette-transporteur", json={"e1": "453615"}).json()   # the printer is off
+            assert e["flash"]["texte"] == ("Étiquette transporteur non réimprimée : Étiquette pas imprimée"
+                                           " (printer offline) : rallumez l'imprimante, puis réimprimez.")
+            panne.clear()                                                # back on: tried again at once
             e = c.post("/poste/etiquette-transporteur", json={"e1": "453615"}).json()
             assert e["flash"]["texte"] == "Étiquette transporteur de la commande 453615 réimprimée" and e["flash"]["info"]
             assert jobs == [("ZDesigner EXPÉDITION", [b"%PDF-453615"])] and shop.made == []
-            # no JSON (a form or a beacon from another site): refused by the reprint's own guard
-            e = c.post("/poste/etiquette-transporteur").json()
-            assert "seule la page du poste imprime" in e["flash"]["texte"] and len(jobs) == 1
+            assert shop.delais == [api.REIMPRIME_S, api.REIMPRIME_S]     # never a booking's 90 s
+            e = c.post("/poste/etiquette-transporteur", json={"e1": "453615"}).json()   # a second confirm, just after
+            assert "déjà réimprimée" in e["flash"]["texte"] and len(jobs) == 1
+            assert json.loads((tmp_path / "tournee_du_jour.json").read_text(encoding="utf-8")) == tour
             c.post("/poste/quitter")
             c.post("/poste/scan", json={"code": "A12"})
             e = c.post("/poste/etiquette-transporteur", json={"e1": "453614"}).json()
             assert e["flash"]["texte"] == ("Pas encore d'étiquette transporteur pour la commande 453614 : faites-la"
                                            " depuis « Étiquettes du jour »")
-            assert len(jobs) == 1 and shop.made == [] and shop.lus == ["453615"]   # never asked to make it
+            assert len(jobs) == 1 and shop.made == [] and "453614" not in shop.lus   # never asked to make it
             monkeypatch.setattr(api, "_boutique_etiquettes", lambda: None)
             e = c.post("/poste/etiquette-transporteur", json={"e1": "453614"}).json()
             assert e["flash"]["texte"] == ("Étiquette transporteur non réimprimée : étiquettes transporteur pas"
