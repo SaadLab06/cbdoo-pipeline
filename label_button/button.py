@@ -1492,9 +1492,11 @@ def picking_list(rows, boxes=None) -> dict[str, list[list[str]]]:
     return dict(sorted(postes.items()))
 
 
-def listing_html(header, postes, export: str) -> str:
+def listing_html(header, postes, export: str, imprimer: str = "/listing/imprimer") -> str:
     """One printable page: Ctrl+P once prints every poste (A4 landscape, a new page per poste,
-    "Export <n> - Poste X" on top). The export number is typed once at the top of the screen."""
+    "Export <n> - Poste X" on top). The export number is typed once at the top of the screen.
+    `imprimer`: where its button sends the print; a past export's kept planning (2026-10-14) prints
+    itself again, never the sheet's planning of the day."""
     e = html.escape
     vis = [i for i, h in enumerate(header) if cell_text(h).strip()]   # the team's print leaves the "A11-4" column out
     qty = {i for i in vis if norm(header[i]).startswith("QUANTIT")}
@@ -1538,13 +1540,14 @@ thead {{ display: table-header-group; }} tr {{ break-inside: avoid; }}
  <button onclick="imprimer(this)">Imprimer sur l'Imprimante Logistique</button> <span id="imp"></span></div>
 {''.join(parts)}
 <script>
-// Straight to "Imprimante Logistique" through the station (POST /listing/imprimer): no print window.
-// Opened from a file (--listing --out), there is no station: the browser's own print window then.
+// Straight to "Imprimante Logistique" through the station (POST /listing/imprimer, or a kept planning's
+// own route): no print window. Opened from a file (--listing --out), there is no station: the browser's
+// own print window then.
 async function imprimer(b) {{
   const out = document.getElementById("imp"), exp = document.querySelector(".bar input").value;
   b.disabled = true; out.textContent = "Impression…"; out.style.color = "";
   try {{
-    const r = await (await fetch("/listing/imprimer", {{method: "POST",
+    const r = await (await fetch({json.dumps(imprimer)}, {{method: "POST",
       headers: {{"Content-Type": "application/json"}}, body: JSON.stringify({{export: exp}})}})).json();
     out.textContent = r.ok ? `Imprimé sur ${{r.imprimante}} : ${{r.pages}} page(s), poste(s) ${{r.postes.join(", ")}}.`
                            : r.problems.join(" ");

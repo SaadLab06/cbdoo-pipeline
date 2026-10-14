@@ -952,12 +952,15 @@ def listing():
     from .poste import button
 
     try:
-        _, _, sheet, _ = _etiquettes_setup()
+        _, cfg, sheet, _ = _etiquettes_setup()
         rows, boxes = button.read_listing(sheet)
     except (button.LabelError, button.SansInternet) as err:
         return HTMLResponse(f"<p>Listing impossible : {err}</p>", status_code=503)
-    return HTMLResponse(button.listing_html(rows[0] if rows else [], button.picking_list(rows, boxes),
-                                            datetime.now().strftime("%d/%m")))
+    # the header cut to A:M as the print takes it: the same visible columns, and one shape for the kept planning
+    header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
+    plan = _planning_garder(cfg, header, button.picking_list(rows, boxes), datetime.now().strftime("%d/%m"),
+                            _exports_du_jour())
+    return HTMLResponse(button.listing_html(plan["entete"], plan["postes"], plan["export"]))
 
 
 class PlanningIn(BaseModel):
@@ -969,32 +972,145 @@ def listing_imprimer(body: PlanningIn | None = None):
     """Le planning des commandes straight to "Imprimante Logistique": one click, no print
     window (Lukas, Export 2, 2026-09-30). Same rows as /listing."""
     from datetime import datetime
-    from . import planning
     from .poste import button
 
+    tape = ((body.export if body else "") or "").strip()
     try:
         _, cfg, sheet, _ = _etiquettes_setup()
         rows, boxes = button.read_listing(sheet)
     except button.LabelError as err:
         return {"ok": False, "problems": [f"Planning impossible : {err}"]}
-    except button.SansInternet as err:   # never a planning without its box catalogue: nothing printed
-        return {"ok": False, "problems": [f"Planning impossible : {err}"], **_hors_ligne(err)}
+    except button.SansInternet as err:   # never a planning without its box catalogue: nothing printed...
+        # ...but the one kept for this round's export, as it was built (Lukas, 2026-10-14: the PC rebooted and the
+        # planning was gone): no internet after a restart, and step 4 still prints it
+        cfg = _cfg_etiquettes()
+        plan = _planning_lire(cfg, (_tournee_lire() or {}).get("fichier", ""))
+        if plan is None:
+            return {"ok": False, "problems": [f"Planning impossible : {err}"], **_hors_ligne(err)}
+        r = _planning_imprimer(cfg, plan, tape)
+        if r["ok"]:
+            _tournee_etape("4")
+            r["avertissements"] = [f"Pas d'internet : c'est le planning gardé le {plan['quand'][8:10]}/"
+                                   f"{plan['quand'][5:7]} à {plan['quand'][11:16]}, tel qu'il était."]
+        return r
     postes = button.picking_list(rows, boxes)
     if not postes:
         return {"ok": False, "problems": ["Aucune commande dans le listing : rien n'est imprimé."]}
+    header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
+    plan = _planning_garder(cfg, header, postes, tape or datetime.now().strftime("%d/%m"), _exports_du_jour())
+    r = _planning_imprimer(cfg, plan)
+    if r["ok"]:
+        _tournee_etape("4")   # step 4 of today's round, for a page reopened after a restart
+    return r
+
+
+# -- each planning built, kept beside its export's dated copy in historique\ (Lukas, 2026-10-14: "when the app
+# is closed and the PC reboots it was not available anymore. It would be nice to have access to previous export
+# view in general, so even if it bugs we come back to previous work"). The sheet holds only the last export, so
+# an older one's planning could never be built again. « Réimprimer une ancienne commande » prints or shows it.
+
+_planning_lock = threading.Lock()   # a view and a print of the same export at once: one write at a time
+
+
+def _nom_planning(copie: str) -> str:
+    """The kept planning of a click's dated copy: "2026-10-13 070512 EXPORT ETIQUETTE.xlsx" ->
+    "2026-10-13 070512 planning.json", beside it in historique\\ (never a name _historique lists)."""
+    return f"{_cle_clic(copie)} planning.json"
+
+
+def _copie_du_planning(cfg) -> str:
+    """The dated copy of the export the sheet holds now: the one EXPORT ETIQUETTE.xlsx is, found as
+    impressions.csv finds it (_nom_impression, same size and time). "" when there is none (nothing prepared on
+    this PC, or that click's copy failed): no planning is kept then, rather than one under another export."""
+    from .poste import button
+    courant = _etiquettes_out(cfg) / button.LABEL_FILE
+    if not courant.exists():
+        return ""
+    nom = _nom_impression(cfg, courant)
+    return nom if any(p.name == nom for p in _historique(cfg)) else ""
+
+
+def _planning_garder(cfg, entete, postes, export: str, rang: int) -> dict:
+    """The planning as just built ({"fichier", "quand", "export", "rang", "entete", "postes"}), written over
+    the one its export had: the last build wins. An empty one never replaces a kept one. Never a reason for the
+    print or the view to fail: a write that fails is one line of station.log, and the planning goes out as built."""
+    import json
+    from datetime import datetime
+    plan = {"fichier": "", "quand": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "export": export, "rang": rang,
+            "entete": list(entete), "postes": postes}
+    try:
+        plan["fichier"] = _copie_du_planning(cfg)
+        if not plan["fichier"] or not postes:
+            return plan
+        p = _etiquettes_out(cfg) / "historique" / _nom_planning(plan["fichier"])
+        with _planning_lock:   # a tmp file and os.replace: never half a planning under « Voir le planning »
+            tmp = p.with_suffix(".tmp")
+            try:
+                tmp.write_text(json.dumps(plan, ensure_ascii=False, default=str), encoding="utf-8")
+                os.replace(tmp, p)
+            finally:
+                with contextlib.suppress(OSError):
+                    tmp.unlink(missing_ok=True)   # a replace that failed leaves no .tmp behind
+    except Exception as err:  # noqa: BLE001  a full disk, a locked file: the planning is printed all the same
+        _noter(f"planning : planning de {plan['fichier'] or '?'} pas gardé ({type(err).__name__}: {err})")
+    return plan
+
+
+def _planning_lire(cfg, copie: str) -> dict | None:
+    """The planning kept for the export whose dated copy is `copie`; None when there is none or it cannot be read.
+    Only a name a click writes (_historique): nothing else on the disk is reached through the page's `fichier`."""
+    import json
+    if not copie or not any(p.name == copie for p in _historique(cfg)):
+        return None
+    try:
+        plan = json.loads((_etiquettes_out(cfg) / "historique" / _nom_planning(copie)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not (isinstance(plan, dict) and isinstance(plan.get("postes"), dict) and plan["postes"]):
+        return None
+    return plan
+
+
+def _planning_imprimer(cfg, plan: dict, export: str = "") -> dict:
+    """A planning to "Imprimante Logistique", the sheet's or a kept one: the printer found and the words said as
+    /listing/imprimer always said them. `export` typed on the page wins over the planning's own number."""
+    from . import planning
     nom = planning.imprimante_logistique(cfg.get("planning_imprimante", ""))
     if nom is None:
         return {"ok": False, "problems": [
             "Imprimante Logistique introuvable sur ce PC (un nom avec « Logistique »). "
             "Ajoutez \"planning_imprimante\": \"<nom exact>\" dans label_button\\config.json."]}
-    export = ((body.export if body else "") or "").strip() or datetime.now().strftime("%d/%m")
-    header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
     try:
-        pages = planning.imprimer(nom, header, postes, export, rang=_exports_du_jour())
+        pages = planning.imprimer(nom, plan.get("entete") or [], plan["postes"], export or str(plan.get("export", "")),
+                                  rang=int(plan.get("rang") or 0))
     except Exception as err:  # noqa: BLE001  printer off, queue gone: said, never a 500
         return {"ok": False, "problems": [f"L'imprimante n'a pas pris le travail ({err})."]}
-    _tournee_etape("4")   # step 4 of today's round, for a page reopened after a restart
-    return {"ok": True, "imprimante": nom, "pages": pages, "postes": list(postes)}
+    return {"ok": True, "imprimante": nom, "pages": pages, "postes": list(plan["postes"])}
+
+
+@app.post("/etiquettes/planning/imprimer")
+def etiquettes_planning_imprimer(fichier: str = "", body: PlanningIn | None = None):
+    """« Réimprimer le planning » of a past export (`fichier`: its dated copy, as /etiquettes/fichiers names it):
+    the planning kept when it was built, on the same printer, in the same words as /listing/imprimer. A local
+    file, no Google: it prints without internet. Today's round is not touched (its step 4 is its own export's)."""
+    cfg = _cfg_etiquettes()
+    plan = _planning_lire(cfg, fichier)
+    if plan is None:
+        return {"ok": False, "problems": ["Pas de planning gardé pour cet export : cliquez sur « ↻ Actualiser »."]}
+    return _planning_imprimer(cfg, plan, ((body.export if body else "") or "").strip())
+
+
+@app.get("/etiquettes/planning")
+def etiquettes_planning(fichier: str = ""):
+    """« Voir le planning » of a past export: the kept planning drawn as /listing draws it. Its own button prints
+    that planning again, never the sheet's (which holds another export by now)."""
+    from urllib.parse import quote
+    from .poste import button
+    plan = _planning_lire(_cfg_etiquettes(), fichier)
+    if plan is None:
+        return HTMLResponse("<p>Pas de planning gardé pour cet export.</p>", status_code=404)
+    return HTMLResponse(button.listing_html(plan.get("entete") or [], plan["postes"], str(plan.get("export", "")),
+                                            imprimer=f"/etiquettes/planning/imprimer?fichier={quote(fichier)}"))
 
 
 def _memo_etiquettes() -> Path:
@@ -1857,14 +1973,18 @@ def _fichier_etiquettes(cfg, nom: str) -> Path | None:
 @app.get("/etiquettes/fichiers")
 def etiquettes_fichiers():
     """Every past file, newest first, with its export and its orders {bin: order} when known
-    (the page's « Chercher une commande » finds an order's file and bin in them)."""
+    (the page's « Chercher une commande » finds an order's file and bin in them), and whether its
+    planning was kept (« Réimprimer le planning », « Voir le planning », 2026-10-14)."""
     cfg = _cfg_etiquettes()
     clics = _clics(cfg)
+    # one listing of the folder, never a planning read per export: a year of exports stays quick to list
+    gardes = {p.name for p in (_etiquettes_out(cfg) / "historique").glob("* planning.json")}
     out = []
     for p in _historique(cfg):
         export, bacs = clics.get(_cle_clic(p.name), ("", {}))
         out.append({"nom": p.name, "quand": f"{p.name[8:10]}/{p.name[5:7]} {p.name[11:13]}:{p.name[13:15]}",
-                    "export": export, "commandes": len(bacs), "bacs": bacs})
+                    "export": export, "commandes": len(bacs), "bacs": bacs,
+                    "planning": _nom_planning(p.name) in gardes})
     return {"fichiers": out}
 
 

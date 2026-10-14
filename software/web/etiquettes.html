@@ -398,6 +398,10 @@
         <button id="aRetour" class="btn sec" type="button">← Retour aux étapes</button></div>
       <select id="aFichier" aria-label="Export déjà préparé"></select>
       <p class="small muted" id="aInfo"></p>
+      <!-- its planning, as the station kept it when it was printed or shown: only an export that has one -->
+      <div class="actions" id="aPlanning" hidden><button id="aPlan" class="btn sec" type="button">Réimprimer le planning</button>
+        <a id="aPlanVoir" class="lnk" target="_blank">Voir le planning</a></div>
+      <div id="aPlanRes" class="msg" role="status"></div>
     </div>
     <div id="aErr" class="msg" role="alert"></div>
     <div class="block apercu" id="aBloc" hidden>
@@ -1386,9 +1390,11 @@
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value})});
       if (r.ok) {
         fait.add(4);
+        // no internet: the station printed the planning it kept for this round's export, and says so (2026-10-14)
         bloc($("planres"), "ok", `✓ Planning imprimé : ${nb(r.pages, "page")}`,
+             (r.avertissements || []).map((a) => "⚠ " + a).concat(
              [`Postes : ${r.postes.join(", ")}. Prenez les feuilles sur l'imprimante (${r.imprimante}).`,
-              "Cliquez sur le bouton jaune « " + (etapes().length === 5 ? "Étape suivante" : "Terminer") + " »."]);
+              "Cliquez sur le bouton jaune « " + (etapes().length === 5 ? "Étape suivante" : "Terminer") + " »."]));
       } else if (r.sans_internet) {   // the printer is not the problem: never send them to it
         const [titre, lignes] = panne(r);
         bloc($("planres"), "err", titre, lignes);
@@ -1626,6 +1632,7 @@
   // of one of them again, and the carrier label of orders already booked (a reprint books nothing).
   let anciens = false, aNom = "", aEtiq = [], aGroupes = new Map(), aCles = [], aOccupe = false, aLu = 0;
   let aCherche = "";   // the bin « Chercher une commande » found: only its order shows, until « Voir toutes les commandes »
+  let aPlannings = new Set(), aPlanOccupe = false;   // the exports whose planning the station kept (aPlanning)
   // its carrier label (Lukas, 2026-10-08: A16 fixed after its export could not get one): what the shop says
   // of the chosen orders, read when the choice changes; and those a create left in doubt, held 5 min
   let aEtat = {}, aEtatCle = "", aEtatN = 0;
@@ -1661,15 +1668,17 @@
         o.textContent = [f.quand, f.commandes ? nb(f.commandes, "commande") : "", f.export].filter(Boolean).join(" · ");
         sel.append(o);
       }
+      aPlannings = new Set(r.fichiers.filter((f) => f.planning).map((f) => f.nom));
       if (!r.fichiers.length) {
         aLu++; aNom = ""; aEtiq = []; aGroupes = new Map(); aCles = []; aChoix.clear();
         $("aBloc").hidden = true; $("aInfo").textContent = "";
         bloc($("aErr"), "note", "Pas encore d'ancien export", ["Chaque « Préparer les étiquettes » en ajoute un ici."]);
-        aBoutons();
+        aBoutons(); aPlanning();
         return;
       }
       sel.value = r.fichiers.some((f) => f.nom === avant) ? avant : r.fichiers[0].nom;
-      if (sel.value !== avant) { aCherche = ""; vider("aTrouve"); }   // the search's file is gone: the whole list
+      if (sel.value !== avant) { aCherche = ""; vider("aTrouve", "aPlanRes"); }   // the search's file is gone: the whole list
+      aPlanning();
       await ouvrir(sel.value);
     } catch (e) { const [titre, lignes] = panne(e); bloc($("aErr"), "err", titre, lignes, true); }
   }
@@ -1815,7 +1824,35 @@
       aBoutons();
     } catch (e) { /* the button stays « Réimprimer »: nothing is booked from an unknown state */ }
   }
-  $("aFichier").onchange = () => { aCherche = ""; vider("aTrouve"); ouvrir($("aFichier").value); };
+  $("aFichier").onchange = () => { aCherche = ""; vider("aTrouve", "aPlanRes"); aPlanning(); ouvrir($("aFichier").value); };
+
+  // its planning (Lukas, 2026-10-14: "access to previous export view in general, so even if it bugs we come back to
+  // previous work"): the station keeps each planning it prints or shows, beside its export's file. A local file, no
+  // Google: it prints without internet. Today's steps do not move. An export without one shows no button.
+  function aPlanning() {
+    const nom = $("aFichier").value, oui = aPlannings.has(nom);
+    $("aPlanning").hidden = !oui;
+    $("aPlanVoir").href = oui ? "/etiquettes/planning?fichier=" + encodeURIComponent(nom) : "";
+    $("aPlan").disabled = aPlanOccupe;
+  }
+  $("aPlan").onclick = async () => {
+    const fichier = $("aFichier").value;
+    if (!aPlannings.has(fichier) || aPlanOccupe) return;
+    aPlanOccupe = true; aPlanning();
+    bloc($("aPlanRes"), "info", "Impression du planning…");
+    try {
+      const r = await lire("/etiquettes/planning/imprimer?fichier=" + encodeURIComponent(fichier), {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({})});
+      if (r.ok) {
+        bloc($("aPlanRes"), "ok", `✓ Planning imprimé : ${nb(r.pages, "page")}`,
+             [`Postes : ${r.postes.join(", ")}. Prenez les feuilles sur l'imprimante (${r.imprimante}).`]);
+      } else {
+        bloc($("aPlanRes"), "err", "Rien n'est imprimé",
+             r.problems.concat(["Vérifiez que l'Imprimante Logistique est allumée, puis recliquez."]), true);
+      }
+    } catch (e) { const [titre, l] = panne(e); bloc($("aPlanRes"), "err", titre, l, true); }
+    aPlanOccupe = false; aPlanning();
+  };
   $("aTout").onclick = () => { aCherche = ""; vider("aTrouve"); ouvrir(aNom); };   // same file: the ticks stay
 
   // -- « Imprimer une étiquette produit » (Lukas, 2026-10-06: a replacement "4g Blue Sherbet" was

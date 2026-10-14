@@ -98,7 +98,7 @@ def test_the_printer_is_found_by_its_name_or_the_config(monkeypatch):
     assert planning.imprimante_logistique() is None
 
 
-def test_the_route_prints_the_sheets_listing_and_says_why_when_it_cannot(monkeypatch):
+def test_the_route_prints_the_sheets_listing_and_says_why_when_it_cannot(tmp_path, monkeypatch):
     from cbdoo.poste import button
 
     listing = [HEADER[:7], ["Total"] + [""] * 12, row("A11", "453640"), row("B11", "453650")]
@@ -109,7 +109,8 @@ def test_the_route_prints_the_sheets_listing_and_says_why_when_it_cannot(monkeyp
         def get(self, tab, cells):
             return listing
 
-    cfg = {}
+    # the labels folder in tmp_path: each planning built is kept there now (2026-10-14), never on this PC's Desktop
+    cfg = {"etiquettes_dir": str(tmp_path)}
     jobs = []
     printer = {"nom": "Imprimante Logistique"}
     monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, cfg, Sheet(), True))
@@ -132,7 +133,7 @@ def test_the_route_prints_the_sheets_listing_and_says_why_when_it_cannot(monkeyp
         cfg["planning_imprimante"] = "en panne"
         panne = c.post("/listing/imprimer", json={}).json()
         assert panne["ok"] is False and "hors ligne" in panne["problems"][0]
-        cfg.clear()
+        del cfg["planning_imprimante"]
         printer["nom"] = None
         absente = c.post("/listing/imprimer", json={}).json()
         assert absente["ok"] is False and "planning_imprimante" in absente["problems"][0]
