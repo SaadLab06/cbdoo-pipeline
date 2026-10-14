@@ -1324,6 +1324,142 @@ def test_an_order_number_typed_on_a_correction_with_its_new_photo_not_validated_
     assert "photo prise, pas validée" in e["flash"]["texte"]
 
 
+def test_a_packed_parcel_reopened_shows_its_validated_photos_to_look_at_only(setup):
+    """Lukas, 2026-10-14: a packed parcel's photos looked up on the tablet by scanning its bin. In a correction
+    with no new photo yet the photos validated last come with the parcel, with when they were validated; they
+    are never its photo: « Valider » still wants a new one, Catherine's OK stays (bench-states#2), and a new
+    photo takes their place. Catherine's red band opens the same look."""
+    p, clock, *_ = setup
+    p.scan("A11"); p.coche(0); p.coche(1); p.pedale(JPEG); p.valider()
+    clock.t += 60
+    assert p.scan("A12")["commande"]["envoyees"] is None              # a parcel being packed: none
+    p.coche(0); p.pedale(JPEG, etiquette=JPEG); p.valider()
+    hier, heure = p._row("453615")["file_t"], p._row("453614")["file_t"][11:16]
+    _elle_repond(p, "453615", ERREUR)
+    _elle_repond(p, "453614", OK)
+    clock.t += 60
+    e = p.scan("A12")                                                 # packed: looked up by its bin
+    assert e["mode"] == "correction" and e["commande"]["photo"] is None
+    assert e["commande"]["envoyees"] == {"photo": "/photos/453614_1.jpg", "photo_hd": "/photos/453614_1.jpg",
+                                         "photo_etiquette": "/photos/453614_1_etiquette.jpg",
+                                         "photo_etiquette_hd": "/photos/453614_1_etiquette.jpg",
+                                         "etiquette_manque": False, "etiquette_attendue": False,
+                                         "quand": f"à {heure}"}
+    e = p.valider()                                                   # never sent back to her as « Corrigé »
+    assert e["flash"]["texte"] == "Correction : prenez une nouvelle photo (pédale), puis validez"
+    assert p._row("453614")["e8"] == OK and p._photo_validee("453614")["fichier"] == "453614_1.jpg"
+    e = p.pedale(JPEG)                                                # a new photo takes their place
+    assert e["commande"]["photo"] == "/photos/453614_2.jpg" and e["commande"]["envoyees"] is None
+    p.quitter(); assert p.quitter()["mode"] == "scan"                 # its new photo asked about once, then left
+    assert p._row("453614")["e8"] == OK
+
+    clock.t += DAY                                                    # her red band, the next morning
+    e = p.corriger("453615")
+    assert e["mode"] == "correction" and e["commande"]["photo"] is None
+    assert e["commande"]["envoyees"]["photo"] == "/photos/453615_1.jpg"
+    assert e["commande"]["envoyees"]["photo_etiquette"] is None
+    assert e["commande"]["envoyees"]["quand"] == f"le {hier[8:10]}/{hier[5:7]} à {hier[11:16]}"
+
+
+def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(setup):
+    """Lukas, 2026-10-14: « Réimprimer l'étiquette transporteur » on the tablet, a parcel open or in correction.
+    The reprint itself is api._reimprimer_transporteur (« Étiquettes du jour »'s, creer False); here what the
+    bench says of each answer, and that a tablet still showing another parcel prints nothing (bench-states#6)."""
+    p, *_ = setup
+    appels = []
+
+    def imprimer(r):
+        def f(e1):
+            appels.append(e1)
+            return r
+        return f
+
+    p.scan("A11")
+    assert p.etat()["commande"]["transporteur_actif"] is False         # carrier labels off here: no button
+    e = p.reimprimer_transporteur(imprimer({"ok": True}), "453615")
+    assert appels == ["453615"] and e["mode"] == "ouverte"
+    assert e["flash"] == {"texte": "Étiquette transporteur de la commande 453615 réimprimée", "ms": 8000, "info": True}
+    e = p.reimprimer_transporteur(imprimer({"ok": False, "pas_faite": True}))
+    assert e["flash"]["texte"] == ("Pas encore d'étiquette transporteur pour la commande 453615 : faites-la depuis"
+                                   " « Étiquettes du jour »") and not e["flash"]["info"]
+    e = p.reimprimer_transporteur(imprimer({"ok": False, "problems": ["Déjà en cours, patientez."]}))
+    assert e["flash"]["texte"] == "Étiquette transporteur non réimprimée : Déjà en cours, patientez."
+
+    def panne(e1):
+        raise TimeoutError("timed out")
+
+    assert p.reimprimer_transporteur(panne)["flash"]["texte"] == ("Étiquette transporteur non réimprimée :"
+                                                                  " TimeoutError: timed out")
+    n = len(appels)
+    e = p.reimprimer_transporteur(imprimer({"ok": True}), "453614")    # another parcel on that screen
+    assert e["flash"]["texte"].startswith("Le colis 453614 n'est plus ouvert") and len(appels) == n
+    p.coche(0); p.coche(1); p.pedale(JPEG)
+    assert p.valider()["mode"] == "vert"
+    p.reimprimer_transporteur(imprimer({"ok": True}))                  # its green screen: no parcel open, nothing printed
+    assert len(appels) == n
+    assert p.scan("A11")["mode"] == "correction"                       # packed, reopened: it reprints too
+    p.reimprimer_transporteur(imprimer({"ok": True}), "453615")
+    assert appels[n:] == ["453615"]
+
+
+def test_reimprimer_l_etiquette_transporteur_over_http(tmp_path, monkeypatch):
+    """The tablet's button calls /poste/etiquette-transporteur: the shop asked first whether the label exists,
+    then « Étiquettes du jour »'s reprint (creer False) on EXPÉDITION. Never a booking, never from a page that
+    sends no JSON; a label never made is said as such; carrier labels off, said too."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from cbdoo import api, transporteur as tr
+
+    class Boutique:
+        def __init__(self):
+            self.booked, self.made, self.lus = {"453615"}, [], []
+
+        def etat(self, orders):
+            return {o: {"id": int(o), "carrier": "chronopost", "booked": o in self.booked} for o in orders}
+
+        def etiquette(self, o, creer=False):
+            if creer:
+                self.made.append(o)
+            if o not in self.booked:
+                raise tr.EtiquetteRefusee("no label yet", 404, "not_booked")
+            self.lus.append(o)
+            return {"pdf": f"%PDF-{o}".encode(), "transporteur": "chronopost", "suivi": f"XT{o}", "nouvelle": False}
+
+    shop, jobs, cfg = Boutique(), [], {"etiquettes_dir": str(tmp_path / "out")}
+    monkeypatch.setattr(api, "_boutique_etiquettes", lambda: shop)
+    monkeypatch.setattr(api, "_commandes_du_jour", lambda: (cfg, [("453615", "A11"), ("453614", "A12")]))
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: cfg)
+    monkeypatch.setattr(api, "_reglages_path", lambda: tmp_path / "transporteur_reglages.json")
+    monkeypatch.setattr(api, "_tournee_path", lambda: tmp_path / "tournee_du_jour.json")
+    monkeypatch.setattr(tr, "imprimante_expedition", lambda voulue="": "ZDesigner EXPÉDITION")
+    monkeypatch.setattr(tr, "imprimer", lambda nom, pdfs, *a: (jobs.append((nom, pdfs)), (len(pdfs), ""))[1])
+    api.poste = Poste(db.connect(tmp_path / "api.db"), tmp_path / "photos", transporteur_actif=True,
+                      source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")]),
+                                      order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
+    api.poste.charger()
+    try:
+        with TestClient(api.app) as c:
+            assert c.post("/poste/scan", json={"code": "A11"}).json()["commande"]["transporteur_actif"] is True
+            e = c.post("/poste/etiquette-transporteur", json={"e1": "453615"}).json()
+            assert e["flash"]["texte"] == "Étiquette transporteur de la commande 453615 réimprimée" and e["flash"]["info"]
+            assert jobs == [("ZDesigner EXPÉDITION", [b"%PDF-453615"])] and shop.made == []
+            # no JSON (a form or a beacon from another site): refused by the reprint's own guard
+            e = c.post("/poste/etiquette-transporteur").json()
+            assert "seule la page du poste imprime" in e["flash"]["texte"] and len(jobs) == 1
+            c.post("/poste/quitter")
+            c.post("/poste/scan", json={"code": "A12"})
+            e = c.post("/poste/etiquette-transporteur", json={"e1": "453614"}).json()
+            assert e["flash"]["texte"] == ("Pas encore d'étiquette transporteur pour la commande 453614 : faites-la"
+                                           " depuis « Étiquettes du jour »")
+            assert len(jobs) == 1 and shop.made == [] and shop.lus == ["453615"]   # never asked to make it
+            monkeypatch.setattr(api, "_boutique_etiquettes", lambda: None)
+            e = c.post("/poste/etiquette-transporteur", json={"e1": "453614"}).json()
+            assert e["flash"]["texte"] == ("Étiquette transporteur non réimprimée : étiquettes transporteur pas"
+                                           " branchées sur ce poste.")
+    finally:
+        api.poste = None
+
+
 def test_the_labels_print_straight_to_the_zebra(tmp_path, monkeypatch):
     """No ZDesigner (Saad, 2026-09-26): the page previews the file the click wrote and prints
     exactly it, all of it or the labels picked for a reprint."""

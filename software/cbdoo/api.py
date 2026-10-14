@@ -637,7 +637,9 @@ def _poste() -> Poste:
                           etiquette=labels.zpl_for if labels is not None else None,
                           imprimer=lambda z: line.printer(z),  # the devices page's printer
                           journal=journal,
-                          note_site=_note_site(), notes_site=_notes_site())
+                          note_site=_note_site(), notes_site=_notes_site(),
+                          # the tablet's « Réimprimer l'étiquette transporteur » only where the plugin is on
+                          transporteur_actif=_boutique_etiquettes() is not None)
             if poste.source is not None:
                 threading.Thread(target=poste.suivre, daemon=True).start()
             if poste.notes_site is not None:   # Jay's notes written after the export, every minute
@@ -840,6 +842,14 @@ def poste_sav_etiquette(i: int, body: ColisIn = ColisIn()):
     back, the result said in its flash."""
     return _poste().imprimer_sav(i, lambda nom, g, bac, commande: _imprimer_unique(nom, g, 1, bac, commande),
                                  body.e1)
+
+
+@app.post("/poste/etiquette-transporteur")
+def poste_etiquette_transporteur(request: Request, body: ColisIn = ColisIn()):
+    """« Réimprimer l'étiquette transporteur » on the tablet (Lukas, 2026-10-14): the open parcel's carrier
+    label, already made, printed again. Never a booking. The tablet's state back, the result in its flash.
+    Catherine's key never opens it (distant.pour_controle): her link cannot print."""
+    return _poste().reimprimer_transporteur(lambda e1: _reimprimer_transporteur(request, e1), body.e1)
 
 
 class FinJourneeIn(BaseModel):
@@ -2538,6 +2548,24 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                 "refusees": refusees, "problems": refus}
     finally:
         _transporteur_lock.release()
+
+
+def _reimprimer_transporteur(request: Request, e1: str) -> dict:
+    """One order's carrier label printed again for the tablet (Poste.reimprimer_transporteur). The shop is
+    asked first whether it has one (a status read, books nothing), so a label never made is said as such
+    (« pas_faite »); then transporteur_imprimer's own reprint, creer False: its JSON-only guard, its printer
+    check, its lock and its journal lines. An order with no carrier or unknown to the shop: its own words."""
+    shop = _boutique_etiquettes()
+    if shop is None:
+        return {"ok": False, "problems": ["étiquettes transporteur pas branchées sur ce poste."]}
+    shop.timeout = ETAT_S   # a read: never a booking's 90 s
+    try:
+        s = shop.etat([e1]).get(e1, {})
+    except Exception as err:  # noqa: BLE001  a timeout, an answer cut or garbled: said, nothing printed
+        return {"ok": False, "problems": [f"la boutique ne répond pas ({err})."]}
+    if s.get("carrier") and not s.get("booked"):
+        return {"ok": False, "pas_faite": True}
+    return transporteur_imprimer(request, TransporteurIn(commandes=[e1], creer=False))
 
 
 # -- the station's health in station.log (2026-10-07). "Fine after a restart, then the tablet slows

@@ -544,13 +544,17 @@ class Poste:
                  imprimer: Callable[[str], None] = lambda z: None,
                  journal=None,
                  note_site: Callable[[str], str] | None = None,
-                 notes_site: Callable[[list[str]], dict[str, str]] | None = None):
+                 notes_site: Callable[[list[str]], dict[str, str]] | None = None,
+                 transporteur_actif: bool = False):
         self.conn, self.photos = conn, Path(photos_dir)
         self.source, self.publish, self.now = source, publish, now
         # v2 of Lukas's table: the carrier label prints on the bin scan. `etiquette` reads the
         # shop's own label for an order (carrier.from_env().zpl_for). None until the WordPress
         # snippet is live, and then nothing prints at all, which is v1.
         self.etiquette, self.imprimer = etiquette, imprimer
+        # the shop's plugin makes the carrier labels on this station (api._boutique_etiquettes): the tablet
+        # offers to reprint the open parcel's (reimprimer_transporteur); False, it shows no such button
+        self.transporteur_actif = transporteur_actif
         # cbdoo/journal.py: each finished parcel's row and photo for CBDOO's sheet. None = off.
         self.journal = journal
         self.label = None      # the open parcel's label: {kind, raison}; None = nothing tried
@@ -1343,6 +1347,34 @@ class Poste:
                 self._flasher("Étiquette non imprimée : " + " ".join(r.get("problems") or ["?"]), 8.0)
             return self._change()
 
+    def reimprimer_transporteur(self, imprimer: Callable[[str], dict], pour: str | None = None) -> dict:
+        """« Réimprimer l'étiquette transporteur » on the tablet (Lukas, 2026-10-14: "when there is a problem,
+        so we can print it from tablette"): the open parcel's carrier label, ALREADY MADE, out again on the
+        EXPÉDITION printer. imprimer(order) is « Étiquettes du jour »'s own reprint (api._reimprimer_transporteur),
+        never a booking: {"pas_faite": True} = none made yet, said, and made there. Outside the lock: the shop
+        and the sheet take seconds. `pour`: the parcel on the tablet's screen (_plus_ouvert)."""
+        with self.lock:
+            refus = self._plus_ouvert(pour)
+            if refus is not None:
+                return refus
+            row = self._ouverte()
+            if row is None or self.mode not in ("ouverte", "correction"):
+                return self.etat()
+            e1 = row["e1"]
+        try:
+            r = imprimer(e1)
+        except Exception as e:                          # noqa: BLE001  said on the tablet, never a 500
+            r = {"ok": False, "problems": [f"{type(e).__name__}: {e}"]}
+        with self.lock:
+            if r.get("ok"):
+                self._flasher(f"Étiquette transporteur de la commande {e1} réimprimée", 8.0, info=True)
+            elif r.get("pas_faite"):
+                self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
+                              " « Étiquettes du jour »", 8.0)
+            else:
+                self._flasher("Étiquette transporteur non réimprimée : " + " ".join(r.get("problems") or ["?"]), 8.0)
+            return self._change()
+
     def camera(self, b: dict) -> dict | None:
         """What the laptop camera read on the bench (qrcam.bilan of one frame). Bags seen add up
         over the frames, so one the packer covers later still counts. Every bag of the open
@@ -1881,6 +1913,15 @@ class Poste:
                 liste, s = self._liste(row)
                 # in correction, Jay's lines since the packing: with Catherine's note when she sent it back
                 jay = self._jay_emballe(row) if self.mode == "correction" else None
+                # in correction with no new photo yet (its packed bin scanned again, Catherine's red band): the
+                # photos validated last, to LOOK at only (Lukas, 2026-10-14: a packed parcel's photos looked up
+                # on the tablet by its bin). Never the parcel's photo: « Valider » still wants a new one and
+                # Catherine's OK stays (bench-states#2); a new photo takes their place
+                v = self._photo_validee(row["e1"]) if self.mode == "correction" and photo is None else None
+                h = (row["file_t"] or row["e7"]) if v is not None else None   # file_t: its last validation
+                envoyees = ({**self._photos(v),
+                             "quand": ("" if h[:10] == self._jour() else f"le {h[8:10]}/{h[5:7]} ") + f"à {h[11:16]}"}
+                            if h else None)
                 commande = {
                     "e1": row["e1"], "e2": row["e2"], "e4": row["e4"],
                     # the export's lines (one Jay removed: sav "retrait", ticked, nothing to put in), then
@@ -1892,6 +1933,10 @@ class Poste:
                                for l in liste],
                     "coches": [l["coche"] for l in liste],
                     **self._photos(photo),   # parcel and label: light copies, originals for the zoom
+                    # the validated ones in correction, display only, with when: {photo..., quand: "à 11:35"}
+                    "envoyees": envoyees,
+                    # « Réimprimer l'étiquette transporteur » offered (reimprimer_transporteur)
+                    "transporteur_actif": self.transporteur_actif,
                     # the order's note (Saad, 2026-10-04), the shop's once read: Jay's comment after the
                     # CRM's dash shows there
                     "note": ((row["note_site"] if row["note_site"] is not None else row["note_export"])
