@@ -37,3 +37,4 @@
 2026.10.13.1132  13oct-complet             15ad03c  Setups: parti-main-bouton logged (version A, transporteur)
 !! 2026.10.13.1053 pedale-fond, 1108 box-recompter, 1116 box-jay, 1122 parti-main-bouton: EMPTY, they carry the 07:48 exe (parti-a-la-main), make_station_setup.py was run without the PyInstaller rebuild. Files deleted. 1132 13oct-complet is the real one.
 2026.10.14.0938  message-doublon           bb73429  Labels: the sheet's echo of Jay's line said in plain words (version A, transporteur)
+2026.10.14.1239  photos-planning           2bd41b1  Merge bench review fixes: one carrier label per reprint, outside the l (version A, transporteur)
