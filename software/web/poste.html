@@ -131,14 +131,17 @@
   .grille-compte { flex:1; display:grid; grid-template-columns:repeat(5, 1fr); grid-auto-rows:1fr; gap:12px; padding-bottom:12px; }
   .grille-compte .btn.n { height:auto; font-size:40px; }
   /* never painted over the row below it: a spill put « Ne part pas » on the photos (2026-10-08) */
-  .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; min-height:0; overflow:hidden; }
-  .carte { border:2px solid var(--line); border-radius:12px; padding:10px 14px; }
-  .carte h3 { margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
-  .photo { position:relative; width:340px; height:160px; border-radius:8px; background:var(--bg); overflow:hidden; cursor:zoom-in; }
-  .photo img { width:100%; height:100%; object-fit:cover; display:block; }
-  /* two cameras (2026-10-04): the parcel and the shipping label side by side, same height */
-  .photos2 { display:flex; gap:8px; }
-  .photos2 .photo { width:166px; }
+  .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; min-height:0; overflow:hidden; padding-bottom:10px; }
+  /* the photos take the column's whole height (Lukas, 2026-10-14: two small pictures, white above and below
+     them): the card grows, its pictures share it, each one whole (contain); the hint under it keeps its line.
+     Two cameras (2026-10-04): the parcel above the shipping label, each the column's full width */
+  .carte { flex:1; min-height:0; display:flex; flex-direction:column; border:2px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .carte h3 { flex:none; margin:0 0 8px; font-size:18px; font-weight:800; letter-spacing:.5px; color:var(--gris); }
+  /* the photos validated last, shown in a correction until a new one is taken: never the parcel's photo */
+  .carte h3.validees { color:var(--orange); }
+  .rang { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; }
+  .photo { position:relative; flex:1; min-height:0; border-radius:8px; background:var(--bg); overflow:hidden; cursor:zoom-in; }
+  .photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
   .photo.attente { border:3px dashed var(--orange); background:var(--orange-bg); color:var(--orange); cursor:default;
                    display:flex; align-items:center; justify-content:center; text-align:center; padding:8px;
                    font-size:18px; font-weight:800; line-height:1.2; }
@@ -226,6 +229,10 @@
   .etq.ok { color:var(--vert); }
   .etq.ko { color:var(--rouge); background:var(--rouge-bg); border:2px solid var(--rouge-line); border-radius:8px; padding:6px 12px; }
   .btn.petit.reimp { margin-left:0; }
+  /* « Réimprimer l'étiquette transporteur » (Lukas, 2026-10-14): right of the row, away from « Retour au
+     scan »; « Ne part pas » follows it. Red while it asks to confirm, as « Parti à la main » */
+  .btn.petit.transp + .btn.petit { margin-left:0; }
+  .btn.petit.transp.confirmer { background:#dc2626; border-color:#991b1b; color:#fff; }
   .etq-vert { margin-top:24px; display:flex; align-items:center; gap:14px; }
 
   /* the laptop only: the camera must play to be photographed, it need not be seen */
@@ -252,6 +259,8 @@
 
   let E = null;                        // the last state the server sent
   let mainDe = null;                   // the « pas validés » line whose « Parti à la main » asks to confirm
+  // the order whose « Réimprimer l'étiquette transporteur » asks to confirm, and a reprint on its way
+  let transpDe = null, transpEnCours = false;
   let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
   let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
   // « Nombre de produit ? » → back to the ticked list (Lukas, 2026-10-08): the order whose list is
@@ -460,9 +469,11 @@
     p.firstChild.style.top = Math.min(1, liste.scrollTop / fin) * (rail - pouce) + "px";
   }
 
-  function pied(extra) {
+  // `gros`: a packed parcel opened again, often only to look at its photos (Lukas, 2026-10-14): the way
+  // back out at a finger's size
+  function pied(extra, gros) {
     const p = el("div", "pied-actions");
-    p.append(bouton("btn petit retour", "← Retour au scan", {id: "b-retour"}), ...extra);
+    p.append(bouton(gros ? "btn choix moyen retour" : "btn petit retour", "← Retour au scan", {id: "b-retour"}), ...extra);
     return p;
   }
 
@@ -590,8 +601,11 @@
     defile.append(liste, barreL);
     gauche.append(defile, bandeau(ton, t, s, !fl && ecart && !c.photo ? "b-recompter" : null));
     corps.append(gauche);
-    if (c.photo) {   // the photo card appears only once a photo is taken
-      const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!c.photo_etiquette || !!c.etiquette_attendue;
+    // the photo card appears once a photo is taken; in a correction with none yet, the photos validated last,
+    // to look at only (Lukas, 2026-10-14): no « Valider la photo » for them, a new photo takes their place
+    const vue = c.photo ? c : c.envoyees;
+    if (vue) {
+      const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!vue.photo_etiquette || !!c.etiquette_attendue;
       const cadre = (url, hd, quoi) => {
         const d = el("div", "photo"), img = el("img");
         // the sharp light copy (2560 px, made on the laptop), and the 4K original only once the photo
@@ -605,19 +619,23 @@
         if (deux) d.append(el("span", "quoi", quoi));
         return d;
       };
-      const rang = el("div", deux ? "photos2" : null);
-      rang.append(cadre(c.photo, c.photo_hd, "Colis"));
-      if (c.photo_etiquette) rang.append(cadre(c.photo_etiquette, c.photo_etiquette_hd, "Étiquette"));
+      const rang = el("div", "rang");
+      rang.append(cadre(vue.photo, vue.photo_hd, "Colis"));
+      if (vue.photo_etiquette) rang.append(cadre(vue.photo_etiquette, vue.photo_etiquette_hd, "Étiquette"));
       else if (c.etiquette_attendue) rang.append(el("div", "photo attente", "📷 2e appui sur la pédale : l'étiquette"));
       else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
-      carte.append(el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS"), rang);
-      // the label still first, when there is a label camera: « Valider » looks off but still answers,
-      // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing).
-      // Big, under the products, always in view (Lukas, 2026-10-08: « Valider en gros bouton »)
-      const ok = tout && !c.etiquette_attendue;
-      gauche.append(bouton("btn valider jaune" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
-      bas.append(carte, el("div", "astuce", c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
-                                                              : "Photo floue ? Appuyez de nouveau sur la pédale"));
+      carte.append(c.photo ? el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS")
+                           : el("h3", "validees", (deux ? "Photos validées " : "Photo validée ") + vue.quand), rang);
+      if (c.photo) {
+        // the label still first, when there is a label camera: « Valider » looks off but still answers,
+        // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing).
+        // Big, under the products, always in view (Lukas, 2026-10-08: « Valider en gros bouton »)
+        const ok = tout && !c.etiquette_attendue;
+        gauche.append(bouton("btn valider jaune" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
+      }
+      bas.append(carte, el("div", "astuce", !c.photo ? "Pas bonne ? Appuyez sur la pédale pour une nouvelle photo"
+                                            : c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
+                                            : "Photo floue ? Appuyez de nouveau sur la pédale"));
       corps.append(bas);
     }
 
@@ -631,10 +649,17 @@
                bouton("btn choix", "Annuler", {id: "b-annuler"}));
       actions.append(r);
     } else {
+      // « Réimprimer l'étiquette transporteur » (Lukas, 2026-10-14: a label lost or spoiled, printed again from
+      // the tablet): only where the shop makes them; a first touch asks, the second prints, as « Parti à la main »
+      const demande = transpDe === c.e1;
+      const transp = c.transporteur_actif && !compter
+        ? [bouton("btn petit transp" + (demande ? " confirmer" : ""),
+                  transpEnCours ? "Impression…" : (demande ? "Confirmer : réimprimer" : "Réimprimer") + " l'étiquette transporteur",
+                  {id: "b-transp", disabled: transpEnCours})] : [];
       // the review row has no room for the carrier label line: it shows before the last tick and after the count
       actions = pied((compter ? [bouton("btn moyen", "Nombre de produit →", {id: "b-nombre"})] : [])
-        .concat(c.etiquette && !compter ? etiquette(c.etiquette) : [])
-        .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]));
+        .concat(c.etiquette && !compter ? etiquette(c.etiquette) : [], transp)
+        .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]), c.correction);
     }
     return [sous].concat(c.correction ? [] : [barre(c, tout)], [corps, actions, footer()]);
   }
@@ -765,7 +790,7 @@
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
-                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe]);
+                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
@@ -825,7 +850,10 @@
     if (apresA) apresA.scrollTop = hautA;
     const apresP = $("#screen .panneau");
     if (apresP) apresP.scrollTop = hautP;
-    zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette] : null);   // a new shot closes the old one
+    // a new shot closes the old one; the validated photos of a correction stay open until a new one is taken
+    const v = E && E.commande && E.commande.envoyees;
+    zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette].concat(v ? [v.photo, v.photo_etiquette] : [])
+                                     : null);
   }
 
   // -- the finger -------------------------------------------------------------------
@@ -866,6 +894,22 @@
         const e1 = mainDe = b.dataset.main;
         render();
         setTimeout(() => { if (mainDe === e1) { mainDe = null; render(); } }, 5000);
+      }
+    }
+    else if (b.id === "b-transp") {   // a first touch asks, the second reprints that order's carrier label
+      const e1 = E && E.commande ? E.commande.e1 : "";
+      if (transpDe !== e1) {   // asked for 5 s: a red « Confirmer » left there is never touched by mistake later
+        transpDe = e1;
+        render();
+        setTimeout(() => { if (transpDe === e1) { transpDe = null; render(); } }, 5000);
+      } else {
+        transpDe = null;
+        transpEnCours = true;
+        render();
+        // the shop, the sheet and the printer take seconds; given up at 60 s, the label may still come out
+        envoyer("/poste/etiquette-transporteur", pour(), 60000,
+                "Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer")
+          .finally(() => { transpEnCours = false; render(); });
       }
     }
     else if (b.id === "b-plus") { depuis += 20; render(); }

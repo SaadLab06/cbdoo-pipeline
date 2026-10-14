@@ -1758,6 +1758,111 @@ test('« Parti à la main » on a « pas validés » line: a first touch asks, t
   sain(nav);
 });
 
+// -- 2026-10-14 (Lukas): a packed parcel's photos looked up on the tablet, bigger photos, its carrier label again --
+const ENVOYEES = {photo: '/photos/458910_1.apercu.jpg', photo_hd: '/photos/458910_1.jpg',
+  photo_etiquette: '/photos/458910_1_etiquette.apercu.jpg', photo_etiquette_hd: '/photos/458910_1_etiquette.jpg',
+  etiquette_manque: false, etiquette_attendue: false, quand: 'à 11:35'};
+const RELU = colis(Object.assign({}, PRET, {e1: '458910', e4: 'C13', correction: true, termine: true, envoyees: ENVOYEES}));
+
+test('a packed parcel reopened: its validated photos to look at, zoomable, never « Valider la photo »; a new photo takes their place', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(RELU), {mode: 'correction'}));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  const imgs = () => f.el('#screen').tous((n) => n.tagName === 'IMG').map((i) => i.src);
+  const titre = () => f.el('#screen').tous((n) => n.tagName === 'H3')[0];
+  assert.deepStrictEqual(imgs(), [ENVOYEES.photo, ENVOYEES.photo_etiquette], 'their light copies');
+  assert.ok(titre().textContent.includes('Photos validées à 11:35') && titre().className === 'validees', titre().textContent);
+  assert.ok(!id('b-valider'), 'no « Valider la photo » for them: a correction needs a new photo');
+  assert.ok(les('bandeau')[0].textContent.includes('Correction : prenez une nouvelle photo'));
+  assert.strictEqual(les('photo')[1].dataset.hd, ENVOYEES.photo_etiquette_hd, 'the original kept for the zoom');
+  clic(les('photo')[1].enfants[0]);
+  assert.deepStrictEqual(f.zooms, [ENVOYEES.photo_etiquette], 'opened full screen like any photo');
+  const retour = id('b-retour');
+  assert.ok(retour.className.split(' ').includes('moyen') && retour.parent.className === 'pied-actions',
+    'the way out at a finger\'s size: ' + retour.className);
+  assert.ok(!id('b-transp'), 'carrier labels off on this station: no reprint button');
+  f.pousser(Object.assign(etat(Object.assign({}, RELU, {transporteur_actif: true})), {mode: 'correction'}));
+  await nav.avancer(100);
+  assert.ok(id('b-transp') && id('b-transp').parent === id('b-retour').parent, 'its carrier label too, on that row');
+  clic(id('b-retour'));
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/quitter').length, 1);
+  f.pousser(Object.assign(etat(Object.assign({}, RELU, {envoyees: null, photo: '/photos/458910_2.apercu.jpg',
+                                                        photo_hd: '/photos/458910_2.jpg'})), {mode: 'correction'}));
+  await nav.avancer(100);
+  assert.deepStrictEqual(imgs(), ['/photos/458910_2.apercu.jpg'], 'the new photo alone');
+  assert.ok(titre().textContent.includes('PHOTO COLIS') && !titre().textContent.includes('validée'));
+  assert.ok(id('b-valider'), 'and its « Valider la photo »');
+  sain(nav);
+});
+
+test('the photos take the column\'s height and width: the card grows, each picture whole, the two cameras one above the other', async () => {
+  const css = fs.readFileSync(PAGE, 'utf8');
+  const regle = (sel) => {
+    const m = css.match(new RegExp('\\n\\s*' + sel.replace(/[.]/g, '\\.') + ' \\{([^}]*)\\}'));
+    return m ? m[1] : '';
+  };
+  for (const sel of ['.carte', '.rang', '.photo']) {
+    assert.ok(/flex:1;/.test(regle(sel)) && /min-height:0/.test(regle(sel)), sel + ' grows and may shrink: ' + regle(sel));
+  }
+  assert.ok(/flex-direction:column/.test(regle('.carte')) && /flex-direction:column/.test(regle('.rang')));
+  assert.ok(!/height:160px|width:340px/.test(regle('.photo')), 'no fixed thumbnail size left');
+  assert.ok(/object-fit:contain/.test(regle('.photo img')) && /inset:0/.test(regle('.photo img')), 'each picture whole');
+  assert.ok(/min-height:0/.test(regle('.bas')) && /overflow:hidden/.test(regle('.bas')), 'the column never spills on the buttons');
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg',
+                                                                         photo_etiquette: '/photos/1_etiquette.apercu.jpg'}))));
+  const {les} = ecranDe(f);
+  assert.strictEqual(les('rang')[0].enfants.filter((n) => n.className === 'photo').length, 2, 'both in the growing row');
+  assert.deepStrictEqual(les('bas')[0].enfants.map((n) => n.className), ['carte', 'astuce'], 'the hint under the card');
+  assert.strictEqual(les('gauche')[0].tous((n) => n.id === 'b-valider').length, 1, '« Valider » in the left column');
+  sain(nav);
+});
+
+test('« Réimprimer l\'étiquette transporteur »: a first touch asks, the second reprints that order, the answer is said', async () => {
+  const nav = navigateur();
+  // Lukas's screenshot: a photo taken, the label one awaited
+  const ouvert = colis(Object.assign({}, PRET, {photo: '/photos/453615_1.apercu.jpg', etiquette_attendue: true,
+                                                transporteur_actif: true}));
+  const f = await ouvrirEnLigne(nav, etat(ouvert));
+  const {les, clic} = ecranDe(f);
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  const b = () => id('b-transp');
+  assert.ok(b() && b().textContent.includes("Réimprimer l'étiquette transporteur") && b().parent.className === 'pied-actions');
+  assert.ok(id('b-retour') && id('b-valider') && id('b-nepart'), 'the other buttons stay');
+  clic(b());
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/etiquette-transporteur').length, 0, 'not on the first touch');
+  assert.ok(b().textContent.includes('Confirmer') && b().className.split(' ').includes('confirmer'), 'it asks');
+  await nav.avancer(5100);
+  assert.ok(!b().textContent.includes('Confirmer'), 'not confirmed within 5 s: back to the plain button');
+  let n = 0;
+  const fait = Object.assign(etat(ouvert),
+    {flash: {texte: 'Étiquette transporteur de la commande 453615 réimprimée', ms: 8000, info: true}});
+  f.routes['/poste/etiquette-transporteur'] = () => (n++ === 0 ? JAMAIS : {status: 200, body: fait});
+  clic(b());
+  await nav.avancer(100);
+  clic(b());
+  await nav.avancer(100);
+  const [a] = f.appelsVers('/poste/etiquette-transporteur');
+  assert.ok(a && JSON.parse(a.opts.body).e1 === '453615', 'the second touch reprints that order');
+  assert.ok(b().disabled && b().textContent.includes('Impression'), 'said while it prints');
+  clic(b());
+  await nav.avancer(100);
+  assert.strictEqual(f.appelsVers('/poste/etiquette-transporteur').length, 1, 'a tap while it prints prints nothing');
+  await nav.avancer(60500);   // never answered: given up, the label may still come out
+  assert.ok(f.texte().includes("Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer"));
+  assert.ok(!b().disabled);
+  clic(b());
+  await nav.avancer(100);
+  clic(b());
+  await nav.avancer(100);
+  assert.ok(f.texte().includes('Étiquette transporteur de la commande 453615 réimprimée')
+            && les('bandeau')[0].className.includes('orange'), 'the answer, not in red');
+  sain(nav);
+});
+
 (async () => {
   let echecs = 0;
   for (const t of tests) {

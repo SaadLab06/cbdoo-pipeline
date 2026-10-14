@@ -262,7 +262,8 @@ def test_her_key_opens_nothing_of_the_bench_the_labels_or_the_links(chez_elle):
                    "/check", "/view", "/photos", "/", "/docs", "/openapi.json", "/favicon.ico"):
         assert chez_elle.get(chemin).status_code == 403, chemin
     for chemin in ("/poste/supprimer", "/poste/valider", "/poste/scan", "/poste/fin_journee",
-                   "/transporteur/imprimer", "/etiquettes", "/etiquettes/imprimer", "/printer/test",
+                   "/transporteur/imprimer", "/poste/etiquette-transporteur",   # the tablet's reprint (2026-10-14)
+                   "/etiquettes", "/etiquettes/imprimer", "/printer/test",
                    "/sav", "/listing/imprimer"):
         assert chez_elle.post(chemin, json={}).status_code == 403, chemin
     assert chez_elle.get("/ws").status_code == 403, "/ws is her socket, never an http route"
