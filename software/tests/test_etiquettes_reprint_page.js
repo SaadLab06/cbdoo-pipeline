@@ -317,14 +317,14 @@ test('« Réimprimer une ancienne commande »: an export with a kept planning re
   // Lukas, 2026-10-14: "when the app is closed and the PC reboots it was not available anymore"
   const avec = '2026-10-13 070512 EXPORT ETIQUETTE.xlsx', sans = '2026-10-09 1334 EXPORT ETIQUETTE.xlsx';
   const route = '/etiquettes/planning/imprimer?fichier=' + encodeURIComponent(avec);
-  let reponse = {ok: true, imprimante: 'Imprimante Logistique', pages: 2, postes: ['A', 'B']};
+  let reponse = {ok: true, imprimante: 'Imprimante Logistique', pages: 2, postes: ['A', 'B']}, pendant = null;
   const p = await ouvrir(station({
     '/etiquettes/fichiers': {fichiers: [
       {nom: avec, quand: '13/10 07:05', export: 'orders-2026-10-13-07-04-10.xlsx', commandes: 1, bacs: {B34: '459001'}, planning: true},
       {nom: sans, quand: '09/10 13:34', export: 'orders-2026-10-09-13-34-07.xlsx', commandes: 1, bacs: {B34: '458757'}, planning: false}]},
     ['/etiquettes/apercu?fichier=' + encodeURIComponent(avec)]: {etiquettes: B34, cree: '13/10 07:05', imprimante: 'ZDesigner', stock: STOCK},
     ['/etiquettes/apercu?fichier=' + encodeURIComponent(sans)]: {etiquettes: B34, cree: '09/10 13:36', imprimante: 'ZDesigner', stock: STOCK},
-    [route]: () => reponse}));
+    [route]: () => { if (pendant) pendant(); return reponse; }}));
   assert.ok(p.$('aPlanning').hidden, 'nothing before the screen opens');
   p.$('ancien').onclick();
   await vider();
@@ -337,6 +337,7 @@ test('« Réimprimer une ancienne commande »: an export with a kept planning re
   assert.deepStrictEqual(p.posts('/etiquettes/planning/imprimer').map((a) => [a.url, a.corps]), [[route, {}]]);
   const t = p.$('aPlanRes').textContent;
   assert.ok(p.$('aPlanRes').className.includes('ok') && t.includes('Planning imprimé : 2 pages') && t.includes('Postes : A, B'), t);
+  assert.ok(t.includes('Export du 13/10 à 07:05'), 'the answer names its export: ' + t);
   assert.deepStrictEqual(p.posts('/listing'), [], "never the sheet's planning of the day");
   assert.deepStrictEqual(p.posts('/etiquettes/tournee'), [], "today's steps do not move");
   assert.ok(!p.$('aPlan').disabled, 'ready for another copy');
@@ -356,6 +357,17 @@ test('« Réimprimer une ancienne commande »: an export with a kept planning re
   await p.$('aPlan').onclick();   // a click left over from before: nothing sent for an export with no planning
   await vider();
   assert.strictEqual(p.posts('/etiquettes/planning/imprimer').length, 2);
+  // review of 5437ae0: another export chosen while the printer answers: the answer still says which export it was
+  p.$('aFichier').value = avec;
+  p.$('aFichier').onchange();
+  await vider();
+  reponse = {ok: true, imprimante: 'Imprimante Logistique', pages: 1, postes: ['A']};
+  pendant = () => { p.$('aFichier').value = sans; p.$('aFichier').onchange(); };
+  await p.$('aPlan').onclick();
+  await vider();
+  const tard = p.$('aPlanRes').textContent;
+  assert.ok(tard.includes('Planning imprimé : 1 page') && tard.includes('Export du 13/10 à 07:05'), tard);
+  assert.ok(p.$('aPlanning').hidden && !p.$('aPlan').disabled, 'the screen follows the export chosen now');
   // a list with no planning at all (exports from before 14 Oct): no button either
   const p2 = await ouvrir(station({
     '/etiquettes/fichiers': {fichiers: [{nom: sans, quand: '09/10 13:34', export: '', commandes: 1, bacs: {B34: '458757'}}]},

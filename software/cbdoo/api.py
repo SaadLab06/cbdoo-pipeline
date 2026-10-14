@@ -968,13 +968,15 @@ def listing():
         return HTMLResponse(f"<p>Listing impossible : {err}</p>", status_code=503)
     # the header cut to A:M as the print takes it: the same visible columns, and one shape for the kept planning
     header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
+    # kept only when its export has none yet: the screen never replaces what was printed (its number, its time)
     plan = _planning_garder(cfg, header, button.picking_list(rows, boxes), datetime.now().strftime("%d/%m"),
-                            _exports_du_jour())
+                            remplacer=False)
     return HTMLResponse(button.listing_html(plan["entete"], plan["postes"], plan["export"]))
 
 
 class PlanningIn(BaseModel):
     export: str = ""   # the export number on top of each page; empty = today's date, as /listing
+    tape: bool = False   # the page's number was typed by hand (not the day's date it fills in by itself)
 
 
 @app.post("/listing/imprimer")
@@ -984,7 +986,7 @@ def listing_imprimer(body: PlanningIn | None = None):
     from datetime import datetime
     from .poste import button
 
-    tape = ((body.export if body else "") or "").strip()
+    numero = ((body.export if body else "") or "").strip()
     try:
         _, cfg, sheet, _ = _etiquettes_setup()
         rows, boxes = button.read_listing(sheet)
@@ -997,7 +999,8 @@ def listing_imprimer(body: PlanningIn | None = None):
         plan = _planning_lire(cfg, (_tournee_lire() or {}).get("fichier", ""))
         if plan is None:
             return {"ok": False, "problems": [f"Planning impossible : {err}"], **_hors_ligne(err)}
-        r = _planning_imprimer(cfg, plan, tape)
+        # its own number, unless one was typed: a page reopened after the restart fills in today's date by itself
+        r = _planning_imprimer(cfg, plan, numero if body and body.tape else "")
         if r["ok"]:
             _tournee_etape("4")
             r["avertissements"] = [f"Pas d'internet : c'est le planning gardé le {plan['quand'][8:10]}/"
@@ -1007,7 +1010,7 @@ def listing_imprimer(body: PlanningIn | None = None):
     if not postes:
         return {"ok": False, "problems": ["Aucune commande dans le listing : rien n'est imprimé."]}
     header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
-    plan = _planning_garder(cfg, header, postes, tape or datetime.now().strftime("%d/%m"), _exports_du_jour())
+    plan = _planning_garder(cfg, header, postes, numero or datetime.now().strftime("%d/%m"), remplacer=True)
     r = _planning_imprimer(cfg, plan)
     if r["ok"]:
         _tournee_etape("4")   # step 4 of today's round, for a page reopened after a restart
@@ -1029,41 +1032,72 @@ def _nom_planning(copie: str) -> str:
 
 
 def _copie_du_planning(cfg) -> str:
-    """The dated copy of the export the sheet holds now: the one EXPORT ETIQUETTE.xlsx is, found as
-    impressions.csv finds it (_nom_impression, same size and time). "" when there is none (nothing prepared on
-    this PC, or that click's copy failed): no planning is kept then, rather than one under another export."""
+    """The dated copy of the last export prepared: the one EXPORT ETIQUETTE.xlsx is, found as impressions.csv
+    finds it (_nom_impression, same size and time). "" when there is none (nothing prepared on this PC, or that
+    click's copy failed): no planning is kept then, rather than one under another export."""
     from .poste import button
     courant = _etiquettes_out(cfg) / button.LABEL_FILE
     if not courant.exists():
         return ""
     nom = _nom_impression(cfg, courant)
-    return nom if any(p.name == nom for p in _historique(cfg)) else ""
+    if any(p.name == nom for p in _historique(cfg)):
+        return nom
+    _noter(f"planning : aucune copie datée ne correspond à {button.LABEL_FILE}, pas gardé")
+    return ""
 
 
-def _planning_garder(cfg, entete, postes, export: str, rang: int) -> dict:
-    """The planning as just built ({"fichier", "quand", "export", "rang", "entete", "postes"}), written over
-    the one its export had: the last build wins. An empty one never replaces a kept one. Never a reason for the
-    print or the view to fail: a write that fails is one line of station.log, and the planning goes out as built."""
+def _planning_garder(cfg, entete, postes, export: str, remplacer: bool) -> dict:
+    """The planning as just built ({"fichier", "quand", "export", "rang", "entete", "postes"}), kept for its
+    export: a print replaces the one kept (`remplacer`: it is what went on paper), the screen only keeps one where
+    there is none. An empty one is never kept. Never a reason for the print or the view to fail: what is not kept
+    is one line of station.log, and the planning goes out as built."""
     import json
     from datetime import datetime
-    plan = {"fichier": "", "quand": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "export": export, "rang": rang,
+    plan = {"fichier": "", "quand": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "export": export, "rang": 0,
             "entete": list(entete), "postes": postes}
     try:
-        plan["fichier"] = _copie_du_planning(cfg)
-        if not plan["fichier"] or not postes:
+        plan["rang"] = _exports_du_jour()   # « 1er export du jour »: an odd memo leaves it out, never a 500
+        copie = _copie_du_planning(cfg)
+        if not copie or not postes:
             return plan
-        p = _etiquettes_out(cfg) / "historique" / _nom_planning(plan["fichier"])
-        with _planning_lock:   # a tmp file and os.replace: never half a planning under « Voir le planning »
-            tmp = p.with_suffix(".tmp")
-            try:
-                tmp.write_text(json.dumps(plan, ensure_ascii=False, default=str), encoding="utf-8")
-                os.replace(tmp, p)
-            finally:
-                with contextlib.suppress(OSError):
-                    tmp.unlink(missing_ok=True)   # a replace that failed leaves no .tmp behind
+        # its orders must be that export's (review of 5437ae0): « Préparer » pastes the next export into the sheet
+        # FIRST, and a click that stops before writing its label file (the sheet's wait, no internet, a missing
+        # field, the file open in Excel) leaves export B in the sheet under A's label file. A planning whose orders
+        # journal.csv does not note for that click is not A's, nor is one with none noted (version B, a locked csv)
+        commandes = {re.sub(r"\D", "", str(r[5])) for lignes in postes.values() for r in lignes if len(r) > 5} - {""}
+        notees = {re.sub(r"\D", "", str(o)) for o in _clics(cfg).get(_cle_clic(copie), ("", {}))[1].values()}
+        if not commandes or not commandes <= notees:
+            _noter(f"planning : ses commandes ne sont pas celles que journal.csv note pour {copie}, pas gardé")
+            return plan
+        plan["fichier"] = copie
+        p = _etiquettes_out(cfg) / "historique" / _nom_planning(copie)
+        with _planning_lock:
+            if remplacer or not p.exists():
+                _ecrire_entier(p, json.dumps(plan, ensure_ascii=False, default=str))
     except Exception as err:  # noqa: BLE001  a full disk, a locked file: the planning is printed all the same
         _noter(f"planning : planning de {plan['fichier'] or '?'} pas gardé ({type(err).__name__}: {err})")
     return plan
+
+
+def _ecrire_entier(p: Path, texte: str) -> None:
+    """`texte` as the whole of `p`: a tmp file beside it, then os.replace, so a page reading it never gets half a
+    file. Tried 3 times: an antivirus or an indexer may hold a new file a moment on the laptop. Raises what the
+    last try raised; a replace that failed leaves no .tmp behind."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    try:
+        tmp.write_text(texte, encoding="utf-8")
+        for essai in range(3):
+            try:
+                os.replace(tmp, p)
+                break
+            except PermissionError:
+                if essai == 2:
+                    raise
+                time.sleep(0.05)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
 
 
 def _planning_lire(cfg, copie: str) -> dict | None:
@@ -1073,7 +1107,8 @@ def _planning_lire(cfg, copie: str) -> dict | None:
     if not copie or not any(p.name == copie for p in _historique(cfg)):
         return None
     try:
-        plan = json.loads((_etiquettes_out(cfg) / "historique" / _nom_planning(copie)).read_text(encoding="utf-8"))
+        with _planning_lock:   # never while it is being replaced: on Windows that read fails
+            plan = json.loads((_etiquettes_out(cfg) / "historique" / _nom_planning(copie)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not (isinstance(plan, dict) and isinstance(plan.get("postes"), dict) and plan["postes"]):
@@ -1698,18 +1733,7 @@ def _tournee_noter(maj, nouvelle: bool = False) -> None:
             t = {} if nouvelle else _tournee_lire()
             if t is None or maj(t) is False:
                 return
-            p = _tournee_path()
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_suffix(".tmp")
-            tmp.write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-            for essai in range(3):   # an antivirus or an indexer may hold it a moment
-                try:
-                    os.replace(tmp, p)
-                    break
-                except PermissionError:
-                    if essai == 2:
-                        raise
-                    time.sleep(0.05)
+            _ecrire_entier(_tournee_path(), json.dumps(t, ensure_ascii=False))
     except Exception as err:  # noqa: BLE001  a full disk, a locked file: the click is done all the same
         _noter(f"tournee : tournee_du_jour.json pas écrit ({type(err).__name__}: {err})")
 

@@ -1386,8 +1386,9 @@
     $("plan").disabled = true;
     bloc($("planres"), "info", "Impression du planning…");
     try {
+      // `tape`: a number typed by hand; without internet the station then prints it on the kept planning
       const r = await lire("/listing/imprimer", {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value})});
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value, tape})});
       if (r.ok) {
         fait.add(4);
         // no internet: the station printed the planning it kept for this round's export, and says so (2026-10-14)
@@ -1838,19 +1839,21 @@
   $("aPlan").onclick = async () => {
     const fichier = $("aFichier").value;
     if (!aPlannings.has(fichier) || aPlanOccupe) return;
+    // the answer names its export: another one may be chosen on screen by the time the printer answers
+    const de = `Export du ${fichier.slice(8, 10)}/${fichier.slice(5, 7)} à ${fichier.slice(11, 13)}:${fichier.slice(13, 15)}`;
     aPlanOccupe = true; aPlanning();
-    bloc($("aPlanRes"), "info", "Impression du planning…");
+    bloc($("aPlanRes"), "info", `Impression du planning… (${de})`);
     try {
       const r = await lire("/etiquettes/planning/imprimer?fichier=" + encodeURIComponent(fichier), {method: "POST",
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({})});
       if (r.ok) {
         bloc($("aPlanRes"), "ok", `✓ Planning imprimé : ${nb(r.pages, "page")}`,
-             [`Postes : ${r.postes.join(", ")}. Prenez les feuilles sur l'imprimante (${r.imprimante}).`]);
+             [de, `Postes : ${r.postes.join(", ")}. Prenez les feuilles sur l'imprimante (${r.imprimante}).`]);
       } else {
         bloc($("aPlanRes"), "err", "Rien n'est imprimé",
-             r.problems.concat(["Vérifiez que l'Imprimante Logistique est allumée, puis recliquez."]), true);
+             [de].concat(r.problems, ["Vérifiez que l'Imprimante Logistique est allumée, puis recliquez."]), true);
       }
-    } catch (e) { const [titre, l] = panne(e); bloc($("aPlanRes"), "err", titre, l, true); }
+    } catch (e) { const [titre, l] = panne(e); bloc($("aPlanRes"), "err", titre, [de].concat(l), true); }
     aPlanOccupe = false; aPlanning();
   };
   $("aTout").onclick = () => { aCherche = ""; vider("aTrouve"); ouvrir(aNom); };   // same file: the ticks stay

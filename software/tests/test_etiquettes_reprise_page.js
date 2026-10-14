@@ -360,7 +360,14 @@ test("resumed with no internet: step 4 prints the planning kept for the round's 
   assert.ok(t.includes('⚠ ' + avis) && t.includes('Postes : A, C'), t);
   assert.ok(t.indexOf(avis) < t.indexOf('Postes : A, C'), 'the warning first');
   assert.strictEqual(p.lire('fait.has(4)'), true);
-  assert.deepStrictEqual(p.posts('/listing/imprimer').map((a) => a.corps), [{export: p.$('exp').value}]);
+  // the day's date the page filled in by itself: not typed, so the station keeps the planning's own number
+  assert.deepStrictEqual(p.posts('/listing/imprimer').map((a) => a.corps), [{export: p.$('exp').value, tape: false}]);
+  // a number typed by hand says so
+  p.$('exp').value = '2';
+  p.lire('tape = exp.value.trim() !== aujourdhui()');   // what the field's input listener does
+  await p.$('plan').onclick();
+  await vider();
+  assert.deepStrictEqual(p.posts('/listing/imprimer')[1].corps, {export: '2', tape: true});
   assert.deepStrictEqual(p.erreurs, []);
 });
 
