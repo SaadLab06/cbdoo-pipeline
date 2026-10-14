@@ -42,3 +42,16 @@ def test_switched_off_starts_nothing(monkeypatch):
     monkeypatch.setattr(douchette, "_fil", None)
     assert douchette.demarrer("", lambda c: None) is None
     assert douchette.demarrer(False, lambda c: None) is None
+
+
+def test_version_says_com_or_keyboard_and_why(monkeypatch):
+    """Lukas 2026-10-14: the scanner only worked with the bench window in front. /version names the
+    mode: one USB serial port is the scanner's; none or several leave the keyboard mode, said why."""
+    from types import SimpleNamespace as P
+    from serial.tools import list_ports
+    ports = []
+    monkeypatch.setattr(list_ports, "comports", lambda: ports)
+    assert douchette.port_auto() is None and douchette.etat.startswith("aucune douchette en mode USB COM")
+    ports[:] = [P(device="COM3", vid=0x1234), P(device="COM5", vid=0x5678), P(device="COM1", vid=None)]
+    assert douchette.port_auto() is None and "plusieurs ports USB série (COM3, COM5)" in douchette.etat
+    assert douchette.port_auto({"COM3"}) == "COM5"

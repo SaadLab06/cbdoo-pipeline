@@ -2805,7 +2805,8 @@ def version():
             "setup": _version_setup(),
             "build": _build_pages(),
             "pid": os.getpid(),
-            "demarre": datetime.fromtimestamp(_DEMARRE).strftime("%Y-%m-%d %H:%M:%S")}
+            "demarre": datetime.fromtimestamp(_DEMARRE).strftime("%Y-%m-%d %H:%M:%S"),
+            "douchette": douchette.etat}
 
 
 @app.get("/controle")

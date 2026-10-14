@@ -22,6 +22,9 @@ ATTENTE_S = 5.0    # between two looks for the port, and after the port went awa
 SILENCE_S = 0.2    # a code with no Enter/CR suffix ends when the scanner goes quiet this long
 
 _fil: threading.Thread | None = None
+# What /version says (Lukas 2026-10-14: "if the app is not on main screen, the scanner does not work"):
+# the port read, or why none, so COM mode vs keyboard mode is read in one look, never guessed
+etat = "arrêtée (config.json ou exécution hors station)"
 
 
 def couper(tampon: bytes) -> tuple[list[str], bytes]:
@@ -32,11 +35,19 @@ def couper(tampon: bytes) -> tuple[list[str], bytes]:
     return [c for c in codes if c], reste
 
 
+CLAVIER = " : mode clavier, le poste ne lit les codes que si sa fenêtre est devant"
+
+
 def port_auto(exclus: set[str] = frozenset()) -> str | None:
     """The one USB serial port of this PC, when there is exactly one: the scanner's. A Bluetooth
-    serial port has no USB vendor id; a scale's port (CBDOO_SCALES) is left to the scale."""
+    serial port has no USB vendor id; a scale's port (CBDOO_SCALES) is left to the scale. None
+    sets `etat` to why: no scanner in COM mode, or several ports to choose from."""
+    global etat
     from serial.tools import list_ports
     usb = [p.device for p in list_ports.comports() if p.vid is not None and p.device not in exclus]
+    if len(usb) != 1:
+        etat = ((f"plusieurs ports USB série ({', '.join(usb)}), réglez \"douchette_port\" dans config.json"
+                 if usb else "aucune douchette en mode USB COM") + CLAVIER)
     return usb[0] if len(usb) == 1 else None
 
 
@@ -57,6 +68,7 @@ def lire(ser, scan: Callable[[str], object], arret: threading.Event) -> None:
 
 
 def _boucle(reglage, scan, exclus, arret) -> None:
+    global etat
     import serial
     dit = None
     while not arret.is_set():
@@ -65,12 +77,17 @@ def _boucle(reglage, scan, exclus, arret) -> None:
             try:
                 with serial.Serial(port, 9600, timeout=SILENCE_S) as ser:
                     print(f"[cbdoo] douchette lue sur {port} (mode COM)")
+                    etat = f"lue sur {port} (mode USB COM) : marche même fenêtre du poste derrière"
                     dit = None
                     lire(ser, scan, arret)
             except Exception as err:   # noqa: BLE001  unplugged, busy, gone: look again soon
+                etat = f"{port} indisponible ({type(err).__name__})" + CLAVIER
                 if dit != port:
                     print(f"[cbdoo] douchette : {port} indisponible ({type(err).__name__}: {err})")
                     dit = port
+        elif dit != etat:   # said once in station.log, not every 5 s
+            print(f"[cbdoo] douchette : {etat}")
+            dit = etat
         arret.wait(ATTENTE_S)
 
 
