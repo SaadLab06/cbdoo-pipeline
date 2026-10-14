@@ -527,6 +527,9 @@ def test_a_print_failure_after_booking_says_reprint_never_rebook(route):
     r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102", "300", "103"], "creer": True}).json()
     assert r["ok"] is False and "PAS imprimées" in r["problems"][0] and "Réimprimer" in r["problems"][0]
     assert {f["commande"] for f in r["faites"]} == {"101", "102", "103"}
+    # a reprint booked nothing: never « créées », which reads as a new paid label (review 2026-10-14)
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": False}).json()
+    assert r["problems"][0] == "Étiquette pas imprimée (printer offline) : rallumez l'imprimante, puis réimprimez."
 
 
 def test_reprint_reads_only_in_bin_order(route):

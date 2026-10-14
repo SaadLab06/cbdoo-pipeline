@@ -2334,6 +2334,10 @@ _transporteur_lock = threading.Lock()
 #: a status read of the plugin (books nothing): one wc_get_order per order, seconds at most. A shop that hangs
 #: answered step 5 after the 90 s a booking may wait on the carrier, and a timed-out booking took 3 minutes
 ETAT_S = 15.0
+#: a reprint's read of a label already made (creer False): Chronopost may read it back from its own service, but
+#: nothing is booked, so no booking's 90 s. With the tablet's status read (ETAT_S) and the sheet it ends before
+#: the tablet gives up at 60 s (review 2026-10-14)
+REIMPRIME_S = 30.0
 
 
 def _boutique_etiquettes():
@@ -2509,6 +2513,8 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
     shop = _boutique_etiquettes()
     if shop is None:
         return {"ok": False, "rien_reserve": True, "problems": ["Étiquettes transporteur pas branchées sur ce poste."]}
+    if not body.creer:   # a label already made is read, never booked: no carrier's 90 s (the tablet gives up at 60 s)
+        shop.timeout = REIMPRIME_S
     voulues = list(dict.fromkeys(str(o).strip() for o in body.commandes if str(o).strip()))
     if not voulues:
         return {"ok": False, "rien_reserve": True, "problems": ["Aucune commande choisie."]}
@@ -2642,8 +2648,12 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
                     (reglages["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
             except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
                 pas_imprimees = True
-                refus.insert(0, f"Étiquettes créées mais PAS imprimées ({err}) : rallumez "
-                                f"l'imprimante, puis « Réimprimer » (rien n'est recréé).")
+                if body.creer:
+                    refus.insert(0, f"Étiquettes créées mais PAS imprimées ({err}) : rallumez "
+                                    f"l'imprimante, puis « Réimprimer » (rien n'est recréé).")
+                else:   # a reprint booked nothing: never « créées », which reads as a new paid label (review 2026-10-14)
+                    quoi = "Étiquettes pas imprimées" if len(faites) > 1 else "Étiquette pas imprimée"
+                    refus.insert(0, f"{quoi} ({err}) : rallumez l'imprimante, puis réimprimez.")
         if rapport:
             rapport = f"Taille {reglages['taille']} %, décalage {reglages['droite_mm']} mm · {rapport}"
         # every order of the run, its outcome dated in station.log and transporteur_journal.csv (2026-10-12)
@@ -2673,8 +2683,13 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
 def _reimprimer_transporteur(request: Request, e1: str) -> dict:
     """One order's carrier label printed again for the tablet (Poste.reimprimer_transporteur). The shop is
     asked first whether it has one (a status read, books nothing), so a label never made is said as such
-    (« pas_faite »); then transporteur_imprimer's own reprint, creer False: its JSON-only guard, its printer
-    check, its lock and its journal lines. An order with no carrier or unknown to the shop: its own words."""
+    (« pas_faite »); then transporteur_imprimer's own reprint, creer False: its printer check, its lock and
+    its journal lines. hors_export: the bench's reprint is no step of today's labels round, so « Étiquettes
+    du jour » never counts it nor moves its pile on it (review 2026-10-14). An order with no carrier or
+    unknown to the shop: its own words."""
+    # its JSON-only guard first (review 2026-10-14): a body-less POST from another site never reaches the shop
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        return {"ok": False, "problems": ["Requête refusée : seule la page du poste imprime."]}
     shop = _boutique_etiquettes()
     if shop is None:
         return {"ok": False, "problems": ["étiquettes transporteur pas branchées sur ce poste."]}
@@ -2685,7 +2700,7 @@ def _reimprimer_transporteur(request: Request, e1: str) -> dict:
         return {"ok": False, "problems": [f"la boutique ne répond pas ({err})."]}
     if s.get("carrier") and not s.get("booked"):
         return {"ok": False, "pas_faite": True}
-    return transporteur_imprimer(request, TransporteurIn(commandes=[e1], creer=False))
+    return transporteur_imprimer(request, TransporteurIn(commandes=[e1], creer=False, hors_export=True))
 
 
 # -- the station's health in station.log (2026-10-07). "Fine after a restart, then the tablet slows

@@ -259,8 +259,9 @@
 
   let E = null;                        // the last state the server sent
   let mainDe = null;                   // the « pas validés » line whose « Parti à la main » asks to confirm
-  // the order whose « Réimprimer l'étiquette transporteur » asks to confirm, and a reprint on its way
-  let transpDe = null, transpEnCours = false;
+  // the order whose « Réimprimer l'étiquette transporteur » asks to confirm, and the order whose reprint is on
+  // its way (another parcel's button stays free)
+  let transpDe = null, transpEnCours = null;
   let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
   let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
   // « Nombre de produit ? » → back to the ticked list (Lukas, 2026-10-08): the order whose list is
@@ -650,12 +651,13 @@
       actions.append(r);
     } else {
       // « Réimprimer l'étiquette transporteur » (Lukas, 2026-10-14: a label lost or spoiled, printed again from
-      // the tablet): only where the shop makes them; a first touch asks, the second prints, as « Parti à la main »
-      const demande = transpDe === c.e1;
-      const transp = c.transporteur_actif && !compter
+      // the tablet): only where the shop makes them; a first touch asks, the second prints, as « Parti à la main ».
+      // Not beside the v2 scan-time label's own « Réimprimer » (c.etiquette): the same label, and no room
+      const demande = transpDe === c.e1, enCours = transpEnCours === c.e1;
+      const transp = c.transporteur_actif && !compter && !c.etiquette
         ? [bouton("btn petit transp" + (demande ? " confirmer" : ""),
-                  transpEnCours ? "Impression…" : (demande ? "Confirmer : réimprimer" : "Réimprimer") + " l'étiquette transporteur",
-                  {id: "b-transp", disabled: transpEnCours})] : [];
+                  enCours ? "Impression…" : (demande ? "Confirmer : réimprimer" : "Réimprimer") + " l'étiquette transporteur",
+                  {id: "b-transp", disabled: enCours})] : [];
       // the review row has no room for the carrier label line: it shows before the last tick and after the count
       actions = pied((compter ? [bouton("btn moyen", "Nombre de produit →", {id: "b-nombre"})] : [])
         .concat(c.etiquette && !compter ? etiquette(c.etiquette) : [], transp)
@@ -904,12 +906,13 @@
         setTimeout(() => { if (transpDe === e1) { transpDe = null; render(); } }, 5000);
       } else {
         transpDe = null;
-        transpEnCours = true;
+        transpEnCours = e1;
         render();
         // the shop, the sheet and the printer take seconds; given up at 60 s, the label may still come out
+        // (the station refuses another while it is on its way)
         envoyer("/poste/etiquette-transporteur", pour(), 60000,
                 "Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer")
-          .finally(() => { transpEnCours = false; render(); });
+          .finally(() => { if (transpEnCours === e1) transpEnCours = null; render(); });
       }
     }
     else if (b.id === "b-plus") { depuis += 20; render(); }

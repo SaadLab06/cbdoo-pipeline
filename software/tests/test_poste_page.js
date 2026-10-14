@@ -1851,6 +1851,13 @@ test('« Réimprimer l\'étiquette transporteur »: a first touch asks, the seco
   clic(b());
   await nav.avancer(100);
   assert.strictEqual(f.appelsVers('/poste/etiquette-transporteur').length, 1, 'a tap while it prints prints nothing');
+  // another parcel on screen meanwhile: its own button is free (review 2026-10-14), its own again on the way back
+  f.pousser(etat(colis(Object.assign({}, PRET, {e1: '453616', e4: 'B24', transporteur_actif: true}))));
+  await nav.avancer(100);
+  assert.ok(!b().disabled && b().textContent.trim() === "Réimprimer l'étiquette transporteur", b().textContent);
+  f.pousser(etat(ouvert));
+  await nav.avancer(100);
+  assert.ok(b().disabled && b().textContent.includes('Impression'));
   await nav.avancer(60500);   // never answered: given up, the label may still come out
   assert.ok(f.texte().includes("Le poste n'a pas encore répondu : regardez l'imprimante avant de réimprimer"));
   assert.ok(!b().disabled);
@@ -1860,6 +1867,15 @@ test('« Réimprimer l\'étiquette transporteur »: a first touch asks, the seco
   await nav.avancer(100);
   assert.ok(f.texte().includes('Étiquette transporteur de la commande 453615 réimprimée')
             && les('bandeau')[0].className.includes('orange'), 'the answer, not in red');
+  sain(nav);
+});
+
+test('the old scan-time carrier label on (v2): its own « Réimprimer » only, never a second button for the same label', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis(Object.assign({}, PRET, {photo: '/photos/453615_1.apercu.jpg',
+    transporteur_actif: true, etiquette: {kind: 'carrier', raison: null}}))));
+  const id = (x) => f.el('#screen').tous((n) => n.id === x)[0];
+  assert.ok(id('b-reimprimer') && !id('b-transp'));
   sain(nav);
 });
 
