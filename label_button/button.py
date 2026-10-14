@@ -939,10 +939,10 @@ def _doublons(bags, notes, bins, cadeaux, imprimable=lambda nom: True) -> tuple[
                 if pris is not bags:
                     gardes.setdefault((order, ligne), []).append(f"« {cell_text(lab[0])} {cell_text(lab[1])} »")
                     continue
-                imprime = f" imprimée « {cell_text(lab[7])} »" if faux(lab) else ""
-                dits.append((order, f"commande {order} ({b}) : la feuille donnait aussi « {cell_text(lab[0])} "
-                                    f"{cell_text(lab[1])} »{imprime} pour « {texte} » : doublon retiré, les "
-                                    "lignes de Jay s'impriment depuis la base produit."))
+                # plain words, nothing to do (Michal 2026-10-14: "doublon retiré, base produit" confused the team)
+                imprime = f", au nom de « {cell_text(lab[7])} » (erreur de la feuille)" if faux(lab) else ""
+                dits.append((order, f"commande {order} ({b}), note SAV « {texte} » : 1 seule étiquette imprimée. "
+                                    f"La feuille en ajoutait une 2e pour ce sachet{imprime} : retirée. Rien à faire."))
     return bags, dits, gardes
 
 
