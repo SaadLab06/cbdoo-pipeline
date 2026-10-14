@@ -9,7 +9,9 @@
  *     with the way to book each one;
  *   - Bug 7 / M14 (12 Oct: the first stickers of the roll were missing, "je peux pas les voir"): « Réimprimer
  *     une ancienne commande » shows the file « Par bac » or « Dans l'ordre d'impression » (file order, each
- *     label's n°), remembered on this PC; « du n° … au n° … » ticks a run and « Imprimer » still asks first.
+ *     label's n°), remembered on this PC; « du n° … au n° … » ticks a run and « Imprimer » still asks first;
+ *   - Lukas, 2026-10-14 (the planning was gone after a reboot): an export whose planning the station kept offers
+ *     « Réimprimer le planning » and « Voir le planning », one without shows neither.
  *
  *   node software/tests/test_etiquettes_page.js [path/to/etiquettes.html]
  */
@@ -309,6 +311,59 @@ test('« Réimprimer une ancienne commande »: always asked, ticks cleared after
   assert.ok(/• CADEAU B34 · AMNESIA HAZE 8 g : déjà imprimée le \d\d\/\d\d à \d\d:\d\d/.test(p.questions[2]), p.questions[2]);
   assert.strictEqual(p.posts('/etiquettes/imprimer').length, 1);
   assert.deepStrictEqual(p.erreurs, []);
+});
+
+test('« Réimprimer une ancienne commande »: an export with a kept planning reprints or shows it, one without has no planning button', async () => {
+  // Lukas, 2026-10-14: "when the app is closed and the PC reboots it was not available anymore"
+  const avec = '2026-10-13 070512 EXPORT ETIQUETTE.xlsx', sans = '2026-10-09 1334 EXPORT ETIQUETTE.xlsx';
+  const route = '/etiquettes/planning/imprimer?fichier=' + encodeURIComponent(avec);
+  let reponse = {ok: true, imprimante: 'Imprimante Logistique', pages: 2, postes: ['A', 'B']};
+  const p = await ouvrir(station({
+    '/etiquettes/fichiers': {fichiers: [
+      {nom: avec, quand: '13/10 07:05', export: 'orders-2026-10-13-07-04-10.xlsx', commandes: 1, bacs: {B34: '459001'}, planning: true},
+      {nom: sans, quand: '09/10 13:34', export: 'orders-2026-10-09-13-34-07.xlsx', commandes: 1, bacs: {B34: '458757'}, planning: false}]},
+    ['/etiquettes/apercu?fichier=' + encodeURIComponent(avec)]: {etiquettes: B34, cree: '13/10 07:05', imprimante: 'ZDesigner', stock: STOCK},
+    ['/etiquettes/apercu?fichier=' + encodeURIComponent(sans)]: {etiquettes: B34, cree: '09/10 13:36', imprimante: 'ZDesigner', stock: STOCK},
+    [route]: () => reponse}));
+  assert.ok(p.$('aPlanning').hidden, 'nothing before the screen opens');
+  p.$('ancien').onclick();
+  await vider();
+  assert.strictEqual(p.$('aFichier').value, avec);
+  assert.ok(!p.$('aPlanning').hidden, 'its planning was kept: both buttons');
+  assert.strictEqual(p.$('aPlanVoir').href, '/etiquettes/planning?fichier=' + encodeURIComponent(avec));
+  assert.ok(/<a id="aPlanVoir" class="lnk" target="_blank">Voir le planning<\/a>/.test(HTML), 'shown in its own tab, as step 4');
+  await p.$('aPlan').onclick();
+  await vider();
+  assert.deepStrictEqual(p.posts('/etiquettes/planning/imprimer').map((a) => [a.url, a.corps]), [[route, {}]]);
+  const t = p.$('aPlanRes').textContent;
+  assert.ok(p.$('aPlanRes').className.includes('ok') && t.includes('Planning imprimé : 2 pages') && t.includes('Postes : A, B'), t);
+  assert.deepStrictEqual(p.posts('/listing'), [], "never the sheet's planning of the day");
+  assert.deepStrictEqual(p.posts('/etiquettes/tournee'), [], "today's steps do not move");
+  assert.ok(!p.$('aPlan').disabled, 'ready for another copy');
+  // the printer said no: in the words of step 4
+  reponse = {ok: false, problems: ['Imprimante Logistique introuvable sur ce PC (un nom avec « Logistique »).']};
+  await p.$('aPlan').onclick();
+  await vider();
+  const e = p.$('aPlanRes').textContent;
+  assert.ok(p.$('aPlanRes').className.includes('err') && e.includes("Rien n'est imprimé") && e.includes('introuvable sur ce PC'), e);
+  assert.ok(e.includes("Vérifiez que l'Imprimante Logistique est allumée"), e);
+  // an export without a kept planning: no button, and the last answer leaves with the export it was about
+  p.$('aFichier').value = sans;
+  p.$('aFichier').onchange();
+  await vider();
+  assert.ok(p.$('aPlanning').hidden && p.$('aPlanVoir').href === '');
+  assert.strictEqual(p.$('aPlanRes').textContent.trim(), '');
+  await p.$('aPlan').onclick();   // a click left over from before: nothing sent for an export with no planning
+  await vider();
+  assert.strictEqual(p.posts('/etiquettes/planning/imprimer').length, 2);
+  // a list with no planning at all (exports from before 14 Oct): no button either
+  const p2 = await ouvrir(station({
+    '/etiquettes/fichiers': {fichiers: [{nom: sans, quand: '09/10 13:34', export: '', commandes: 1, bacs: {B34: '458757'}}]},
+    ['/etiquettes/apercu?fichier=' + encodeURIComponent(sans)]: {etiquettes: B34, cree: '09/10 13:36', imprimante: 'ZDesigner', stock: STOCK}}));
+  p2.$('ancien').onclick();
+  await vider();
+  assert.ok(p2.$('aPlanning').hidden);
+  assert.deepStrictEqual(p.erreurs.concat(p2.erreurs), []);
 });
 
 // the 12 Oct 07:36 roll (n° 1 to 3 never came out): file order, which is print order, is not bin order

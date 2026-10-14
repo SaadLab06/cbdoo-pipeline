@@ -237,3 +237,152 @@ def test_a_round_that_cannot_be_written_never_fails_a_click(station, monkeypatch
     assert c.get("/etiquettes/tournee").json() == {"tournee": None}
     assert "tournee : tournee_du_jour.json pas écrit" in capsys.readouterr().out
     assert sortis["zebra"] == [2] and sortis["planning"] == 1
+
+
+# -- each planning built is kept beside its export's dated copy (Lukas, 2026-10-14: "when the app is closed and
+# the PC reboots it was not available anymore"): « Réimprimer une ancienne commande » prints or shows it from that
+# file, with no sheet and no internet, and step 4 falls back on it when the sheet cannot be read.
+
+ANCIEN = "2026-10-09 1334 EXPORT ETIQUETTE.xlsx"   # an export from before plannings were kept: none for it
+ENTETE = ["Méthode", "N°", "", "Quantité", "Emplacement", "N° commande", "Produit"]
+LIGNES = {"A": [button.pad(["GLS", "1", "A11-1", "1", "A11", "453615", "SEED WEED"], button.LISTING_WIDTH),
+                button.pad(["GLS", "1", "A12-1", "1", "A12", "453614", "SUPREME 50%"], button.LISTING_WIDTH)]}
+
+
+def _garde(tmp_path, copie):
+    return tmp_path / "out" / "historique" / copie.replace(button.LABEL_FILE, "planning.json")
+
+
+def _feuilles(monkeypatch):
+    """The sheet's planning as read_listing and picking_list give it (13 cells a row: what listing_html
+    reads), and planning.imprimer noting each job as it would print: (printer, header, postes, export, rank)."""
+    jobs = []
+
+    def imprimer(nom, header, postes, export, rang=0):
+        jobs.append((nom, list(header), postes, export, rang))
+        return 2
+    monkeypatch.setattr(button, "read_listing", lambda sheet: ([ENTETE], {}))
+    monkeypatch.setattr(button, "picking_list", lambda r, boxes: json.loads(json.dumps(LIGNES)))
+    monkeypatch.setattr(planning, "imprimer", imprimer)
+    return jobs
+
+
+def test_each_planning_built_is_kept_beside_its_export_and_the_last_build_wins(station, monkeypatch):
+    from datetime import datetime
+    c, _, _, tmp_path = station
+    jobs = _feuilles(monkeypatch)
+    assert c.post("/listing/imprimer", json={"export": "3"}).json()["ok"]   # nothing prepared: no export to keep it for
+    assert not (tmp_path / "out" / "historique").exists()
+
+    t = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["tournee"]
+    (tmp_path / "out" / "historique" / ANCIEN).write_bytes(b"")
+    assert c.post("/listing/imprimer", json={"export": " 3 "}).json()["ok"]
+    kept = json.loads(_garde(tmp_path, t["fichier"]).read_text(encoding="utf-8"))
+    # exactly what went to the printer, and the export it belongs to, named as /etiquettes/fichiers names it
+    assert jobs[-1] == ("Imprimante Logistique", kept["entete"], kept["postes"], "3", kept["rang"])
+    assert (kept["fichier"], kept["export"], kept["rang"]) == (t["fichier"], "3", 1)
+    assert kept["entete"] == button.pad(ENTETE, button.LISTING_WIDTH) and kept["postes"] == LIGNES
+    assert kept["quand"].startswith(f"{datetime.now():%Y-%m-%d} ")
+    f = {x["nom"]: x["planning"] for x in c.get("/etiquettes/fichiers").json()["fichiers"]}
+    assert f == {t["fichier"]: True, ANCIEN: False}
+
+    # the screen's planning is a build of the same export too: it replaces the kept one, with the day's date on top
+    vue = c.get("/listing")
+    assert vue.status_code == 200 and "A12" in vue.text
+    kept = json.loads(_garde(tmp_path, t["fichier"]).read_text(encoding="utf-8"))
+    assert kept["export"] == datetime.now().strftime("%d/%m") and kept["postes"] == LIGNES
+    # an empty planning never replaces a kept one
+    monkeypatch.setattr(button, "picking_list", lambda r, boxes: {})
+    assert c.post("/listing/imprimer", json={}).json()["ok"] is False
+    assert c.get("/listing").status_code == 200
+    assert json.loads(_garde(tmp_path, t["fichier"]).read_text(encoding="utf-8")) == kept
+    assert sorted(p.name for p in (tmp_path / "out" / "historique").iterdir()) == sorted(
+        [t["fichier"], ANCIEN, _garde(tmp_path, t["fichier"]).name])   # written whole: no .tmp left behind
+
+
+def test_a_past_exports_planning_prints_and_shows_from_its_file_without_the_sheet(station, monkeypatch):
+    c, _, _, tmp_path = station
+    jobs = _feuilles(monkeypatch)
+    t = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["tournee"]
+    (tmp_path / "out" / "historique" / ANCIEN).write_bytes(b"")
+    assert c.get("/listing").status_code == 200 and jobs == []   # shown once: kept, and step 4 not done
+
+    # the next export is in the sheet now, and Google cannot be reached: neither is ever read for an old planning
+    monkeypatch.setattr(button, "picking_list", lambda r, boxes: {"C": [["C30"]]})
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (_ for _ in ()).throw(button.SansInternet("pas de DNS")))
+    url = "/etiquettes/planning/imprimer?fichier=" + t["fichier"]
+    r = c.post(url, json={}).json()
+    assert r == {"ok": True, "imprimante": "Imprimante Logistique", "pages": 2, "postes": ["A"]}
+    hier = _garde(tmp_path, t["fichier"])
+    kept = json.loads(hier.read_text(encoding="utf-8"))
+    assert jobs == [("Imprimante Logistique", kept["entete"], LIGNES, kept["export"], kept["rang"])]
+    assert c.post(url).json()["ok"] and jobs[-1][3] == kept["export"]   # no body: its own number
+    assert c.post(url, json={"export": " 7 "}).json()["ok"] and jobs[-1][3] == "7"   # typed on its screen: that one
+    assert _sur_disque(tmp_path)["etapes"] == {}   # today's round is not touched by an old planning
+    assert json.loads(hier.read_text(encoding="utf-8")) == kept   # a reprint keeps nothing new
+
+    # « Voir le planning »: drawn from the file, and its own button prints that planning, never the sheet's
+    vue = c.get("/etiquettes/planning", params={"fichier": t["fichier"]})
+    assert vue.status_code == 200 and "A12" in vue.text and "C30" not in vue.text
+    assert f'fetch("/etiquettes/planning/imprimer?fichier={t["fichier"].replace(" ", "%20")}"' in vue.text
+    assert 'fetch("/listing/imprimer"' not in vue.text
+
+    # same printer lookup and same words as /listing/imprimer
+    monkeypatch.setattr(planning, "imprimante_logistique", lambda voulue="": None)
+    absente = c.post(url, json={}).json()
+    assert absente["ok"] is False and "planning_imprimante" in absente["problems"][0]
+    monkeypatch.setattr(planning, "imprimante_logistique", lambda voulue="": "Imprimante Logistique")
+    monkeypatch.setattr(planning, "imprimer", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("file d'attente hors ligne")))
+    panne = c.post(url, json={}).json()
+    assert panne["ok"] is False and panne["problems"] == ["L'imprimante n'a pas pris le travail (file d'attente hors ligne)."]
+
+    # no planning kept: nothing printed, nothing shown; only a dated copy's name reaches a file
+    for nom in (ANCIEN, "", "../journal.csv", hier.name, "2026-10-01 0900 EXPORT ETIQUETTE.xlsx"):
+        r = c.post("/etiquettes/planning/imprimer", params={"fichier": nom}, json={}).json()
+        assert r["ok"] is False and "Pas de planning gardé" in r["problems"][0], nom
+        assert c.get("/etiquettes/planning", params={"fichier": nom}).status_code == 404, nom
+    hier.write_text("{pas du json", encoding="utf-8")   # unreadable: none either, never a 500
+    assert c.post(url, json={}).json()["ok"] is False
+    assert c.get("/etiquettes/fichiers").json()["fichiers"][0]["planning"] is True   # the page offers, the station says
+
+
+def test_a_planning_that_cannot_be_kept_never_stops_the_print_or_the_view(station, monkeypatch, capsys):
+    c, _, _, tmp_path = station
+    jobs = _feuilles(monkeypatch)
+    t = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["tournee"]
+    _garde(tmp_path, t["fichier"]).mkdir()   # os.replace onto a folder fails
+    assert c.post("/listing/imprimer", json={}).json()["ok"]
+    assert c.get("/listing").status_code == 200
+    assert f"planning : planning de {t['fichier']} pas gardé" in capsys.readouterr().out
+    assert len(jobs) == 1 and set(_sur_disque(tmp_path)["etapes"]) == {"4"}
+    # the click's copy in historique failed: its planning is kept under no other export's name
+    _garde(tmp_path, t["fichier"]).rmdir()
+    (tmp_path / "out" / "historique" / t["fichier"]).unlink()
+    (tmp_path / "out" / "historique" / ANCIEN).write_bytes(b"")
+    assert c.post("/listing/imprimer", json={}).json()["ok"]
+    assert [p.name for p in (tmp_path / "out" / "historique").iterdir()] == [ANCIEN]
+
+
+def test_without_internet_step_4_prints_the_planning_kept_for_the_rounds_export(station, monkeypatch):
+    c, _, _, tmp_path = station
+    jobs = _feuilles(monkeypatch)
+    t = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["tournee"]
+    assert c.post("/listing/imprimer", json={"export": "12/10"}).json()["ok"]
+    # the PC restarted with no DNS (12 Oct): the round is resumed, its step 4 still to print
+    (tmp_path / "tournee_du_jour.json").write_text(json.dumps(dict(_sur_disque(tmp_path), etapes={})), encoding="utf-8")
+    monkeypatch.setattr(button, "read_listing", lambda sheet: (_ for _ in ()).throw(button.SansInternet("pas de DNS")))
+    r = c.post("/listing/imprimer", json={}).json()
+    assert r["ok"] is True and r["postes"] == ["A"] and r["pages"] == 2
+    assert re.fullmatch(r"Pas d'internet : c'est le planning gardé le \d\d/\d\d à \d\d:\d\d, tel qu'il était\.",
+                        r["avertissements"][0]), r["avertissements"]
+    assert jobs[-1][2:4] == (LIGNES, "12/10")   # as it was built, its own number
+    assert c.post("/listing/imprimer", json={"export": "13/10"}).json()["ok"] and jobs[-1][3] == "13/10"
+    assert set(_sur_disque(tmp_path)["etapes"]) == {"4"}
+    # no planning kept for this round's export, or no round today: as before, nothing printed, said as no internet
+    _garde(tmp_path, t["fichier"]).unlink()
+    for _ in range(2):
+        r = c.post("/listing/imprimer", json={}).json()
+        assert r["ok"] is False and r["sans_internet"] is True and r["problems"] == ["Planning impossible : pas de DNS"]
+        (tmp_path / "tournee_du_jour.json").write_text(json.dumps(dict(_sur_disque(tmp_path), jour="2026-10-11")),
+                                                      encoding="utf-8")
+    assert len(jobs) == 3   # the online print, then the two kept ones

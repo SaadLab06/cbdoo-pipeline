@@ -343,6 +343,27 @@ test("a page left open overnight: yesterday's unfinished round is no longer offe
   }
 });
 
+test("resumed with no internet: step 4 prints the planning kept for the round's export, and says it is that one", async () => {
+  // Lukas, 2026-10-14: the PC rebooted and the planning was gone. With the sheet out of reach the station prints the
+  // planning it kept when it was built; the page puts its warning above the usual lines, and step 4 is done
+  const avis = "Pas d'internet : c'est le planning gardé le 12/10 à 07:37, tel qu'il était.";
+  const p = await ouvrir(station({
+    'GET /etiquettes/tournee': {tournee: tournee({etapes: {3: '07:37'}})},
+    'POST /listing/imprimer': {ok: true, imprimante: 'Imprimante Logistique', pages: 3, postes: ['A', 'C'], avertissements: [avis]}}));
+  p.$('reprendre').onclick();
+  await vider();
+  assert.strictEqual(p.lire('etape'), 4, 'step 4 still to print');
+  await p.$('plan').onclick();
+  await vider();
+  const t = p.$('planres').textContent;
+  assert.ok(p.$('planres').className.includes('ok') && t.includes('Planning imprimé : 3 pages'), t);
+  assert.ok(t.includes('⚠ ' + avis) && t.includes('Postes : A, C'), t);
+  assert.ok(t.indexOf(avis) < t.indexOf('Postes : A, C'), 'the warning first');
+  assert.strictEqual(p.lire('fait.has(4)'), true);
+  assert.deepStrictEqual(p.posts('/listing/imprimer').map((a) => a.corps), [{export: p.$('exp').value}]);
+  assert.deepStrictEqual(p.erreurs, []);
+});
+
 test('« Le poste ne répond pas » says to keep the window open', async () => {
   const p = await ouvrir(station());
   const [titre, lignes] = p.lire('panne(new TypeError("Failed to fetch"))');
