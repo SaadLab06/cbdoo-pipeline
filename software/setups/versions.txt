@@ -39,3 +39,4 @@
 2026.10.14.0938  message-doublon           bb73429  Labels: the sheet's echo of Jay's line said in plain words (version A, transporteur)
 2026.10.14.1239  photos-planning           2bd41b1  Merge bench review fixes: one carrier label per reprint, outside the l (version A, transporteur)
 2026.10.16.0935  batch-solero              958c2d2  Labels: a batch the product base lost is pre-filled from the last stic (version A, transporteur)
+2026.10.16.1312  lien-cloudflare           1023f95  Bench: Catherine's link is the Cloudflare tunnel, asked from outside e (version A, transporteur)
