@@ -104,6 +104,7 @@ def test_the_health_line_reads_the_last_state_and_never_runs_the_cli(monkeypatch
     monkeypatch.setattr(api, "poste", None)
     monkeypatch.setattr(api, "_internet", {"ok": True, "depuis": None, "erreur": ""})
     monkeypatch.setattr(api, "_lire_tailscale", lambda *a, **k: pytest.fail("the line ran the CLI"))
+    monkeypatch.setattr(api, "_lien_fil", None)   # Catherine's link comes after it (test_lien_catherine.py)
     for etat, dit in [({"etat": None, "depuis": None}, "tailscale ?"),
                       ({"etat": "Running en ligne", "depuis": None}, "tailscale Running en ligne"),
                       ({"etat": "NeedsLogin hors ligne", "depuis": "09:59:12"},
@@ -111,7 +112,7 @@ def test_the_health_line_reads_the_last_state_and_never_runs_the_cli(monkeypatch
                       ({"etat": "absent", "depuis": "07:40:01"}, "tailscale absent depuis 07:40:01")]:
         monkeypatch.setattr(api, "_tailscale", etat)
         ligne = api._ligne_sante()
-        assert ligne.endswith(", internet ok, " + dit), ligne
+        assert ligne.endswith(", internet ok, " + dit + ", lien -"), ligne
         assert "\n" not in ligne and len(ligne) < 300
 
 

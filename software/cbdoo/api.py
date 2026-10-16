@@ -53,7 +53,7 @@ poller = None
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _loop, poller, _sante, _internet_fil, _tailscale_fil
+    global _loop, poller, _sante, _internet_fil, _tailscale_fil, _lien_fil
     _loop = asyncio.get_running_loop()
     if _fanout not in line.subscribers:
         line.subscribers.append(_fanout)
@@ -68,6 +68,9 @@ async def lifespan(_: FastAPI):
     if _tailscale_fil is None:   # and Catherine's way in, Tailscale (2026-10-12)
         _tailscale_fil = threading.Thread(target=_veiller_tailscale, name="cbdoo-tailscale", daemon=True)
         _tailscale_fil.start()
+    if _lien_fil is None and _hote_public():   # her link asked from outside (2026-10-16); none from source
+        _lien_fil = threading.Thread(target=_veiller_lien, name="cbdoo-lien", daemon=True)
+        _lien_fil.start()
 
     # Scales. `attach_scales` existed since the first version and was called from
     # nowhere, so no bridge thread ever started: /scale/N answered -1 on every poll,
@@ -504,10 +507,19 @@ def lien():
     from .distant import PARAM, adresse_funnel
     secret = getattr(app.state, "cle_distante", None)
     cle_sav = getattr(app.state, "cle_sav", None)   # Jay's: opens /sav only
-    hote = adresse_funnel(int(os.environ.get("CBDOO_PORT_DISTANT", "8001")))
+    # her address is the Cloudflare tunnel (2026-10-16); the Funnel, when it is up, is the spare
+    funnel = adresse_funnel(int(os.environ.get("CBDOO_PORT_DISTANT", "8001")))
+    hote = _hote_public() or funnel
     return {"pret": bool(secret and hote), "hote": hote,
             "url": f"https://{hote}/controle?{PARAM}={secret}" if secret and hote else None,
-            "url_sav": f"https://{hote}/sav?{PARAM}={cle_sav}" if cle_sav and hote else None}
+            "url_sav": f"https://{hote}/sav?{PARAM}={cle_sav}" if cle_sav and hote else None,
+            "secours": f"https://{funnel}/controle?{PARAM}={secret}" if secret and funnel and funnel != hote else None,
+            # what _veiller_lien last saw from outside: None = not asked (yet) or not known, else ok and since
+            "verifie": _verifie(dict(_lien)) if _lien_fil is not None else None}
+
+
+def _verifie(s: dict) -> dict | None:
+    return None if s["ok"] is None else {"ok": s["ok"], "depuis": s["depuis"], "erreur": s["erreur"]}
 
 
 @app.get("/scale/{name}", response_class=PlainTextResponse)
@@ -2872,6 +2884,134 @@ def _veiller_tailscale(dormir=time.sleep, lire=None, etat: dict | None = None) -
         dormir(SANTE_S)
 
 
+# -- Catherine's link as she sees it (2026-10-16). That night the Funnel's public name vanished while
+# `tailscale status` said Running and online and the link opened fine ON the laptop (it reaches itself
+# without the internet): only Catherine knew, the next morning. Her link is now the Cloudflare tunnel
+# poste-lumecav (Windows service "Cloudflared" -> 127.0.0.1:8001); this asks it over the internet once a
+# minute WITH her key, and counts it alive only when this very process answers: a second install, or the
+# real bench answering a test machine's probe, is not her link working.
+
+LIEN_PUBLIC = "controle.lume33.cloud"
+LIEN_S = 15.0
+LIEN_RATES = 2   # this many misses in a row before the bench says it: one network blip paints nothing
+#: Cloudflare refuses Python's own User-Agent with its OWN 403 (error 1010, seen 2026-10-16)
+LIEN_UA = "cbdoo-station (lien de Catherine)"
+LIEN_REFUS = b"Lien invalide"   # distant.Porte._refuser: a station answered, and refused this key
+#: ok None until the first answer, and while it cannot be told; depuis = when it last changed (the first
+#: miss when it went down)
+_lien: dict = {"ok": None, "depuis": None, "erreur": "", "rates": 0, "rate_a": None}
+_lien_fil: threading.Thread | None = None
+
+
+def _hote_public() -> str:
+    """Catherine's public address: config.json "lien_public", by default the tunnel in the station exe
+    and none from source (a checkout has its own key: the shop's address does not open with it). Typed
+    with its https:// or a last / it is still the host."""
+    defaut = LIEN_PUBLIC if getattr(sys, "frozen", False) else ""
+    try:
+        valeur = str(_cfg_etiquettes().get("lien_public", defaut) or "")
+    except (OSError, ValueError):
+        valeur = defaut
+    return re.sub(r"^\s*https?://", "", valeur.strip()).strip("/ ")
+
+
+def _lire_lien(hote: str, ouvrir=None, cle: str | None = None) -> str | None:
+    """One GET of https://<hote>/version with her key, in the cookie (never in a URL a proxy logs):
+    "" when THIS process answered (its pid), None when it cannot be told (no address or key, or Cloudflare
+    stopped the probe itself with a challenge her browser passes), else why not. Never raises."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    from .distant import COOKIE
+    cle = cle if cle is not None else getattr(app.state, "cle_distante", None)
+    if not hote or not cle:
+        return None
+    req = urllib.request.Request(f"https://{hote}/version",
+                                 headers={"User-Agent": LIEN_UA, "Cookie": f"{COOKIE}={cle}"})
+    try:
+        with (ouvrir or urllib.request.urlopen)(req, timeout=LIEN_S) as r:
+            code, entetes, corps = r.status, r.headers, r.read(20_000)
+    except urllib.error.HTTPError as e:   # Cloudflare's 530 when the tunnel is down comes this way
+        code, entetes = e.code, e.headers
+        try:
+            corps = e.read(200)
+        except Exception:   # noqa: BLE001  the code is the news, the body only a detail
+            corps = b""
+    except Exception as e:   # noqa: BLE001  no DNS, no internet, a timeout, a TLS failure
+        return f"{type(e).__name__}: {' '.join(str(e).split())[:60]}"
+    if code == 200:
+        try:
+            pid = json.loads(corps).get("pid")
+        except (ValueError, AttributeError):
+            pid = None
+        return "" if pid == os.getpid() else f"un autre poste repond (pid {pid})" if pid else "HTTP 200 sans le poste"
+    if entetes is not None and entetes.get("cf-mitigated"):
+        return None
+    return "cle refusee par le poste" if code == 403 and LIEN_REFUS in corps else f"HTTP {code}"
+
+
+def _service_cloudflared(lancer=None) -> str:
+    """The tunnel's Windows service, said when the link is down: RUNNING points at Cloudflare or the
+    internet, STOPPED at this laptop (Start-Service Cloudflared), absent at a reinstall."""
+    import subprocess
+    if sys.platform != "win32" and lancer is None:
+        return "-"
+    try:
+        r = (lancer or subprocess.run)(["sc", "query", "Cloudflared"], capture_output=True, timeout=5,
+                                       text=True, errors="replace",
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:   # noqa: BLE001
+        return f"? ({type(e).__name__})"
+    # sc.exe translates its labels (« ÉTAT » on a French Windows) but never the state names
+    m = re.search(r"\b(RUNNING|STOPPED|START_PENDING|STOP_PENDING|CONTINUE_PENDING|PAUSE_PENDING|PAUSED)\b",
+                  r.stdout or "")
+    return m.group(1) if m else ("absent" if r.returncode == 1060 else f"? (code {r.returncode})")
+
+
+def _dire_lien(texte: str) -> None:
+    try:   # station.log is cp1252 under the watchdog: ASCII, as the health line (2026-10-07)
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} lien de Catherine : {texte}"
+              .encode("ascii", "backslashreplace").decode(), flush=True)
+    except Exception:   # noqa: BLE001  the log gone must not end the watch
+        pass
+
+
+def _veiller_lien(dormir=time.sleep, lire=None, service=None, hote=None, etat: dict | None = None,
+                  bench=lambda: poste) -> None:
+    """_lire_lien once a minute in its own daemon thread, and the bench told (Poste.lien) when it is
+    down. Nothing in it may end it. Each turn writes the state in one update: /lien and the health line
+    read it from other threads."""
+    etat = _lien if etat is None else etat
+    while True:
+        try:
+            pourquoi = (lire or _lire_lien)((hote or _hote_public)())
+        except Exception as e:   # noqa: BLE001  never: _lire_lien says its own failures
+            pourquoi = f"? ({type(e).__name__})"
+        if pourquoi is None:   # cannot be told: back to « not known », said once, never a band
+            if etat["ok"] is not None:
+                _dire_lien("impossible a verifier (pas d'adresse ou de cle, ou Cloudflare bloque la sonde)")
+            etat.update(ok=None, depuis=None, erreur="", rates=0, rate_a=None)
+        else:
+            rates = 0 if not pourquoi else etat["rates"] + 1
+            rate_a = time.strftime("%H:%M:%S") if rates == 1 else etat["rate_a"]
+            ok = True if not pourquoi else False if rates >= LIEN_RATES else etat["ok"]
+            if ok is False:
+                try:
+                    pourquoi += f", service Cloudflared {(service or _service_cloudflared)()}"
+                except Exception as e:   # noqa: BLE001
+                    pourquoi += f", service Cloudflared ? ({type(e).__name__})"
+            depuis = etat["depuis"]
+            if ok is not None and ok != etat["ok"] and (etat["ok"] is not None or not ok):
+                depuis = rate_a if ok is False else time.strftime("%H:%M:%S")
+                _dire_lien("OK" if ok else f"COUPE depuis {depuis} ({pourquoi})")
+            etat.update(ok=ok, depuis=depuis, erreur=pourquoi if ok is False else "", rates=rates, rate_a=rate_a)
+        p = bench()
+        if p is not None:   # a bench built later is told on the next turn
+            p.lien = {"depuis": etat["depuis"][:5]} if etat["ok"] is False else None
+        dormir(SANTE_S)
+
+
 def _sonder(boucle: asyncio.AbstractEventLoop) -> None:
     """A tick every SONDE_S on `boucle` (call_later, nothing awaits it): how late it fires is how long
     something held the loop that answers both screens."""
@@ -2967,10 +3107,20 @@ def _ligne_sante() -> str:
         dit, depuis = _tailscale["etat"], _tailscale["depuis"]
         return "?" if dit is None else dit + (f" depuis {depuis}" if depuis else "")
 
+    def lien():   # Catherine's link from outside (_veiller_lien): "-" when no public address is set
+        s = dict(_lien)   # one snapshot: its thread writes all of it at once
+        if _lien_fil is None:
+            return "-"
+        if s["ok"] is None:
+            return "?"
+        if s["ok"]:
+            return "ok" + (f" depuis {s['depuis']}" if s["depuis"] else "")
+        return f"COUPE depuis {s['depuis']} ({' '.join(s['erreur'].split())[:80]})"
+
     return (f"{time.strftime('%Y-%m-%d %H:%M:%S')} sante : memoire privee {lire(memoire)}, "
             f"threads {lire(threading.active_count)}, sockets {len(_sockets)}, journal {lire(journal)}, "
             f"feuille lue {lire(feuille)}, boucle {lire(_retard_boucle)} au pire, internet {lire(internet)}, "
-            f"tailscale {lire(tailscale)}")
+            f"tailscale {lire(tailscale)}, lien {lire(lien)}")
 
 
 def _veiller_sante(dormir=time.sleep) -> None:

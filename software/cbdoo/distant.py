@@ -14,7 +14,9 @@ So the outside is *always* shut. There is no configuration a tired evening can l
 the packer's tablet does not change by one byte. The alternative, one port plus "is this request
 proxied?", fails open the day the proxy stops setting the header it is sniffed by.
 
-Her link:  https://<laptop>.<tailnet>.ts.net/controle?k=<key>
+Her link:  https://controle.lume33.cloud/controle?k=<key>   (2026-10-16: the Cloudflare tunnel
+poste-lumecav, Windows service "Cloudflared", publishes this same port 8001; the Funnel address
+https://<laptop>.<tailnet>.ts.net/controle?k=<key> stays as the spare, api.lien)
 She opens it once, the cookie is set, she bookmarks it and never thinks about it again.
 Her key opens her page and nothing else (verdict #10, 2026-10-13, pour_controle): /controle and its
 calls, /zoom.js, the bench photos, /ws and /version. Before, it opened every route of the station,

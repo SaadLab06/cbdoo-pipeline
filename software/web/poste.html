@@ -404,7 +404,7 @@
                  : E && E.journal && E.journal.erreur ? "Journal : " + E.journal.attente + " colis pas encore envoyé(s)"
                  // the shop's note of the open parcel not read yet (slow or down): Jay's changes may be missing
                  : E && E.mode === "ouverte" && E.commande && E.commande.sav_lu === false ? "Note SAV non vérifiée sur le site"
-                 : ouvert && E.catherine ? veille(E.catherine)   // a parcel open: its own line stays out of the way
+                 : ouvert ? ligneCatherine(E)   // a parcel open: its own line stays out of the way
                  : "";
     if (alerte) f.append(el("span", "alerte", alerte));
     // between two parcels: the end of the day, or opening it again
@@ -422,6 +422,13 @@
             : "ne contrôle plus depuis " + (c.depuis < 60 ? c.depuis + " min"
                                             : Math.floor(c.depuis / 60) + " h " + String(c.depuis % 60).padStart(2, "0"));
     return "Catherine " + d + " · " + c.attente + " colis en attente";
+  }
+
+  // her link asked from the internet and dead (2026-10-16: it died one night and only she knew): the
+  // cause, so it comes before her silence, which it explains
+  function ligneCatherine(E) {
+    return !E ? "" : E.lien ? "Le lien de Catherine est coupé depuis " + E.lien.depuis
+         : E.catherine ? veille(E.catherine) : "";
   }
 
   // « Fin de journée ? »: the orders not validated yet, the parcels she sent back and those Jay changed
@@ -840,9 +847,9 @@
     const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
     const avantP = $("#screen .panneau"), hautP = avantP ? avantP.scrollTop : 0;
     if (avant) haut = avant.scrollTop;
-    // Catherine silent: a slim line between two parcels, under the top line so the icon never sits on
-    // it; with one open it is in the footer (footer())
-    if (E && E.catherine && !ouvert) nodes.splice(1, 0, el("div", "veille", veille(E.catherine)));
+    // Catherine silent or her link dead: a slim line between two parcels, under the top line so the icon
+    // never sits on it; with one open it is in the footer (footer())
+    if (!ouvert && ligneCatherine(E)) nodes.splice(1, 0, el("div", "veille", ligneCatherine(E)));
     $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe(), oubliesOuvert ? [oublies("liste-oublies")] : []));
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";

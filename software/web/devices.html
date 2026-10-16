@@ -107,6 +107,7 @@
   <div class="note" id="n-lien"></div>
   <button id="btn-copier-lien" hidden>Copier le lien</button>
   <button id="btn-copier-sav" hidden>Copier le lien de Jay</button>
+  <button id="btn-copier-secours" hidden>Copier le lien de secours</button>
   <div class="fix" id="f-lien" hidden></div>
 </div>
 
@@ -350,13 +351,31 @@ fetch("/net").then(r => r.json()).then(d => {
 }).catch(() => mark("net", "bad", "Serveur injoignable. Est-il démarré ?"));
 
 // 5 bis. Le lien de Catherine. Elle est aux Philippines : aucune adresse de l'atelier ne lui
-// sert, son chemin est l'adresse publique Tailscale Funnel de ce portable, clé comprise.
+// sert, son chemin est le tunnel Cloudflare de ce portable (2026-10-16), clé comprise ; l'adresse
+// Tailscale Funnel, quand elle est en place, reste le lien de secours.
 fetch("/lien").then(r => r.json()).then(d => {
   if (d.pret) {
+    // asked from the internet once a minute (api._veiller_lien): opening it HERE proves nothing,
+    // this laptop reaches itself without going out (16 Oct)
+    const v = d.verifie, coupe = v && v.ok === false;
+    const vu = !v ? "" : v.ok ? "\n\nVérifié depuis Internet : il répond" + (v.depuis ? " (depuis " + v.depuis + ")." : ".")
+             : "\n\nCoupé depuis " + v.depuis + " (vu depuis Internet : " + v.erreur + ").";
+    // what to do depends on where it broke: the tunnel's service on this laptop, or past it
+    const service = !coupe ? "" : /STOPPED/.test(v.erreur)
+        ? "Sur ce portable, PowerShell en administrateur :\n    Start-Service Cloudflared\n"
+        : /absent/.test(v.erreur) ? "Le service Cloudflared n'est plus installé : le réinstaller depuis Cloudflare "
+                                    + "(tunnel poste-lumecav, commande « service install »).\n"
+        : /autre poste|cle refusee/.test(v.erreur) ? "Le lien arrive sur un autre poste que celui-ci : "
+                                    + "un deuxième tunnel poste-lumecav tourne ailleurs, à arrêter.\n"
+        : "Le service Cloudflared tourne : vérifiez Internet, puis redémarrez le poste.\n";
     // Jay's opens his SAV page only (2026-10-07): the last order he checked, nothing of the bench
-    mark("lien", "ok", "À envoyer à Catherine une seule fois, elle le met en favori :\n\n" + d.url
+    mark("lien", coupe ? "bad" : "ok", "À envoyer à Catherine une seule fois, elle le met en favori :\n\n" + d.url
       + (d.url_sav ? "\n\nÀ envoyer à Jay (vérification SAV, il n'ouvre que sa page) :\n\n" + d.url_sav : "")
-      + "\n\nNe les publiez nulle part : ces liens sont des clés.");
+      // the spare is only Tailscale's own word that the Funnel is on: on 16 Oct it said so with the link dead
+      + (d.secours ? "\n\nLien de secours (Tailscale, non vérifié depuis Internet), seulement si le premier "
+                     + "ne répond plus :\n\n" + d.secours : "")
+      + vu + "\n\nNe les publiez nulle part : ces liens sont des clés.",
+      coupe ? service + (d.secours ? "En attendant, envoyez à Catherine le lien de secours." : "") : undefined);
     // copier plutôt que sélectionner : une URL à moitié sélectionnée envoyée sur WhatsApp
     // donne une page « Lien invalide » que personne ne sait relire
     const copier = (b, url) => {
@@ -367,10 +386,13 @@ fetch("/lien").then(r => r.json()).then(d => {
     };
     copier($("#btn-copier-lien"), d.url);
     if (d.url_sav) copier($("#btn-copier-sav"), d.url_sav);
+    if (d.secours) copier($("#btn-copier-secours"), d.secours);
     return;
   }
-  mark("lien", "bad", "Tailscale Funnel n'est pas encore en place sur ce portable.",
-    "À faire une seule fois : installer Tailscale, se connecter, puis lancer\n"
+  mark("lien", "bad", "Aucune adresse publique sur ce portable : ni le tunnel Cloudflare (« lien_public » "
+    + "dans config.json), ni Tailscale Funnel.",
+    "Le poste installé utilise controle.lume33.cloud (tunnel Cloudflare poste-lumecav, service Cloudflared).\n"
+    + "Secours : installer Tailscale, se connecter, puis lancer\n"
     + "    tailscale funnel --bg 8001\n"
     + "Le lien de Catherine s'affichera ici. Il survit aux redémarrages et aux mises à jour.");
 }).catch(() => mark("lien", "bad", "Serveur injoignable. Est-il démarré ?"));

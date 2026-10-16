@@ -581,6 +581,8 @@ class Poste:
         self.ctrl = dict(CTRL_VIDE)
         # her page's last question to the station (controle_vu): in memory, her open page asks every 5 s
         self._vue, self._demarre = None, now()
+        # her link dead as seen from the internet, {"depuis": "HH:MM"}, set by api._veiller_lien (2026-10-16)
+        self.lien = None
         self.chargement = {"commandes": None, "a": None,
                            "erreur": None if source else "feuille non configurée"}
         self._essai = float("-inf")
@@ -2010,7 +2012,7 @@ class Poste:
                     "avertir": avertir, "oublies": self._oublies(),
                     "chargement": dict(self.chargement),
                     "journal": self.journal.statut() if self.journal else None,
-                    "fin_journee": self._fin_du_jour(), "catherine": self._veille()}
+                    "fin_journee": self._fin_du_jour(), "catherine": self._veille(), "lien": self.lien}
 
     def _oublies(self) -> list[dict]:
         """Parcels photographed and never validated, oldest photo first: the team sees them before the day

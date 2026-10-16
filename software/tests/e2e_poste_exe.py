@@ -115,7 +115,9 @@ def main():
     labels = lambda: printed.read_text(encoding="utf-8") if printed.exists() else ""   # noqa: E731
     cfg = json.loads((ROOT / "label_button" / "config.json").read_text(encoding="utf-8"))
     cfg.update(credentials=str(ROOT / "label_button" / "private" / "service_account.json"),
-               journal_url=f"http://127.0.0.1:{srv.server_port}/journal", journal_jeton="j")
+               journal_url=f"http://127.0.0.1:{srv.server_port}/journal", journal_jeton="j",
+               # never ask the shop's real link from a test exe (its key is not the bench's)
+               lien_public="")
     (SCR / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     env = dict(os.environ, CBDOO_PORT=str(PORT), CBDOO_DB=str(SCR / "cbdoo.db"),
                CBDOO_PHOTOS=str(SCR / "photos"), CBDOO_WOO_URL=f"http://127.0.0.1:{srv.server_port}",
@@ -151,6 +153,12 @@ def main():
         check("control page sends Catherine to the right address",
               '"/lien"' in get("/devices").decode("utf-8")
               and (lien["url"] is None or lien["url"].startswith("https://") and "/controle?" in lien["url"]))
+        # 2026-10-16: her link asked from outside, the bench told; lien_public "" above, so not asked here
+        check("Catherine's link watch is in the exe",
+              "verifie" in lien and lien["verifie"] is None and "secours" in lien
+              and "ligneCatherine" in get("/poste").decode("utf-8")
+              and "lien" in json.loads(get("/poste/etat")) and "btn-copier-secours" in get("/devices").decode("utf-8"),
+              [sorted(lien)])
         # the step-by-step page of 2026-10-04: the old one-screen page also says "Étiquettes du jour"
         etq = get("/etiquettes").decode("utf-8")
         check("labels button page is bundled", "Étiquettes du jour" in etq and 'data-etape="6"' in etq)

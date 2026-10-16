@@ -1421,6 +1421,30 @@ test('Catherine silent 10 min with parcels waiting: one slim line between parcel
   sain(nav);
 });
 
+// 16 Oct: her link died one night and only she knew; it is now asked from the internet (api._veiller_lien)
+test('Catherine\'s link dead seen from outside: said before her silence, between parcels and in the footer', async () => {
+  const nav = navigateur();
+  const avec = (e, c, l) => Object.assign(e, {catherine: c, lien: l});
+  const f = nav.ouvrir({etat: avec(etat(null), {depuis: 25, attente: 3}, {depuis: '04:12'})});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const ecran = f.el('#screen'), les = (cls) => ecran.tous((n) => n.className.split(' ').includes(cls));
+  assert.strictEqual(les('veille').length, 1);
+  assert.strictEqual(les('veille')[0].textContent, 'Le lien de Catherine est coupé depuis 04:12', 'the cause, not her silence');
+  f.pousser(avec(etat(colis()), {depuis: 25, attente: 3}, {depuis: '04:12'}));
+  await nav.avancer(100);
+  assert.strictEqual(les('veille').length, 0, 'a parcel open: nothing above the list');
+  assert.ok(/Le lien de Catherine est coupé depuis 04:12/.test(les('alerte')[0].textContent));
+  f.pousser(avec(etat(null), null, {depuis: '04:12'}));   // nothing waiting for her: still said
+  await nav.avancer(100);
+  assert.strictEqual(les('veille')[0].textContent, 'Le lien de Catherine est coupé depuis 04:12');
+  f.pousser(avec(etat(null), {depuis: 25, attente: 3}, null));   // back: her silence again, as before
+  await nav.avancer(100);
+  assert.ok(/Catherine ne contrôle plus depuis 25 min/.test(les('veille')[0].textContent));
+  sain(nav);
+});
+
 // -- the dispatch hold and the counter's gap (2026-10-12, KX4 and M24) -----------------------
 const GARDER = [
   {transporteur: 'Colissimo', colis: [{e1: '458757', e4: 'B34', e2: 'Colissimo', client: 'Paul Martin',

@@ -29,7 +29,9 @@ from pathlib import Path
 #: the folder the watchdog hands its server (run_station.py), so both write the same day's file
 ENV = "CBDOO_LOGS"
 #: the paths a probe of the station itself asks for: the watchdog's, the install's, the laptop's window
-SONDES = {"/carriers", "/poste/etat"}
+#: /version: also the station asking Catherine's link from outside once a minute (api._veiller_lien),
+#: back in through cloudflared on 127.0.0.1 (2026-10-16)
+SONDES = {"/carriers", "/poste/etat", "/version"}
 BOUCLE = {"127.0.0.1", "::1"}
 CLE = re.compile(r"([?&]k=)[^&\s\"'#]+")
 DATE = re.compile(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d")
@@ -173,9 +175,9 @@ class Masque(logging.Formatter):
 
 
 class SansSondes(logging.Filter):
-    """Leaves out the station's answers to itself: /carriers and /poste/etat asked from this PC
-    that went well (the watchdog every 5 s, the laptop's window). A tablet on the LAN or Catherine
-    through the funnel still shows, and so does any probe that failed."""
+    """Leaves out the station's answers to itself: /carriers, /poste/etat and /version asked from this
+    PC that went well (the watchdog every 5 s, the laptop's window, the outside check of Catherine's
+    link once a minute). A tablet on the LAN still shows, and so does any probe that failed."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
