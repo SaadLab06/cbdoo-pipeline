@@ -1369,15 +1369,16 @@ def test_the_sheets_echo_of_jays_line_is_one_sticker_the_stations(bac, commande,
                                                                   attendu, retires):
     r = _clic(bac, commande, report, kdo, note, cadeaux, base)
     assert [(l[0], l[7], l[8], l[3]) for l in r["labels"]] == attendu
-    # said on the page and kept for the order's journal line: the order, its bin, the note's line
-    assert len(r["warnings"]) == len(retires) and r["par_commande"] == {commande: r["warnings"]}
-    for dit in r["warnings"]:
+    # nothing to do for the team: kept for the order's journal line only, never on the page (Michal 2026-10-15)
+    dits = r["par_commande"].get(commande, [])
+    assert r["warnings"] == [] and len(dits) == len(retires)
+    for dit in dits:
         assert dit.startswith(f"commande {commande} ({bac}), note SAV « ") and dit.endswith("Rien à faire."), dit
 
 
 def test_the_dropped_echo_is_said_in_full():
     bac, commande, report, kdo, note, cadeaux, base, _, _ = ECHOS[3]
-    assert _clic(bac, commande, report, kdo, note, cadeaux, base)["warnings"] == [
+    assert _clic(bac, commande, report, kdo, note, cadeaux, base)["par_commande"][commande] == [
         "commande 458779 (A06), note SAV « Ajouter 2 g GREEN BOMB » : 1 seule étiquette imprimée. La feuille en "
         "ajoutait une 2e pour ce sachet, au nom de « AMNESIA HAZE » (erreur de la feuille) : retirée. Rien à faire."]
 
@@ -1391,9 +1392,10 @@ def test_a_removal_never_uses_up_the_sheets_echo():
     note = {"1": "Ajouter 4 g WHITE WIDOW V3 ; retirer 4 g AMNESIA HAZE"}
     for labels in ([paye, echo, cadeau], [paye, cadeau, echo]):
         for cadeaux in ({"1": [("AMNESIA HAZE", 1)]}, None):
-            out, warnings = lb.apply_sav(labels, note, {"1": "A13"}, lambda: BASE, cadeaux)
+            journal = {}
+            out, warnings = lb.apply_sav(labels, note, {"1": "A13"}, lambda: BASE, cadeaux, journal)
             assert [(l[0], l[7], l[3]) for l in out] == [("A13", "BLUE SHERBET", "4400"), ("A13", "WHITE WIDOW V3", "4471")]
-            assert len(warnings) == 1 and "au nom de « AMNESIA HAZE »" in warnings[0]
+            assert warnings == [] and len(journal["1"]) == 1 and "au nom de « AMNESIA HAZE »" in journal["1"][0]
 
 
 def test_a_gift_of_the_same_product_as_jays_line_stays_a_bag():
@@ -1409,16 +1411,19 @@ def test_a_gift_of_the_same_product_as_jays_line_stays_a_bag():
     note, bins = {"458552": "Ajouter 30 g SMALL BUD OG."}, {"458552": "B21"}
     for labels, retires in (([paye, cadeau], 0), ([paye, cadeau, echo_nt], 1), ([paye, echo_kdo, cadeau], 1)):
         for cadeaux in (variable, None):
-            out, warnings = lb.apply_sav(labels, note, bins, base, cadeaux)
+            journal = {}
+            out, warnings = lb.apply_sav(labels, note, bins, base, cadeaux, journal)
             assert [(l[0], l[7], l[8]) for l in out] == [
                 ("B21", "WHITE RHINO", "50"), ("B21🎁", "SMALL BUD OG", "30"), ("B21", "SMALL BUD OG", "30")]
-            assert len(warnings) == retires
+            assert warnings == [] and len(journal.get("458552", [])) == retires   # a drop: journal only
     # 458741 as the 12/10 sheet would give it: the echo is a 🎁 row with the gift's own name, other grams
     cadeau22 = ["B23🎁", "SMALL BUD OG - 22 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "22", ""]
     echo50 = ["B23🎁", "SMALL BUD OG - 50 grammes", "1", "4450", "Fleur", "1", "CBD Small", "SMALL BUD OG", "50", ""]
+    journal = {}
     out, warnings = lb.apply_sav([cadeau22, echo50], {"458741": "Ajouter 50 g SMALL BUD OG."}, {"458741": "B23"},
-                                 base, {"458741": [("SMALL BUD OG", 1)]})
-    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23", "50")] and len(warnings) == 1
+                                 base, {"458741": [("SMALL BUD OG", 1)]}, journal)
+    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23", "50")] and warnings == []
+    assert len(journal["458741"]) == 1
     # two gift lines of the product in the export: two real gift rows, both stay
     cadeau4 = ["B21🎁", "SMALL BUD OG - 4 grammes", "1", "4450", "Fleur", "2", "CBD Small", "SMALL BUD OG", "4", ""]
     out, warnings = lb.apply_sav([cadeau, cadeau4], {"458552": "Ajouter 4 g SMALL BUD OG."}, bins, base,
@@ -1447,7 +1452,7 @@ def test_a_team_kdo_gift_listed_with_a_gift_mark_never_counts_against_the_real_g
     echo = ["A11🎁", "GORILLA GLUE - 4 grammes", "1", "4427", "Fleur", "1", "CBD", "GORILLA GLUE", "4"]
     r = _clic("A11", "2001", [paye, cadeau, kdo1, echo], [], note, gift, base)
     assert sorted((l[0], l[1]) for l in r["labels"] if l[7] == "GORILLA GLUE") == trois
-    assert len(r["warnings"]) == 1 and "Rien à faire" in r["warnings"][0]
+    assert r["warnings"] == [] and "Rien à faire" in r["par_commande"]["2001"][0]
 
 
 def test_the_sheets_row_for_a_line_the_station_cannot_print_stays():
@@ -1468,9 +1473,11 @@ def test_the_sheets_row_for_a_line_the_station_cannot_print_stays():
                             "que la feuille en donne (« B23.nt SMALL BUD OG - 50 grammes ») est gardée, vérifiez ce sachet."]
         assert journal == {"458741": warnings}
     # the base reads and knows it: the station prints it, the sheet's row goes as before
+    journal = {}
     out, warnings = lb.apply_sav([cadeau, echo], note, bins, lambda: _base(["4450", "1", "Fleur", "CBD Small",
-                                                                            "SMALL BUD OG", ""]), gifts)
-    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23", "50")] and "Rien à faire" in warnings[0]
+                                                                            "SMALL BUD OG", ""]), gifts, journal)
+    assert [(l[0], l[8]) for l in out] == [("B23🎁", "22"), ("B23", "50")]
+    assert warnings == [] and "Rien à faire" in journal["458741"][0]
     # nothing in the sheet for it: still done by hand, the real gift untouched
     out, warnings = lb.apply_sav([cadeau], note, bins, illisible, gifts)
     assert [(l[0], l[8]) for l in out] == [("B23🎁", "22")] and warnings[0].endswith("pas d'étiquette, à faire à la main.")
@@ -1542,6 +1549,12 @@ def test_a_row_printing_another_product_than_its_title_never_prints_silently():
     ajout = ["A13", "QUEEN CALI HAZE - 2 grammes", "1", "4388", "Fleur", "1", "CBD hydro", "QUEEN CALI HAZE", "2", ""]
     out, dits = lb._noms_sains([faux], lambda: ({}, ""), [ajout])
     assert out == [] and "pas d'étiquette en double" in dits[0][1]
+    # through apply_sav that drop changes nothing for the team: journal only, never the page (Michal 2026-10-15)
+    journal = {}
+    out, warnings = lb.apply_sav([["A13"] + faux[1:]], {"458679": "Ajouter 2 g QUEEN CALI HAZE."}, {"458679": "A13"},
+                                 lambda: _base(qch), par_commande=journal)
+    assert [(l[0], l[3], l[7]) for l in out] == [("A13", "4388", "QUEEN CALI HAZE")] and warnings == []
+    assert journal["458679"][0].endswith("déjà fait d'après la note de la commande, pas d'étiquette en double.")
     # every other way a row names its bag, and a name the base left out: untouched, the base never read
     lus = []
     sains = [["A11.nt", "2g White Widow V3", "1", "4399", "Fleur", "", "", "WHITE WIDOW V3", "2", ""],

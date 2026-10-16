@@ -946,6 +946,9 @@ def _doublons(bags, notes, bins, cadeaux, imprimable=lambda nom: True) -> tuple[
     return bags, dits, gardes
 
 
+EN_DOUBLE = ", pas d'étiquette en double."   # how _noms_sains ends a drop apply_sav keeps off the page
+
+
 def _noms_sains(rows, base, ajoutes, catalogue=False) -> tuple[list, list]:
     """(rows, [(bin, warning)]): a bag whose "Nom produit" is another product than its own "Produit
     report" never prints silently (the 4 such rows of 1,999 since 2026-09-25 were all echoes of a note).
@@ -974,7 +977,7 @@ def _noms_sains(rows, base, ajoutes, catalogue=False) -> tuple[list, list]:
                                     "pareil) : vérifiez ce sachet et le catalogue."))
             continue
         if any(_bac(a) == _bac(lab) and _grams(a[8]) == _grams(g) and _meme_produit(a[7], x) for a in ajoutes):
-            dits.append((_bac(lab), f"{ici} : déjà fait d'après la note de la commande, pas d'étiquette en double."))
+            dits.append((_bac(lab), f"{ici} : déjà fait d'après la note de la commande{EN_DOUBLE}"))
             continue
         db, illisible = base()
         p = db.get(same_product(x, {k: r[4] for k, r in db.items()}))
@@ -1064,8 +1067,9 @@ def apply_sav(labels, notes, bins, products, cadeaux=None, par_commande=None) ->
         return same_product(nom, {k: r[4] for k, r in db.items()}) is not None
 
     bags, dits, gardes = _doublons(bags, notes, bins, cadeaux, imprimable)
+    # nothing to do for the team: the order's journal line only, never the page (Michal 2026-10-15: "the
+    # guys preparing the order don't need the technical information if it changes nothing for them")
     for order, dit in dits:
-        warnings.append(dit)
         par_commande.setdefault(order, []).append(dit)
     for order, note in sorted(notes.items()):
         b = bins.get(order)
@@ -1117,7 +1121,8 @@ def apply_sav(labels, notes, bins, products, cadeaux=None, par_commande=None) ->
     boxes, dits_box = _noms_sains(boxes, base, [], catalogue=True)
     commande = {b: o for o, b in bins.items()}
     for b, dit in dits + dits_box:
-        warnings.append(dit)
+        if not dit.endswith(EN_DOUBLE):   # an echo dropped: nothing to do, the journal only (as _doublons)
+            warnings.append(dit)
         if b in commande:
             par_commande.setdefault(commande[b], []).append(dit)
     bags += added

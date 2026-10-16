@@ -1637,6 +1637,10 @@ def etiquettes(body: EtiquettesIn | None = None):
         warnings.extend(r["warnings"])   # Jay's notes, accessories, boxes the catalogue does not know
         reste, tapes = button.completer(r["labels"], valeurs)
         if reste:
+            try:
+                _derniers_imprimes(cfg, reste)
+            except OSError:   # historique unreadable: the boxes stay empty, as before, never a stop
+                pass
             return fin(False, f5 + [f"« {d['produit']} » : {', '.join(d['champs'])} manquant." for d in reste], r,
                        completer=reste)
         warnings.extend(tapes)
@@ -1917,8 +1921,12 @@ def _etiquettes_du_fichier(cfg, fichier: Path | None = None) -> tuple[Path, list
     fichier = fichier or _etiquettes_out(cfg) / button.LABEL_FILE
     if not fichier.exists():
         return fichier, []
-    ws = load_workbook(fichier, read_only=True, data_only=True).active
-    lignes = ws.iter_rows(values_only=True)
+    wb = load_workbook(fichier, read_only=True, data_only=True)
+    try:   # read whole, then closed: a read-only workbook keeps its file locked until it is
+        lignes = list(wb.active.iter_rows(values_only=True))
+    finally:
+        wb.close()
+    lignes = iter(lignes)
     entete = [str(v or "").strip() for v in next(lignes, [])]
     col = {n: i for i, n in enumerate(entete) if n}   # a repeated name keeps its LAST column
     pris = lambda r, n: r[col[n]] if n in col and col[n] < len(r) else None   # noqa: E731
@@ -1960,6 +1968,48 @@ def _historique(cfg) -> list[Path]:
     if not dossier.is_dir():
         return []
     return sorted((p for p in dossier.iterdir() if motif.fullmatch(p.name)), reverse=True)
+
+
+def _derniers_imprimes(cfg, demandes: list[dict]) -> None:
+    """A batch (or category) the sheet left empty, pre-filled with the last one this station printed for that
+    product, newest dated copy first. Lukasz 2026-10-15, A25: WeNeed | SOLERO CREAM (batch 4473) left the
+    product base, the page asked, nobody knew it, the sticker came out blank. Only proposed: the operator
+    still sees it and clicks « Continuer »; `indice` says where it comes from. Each field is looked for on
+    its own, newest copy first; never from a box's bag ("A35.BW"): those carry the box catalogue's batch,
+    not the product's (06/10: MILKA POP printed 4473 inside a WeNeed box, 4496 everywhere else)."""
+    from .poste import button
+
+    voulus = {}   # product key -> [(demand, the fields still empty)]
+    for d in demandes:
+        vides = {c for c in ("batch", "catégorie") if c in d["champs"] and not d["proposes"].get(c)}
+        if vides:
+            voulus.setdefault(button.product_key(button._titre(d["produit"])[0] or d["produit"]), []).append((d, vides))
+    # ponytail: the 40 newest copies (about two weeks of clicks); an index file if historique ever gets slow
+    for copie in _historique(cfg)[:40]:
+        if not voulus:
+            return
+        try:
+            _, etiquettes = _etiquettes_du_fichier(cfg, copie)
+        except Exception:  # noqa: BLE001  a copy Excel holds or a broken file is skipped, never a stop
+            continue
+        jour = "/".join(reversed(copie.name[:10].split("-")[1:]))   # "2026-10-14 ..." -> "14/10"
+        for e in etiquettes:
+            k = button.product_key(e["nom"])
+            if k not in voulus or button._boite([e["bac"]]):
+                continue
+            # a category only in the page's own words (as completer's _propose), else left to type
+            trouve = {"batch": button.cell_text(e["batch"]), "catégorie": button.cell_text(e["categorie"])}
+            ok = {c for c, v in trouve.items() if v not in button.MISSING
+                  and (c == "batch" or button.norm(v) in button.CATEGORIES)}
+            for d, vides in voulus[k]:
+                for c in vides & ok:
+                    d["proposes"][c] = trouve[c]
+                    d.setdefault("indice", f"Pré-rempli d'après la dernière étiquette imprimée ({jour}) : "
+                                           "vérifiez sur le pot.")
+                vides -= ok
+            voulus[k] = [(d, v) for d, v in voulus[k] if v]
+            if not voulus[k]:
+                del voulus[k]
 
 
 def _bac_commande(bac) -> str:

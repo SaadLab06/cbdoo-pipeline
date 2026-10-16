@@ -119,6 +119,7 @@
   .manque { border-top:1px solid var(--line); padding:10px 0 4px; }
   .manque:first-child { border-top:0; }
   .manque p { margin:0; font-size:15px; }
+  .manque p.indice { margin-top:4px; font-size:13px; color:var(--muted); }
   .manque label { display:inline-flex; flex-direction:column; gap:3px; margin:8px 14px 0 0; font-size:13px; font-weight:600; }
   .manque input { font:inherit; font-size:16px; font-weight:600; width:16ch; padding:6px 8px;
                   border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
@@ -1084,6 +1085,11 @@
       b.textContent = g.produit;
       p.append(b, ` · ${g.bacs.length > 1 ? "bacs" : "bac"} ${g.bacs.join(", ")}`);
       d.append(p);
+      if (g.indice) {   // the base lost it: the last label this station printed proposes it (Lukasz 2026-10-15)
+        const n = document.createElement("p");
+        n.className = "indice"; n.textContent = g.indice;
+        d.append(n);
+      }
       for (const c of g.champs) {
         const l = document.createElement("label"), i = document.createElement("input");
         l.textContent = CHAMPS[c] || c;

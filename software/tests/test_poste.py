@@ -2079,24 +2079,65 @@ def test_the_click_pastes_jays_note_as_the_shop_has_it_now(tmp_path, monkeypatch
     assert journal[-1].endswith(";non vérifié;fichier écrit")
 
 
-def test_a_dropped_sheet_echo_is_on_the_page_and_on_its_orders_journal_line(tmp_path, monkeypatch):
-    """The guard's drop (button._doublons) is never silent: the page says it, and journal.csv keeps it
-    on that order's line only, past the 300 characters the click's own result is cut to."""
+def test_a_dropped_sheet_echo_is_only_on_its_orders_journal_line(tmp_path, monkeypatch):
+    """The guard's drop (button._doublons) changes nothing for the team: apply_sav keeps it off the page (Michal
+    2026-10-15: "good to keep in the log", proved in test_button), and journal.csv keeps it on that order's line
+    only, past the 300 characters the click's own result is cut to."""
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
     api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
-    dit = ("commande 453615 (A11) : la feuille donnait aussi « A11.nt QUEEN CALI HAZE - 2 grammes » imprimée "
-           "« AMNESIA HAZE » pour « Ajouter 2 g QUEEN CALI HAZE » : doublon retiré, les lignes de Jay s'impriment "
-           "depuis la base produit.")
-    faux = button.run
-    monkeypatch.setattr(button, "run", lambda *a: {**faux(*a), "warnings": [dit], "par_commande": {"453615": [dit]}})
+    dit = ("commande 453615 (A11), note SAV « Ajouter 2 g QUEEN CALI HAZE » : 1 seule étiquette imprimée. La feuille "
+           "en ajoutait une 2e pour ce sachet, au nom de « AMNESIA HAZE » (erreur de la feuille) : retirée. Rien à faire.")
+    faux = button.run   # as apply_sav returns it: the order's journal line, no page warning
+    monkeypatch.setattr(button, "run", lambda *a: {**faux(*a), "warnings": [], "par_commande": {"453615": [dit]}})
     with TestClient(api.app) as c:
         ok = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
-    assert ok["ok"] is True and dit in ok["avertissements"]
+    assert ok["ok"] is True and not any("Rien à faire" in a for a in ok["avertissements"])
     journal = (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig").splitlines()
     assert journal[1].split(";")[2] == "453614" and journal[1].endswith(";fichier écrit")
     assert journal[2].split(";")[2] == "453615" and journal[2].endswith(f";fichier écrit | {dit}")
+
+
+def test_a_batch_the_product_base_lost_is_proposed_from_the_last_label_printed(tmp_path, monkeypatch):
+    """Lukasz 2026-10-15, A25: WeNeed | SOLERO CREAM (4473) left the product base, the page asked its batch,
+    nobody knew it and the sticker came out blank. The page now pre-fills the last batch this station printed
+    for it (a blank one, like that A25 sticker, is skipped), and says where it comes from. Newest copy first,
+    each field on its own, never from a box's bag (it carries the box catalogue's batch), a broken copy skipped."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    api, runs, shop, labels = _version_a(tmp_path, monkeypatch)
+    hist = tmp_path / "out" / "historique"
+    hist.mkdir(parents=True)
+    solero = lambda bac, batch, t2: [bac, "WeNeed | SOLERO CREAM - 4 grammes", "1", batch, "Fleur", "2", t2,  # noqa: E731
+                                     "WeNeed | SOLERO CREAM", "4", ""]
+    copies = {"2026-10-13 090000": [solero("A20", "4470", "CBD hydro")],   # older lot: never over a newer one
+              "2026-10-14 070512": [solero("A21", "4473", "")],             # a gift row: no sub-type, no category
+              "2026-10-15 071003": [solero("A25", "", ""),                  # the blank A25 sticker
+                                    solero("A35.BW", "4496", "CBD hydro")]}  # inside a WeNeed box: the box's lot
+    for jour, rows in copies.items():
+        button.write_label_file(HEADER_ETQ, [SEED] + rows, tmp_path / "out")
+        (tmp_path / "out" / button.LABEL_FILE).replace(hist / f"{jour} {button.LABEL_FILE}")
+    (hist / f"2026-10-16 060000 {button.LABEL_FILE}").write_bytes(b"not a workbook")   # broken: skipped
+    labels[0] = ["A12", "WeNeed | SOLERO CREAM - 10 grammes", "1", "", "#N/A", "2", "#N/A",
+                 "WeNeed | SOLERO CREAM", "10", ""]   # the live sheet of 2026-10-16
+    with TestClient(api.app) as c:
+        demande = c.post("/etiquettes", json={"premier_bac": "A11"}).json()
+    [d] = demande["completer"]
+    assert d["champs"] == ["batch", "catégorie"]
+    # the batch from 14/10 (not the box's 4496, not 13/10's 4470), the category from 13/10 (14/10 had none)
+    assert d["proposes"] == {"batch": "4473", "catégorie": "Hydroponique"} and "(14/10)" in d["indice"]
+    # a product this station never printed: nothing guessed, the boxes stay empty as before
+    labels[0] = ["A12", "NOUVEAUTE - 2 grammes", "1", "", "#N/A", "2", "#N/A", "NOUVEAUTE", "2", ""]
+    with TestClient(api.app) as c:
+        [d] = c.post("/etiquettes", json={"premier_bac": "A11"}).json()["completer"]
+    assert d["proposes"].get("batch", "") == "" and "indice" not in d
+    # only its category missing, and history only says "CBD" (fleur, résine or small bud): left to type, no hint
+    labels[0] = SEED[:4] + ["#N/A", "1", "#N/A"] + SEED[7:]
+    with TestClient(api.app) as c:
+        [d] = c.post("/etiquettes", json={"premier_bac": "A11"}).json()["completer"]
+    assert d["champs"] == ["catégorie"] and d["proposes"].get("catégorie", "") == "" and "indice" not in d
 
 
 def test_an_order_number_the_shop_does_not_know_is_refused(tmp_path, monkeypatch):
