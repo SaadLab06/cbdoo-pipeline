@@ -454,3 +454,32 @@ def test_without_internet_step_4_prints_the_planning_kept_for_the_rounds_export(
         (tmp_path / "tournee_du_jour.json").write_text(json.dumps(dict(_sur_disque(tmp_path), jour="2026-10-11")),
                                                       encoding="utf-8")
     assert len(jobs) == 4   # the online print, then the three kept ones
+
+
+def test_annuler_puts_the_memo_back_so_the_same_export_prepares_again(station):
+    """Lukas, 19 Oct: started at A15 by mistake and could not go back. « Annuler » restores the memo as it was
+    before that click, so the same export is new again; refused once carrier labels are under way."""
+    c, shop, sortis, tmp_path = station
+    memo = tmp_path / "etiquettes_imprimees.json"
+    memo.write_text(json.dumps({"commandes": {"1": "2026-10-19 08:00"}, "dernier_bac": "A10", "ecartees": {}}),
+                    encoding="utf-8")
+    avant = memo.read_text(encoding="utf-8")
+    t = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["tournee"]
+    assert c.get("/etiquettes/export").json()["deja"] == 2   # marked: a second « Préparer » would be refused
+    assert c.post("/etiquettes/annuler", json={"id": "autre"}).json()["ok"] is False   # an older window's round
+
+    assert c.post("/etiquettes/annuler", json={"id": t["id"]}).json() == {"ok": True}
+    assert memo.read_text(encoding="utf-8") == avant
+    assert c.get("/etiquettes/tournee").json() == {"tournee": None}
+    assert not (tmp_path / "out" / "historique" / t["fichier"]).exists()
+    assert not (tmp_path / "out" / button.LABEL_FILE).exists()
+    assert "annulée" in (tmp_path / "out" / "journal.csv").read_text(encoding="utf-8-sig")
+    assert c.get("/etiquettes/export").json()["deja"] == 0
+    assert c.post("/etiquettes/annuler", json={"id": t["id"]}).json()["ok"] is False   # once only
+
+    # prepared again, then a carrier run: too late to cancel
+    t = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()["tournee"]
+    assert c.post("/transporteur/imprimer", json={"commandes": ["453615"], "creer": True}).json()["ok"]
+    r = c.post("/etiquettes/annuler", json={"id": t["id"]}).json()
+    assert r["ok"] is False and "transporteur" in r["problems"][0]
+    assert c.get("/etiquettes/export").json()["deja"] == 2

@@ -271,7 +271,8 @@
         <small>Le poste a déjà mis le bon bac. Ne le changez pas, sauf si votre responsable vous donne un autre bac.</small></label>
       <div id="sav2" class="msg" role="status"></div>
       <div class="actions"><div class="pile"><button id="go" class="btn big" type="button" disabled>Préparer les étiquettes</button>
-        <span class="pourquoi" id="pourquoi2"></span></div></div>
+        <span class="pourquoi" id="pourquoi2"></span></div>
+        <button id="annuler2" class="btn sec" type="button" hidden>↩ Annuler cette préparation</button></div>
       <div class="encours" id="encours" hidden><div class="anim"></div><p id="entexte"></p></div>
     </div>
     <div id="res" class="msg" role="status"></div>
@@ -1038,8 +1039,33 @@
     // the reason goes with the button the worker sees: under « Continuer » while a question is open
     $("pourquoiS").textContent = occupe ? "Le poste travaille…" : $("pourquoi2").textContent;
     $("pourquoi2").hidden = go.hidden;
+    // a wrong first bin (Lukas, 19 Oct): the last preparation can be undone until its carrier labels are booked
+    $("annuler2").hidden = !(dejaFait && versionA && sauvee && sauvee.version === "A" && !occupe
+                             && !fait.has(5) && !tentees5.size && !Object.keys(sauvee.transporteur || {}).length);
     savMontrer();
   }
+  $("annuler2").onclick = async () => {
+    const t = sauvee;
+    if (!t || occupe) return;
+    if (!confirm([`Annuler la préparation de ${t.preparee}` + (t.premier_bac ? ` (bacs ${t.premier_bac} à ${t.dernier_bac})` : "") + " ?", "",
+                  `Les ${nb(t.commandes || 0, "commande")} redeviennent à préparer : vous recliquerez sur « Préparer » avec le bon premier bac.`]
+                 .concat(fait.has(3) ? ["", "Les étiquettes déjà imprimées sont à jeter."] : []).join("\n"))) return;
+    occupe = true; verrou();
+    try {
+      const r = await lire("/etiquettes/annuler", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                   body: JSON.stringify({id: t.id})});
+      if (r.ok) {
+        try { localStorage.removeItem(CLE_LOCALE); } catch (e) { /* blocked storage: nothing kept there */ }
+        location.reload();   // ponytail: a fresh page reads the export as new again, no round state to unwind by hand
+        return;
+      }
+      bloc(res, "err", "Pas annulé", r.problems, true);
+    } catch (e) {
+      const [titre, lignes] = panne(e);
+      bloc(res, "err", titre, lignes, true);
+    }
+    occupe = false; verrou();
+  };
   setInterval(() => { verrou(); barre(); dates(); savSuivre(); if (offreDHier()) montrerOffre(); }, 15000);
   document.addEventListener("visibilitychange", () => { verrou(); barre(); auRetour(); });
   window.addEventListener("focus", auRetour);

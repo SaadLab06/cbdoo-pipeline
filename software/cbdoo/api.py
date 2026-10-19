@@ -1691,6 +1691,7 @@ def etiquettes(body: EtiquettesIn | None = None):
             now, export if trace is not None else None, fichier, r, premier_bac, dernier_bac, non_note)
         if memo_path is not None:   # only once the file exists: a failed click marks nothing
             try:   # no Google call here: nothing between the file and the memo can fail but the disk
+                _avant_noter(f"{now:%Y-%m-%d %H:%M:%S}", memo_path)   # « Annuler » puts this back
                 button.mark_printed(memo_path, r["orders"], button.last_bin(r["active"], r["bins"].values()),
                                     f"{now:%Y-%m-%d %H:%M}", ecartees={cle_export: ecartees})
             except OSError as err:
@@ -1854,6 +1855,75 @@ def etiquettes_tournee_poser(body: TourneeIn):
         t["fini"] = quand
     _tournee_noter(maj)
     return {"ok": True, "tournee": _tournee_lire()}
+
+
+# -- « Annuler cette préparation » (Lukas, 2026-10-19: started at A15 by mistake, no way back). The memo as
+# it was just before the last « Préparer » marked its orders: putting it back makes the export new again, and
+# the next « Préparer » pastes the sheet over. Only the last round, and never once carrier labels are booked.
+
+def _avant_path() -> Path:
+    return _memo_etiquettes().parent / "etiquettes_avant.json"
+
+
+def _avant_noter(tour: str, memo_path: Path) -> None:
+    """The memo's text before round `tour` marks its orders (None: there was no memo yet)."""
+    import json
+    try:
+        avant = memo_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        avant = None
+    _ecrire_entier(_avant_path(), json.dumps({"id": tour, "memo": avant}, ensure_ascii=False))
+
+
+class AnnulerIn(BaseModel):
+    id: str   # the round the page shows: a window left open on an older round cancels nothing
+
+
+@app.post("/etiquettes/annuler")
+def etiquettes_annuler(body: AnnulerIn):
+    import json
+    from datetime import datetime
+    from .poste import button
+
+    if not _etiquettes_lock.acquire(blocking=False):
+        return {"ok": False, "problems": ["Le poste prépare des étiquettes en ce moment : patientez, puis réessayez."]}
+    try:
+        t = _tournee_lire()
+        if not t or t.get("id") != body.id or t.get("version") != "A":
+            return {"ok": False, "problems": ["Cette préparation n'est plus la dernière : rien à annuler. "
+                                              "Cliquez sur « ↻ Actualiser »."]}
+        if t.get("etapes", {}).get("5") or t.get("transporteur"):
+            return {"ok": False, "problems": ["Les étiquettes transporteur de cette préparation sont déjà lancées : "
+                                              "on ne peut plus l'annuler."]}
+        try:
+            avant = json.loads(_avant_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            avant = {}
+        if avant.get("id") != t["id"]:
+            return {"ok": False, "problems": ["Le poste n'a pas gardé l'état d'avant cette préparation : "
+                                              "impossible de l'annuler."]}
+        memo_path = _memo_etiquettes()
+        with button._memo_lock:
+            if avant["memo"] is None:
+                memo_path.unlink(missing_ok=True)
+            else:
+                _ecrire_entier(memo_path, avant["memo"])
+        out = _etiquettes_out(_cfg_etiquettes())
+        for p in (_tournee_path(), _avant_path(), out / "historique" / t.get("fichier", "-"), out / button.LABEL_FILE):
+            try:
+                p.unlink(missing_ok=True)   # the cancelled stickers: never offered for printing again
+            except OSError:
+                pass
+        bacs = f"bacs {t.get('premier_bac')} à {t.get('dernier_bac')}" if t.get("premier_bac") else "sans bac"
+        try:
+            button.write_journal(out / "journal.csv", [[f"{datetime.now():%Y-%m-%d %H:%M:%S}", t.get("export", ""),
+                                                        "", "", "", "", f"annulée : préparation de {t.get('preparee')} "
+                                                        f"({t.get('commandes')} commandes, {bacs})"]])
+        except OSError:
+            pass
+        return {"ok": True}
+    finally:
+        _etiquettes_lock.release()
 
 
 # -- Jay's page: one box, one button. On the workshop network at :8000/sav, from outside through
