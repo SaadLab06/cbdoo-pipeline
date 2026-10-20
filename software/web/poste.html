@@ -585,7 +585,15 @@
       const cases = bouton("case", ok ? "✓" : "", {coche: String(i), disabled: retire || (c.correction && !l.sav)});
       cases.setAttribute("aria-label", (retire ? "Retiré par Jay : " : sortir ? "Sorti : " : "Cocher ") + l.nom + " " + l.var);
       const nom = el("span", "nom", (l.cadeau ? "🎁 " : "") + l.nom), poids = el("span", "var", l.var);
-      if (!l.sav) ligne.append(nom, poids);
+      if (!l.sav && !l.imprimable) ligne.append(nom, poids);
+      else if (!l.sav) {   // a bag the export's note added (Lukas, 2026-10-20): its sticker on a tap
+        const quoi = el("div", "jayq"), titre = el("div", "jayt"), pied = el("div", "jayp");
+        titre.append(nom, poids);
+        pied.append(bouton("btn imprimer", imprime === String(i) ? "Impression…" : "Imprimer l'étiquette",
+                           {imprimer: String(i), disabled: imprime !== null}));
+        quoi.append(titre, pied);
+        ligne.append(quoi);
+      }
       else {
         const quoi = el("div", "jayq"), titre = el("div", "jayt"), pied = el("div", "jayp");
         const tag = el("span", "jay " + (sortir ? "retrait" : l.sav), retire ? "retiré par Jay : ne pas mettre"

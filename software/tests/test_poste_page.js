@@ -1917,3 +1917,18 @@ test('the old scan-time carrier label on (v2): its own « Réimprimer » only, n
   console.log(`\n${tests.length - echecs}/${tests.length} passed against ${PAGE}`);
   process.exit(echecs ? 1 : 0);
 })();
+
+// Lukas, 2026-10-20 (459476 at A12): a bag the export's note added is a plain line with its sticker button
+test('a bag the note added at the export: a plain line, its « Imprimer l\'étiquette » prints line 1', async () => {
+  const nav = navigateur();
+  const c = colis({lignes: [ligne('MOROCCAN POLLEN', '2 g'), ligne('BIG SKUNK', '2 g', {imprimable: true})],
+    coches: [false, false]});
+  const f = await ouvrirEnLigne(nav, etat(c));
+  const {les, clic} = ecranDe(f);
+  assert.strictEqual(les('imprimer').length, 1, 'the paid bag has none');
+  assert.strictEqual(les('jay').length, 0, 'never tagged as Jay\'s');
+  clic(les('imprimer')[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/sav/etiquette/').map((a) => a.url), ['/poste/sav/etiquette/1']);
+  sain(nav);
+});

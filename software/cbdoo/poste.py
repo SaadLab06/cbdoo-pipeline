@@ -312,6 +312,28 @@ def _vue(row, note) -> tuple[list, dict]:
             + [[a["nom"], a["var"], a["cadeau"], "ajout"] for a in s["ajouts"]]), s
 
 
+def _de_la_note(row) -> set[int]:
+    """The places in `lignes` of the bags the export's note added (« Ajouter 2 g BIG SKUNK »): the sheet
+    made them a line, the tablet offers their sticker (Lukas, 2026-10-20: "a button that can print what is
+    in note"). One line per bag the note names, matched by product, grams and gift."""
+    lignes = json.loads(row["lignes"])
+    noms = {button.product_key(l[0]): l[0] for l in lignes}
+    cle = lambda nom: (button.same_product(nom, noms) or button._sans_marque(nom)   # noqa: E731
+                       or button.product_key(nom))
+    pris: set[int] = set()
+    try:
+        changements = _changements(row["note_export"] or "", cle)
+    except Exception:                                   # noqa: BLE001  an odd note: no button, never a 500
+        return pris
+    for v, k, pese, cadeau, _, _, n, g, _, _ in changements:
+        if v != "ajouter" or g is None:
+            continue
+        libres = [i for i, l in enumerate(lignes) if i not in pris and button.product_key(l[0]) == k
+                  and l[1] == f"{g:g} g" and bool(l[2]) == cadeau]
+        pris.update(libres[:n])
+    return pris
+
+
 def _note(row) -> str:
     """The note the bench works from: the shop's as last read, else the export's."""
     return row["note_site"] if row["note_site"] is not None else row["note_export"] or ""
@@ -995,11 +1017,14 @@ class Poste:
             return self._liste_correction(row, faits, s), s
         coches, n = json.loads(row["coches"]), len(vue) - len(s["ajouts"])
         titres = _titres(row)   # a box's own label: its bags' heading
-        out = [{"nom": l[0], "var": l[1], "cadeau": l[2], "sav": l[3], "texte": s["retraits"].get(i), "g": None,
-                "cle": None, "i": i, "titre": i in titres,
+        note = _de_la_note(row)   # a bag the export's note added: its sticker on a tap (imprimer_sav)
+        out = [{"nom": l[0], "var": l[1], "cadeau": l[2], "sav": l[3], "texte": s["retraits"].get(i),
+                "g": button._grams(l[1][:-2]) if i in note else None, "cle": None, "i": i, "titre": i in titres,
+                "imprimable": i in note and l[3] != "retrait",
                 "coche": l[3] == "retrait" or i in titres or bool(coches[i])} for i, l in enumerate(vue[:n])]
         out += [{"nom": a["nom"], "var": a["var"], "cadeau": a["cadeau"], "sav": "ajout", "texte": a["texte"],
-                 "g": a["g"], "cle": a["id"], "i": None, "coche": a["id"] in faits} for a in s["ajouts"]]
+                 "g": a["g"], "cle": a["id"], "i": None, "imprimable": a["g"] is not None,
+                 "coche": a["id"] in faits} for a in s["ajouts"]]
         ids = {a["id"] for a in s["ajouts"]}
         out += [{"nom": v[0], "var": v[1], "cadeau": v[2], "sav": "sortir", "texte": None, "g": None,
                  "cle": k, "i": None, "coche": False}
@@ -1026,7 +1051,7 @@ class Poste:
             for j in range(q):
                 k = f"c|{button.product_key(t[0])}|{t[1]}|{int(t[2])}|{j}"
                 out.append({"nom": t[0], "var": t[1], "cadeau": t[2], "sav": "ajout", "texte": textes.get(t),
-                            "g": g, "cle": k, "i": None, "coche": k in faits})
+                            "g": g, "cle": k, "i": None, "imprimable": g is not None, "coche": k in faits})
         return out
 
     def _tout_coche(self, row) -> bool:
@@ -1304,7 +1329,8 @@ class Poste:
             return self._change()
 
     def imprimer_sav(self, i: int, imprimer: Callable[[str, str, str, str], dict], pour: str | None = None) -> dict:
-        """« Imprimer l'étiquette » on line i, a bag Jay added after the export: one doypack sticker
+        """« Imprimer l'étiquette » on line i, a bag Jay added after the export, or one the export's note
+        added (_de_la_note, Lukas 2026-10-20): one doypack sticker
         through « Imprimer une étiquette produit »'s own code, imprimer(name, grams, bin, order)
         (api._imprimer_unique). Outside the lock: the product base is a Google read. Never by itself. A
         second tap prints nothing while the first is on its way, however long Google takes, nor within
@@ -1319,14 +1345,14 @@ class Poste:
             if row is None or self.mode not in ("ouverte", "correction"):
                 return self.etat()
             liste = self._liste(row)[0]
-            if not 0 <= i < len(liste) or liste[i]["sav"] != "ajout":
-                raise StationError(f"Ligne {i} : pas un ajout de Jay")
+            if not 0 <= i < len(liste) or not (liste[i]["sav"] == "ajout" or liste[i].get("imprimable")):
+                raise StationError(f"Ligne {i} : pas un sachet de la note")
             a, e1 = liste[i], row["e1"]
             e4 = row["e4"] + (button.GIFT if a["cadeau"] else "")   # a gift's sticker says CADEAU (zpl._champ)
             if a["g"] is None:
                 self._flasher(f"« {a['nom']} » sans grammage : pas d'étiquette, à faire à la main", 8.0)
                 return self._change()
-            cle = (e1, a["cle"])
+            cle = (e1, a["cle"] or f"n|{a['i']}")   # an export line the note added has no tick key
             t = self._imprimes.get(cle, float("-inf"))
             if t == EN_ROUTE:
                 self._flasher("Étiquette encore en route : attendez qu'elle sorte de l'imprimante", 8.0)
@@ -1947,7 +1973,7 @@ class Poste:
                     # the bags he added after it (sav "ajout", to tick; imprimable: a sticker can print),
                     # then one of his to take out ("sortir"); in correction see _liste_correction
                     "lignes": [{"nom": l["nom"], "var": l["var"], "cadeau": l["cadeau"], "sav": l["sav"],
-                                "texte": l["texte"], "imprimable": l["sav"] == "ajout" and l["g"] is not None,
+                                "texte": l["texte"], "imprimable": bool(l.get("imprimable")),
                                 "titre": bool(l.get("titre"))}
                                for l in liste],
                     "coches": [l["coche"] for l in liste],

@@ -194,6 +194,23 @@ def test_a_sticker_that_failed_on_its_way_can_be_tried_again_at_once(tmp_path):
     assert p.imprimer_sav(i, lambda *a: {"ok": True})["flash"]["texte"].startswith("Étiquette imprimée")
 
 
+def test_a_bag_the_export_note_added_has_its_sticker_button(tmp_path):
+    """Lukas, 2026-10-20 (459476 at A12): « Ajouter 2 g BIG SKUNK » was in the note at the export, the
+    sheet made it a line, and the tablet had no way to print its sticker. The paid bags get no button."""
+    o = order("459476", "A12", [("MOROCCAN POLLEN", "2 g"), ("BIG SKUNK", "2 g"), ("OLIVETTE AMNESIA", "4 g")])
+    o["note"] = "Ajouter 2 g BIG SKUNK."
+    p, _, _ = _poste(tmp_path, [o])
+    lignes = p.scan("A12")["commande"]["lignes"]
+    assert [l["imprimable"] for l in lignes] == [False, True, False]
+    sortis = []
+    e = p.imprimer_sav(1, lambda *a: sortis.append(a) or {"ok": True})
+    assert sortis == [("BIG SKUNK", "2", "A12", "459476")]
+    assert e["flash"]["texte"] == "Étiquette imprimée : BIG SKUNK 2 g"
+    assert "déjà envoyée" in p.imprimer_sav(1, lambda *a: {"ok": True})["flash"]["texte"]
+    with pytest.raises(Exception, match="pas un sachet de la note"):
+        p.imprimer_sav(0, lambda *a: {"ok": True})
+
+
 # -- network#4: the COM scanner's reader thread -----------------------------------------------------
 
 class Port:
