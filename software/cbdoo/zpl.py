@@ -399,15 +399,19 @@ def _texte(s) -> str:
 
 
 CADEAU = "🎁"   # the 🎁 the sheet puts on a gift bag's bin, "B11🎁"
+NOTE = ".nt"    # the sheet's suffix on a bag the order's note added, "B12.nt"
 
 
 def _champ(nom: str, valeur) -> str:
     """A field's printed text. A gift bag's 🎁 was only a speck next to the bin (Saad's photo,
     2026-09-30: "CADEAU must be written somewhere"): it prints as the word, left of the bin,
-    so the bin itself stays where the packer looks for it."""
+    so the bin itself stays where the packer looks for it. A note's bag, "B12.nt", prints
+    « NT B12 » the same way (Lukas, 2026-10-20: "It was always nt")."""
     txt = _texte(valeur)
     if nom == "ddm" and txt and not txt.upper().startswith("DDM"):
         return f"DDM : {txt}"
+    if nom == "bac" and txt.lower().endswith(NOTE):
+        txt = f"NT {txt[:-len(NOTE)]}"
     if nom == "bac" and txt and CADEAU in str(valeur):
         return f"CADEAU {txt}"
     if nom == "commande" and txt:

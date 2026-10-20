@@ -173,7 +173,7 @@ def test_a_second_tap_on_jays_sticker_is_refused_while_the_first_is_still_on_its
     assert e["flash"]["texte"] == "Étiquette encore en route : attendez qu'elle sorte de l'imprimante"
     libre.set()
     premier.join(5)
-    assert sortis == [("WHITE WIDOW V3", "4", "A12", "453616")]
+    assert sortis == [("WHITE WIDOW V3", "4", "A12.nt", "453616")]
     assert p.etat()["flash"]["texte"] == "Étiquette imprimée : WHITE WIDOW V3 4 g"
     clock.t += IMPRIME_S - 1                       # the minute counts from the sticker out, not the tap
     assert "déjà envoyée" in p.imprimer_sav(i, imprimer)["flash"]["texte"]
@@ -204,11 +204,24 @@ def test_a_bag_the_export_note_added_has_its_sticker_button(tmp_path):
     assert [l["imprimable"] for l in lignes] == [False, True, False]
     sortis = []
     e = p.imprimer_sav(1, lambda *a: sortis.append(a) or {"ok": True})
-    assert sortis == [("BIG SKUNK", "2", "A12", "459476")]
+    assert sortis == [("BIG SKUNK", "2", "A12.nt", "459476")]   # « NT A12 »
     assert e["flash"]["texte"] == "Étiquette imprimée : BIG SKUNK 2 g"
     assert "déjà envoyée" in p.imprimer_sav(1, lambda *a: {"ok": True})["flash"]["texte"]
     with pytest.raises(Exception, match="pas un sachet de la note"):
         p.imprimer_sav(0, lambda *a: {"ok": True})
+
+
+def test_a_note_bag_beside_a_gift_of_the_same_bag_prints_nt_not_cadeau(tmp_path):
+    """458552 (B21): the gift SMALL BUD OG 30 g plus « Ajouter 30 g SMALL BUD OG ». The button goes on the
+    note's bag, never on the gift: its sticker says « NT B21 », as the day's (review 2026-10-20)."""
+    o = order("458552", "B21", [("WHITE RHINO", "50 g"), ("SMALL BUD OG", "30 g"), ("SMALL BUD OG", "30 g")])
+    o["lignes"][1][2], o["note"] = True, "Ajouter 30 g SMALL BUD OG."
+    p, _, _ = _poste(tmp_path, [o])
+    lignes = p.scan("B21")["commande"]["lignes"]
+    assert [(l["cadeau"], l["imprimable"]) for l in lignes if l["nom"] == "SMALL BUD OG"] == [(True, False), (False, True)]
+    sortis = []
+    p.imprimer_sav([l["imprimable"] for l in lignes].index(True), lambda *a: sortis.append(a) or {"ok": True})
+    assert sortis == [("SMALL BUD OG", "30", "B21.nt", "458552")]
 
 
 def test_enlever_takes_an_error_off_the_list_only(tmp_path):

@@ -1263,12 +1263,17 @@
   // -- step 3: the preview and the print (Saad, 2026-09-26). The labels of EXPORT ETIQUETTE.xlsx
   // as they will come out; « Imprimer » sends them all to the Zebra; tapping labels picks a few
   // for a reprint (a jam, a torn one).
+  function bacImprime(bac) {   // the bin as zpl._champ prints it: "B12.nt🎁" is « CADEAU NT B12 »
+    let b = String(bac || "").replace("🎁", "").trim();
+    if (b.toLowerCase().endsWith(".nt")) b = "NT " + b.slice(0, -3);
+    return String(bac || "").includes("🎁") ? "CADEAU " + b : b;
+  }
   function carte(e, i, s) {   // one label as it will print, in the roll's proportions; i = its line in the file
     const d = document.createElement("div");
     d.className = "etq";
     d.style.aspectRatio = `${s.largeur} / ${s.hauteur / 2}`;   // two labels per sticker
     d.dataset.i = i;
-    for (const [cls, v] of [["num", i + 1], ["b", (e.bac || "").includes("🎁") ? "CADEAU " + e.bac.replace("🎁", "").trim() : e.bac], ["n", e.nom], ["c", e.categorie],
+    for (const [cls, v] of [["num", i + 1], ["b", bacImprime(e.bac)], ["n", e.nom], ["c", e.categorie],
                             ["l", e.batch], ["p", e.poids], ["o", e.commande ? `Commande ${e.commande}` : ""]]) {
       const x = document.createElement("span");
       x.className = cls;
@@ -1340,7 +1345,7 @@
   function confirmerReimpression(liste, sansTrace) {   // sansTrace: what to say of a label with no print on record
     const MAX = 12, cadeau = (e) => String(e.bac || "").includes("🎁");
     const lignes = liste.slice(0, MAX).map((e) => {
-      const bac = cadeau(e) ? "CADEAU " + e.bac.replace("🎁", "").trim() : e.bac;
+      const bac = bacImprime(e.bac);
       const quand = !e.imprimee ? sansTrace : `déjà imprimée ${e.imprimee}` +
         (e.derniere && e.derniere !== e.imprimee ? `, et encore ${e.derniere}` : "");
       return `• ${bac} · ${e.nom}${e.poids ? ` ${e.poids} g` : ""} : ${quand}`;

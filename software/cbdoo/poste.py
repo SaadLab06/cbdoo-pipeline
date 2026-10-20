@@ -332,8 +332,10 @@ def _de_la_note(row) -> set[int]:
     for v, k, _, _, _, _, n, g, _, _ in changements:
         if v != "ajouter" or g is None:
             continue
-        libres = [i for i, l in enumerate(lignes) if i not in pris and button.product_key(l[0]) == k
-                  and l[1] == f"{g:g} g"]
+        # the 🎁 twin last: the note's bag is no gift (458552, B21: a gift SMALL BUD OG 30 g and « Ajouter
+        # 30 g SMALL BUD OG » printed « CADEAU NT B21 », review 2026-10-20)
+        libres = sorted((i for i, l in enumerate(lignes) if i not in pris and button.product_key(l[0]) == k
+                         and l[1] == f"{g:g} g"), key=lambda i: lignes[i][2])
         pris.update(libres[:n])
     return pris
 
@@ -1352,7 +1354,8 @@ class Poste:
             if not 0 <= i < len(liste) or not (liste[i]["sav"] == "ajout" or liste[i].get("imprimable")):
                 raise StationError(f"Ligne {i} : pas un sachet de la note")
             a, e1 = liste[i], row["e1"]
-            e4 = row["e4"] + (button.GIFT if a["cadeau"] else "")   # a gift's sticker says CADEAU (zpl._champ)
+            # a note's bag says NT, a gift CADEAU: « CADEAU NT B12 » (zpl._champ, Lukas 2026-10-20)
+            e4 = row["e4"] + ".nt" + (button.GIFT if a["cadeau"] else "")
             if a["g"] is None:
                 self._flasher(f"« {a['nom']} » sans grammage : pas d'étiquette, à faire à la main", 8.0)
                 return self._change()

@@ -145,7 +145,7 @@ async function ouvrir(routes, memoire) {   // memoire: this PC's localStorage, a
 // -- the station's answers ---------------------------------------------------------------------
 const STOCK = {largeur: 74, hauteur: 58, dpi: 203, source: 'ZebraDesigner'};
 const etq = (bac, nom, poids, imprimee = '', derniere = imprimee) =>
-  ({bac, nom, categorie: 'CBD', batch: 4392, poids, ddm: null, cle: bac.replace('🎁', ''), commande: '', imprimee, derniere});
+  ({bac, nom, categorie: 'CBD', batch: 4392, poids, ddm: null, cle: bac.replace('🎁', '').split('.')[0], commande: '', imprimee, derniere});
 // B34 as the 13:34 click wrote it (History, 2026-10-09 1334): printed at 13:36, its gift sticker again at 14:14
 const B34 = [etq('B34', 'ICE O LATOR HASH', 4, 'le 09/10 à 13:36'),
              etq('B34🎁', 'AMNESIA HAZE', 8, 'le 09/10 à 13:36', 'le 09/10 à 14:14'),
@@ -381,7 +381,7 @@ test('« Réimprimer une ancienne commande »: an export with a kept planning re
 // the 12 Oct 07:36 roll (n° 1 to 3 never came out): file order, which is print order, is not bin order
 const NOM12 = '2026-10-12 0736 EXPORT ETIQUETTE.xlsx';
 const BACS12 = {B34: '458901', A36: '458902', A46: '458903', A34: '458904'};
-const ROULEAU = [etq('B34', 'SUPREME 50%', 2), etq('A36', 'SUPREME 50%', 4), etq('A46', 'SUPREME 50%', 4),
+const ROULEAU = [etq('B34', 'SUPREME 50%', 2), etq('A36', 'SUPREME 50%', 4), etq('A46.nt', 'SUPREME 50%', 4),
                  etq('B34🎁', 'AMNESIA HAZE', 8), etq('A34', 'TROPICAL LEMON', 20)]
   .map((e) => Object.assign(e, {commande: BACS12[e.cle]}));
 function roulement() {
@@ -413,7 +413,7 @@ test("« Dans l'ordre d'impression » shows the labels as they leave the roll, e
   p.$('aVueOrdre').onclick();
   assert.deepStrictEqual(rangs(p), ['0', '1', '2', '3', '4']);
   assert.deepStrictEqual(numeros(p), ['n° 1', 'n° 2', 'n° 3', 'n° 4', 'n° 5']);
-  assert.deepStrictEqual(cartes(p).map((c) => champ(c, 'b')), ['B34', 'A36', 'A46', 'CADEAU B34', 'A34']);
+  assert.deepStrictEqual(cartes(p).map((c) => champ(c, 'b')), ['B34', 'A36', 'NT A46', 'CADEAU B34', 'A34']);   // a note's bag: NT
   assert.strictEqual(champ(cartes(p)[3], 'o'), 'Commande 458901');
   assert.strictEqual(p.$('aListe').className, 'ordre', 'the n° drawn big');
   assert.strictEqual(p.$('aListe').tous((n) => n.tagName === 'INPUT').length, 0, 'one run, no box per order');

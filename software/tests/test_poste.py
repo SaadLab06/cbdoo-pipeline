@@ -2746,22 +2746,23 @@ def test_the_tablet_prints_the_sticker_of_a_bag_jay_added(tmp_path, monkeypatch)
                 == [False, True, True, False, True]                # the grinder is a comment, the band's only
             e = c.post("/poste/sav/etiquette/1").json()
             assert e["flash"]["texte"] == "Étiquette imprimée : Drizzle In Dam 4 g" and e["flash"]["info"]
-            assert imprimees == [{"bac": "B12", "nom": "WeNeed | DRIZZLE IN DAM", "batch": "4475",
+            assert imprimees == [{"bac": "B12.NT", "nom": "WeNeed | DRIZZLE IN DAM", "batch": "4475",
                                   "categorie": button.type_label("Fleur", "CBD"), "poids": "4", "ddm": "",
                                   "commande": "458488"}]
+            assert zpl._champ("bac", imprimees[0]["bac"]) == "NT B12"   # a note's bag (Lukas, 2026-10-20)
             # a second tap (the tablet gave up at 30 s, the first was on its way): nothing more prints
             assert "déjà envoyée" in c.post("/poste/sav/etiquette/1").json()["flash"]["texte"]
             for _ in range(2):                                     # a failed one can be tried again at once
                 assert "à faire à la main" in c.post("/poste/sav/etiquette/2").json()["flash"]["texte"]   # not in the base
             assert "sans grammage" in c.post("/poste/sav/etiquette/3").json()["flash"]["texte"]
             c.post("/poste/sav/etiquette/4")                       # a team gift: its sticker says CADEAU
-            assert imprimees[-1]["bac"] == "B12🎁" and zpl._champ("bac", imprimees[-1]["bac"]) == "CADEAU B12"
+            assert imprimees[-1]["bac"] == "B12.NT🎁" and zpl._champ("bac", imprimees[-1]["bac"]) == "CADEAU NT B12"
             assert c.post("/poste/sav/etiquette/0").status_code == 409     # the export's own line: its sticker exists
     finally:
         api.poste = None
     assert len(imprimees) == 2
     journal = (tmp_path / "out" / "etiquettes_a_la_main.csv").read_text(encoding="utf-8-sig").splitlines()
-    assert journal[1].endswith(";458488;B12;WeNeed | DRIZZLE IN DAM;4;4475;1")
+    assert journal[1].endswith(";458488;B12.NT;WeNeed | DRIZZLE IN DAM;4;4475;1")
 
 
 def test_the_zebra_prints_one_label_per_bag(tmp_path, monkeypatch):

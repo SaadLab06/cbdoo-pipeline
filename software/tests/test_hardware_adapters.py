@@ -408,6 +408,19 @@ def test_a_gift_bag_says_cadeau_left_of_its_bin():
     assert gift[3] / d < 8.0     # clear of the pre-printed CBDOO letters, about 9 mm down
 
 
+@pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\bahnschrift.ttf"), reason="Windows fonts")
+def test_a_note_bag_says_nt_left_of_its_bin():
+    # Lukas, 2026-10-20: "It was always nt but it s not now" (459501, B12, « Ajouter 5 g AK-47 CBD »)
+    assert zpl._champ("bac", "B12.nt") == "NT B12" and zpl._champ("bac", "B12.NT") == "NT B12"
+    assert zpl._champ("bac", "B12.NT🎁") == "CADEAU NT B12" and zpl._champ("bac", "C26.BSD") == "C26.BSD"
+    d = zpl.EQUIPE_DPI / 25.4
+    plain = zpl.image_sachet({"bac": "B12"}).point(lambda v: 255 - v).getbbox()
+    note = zpl.image_sachet({"bac": "B12.nt"}).point(lambda v: 255 - v).getbbox()
+    both = zpl.image_sachet({"bac": "B12.nt🎁"}).point(lambda v: 255 - v).getbbox()
+    assert note[2] == plain[2] and note[0] < plain[0] - 3 * d   # the bin where it was, NT left of it
+    assert both[2] == plain[2] and both[0] > 25 * d and both[3] / d < 8.0   # on the label, above the logo
+
+
 @pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\arial.ttf"), reason="Windows fonts")
 def test_a_reprinted_sticker_says_its_order_on_the_ddm_line():
     # Lukas, 2026-10-08: a sticker printed again showed the bin, not the order, and he wrote it by hand

@@ -1114,8 +1114,9 @@ def apply_sav(labels, notes, bins, products, cadeaux=None, par_commande=None) ->
                                     if illisible else f"{dit}, {pourquoi} : pas d'étiquette.")
                     continue
                 batch, vt, t1, t2, name, _ = p
-                # no DDM: the report leaves it empty on every label today (2026-09-15 sheet)
-                added.append([b, f"{name} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
+                # no DDM: the report leaves it empty on every label today (2026-09-15 sheet). ".nt" as
+                # the sheet's own row had it: the sticker says « NT B12 » (Lukas, 2026-10-20, zpl._champ)
+                added.append([f"{b}.nt", f"{name} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
                               t2, name, str(g), ""])
     bags, dits = _noms_sains(bags, base, added)
     boxes, dits_box = _noms_sains(boxes, base, [], catalogue=True)
