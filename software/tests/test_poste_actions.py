@@ -234,6 +234,13 @@ def test_enlever_takes_an_error_off_the_list_only(tmp_path):
     p.enlever_bande("000000")                      # not on the list: nothing
     erreur("459149", "manque 2 g ; mauvais sachet")   # her next « Erreur »: another text, back on the list
     assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
+    p.enlever_bande("459430")
+    p.quitter()                                    # corrected and validated again, then sent back in the same words
+    assert p.corriger("459430")["mode"] == "correction"
+    p.pedale(JPEG)
+    p.valider()
+    erreur("459430", "photo floue")
+    assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
 
 
 # -- network#4: the COM scanner's reader thread -----------------------------------------------------

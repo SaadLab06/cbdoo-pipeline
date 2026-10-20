@@ -1599,7 +1599,8 @@ class Poste:
                 self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
                                   (photo["id"], row["e1"]))
                 self.conn.execute(
-                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL,"
+                    # bande_cachee: a parcel validated again and sent back with the same words is on the list again
+                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL, bande_cachee = NULL,"
                     " file_t = ?, prio = ?, corrige = ?, note_emballe = ?, sav_coches = ? WHERE e1=?",
                     (self._heure(), self._heure(), renvoye, renvoye, note,
                      json.dumps(faits, ensure_ascii=False) if faits else None, row["e1"]))
@@ -1946,7 +1947,7 @@ class Poste:
             b = next((b for r, b in self._bandes() if r["e1"] == e1), None)
             if b is not None:
                 with self.conn:
-                    self.conn.execute("UPDATE poste_commandes SET bande_cachee=? WHERE e1=?", (b["e9"], e1))
+                    self.conn.execute("UPDATE poste_commandes SET bande_cachee=? WHERE e1=?", (b["e9"] or "", e1))
             return self._change()
 
     def _photo_validee(self, e1: str):
@@ -2042,7 +2043,7 @@ class Poste:
                 }
             reste = self.flash[1] - self.now() if self.flash else 0
             # one the team took off the list (« Enlever ») stays off while its text is the same
-            bandes = [b for r, b in self._bandes() if r["bande_cachee"] != b["e9"]]
+            bandes = [b for r, b in self._bandes() if r["bande_cachee"] is None or r["bande_cachee"] != (b["e9"] or "")]
             garder = self._a_garder()
             # the open parcel photographed and not validated, about to be left (another bin scanned, or
             # « Retour au scan »): three choices instead of « Oui » (2026-10-12). vers = the bin scanned,
