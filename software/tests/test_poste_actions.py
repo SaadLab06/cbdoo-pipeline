@@ -211,6 +211,31 @@ def test_a_bag_the_export_note_added_has_its_sticker_button(tmp_path):
         p.imprimer_sav(0, lambda *a: {"ok": True})
 
 
+def test_enlever_takes_an_error_off_the_list_only(tmp_path):
+    """Lukas, 2026-10-20: the ⚠ list's errors could not be removed by touching them. « Enlever » hides one,
+    a parcel open or not; the parcel stays « Erreur » and held at pickup; a new problem brings it back."""
+    p, _, _ = _poste(tmp_path, [order("459149", "A27", [("SMALL BUD OG", "2 g")]),
+                                order("459430", "C34", [("AMNESIA HAZE", "6 g")])])
+    for bac in ("A27", "C34"):
+        _photographie(p, bac)
+        p.valider()
+
+    def erreur(e1, texte):
+        with p.conn:
+            p.conn.execute("UPDATE poste_commandes SET e8='Erreur', e9=?, e8_a=? WHERE e1=?", (texte, e1, e1))
+    erreur("459149", "manque 2 g")
+    erreur("459430", "photo floue")
+    assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
+    p.scan("C34")                                  # a parcel open: the list still takes « Enlever »
+    e = p.enlever_bande("459149")
+    assert [b["e1"] for b in e["bandes"]] == ["459430"]
+    assert "459149" in [c["e1"] for s in e["garder"] for c in s["colis"]], "still held out of the sack"
+    assert p._row("459149")["e8"] == "Erreur"
+    p.enlever_bande("000000")                      # not on the list: nothing
+    erreur("459149", "manque 2 g ; mauvais sachet")   # her next « Erreur »: another text, back on the list
+    assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
+
+
 # -- network#4: the COM scanner's reader thread -----------------------------------------------------
 
 class Port:

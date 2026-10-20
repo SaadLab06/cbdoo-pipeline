@@ -181,6 +181,7 @@
   .liste-oublies .q, .oublies-scan .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
   .btn.petit.retour { margin-left:0; }
   .a-corriger .btn.main { width:auto; height:52px; font-size:22px; margin-top:8px; padding:0 20px; }
+  .a-corriger .btn.main.enlever { display:block; background:var(--white); border-color:var(--gris-line); color:var(--fg); }
   .a-corriger .btn.main.confirmer { background:#dc2626; border-color:#991b1b; color:#fff; }
   .pied-actions { flex:none; min-height:70px; padding:6px 32px 8px; display:flex; align-items:center; gap:16px; }
   .raisons { flex:1; display:flex; align-items:center; gap:10px; }
@@ -701,6 +702,10 @@
       const d = el("div", "a-corriger" + (ouvert ? "" : " touchable"),
                    [b.sav ? "SAV" : "ERREUR", b.e4, b.client, b.e1 + (b.e1 === cur ? " (en cours)" : "")].filter(Boolean).join(" · "));
       d.append(el("div", "pb", b.e9 || "(pas de note)"));
+      // off the list only, from any screen (Lukas, 2026-10-20): the parcel stays « Erreur », held at pickup
+      const enlever = bouton("btn main enlever", "Enlever", {});
+      enlever.dataset.enlever = b.e1;
+      d.append(enlever);
       if (!ouvert) d.dataset.bande = b.e1;
       liste.append(d);
     });
@@ -886,6 +891,7 @@
     if (oubliesOuvert && !e.target.closest("[data-oublies]")) { oubliesOuvert = false; render(); return; }
     const ph = e.target.closest("[data-photo]");
     if (ph) { zoomPhoto(ph.dataset.photo, ph.dataset.hd); return; }
+    if (b && b.dataset.enlever) { b.blur(); envoyer("/poste/bande/enlever/" + encodeURIComponent(b.dataset.enlever)); return; }
     const bande = e.target.closest("[data-bande]");
     if (bande) { alertesOuvert = false; envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
     if (!b || b.disabled) return;

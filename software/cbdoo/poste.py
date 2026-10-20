@@ -114,7 +114,10 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      ("e9_sel", "TEXT"),
                      # JSON [[place, bags], ...]: a box's own label in `lignes` and how many of its bags follow
                      # it (Lukas, 2026-10-13): their heading on the tablet, nothing to tick, never counted
-                     ("titres", "TEXT")]
+                     ("titres", "TEXT"),
+                     # the ⚠ list's text when the team touched « Enlever » (Lukas, 2026-10-20): hidden from the
+                     # tablet while it reads the same; the parcel stays « Erreur » and held at pickup
+                     ("bande_cachee", "TEXT")]
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -1913,6 +1916,39 @@ class Poste:
             self.compte, self.qr = {"essais": 0, "fait": True, "ecart": None}, None
             return self._change()
 
+    def _bandes(self) -> list[tuple]:
+        """[(row, band)]: the ⚠ list, hidden ones included. What Catherine sent back, waiting for the packer
+        to touch one; the bin first, the team works by bin (Lukas, 2026-10-05: "which bin, which order, what
+        problem"). One band per order: Jay's lines since the packing join hers (two whole bands pushed
+        « Valider la photo » off the screen, 2026-10-08)."""
+        out = [(r, {"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "",
+                    "e9": " ; ".join(filter(None, (r["e9"], self._jay_emballe(r)))) or r["e9"]})
+               for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e8_a",
+                                          (self._lot(), ERREUR))]
+        # a parcel packed today that Jay changed since (2026-10-08): touched, it reopens in correction
+        for r in self.conn.execute(
+                "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL AND note_emballe IS NOT NULL"
+                " AND note_site IS NOT NULL AND note_site != note_emballe AND (e8 IS NULL OR e8 != ?)"
+                " ORDER BY e7", (self._lot(), ERREUR)):
+            lignes = self._apres_emballage(r)
+            if lignes:
+                out.append((r, {"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "sav": lignes,
+                                # bin and order are on the line already (Lukas, 2026-10-08)
+                                "e9": "Jay a modifié la commande après l'emballage : " + " ; ".join(lignes)}))
+        return out
+
+    def enlever_bande(self, e1: str) -> dict:
+        """« Enlever » on one line of the ⚠ list (Lukas, 2026-10-20: "the error messages can't be removed by
+        clicking on them"): off the tablet, from any screen, a parcel open or not. Only the list: the parcel
+        stays « Erreur » for Catherine and in « À garder », never in the sack by a tap. A new problem on it
+        (her next « Erreur », Jay's next change) is another text: back on the list."""
+        with self.lock:
+            b = next((b for r, b in self._bandes() if r["e1"] == e1), None)
+            if b is not None:
+                with self.conn:
+                    self.conn.execute("UPDATE poste_commandes SET bande_cachee=? WHERE e1=?", (b["e9"], e1))
+            return self._change()
+
     def _photo_validee(self, e1: str):
         return self.conn.execute(
             "SELECT * FROM poste_photos WHERE e1=? AND validee=1 AND de IS NULL ORDER BY id DESC LIMIT 1",
@@ -2005,24 +2041,8 @@ class Poste:
                                "ecart": (self.compte or {}).get("ecart")},
                 }
             reste = self.flash[1] - self.now() if self.flash else 0
-            # the red bands: what Catherine sent back, waiting for the packer to touch one; the bin
-            # first, the team works by bin (Lukas, 2026-10-05: "which bin, which order, what problem")
-            # One band per order: Jay's lines since the packing join hers (two whole bands pushed
-            # « Valider la photo » off the screen, 2026-10-08)
-            bandes = [{"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "",
-                       "e9": " ; ".join(filter(None, (r["e9"], self._jay_emballe(r)))) or r["e9"]}
-                      for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e8=? ORDER BY e8_a",
-                                                 (self._lot(), ERREUR))]
-            # a parcel packed today that Jay changed since (2026-10-08): touched, it reopens in correction
-            for r in self.conn.execute(
-                    "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL AND note_emballe IS NOT NULL"
-                    " AND note_site IS NOT NULL AND note_site != note_emballe AND (e8 IS NULL OR e8 != ?)"
-                    " ORDER BY e7", (self._lot(), ERREUR)):
-                lignes = self._apres_emballage(r)
-                if lignes:
-                    bandes.append({"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "sav": lignes,
-                                   # bin and order are on the line already (Lukas, 2026-10-08)
-                                   "e9": "Jay a modifié la commande après l'emballage : " + " ; ".join(lignes)})
+            # one the team took off the list (« Enlever ») stays off while its text is the same
+            bandes = [b for r, b in self._bandes() if r["bande_cachee"] != b["e9"]]
             garder = self._a_garder()
             # the open parcel photographed and not validated, about to be left (another bin scanned, or
             # « Retour au scan »): three choices instead of « Oui » (2026-10-12). vers = the bin scanned,

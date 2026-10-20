@@ -1932,3 +1932,32 @@ test('a bag the note added at the export: a plain line, its « Imprimer l\'étiq
   assert.deepStrictEqual(f.appelsVers('/poste/sav/etiquette/').map((a) => a.url), ['/poste/sav/etiquette/1']);
   sain(nav);
 });
+
+// Lukas, 2026-10-20: the ⚠ list's errors could not be removed by touching them
+test('« Enlever » on a line of the ⚠ list: sent for that order, a parcel open or not, never reopens it', async () => {
+  const nav = navigateur();
+  const bandes = [{e1: '459149', e4: 'A27', client: 'Massimo Albini', e9: 'SMALL BUD OG 2g'},
+                  {e1: '459430', e4: 'C34', client: 'Flavia Greco', e9: 'Can I ask the full copy'}];
+  const ouvert = Object.assign(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg'}))), {bandes});
+  const f = nav.ouvrir({etat: ouvert});
+  await nav.avancer(500);
+  f.sockets[0].ouvrir();
+  await nav.avancer(100);
+  const ecran = f.el('#screen'), les = (cls) => ecran.tous((n) => n.className.split(' ').includes(cls));
+  const clic = (n) => ecran.ecouteurs.click.forEach((h) => h({target: n}));
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('enlever').length, 2, 'one per line, with a parcel open too');
+  clic(les('enlever')[0]);
+  await nav.avancer(100);
+  f.pousser(Object.assign(etat(null), {bandes}));   // between two parcels: the line reopens, its button does not
+  await nav.avancer(100);
+  clic(les('alertes')[0]);
+  await nav.avancer(100);
+  clic(les('enlever')[1]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/bande/enlever/').map((a) => a.url),
+    ['/poste/bande/enlever/459149', '/poste/bande/enlever/459430']);
+  assert.strictEqual(f.appelsVers('/poste/corriger/').length, 0, 'never reopens the parcel');
+  sain(nav);
+});

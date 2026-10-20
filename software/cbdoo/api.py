@@ -847,6 +847,12 @@ def poste_corriger(e1: str):
     return _poste().corriger(e1)
 
 
+@app.post("/poste/bande/enlever/{e1}")
+def poste_enlever_bande(e1: str):
+    """« Enlever » on a line of the ⚠ list: off the tablet only, the parcel stays « Erreur »."""
+    return _poste().enlever_bande(e1)
+
+
 @app.post("/poste/sav/etiquette/{i}")
 def poste_sav_etiquette(i: int, body: ColisIn = ColisIn()):
     """« Imprimer l'étiquette » on line i of the open parcel, a bag Jay added after the export: one
