@@ -22,7 +22,7 @@ working until then.
 
 1. Go to console.cloud.google.com.
 2. Project picker at the top > **New project** > name it "CBDOO Station" > **Create**. No billing needed.
-3. Open the project > **IAM & Admin** > **IAM** > **Grant access** > add Saad's Gmail with the role
+3. Open the project > **IAM & Admin** > **IAM** > **Grant access** > add **saadlabri123@gmail.com** with the role
    **Owner** (if Owner is refused, use **Editor**) > **Save**.
 4. If Google says outside accounts are not allowed (usual on Google Workspace), create the robot yourself
    instead: **IAM & Admin** > **Service accounts** > **Create**, name "label-button", no role, then
@@ -39,7 +39,7 @@ When Saad sends the robot's address (`label-button@...iam.gserviceaccount.com`),
 
 ### 3. Journal des colis (Apps Script)
 
-1. Open script.new, rename the project "CBDOO Journal des colis", then **Share** > Saad as **Editor**.
+1. Open script.new, rename the project "CBDOO Journal des colis", then **Share** > add **saadlabri123@gmail.com** as **Editor**.
    Saad pastes the code.
 2. On a 10 minute call: run the function **installer** and allow the access Google asks for. Then
    **Deploy** > **New deployment** > type **Web app**, Execute as **Me**, Who has access **Anyone** >
