@@ -315,7 +315,8 @@ def _vue(row, note) -> tuple[list, dict]:
 def _de_la_note(row) -> set[int]:
     """The places in `lignes` of the bags the export's note added (« Ajouter 2 g BIG SKUNK »): the sheet
     made them a line, the tablet offers their sticker (Lukas, 2026-10-20: "a button that can print what is
-    in note"). One line per bag the note names, matched by product, grams and gift."""
+    in note"). One line per bag the note names, matched by product and grams: the sheet drops the 🎁 of
+    « Ajouter 2 g 🎁 X » (button.apply_sav), and a paid twin's sticker is the same sticker."""
     lignes = json.loads(row["lignes"])
     noms = {button.product_key(l[0]): l[0] for l in lignes}
     cle = lambda nom: (button.same_product(nom, noms) or button._sans_marque(nom)   # noqa: E731
@@ -325,11 +326,11 @@ def _de_la_note(row) -> set[int]:
         changements = _changements(row["note_export"] or "", cle)
     except Exception:                                   # noqa: BLE001  an odd note: no button, never a 500
         return pris
-    for v, k, pese, cadeau, _, _, n, g, _, _ in changements:
+    for v, k, _, _, _, _, n, g, _, _ in changements:
         if v != "ajouter" or g is None:
             continue
         libres = [i for i, l in enumerate(lignes) if i not in pris and button.product_key(l[0]) == k
-                  and l[1] == f"{g:g} g" and bool(l[2]) == cadeau]
+                  and l[1] == f"{g:g} g"]
         pris.update(libres[:n])
     return pris
 
@@ -1394,7 +1395,7 @@ class Poste:
             if row is None or self.mode not in ("ouverte", "correction"):
                 return self.etat()
             e1 = row["e1"]
-            cle = (e1, "transporteur")   # never a line's key: those are "i|n" (imprimer_sav)
+            cle = (e1, "transporteur")   # never a line's key: those have a "|" (imprimer_sav)
             t = self._imprimes.get(cle, float("-inf"))
             if t == EN_ROUTE:
                 self._flasher("Étiquette transporteur encore en route : attendez qu'elle sorte de l'imprimante", 8.0)
