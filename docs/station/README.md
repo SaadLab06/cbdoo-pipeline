@@ -120,6 +120,7 @@ flowchart LR
 3. [architecture.md, sections 1 and 2](architecture.md#2-system-context): what the system is and what it depends on.
 4. [configuration.md, sections 11 and 12](configuration.md#11-credentials-and-accounts-register): every account and key, who owns it, what to move after Saad leaves. Start with the one-table checklist [12.0](configuration.md#120-at-a-glance-manager-checklist).
 5. [remote-access.md, section 10](remote-access.md#10-accounts-and-owners): the remote-access accounts (Cloudflare, Tailscale, AnyDesk).
+6. [google-account-move.md](google-account-move.md): the steps to move the label-button robot and the "Journal des colis" to contact@cbdoo.shop.
 6. [troubleshooting.md, sections 1 to 3](troubleshooting.md#2-quick-triage) and [it-runbook.md, section 0](it-runbook.md#0-quick-reference): enough to direct someone on the phone.
 7. [troubleshooting.md, section 14](troubleshooting.md#14-known-gaps-not-fixed-in-code-as-of-2026-10-16) and [it-runbook.md, section 16](it-runbook.md#16-known-risks-and-open-items): known gaps and risks (no backup, no authentication on the LAN port, personal accounts).
 

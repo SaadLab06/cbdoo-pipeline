@@ -61,6 +61,29 @@ integration branches `setup1/integration` and `setup2/integration` (already merg
 | How do I plug the tablet (and the other devices) into the computer? | [docs/station/hardware.md](docs/station/hardware.md). Short version: the tablet is **not** cabled; it is a browser (Fully Kiosk) on the warehouse Wi-Fi opening `http://<laptop LAN address>:8000/poste` (today `http://192.168.1.12:8000/poste`). Scanner, foot pedal and both cameras are USB on the laptop, never on the tablet. The three printers are Windows print queues on the laptop, found by name ("ZDesigner ETIQUETTE CBDOO", "ZDesigner EXPÉDITION", "Imprimante Logistique"); whether each one is on a USB cable or on the network is unverified. |
 | How do I restart Catherine's access, as Saad did on 2026-10-16? | [docs/station/remote-access.md](docs/station/remote-access.md). Short version in [docs/handover/operations.md](docs/handover/operations.md#p4-catherines-link-is-down). |
 
+## Ship a new station version (the usual way)
+
+Saad never built versions by hand: he asked Claude Code to do it. Do the same.
+
+**Build (on the Windows build PC).** Open this repo in Claude Code (or another coding agent) on branch
+`setup3/integration` and say:
+
+> Read AGENTS.md and docs/handover/deploy.md. Then release a new station version named `<short-name>`:
+> run the preflight tests, build the exe from the spec, run the exe smoke tests, build the Setup with the
+> live config, log it in software/setups/versions.txt, commit and push. Stop and tell me if any step fails.
+
+The agent follows [docs/handover/deploy.md](docs/handover/deploy.md#release-procedure-the-station),
+steps 1 to 5. What the build PC needs once: Python 3.14, pywin32, PyInstaller, Inno Setup 6 at its default
+path, and the 4 files of `label_button/private/` from `_SECRETS/CBDOO-LUMECAV-SECRETS.zip`. The result is
+`software\CBDOO-Station-Setup.exe`. Agent rules: never skip the exe build (four empty Setups shipped on
+2026-10-13 that way), never send the Setup through a public link (it contains live keys).
+
+**Install (on the bench laptop): like any Windows app.** Outside packing hours, copy the Setup to the
+laptop, double-click it, click "More info" > "Run anyway" if Windows warns (the app is not signed),
+"Yes" on the admin prompt, then Install and Finish. It replaces the old version, restarts the station
+and keeps all data. Check: `http://localhost:8000/version` shows the new version. If it misbehaves,
+reinstall the previous Setup ([deploy.md, Rollback](docs/handover/deploy.md#8-rollback)).
+
 ## Read in this order
 
 | # | Document | Read it when |
