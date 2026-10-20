@@ -41,3 +41,4 @@
 2026.10.16.0935  batch-solero              958c2d2  Labels: a batch the product base lost is pre-filled from the last stic (version A, transporteur)
 2026.10.16.1312  lien-cloudflare           1023f95  Bench: Catherine's link is the Cloudflare tunnel, asked from outside e (version A, transporteur)
 2026.10.19.1049  annuler-preparation       4f8d806  Labels: « Annuler cette préparation » on step 2 (Lukas, wrong first bi (version A, transporteur)
+2026.10.20.1024  etiquette-note            d550e33  Bench: a note's bag matches its line by product and grams (the sheet d (version A, transporteur)
