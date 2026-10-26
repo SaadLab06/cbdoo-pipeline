@@ -44,3 +44,4 @@
 2026.10.20.1024  etiquette-note            d550e33  Bench: a note's bag matches its line by product and grams (the sheet d (version A, transporteur)
 2026.10.20.1059  enlever-erreur            99dfb13  Bench: a hidden ⚠ line comes back once its parcel is validated again;  (version A, transporteur)
 2026.10.20.1345  nt-note                   baf477b  Stickers: a bag the order's note added says « NT B12 » again (Lukas, 2 (version A, transporteur)
+2026.10.21.1637  google-michal             6c55719  Setups: nt-note logged (version A, transporteur)
