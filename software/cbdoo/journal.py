@@ -34,7 +34,7 @@ PAUSE_S = 30.0
 PAUSE_MAX_S = 300.0   # the longest wait between two tries while Google keeps refusing
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS poste_journal (
+CREATE TABLE IF NOT EXISTS {table} (
     ref TEXT PRIMARY KEY,   -- <order>-expedie | <order>-nepart: one sheet row each
     charge TEXT NOT NULL,   -- JSON for the script; "photo" is a file name until it is sent
     envoye TEXT,            -- when the script answered ok
@@ -90,16 +90,24 @@ def poster(url: str, jeton: str, timeout: float = 60.0) -> Callable[[dict], None
     return envoyer
 
 
+class Refuse(Exception):
+    """The far end said this row will never be taken (a 400): it leaves the queue, written down,
+    so it never holds back the rows behind it."""
+
+
 class Journal:
+    """`table`: poste_journal for the parcels; poste_crm (2026-10-20) for the label exports sent to
+    the CRM, the same queue with no photo."""
     def __init__(self, conn, photos_dir: str | Path, envoyer: Callable[[dict], None],
-                 pause: float = PAUSE_S, pause_max: float = PAUSE_MAX_S):
+                 pause: float = PAUSE_S, pause_max: float = PAUSE_MAX_S, table: str = "poste_journal"):
         self.conn, self.photos, self.envoyer, self.pause = conn, Path(photos_dir), envoyer, pause
+        self.table = table
         self.pause_max = pause_max
         self.lock = threading.Lock()
         self.reveil = threading.Event()
         self.echecs = 0      # failed sends in a row: the wait doubles with each (attente)
         self.panne = None    # the thread's own last error (the database), for the footer
-        conn.executescript(SCHEMA)
+        conn.executescript(SCHEMA.format(table=table))
 
     def _ecrire(self, sql: str, args: tuple) -> None:
         """One write, committed or rolled back (2026-10-07). A write that failed used to leave
@@ -110,7 +118,7 @@ class Journal:
 
     def noter(self, c: dict) -> None:
         # REPLACE: validated again (a new photo) is sent again, still one row
-        self._ecrire("INSERT OR REPLACE INTO poste_journal (ref, charge) VALUES (?, ?)",
+        self._ecrire(f"INSERT OR REPLACE INTO {self.table} (ref, charge) VALUES (?, ?)",
                      (c["ref"], json.dumps(c, ensure_ascii=False)))
         # a head that just failed waits out its pause: a new parcel never forces a resend
         # (2026-10-07). Nothing failing, the parcel goes now.
@@ -122,7 +130,7 @@ class Journal:
         Returns how many are still pending."""
         while True:
             with self.lock:
-                row = self.conn.execute("SELECT rowid, charge FROM poste_journal WHERE envoye IS NULL"
+                row = self.conn.execute(f"SELECT rowid, charge FROM {self.table} WHERE envoye IS NULL"
                                         " ORDER BY rowid LIMIT 1").fetchone()
             if row is None:
                 break
@@ -137,17 +145,23 @@ class Journal:
                         f = f if f.exists() else self.photos / c[k]
                         c[k] = base64.b64encode(f.read_bytes()).decode() if f.exists() else None
                 self.envoyer(c)
+            except Refuse as e:   # never accepted however often it is sent: noted, and the next row goes
+                self._ecrire(f"UPDATE {self.table} SET envoye=?, erreur=? WHERE rowid=?",
+                             (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), f"refusé : {e}"[:300], row["rowid"]))
+                with contextlib.suppress(Exception):
+                    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {self.table} : {c.get('ref')} refusé ({e})", flush=True)
+                continue
             except Exception as e:  # noqa: BLE001  the bench keeps packing; retried after a pause
                 self.echecs += 1
-                self._ecrire("UPDATE poste_journal SET erreur=? WHERE rowid=?",
+                self._ecrire(f"UPDATE {self.table} SET erreur=? WHERE rowid=?",
                              (f"{type(e).__name__}: {e}"[:300], row["rowid"]))
                 break
             self.echecs = 0
             # charge=? : a REPLACE during the send may reuse the rowid
-            self._ecrire("UPDATE poste_journal SET envoye=?, erreur=NULL WHERE rowid=? AND charge=?",
+            self._ecrire(f"UPDATE {self.table} SET envoye=?, erreur=NULL WHERE rowid=? AND charge=?",
                          (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), row["rowid"], row["charge"]))
         with self.lock:
-            reste = self.conn.execute("SELECT COUNT(*) FROM poste_journal WHERE envoye IS NULL").fetchone()[0]
+            reste = self.conn.execute(f"SELECT COUNT(*) FROM {self.table} WHERE envoye IS NULL").fetchone()[0]
             if not reste:
                 # nothing pending is nothing failing (2026-10-07): a failing row deleted with « Test
                 # du poste », between two tries or during its send, left the count up, and noter
@@ -158,8 +172,8 @@ class Journal:
     def statut(self) -> dict:
         with self.lock:
             r = self.conn.execute(
-                "SELECT COUNT(*) AS n, (SELECT erreur FROM poste_journal WHERE envoye IS NULL"
-                " ORDER BY rowid LIMIT 1) AS erreur FROM poste_journal WHERE envoye IS NULL").fetchone()
+                f"SELECT COUNT(*) AS n, (SELECT erreur FROM {self.table} WHERE envoye IS NULL"
+                f" ORDER BY rowid LIMIT 1) AS erreur FROM {self.table} WHERE envoye IS NULL").fetchone()
         return {"attente": r["n"], "erreur": self.panne or r["erreur"]}
 
     def attente(self) -> float:
@@ -200,3 +214,46 @@ def journal_depuis_config(path: Path, db_path, photos_dir) -> Journal | None:
     if not cfg.get("journal_url"):
         return None
     return Journal(db.connect(db_path), photos_dir, poster(cfg["journal_url"], cfg.get("journal_jeton", "")))
+
+
+def poster_crm(url: str, cle: str, timeout: float = 30.0) -> Callable[[dict], None]:
+    """The CRM's route for the label exports (Karol, 2026-10-20): the key in x-crm-secret, as n8n
+    sends it to /api/avis/ingerer. Only a 400 the CRM itself wrote ({"ok": false}) is a row it will
+    never take (Refuse). Everything else is retried: a wrong key (401/403), no internet, and a 404,
+    which is what Traefik answers while the CRM container restarts (review 2, 2026-10-20). A cancel of
+    an export the CRM never got is a 200 « inconnu » there, never a stop."""
+    import urllib.error
+
+    def envoyer(c: dict) -> None:
+        corps = json.dumps({k: v for k, v in c.items() if k != "ref"}, ensure_ascii=False).encode()
+        req = urllib.request.Request(url, data=corps, headers={"Content-Type": "application/json",
+                                                              "x-crm-secret": cle})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                rep = json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 400:
+                texte = e.read()[:2000]
+                try:
+                    du_crm = json.loads(texte).get("ok") is False
+                except (ValueError, AttributeError):
+                    du_crm = False
+                if du_crm:
+                    raise Refuse(f"HTTP 400 {texte[:200].decode(errors='replace')}") from None
+            raise
+        except json.JSONDecodeError:   # a malformed crm_url is urllib's own ValueError, said as it is
+            raise RuntimeError("réponse du CRM illisible") from None
+        if not rep.get("ok"):
+            raise RuntimeError(rep.get("erreur") or "le CRM a refusé l'export")
+    return envoyer
+
+
+def crm_depuis_config(path: Path, db_path, photos_dir) -> Journal | None:
+    """label_button/config.json's crm_url and crm_cle. None while crm_url is empty: no push."""
+    if not path.exists():
+        return None
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    if not cfg.get("crm_url"):
+        return None
+    return Journal(db.connect(db_path), photos_dir, poster_crm(cfg["crm_url"], cfg.get("crm_cle", "")),
+                   table="poste_crm")

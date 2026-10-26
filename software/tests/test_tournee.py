@@ -483,3 +483,39 @@ def test_annuler_puts_the_memo_back_so_the_same_export_prepares_again(station):
     r = c.post("/etiquettes/annuler", json={"id": t["id"]}).json()
     assert r["ok"] is False and "transporteur" in r["problems"][0]
     assert c.get("/etiquettes/export").json()["deja"] == 2
+
+
+def test_a_prepared_export_and_its_cancel_are_queued_for_the_crm(station, monkeypatch):
+    """Karol, 2026-10-20: the CRM's « Commandes » shows each order's bin and the day's export number. The
+    click queues them (it never waits for the CRM); « Annuler » queues the cancel of the same id after it."""
+    from types import SimpleNamespace
+    c, shop, sortis, tmp_path = station
+    file = []
+    monkeypatch.setattr(api, "_crm_file", [SimpleNamespace(noter=file.append), True])
+    deja = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
+    t = deja["tournee"]
+    assert c.post("/etiquettes", json={"premier_bac": "A13", "page": 2}).json()["ok"] is False   # « déjà » queues nothing
+    assert c.post("/etiquettes/annuler", json={"id": t["id"]}).json() == {"ok": True}
+    e, a = file
+    assert (e["ref"], e["id"], e["type"], e["fichier"]) == (f"export {t['id']}", t["id"], "export", EXPORT)
+    assert e["commandes"] == [{"commande": "453614", "bac": "A12"}, {"commande": "453615", "bac": "A11"}]
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d", e["quand"])
+    assert (a["ref"], a["id"], a["type"]) == (f"annulation {t['id']}", t["id"], "annulation")
+
+
+def test_labels_written_but_not_noted_are_still_queued_for_the_crm(station, monkeypatch):
+    """Review 2026-10-20: the memo could not be written (« NE PAS recliquer »), but the file is printed and the
+    round can be cancelled: the CRM gets that export, or its cancel would name an export it never had."""
+    from types import SimpleNamespace
+    c, shop, sortis, tmp_path = station
+    file = []
+    monkeypatch.setattr(api, "_crm_file", [SimpleNamespace(noter=file.append), True])
+
+    def plein(*a, **k):
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(button, "mark_printed", plein)
+    r = c.post("/etiquettes", json={"premier_bac": "A11", "page": 2}).json()
+    assert r["ok"] is False and "NE PAS recliquer" in r["problems"][0]
+    assert [(x["type"], len(x["commandes"])) for x in file] == [("export", 2)]
+

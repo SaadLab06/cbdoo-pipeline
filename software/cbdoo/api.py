@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from pydantic import BaseModel
 
 from . import carrier, db, douchette, pedale_globale, woo, zpl
-from .journal import journal_depuis_config
+from .journal import crm_depuis_config, journal_depuis_config
 from .poste import Poste, source_depuis_config
 from .service import Config, LineService, StationError
 
@@ -68,6 +68,10 @@ async def lifespan(_: FastAPI):
     if _tailscale_fil is None:   # and Catherine's way in, Tailscale (2026-10-12)
         _tailscale_fil = threading.Thread(target=_veiller_tailscale, name="cbdoo-tailscale", daemon=True)
         _tailscale_fil.start()
+    try:   # the label exports for the CRM: what an offline day left in the queue goes at start-up
+        _crm()
+    except Exception as e:   # noqa: BLE001  a bad config.json never stops the station; the next click tries again
+        _noter(f"crm : file pas ouverte ({type(e).__name__}: {e})")
     if _lien_fil is None and _hote_public():   # her link asked from outside (2026-10-16); none from source
         _lien_fil = threading.Thread(target=_veiller_lien, name="cbdoo-lien", daemon=True)
         _lien_fil.start()
@@ -621,6 +625,34 @@ def check_page():
 
 poste: Poste | None = None
 _poste_lock = threading.Lock()
+_crm_file = [None, False]   # [the CRM queue or None, built yet]
+_crm_lock = threading.Lock()
+
+
+def _crm():
+    """The queue of label exports for the CRM's « Commandes » (export number + bin per order, Karol
+    2026-10-20). None while config.json has no crm_url. Same queue as the parcel journal, its own table:
+    a click only writes a row, a thread sends it, retried while the CRM or the internet is down."""
+    with _crm_lock:
+        if not _crm_file[1]:
+            # marked built only once it is: a database locked at start-up retries on the next click
+            _crm_file[0] = crm_depuis_config(_config_feuille(), line.cfg.db_path, line.cfg.photos_dir)
+            _crm_file[1] = True
+            if _crm_file[0] is not None:
+                threading.Thread(target=_crm_file[0].run, name="cbdoo-crm", daemon=True).start()
+        return _crm_file[0]
+
+
+def _crm_noter(c) -> None:
+    """Never a stop for the labels: a queue that cannot be written is said in station.log only.
+    `c`: the message, or a function that builds it (so building it is inside the guard too)."""
+    try:
+        c = c() if callable(c) else c
+        q = _crm()
+        if q is not None:
+            q.noter(dict(c, ref=f"{c['type']} {c['id']}"))
+    except Exception as e:   # noqa: BLE001
+        _noter(f"crm : export {c.get('id')} pas mis en file ({type(e).__name__}: {e})")
 
 
 def _config_feuille() -> Path:
@@ -1587,6 +1619,13 @@ def etiquettes(body: EtiquettesIn | None = None):
                     button.write_journal(out_ / "journal.csv", rows)
                 except OSError:
                     warnings.append("journal.csv est ouvert dans Excel : cette ligne n'y est pas.")
+                # the labels are written (ok, or written but not noted: a round all the same, which can be
+                # cancelled): the CRM gets each order's bin. Blocked clicks have none yet.
+                if ok or extra.get("tournee"):
+                    _crm_noter(lambda: {"id": f"{now:%Y-%m-%d %H:%M:%S}", "type": "export",
+                                        "quand": now.astimezone().isoformat(timespec="seconds"),
+                                        "fichier": trace["export"], "verification_site": trace["site"],
+                                        "commandes": [{"commande": x[2], "bac": x[3] or None} for x in rows if x[2]]})
             return {"ok": ok, "problems": list(problems), "avertissements": warnings, **extra}
 
         try:
@@ -1927,6 +1966,8 @@ def etiquettes_annuler(body: AnnulerIn):
                                                         f"({t.get('commandes')} commandes, {bacs})"]])
         except OSError:
             pass
+        # its bins are free again: the CRM drops that export (queued after it, so never before it)
+        _crm_noter({"id": t["id"], "type": "annulation", "quand": datetime.now().astimezone().isoformat(timespec="seconds")})
         return {"ok": True}
     finally:
         _etiquettes_lock.release()

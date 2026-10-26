@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from cbdoo import db
-from cbdoo.journal import Journal, poster
+from cbdoo.journal import Journal, Refuse, poster, poster_crm
 from cbdoo.poste import Poste
 
 JPEG = bytes((0xFF, 0xD8, 0xFF))
@@ -406,3 +406,61 @@ def test_a_writer_waits_5_s_at_most_and_the_screens_read_meanwhile(tmp_path):
     conn = db.connect(tmp_path / "x.db")
     assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_the_crm_queue_drops_an_export_the_crm_refuses_and_sends_the_next(tmp_path):
+    """2026-10-20, label exports for the CRM: the parcels' queue with its own table. A 400 never holds back
+    the exports behind it; a CRM that is down keeps them all, in order."""
+    sent, panne = [], {"on": True}
+
+    def envoyer(c):
+        if c["ref"] == "export 1":
+            raise Refuse("HTTP 400 bac")
+        if panne["on"]:
+            raise OSError("CRM redémarre")
+        sent.append(c["ref"])
+
+    conn = db.connect(tmp_path / "p.db")
+    j = Journal(conn, tmp_path / "photos", envoyer, table="poste_crm")
+    for ref in ("export 1", "export 2", "annulation 2"):
+        j.noter({"ref": ref})
+    assert j.envoyer_tout() == 2 and sent == []           # 1 dropped, 2 and its cancel wait for the CRM
+    panne["on"] = False
+    assert j.envoyer_tout() == 0 and sent == ["export 2", "annulation 2"]
+    assert conn.execute("SELECT erreur FROM poste_crm WHERE ref='export 1'").fetchone()[0] == "refusé : HTTP 400 bac"
+    assert not conn.execute("SELECT name FROM sqlite_master WHERE name='poste_journal'").fetchone()
+
+
+def test_the_crm_post_carries_the_key_in_its_header_and_never_the_queue_ref(monkeypatch):
+    import io
+    import urllib.error
+    vus, codes = [], [None, (400, b'{"ok": false, "erreur": "id"}'), (404, b"404 page not found"),
+                       (400, b"<html>proxy</html>"), (401, b'{"erreur": "non autorise"}')]
+
+    class Reponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout):
+        vus.append((req.get_header("X-crm-secret"), json.loads(req.data)))
+        code = codes.pop(0)
+        if code:
+            raise urllib.error.HTTPError(req.full_url, code[0], "non", {}, io.BytesIO(code[1]))
+        return Reponse(b'{"ok": true, "lignes": 1}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    envoyer = poster_crm("https://crm.invalid/api/expedition/exports", "cle")
+    c = {"ref": "export 2026-10-20 09:31:07", "id": "2026-10-20 09:31:07", "type": "export",
+         "commandes": [{"commande": "458679", "bac": "C41"}]}
+    envoyer(c)
+    assert vus[0] == ("cle", {k: v for k, v in c.items() if k != "ref"})
+    with pytest.raises(Refuse):                           # the CRM's own 400: never taken, dropped
+        envoyer(c)
+    # kept and retried: Traefik's 404 while the CRM restarts, a 400 that is not the CRM's, a wrong key
+    for _ in range(3):
+        with pytest.raises(urllib.error.HTTPError):
+            envoyer(c)
+
