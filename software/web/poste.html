@@ -211,6 +211,14 @@
   .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
   .panneau .col .pb { font-size:18px; font-weight:600; color:var(--gris); white-space:normal; }
   .panneau.garder .col .pb { color:var(--rouge); }
+  /* its X, then « Oui / Non » (Lukas, 2026-10-26): big enough for a finger, never a misclick */
+  .panneau.garder .col { position:relative; padding-right:84px; }
+  .panneau .retirer { position:absolute; right:12px; top:8px; width:60px; height:52px; border-radius:10px;
+                      border:2px solid var(--gris-line); background:var(--white); color:var(--fg); font-size:26px; font-weight:900; }
+  .panneau .demande { margin-top:8px; font-size:20px; font-weight:800; color:var(--fg); white-space:normal; }
+  .panneau .demande button { height:52px; min-width:110px; margin:6px 10px 0 0; border-radius:10px; font-size:22px; font-weight:900;
+                             border:2px solid var(--gris-line); background:var(--white); color:var(--fg); }
+  .panneau .demande button.oui { background:#dc2626; border-color:#991b1b; color:#fff; }
   /* « Fin de journée » / « Rouvrir la journée » (Michal, 2026-10-12): between two parcels only */
   .footer .fin { flex:none; }
   .footer .alerte + .fin { margin-left:0; }
@@ -260,6 +268,7 @@
 
   let E = null;                        // the last state the server sent
   let mainDe = null;                   // the « pas validés » line whose « Parti à la main » asks to confirm
+  let retirerDe = null;                // the « À garder » line whose X asks « Oui / Non »
   // the order whose « Réimprimer l'étiquette transporteur » asks to confirm, and the order whose reprint is on
   // its way (another parcel's button stays free)
   let transpDe = null, transpEnCours = null;
@@ -736,6 +745,20 @@
         const l = el("div", "col", [x.e4, x.client, x.e1].filter(Boolean).join(" · "));
         l.append(el("div", "pb", garder ? x.raisons.join(" ; ")
                                         : x.etape + (s.transporteur === "?" && x.e2 !== "?" ? " (" + x.e2 + ")" : "")));
+        // an old error dealt with (Lukas, 2026-10-26: Saturday's still there on Monday): X, then « Oui » takes
+        // it off this list and the ⚠ one; the parcel stays « Erreur » for Catherine
+        if (garder && retirerDe === x.e1) {
+          const q = el("div", "demande", "Retirer ce message de la liste ?"), oui = bouton("oui", "Oui", {}), non = bouton("non", "Non", {});
+          oui.dataset.retirerOui = x.e1;
+          non.dataset.retirerNon = x.e1;
+          q.append(el("div", "", ""), oui, non);
+          l.append(q);
+        } else if (garder) {
+          const b = bouton("retirer", "✕", {});
+          b.setAttribute("aria-label", "Retirer " + x.e1 + " de la liste");
+          b.dataset.retirer = x.e1;
+          l.append(b);
+        }
         d.append(l);
       });
     });
@@ -744,6 +767,7 @@
 
   function basculerPanneau(quoi) {
     panneau = panneau === quoi ? null : quoi;
+    retirerDe = null;
     alertesOuvert = oubliesOuvert = false;   // one list open at a time
     if (panneau === "pas-valides") { pasValides = null; chargerPasValides(); }
     render();
@@ -812,7 +836,7 @@
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
-                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours]);
+                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours, retirerDe]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
@@ -883,7 +907,11 @@
     const b = e.target.closest("button");
     // « À garder » and the day's count open and close their list; a touch beside it only closes it, as the icon's
     if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
-    if (panneau && !e.target.closest("[data-liste]")) { panneau = null; render(); return; }
+    if (panneau && !e.target.closest("[data-liste]")) { panneau = null; retirerDe = null; render(); return; }
+    // « À garder »: the X asks, « Non » puts the X back, « Oui » sends; the list stays open for the next one
+    if (b && b.dataset.retirer) { b.blur(); retirerDe = b.dataset.retirer; render(); return; }
+    if (b && b.dataset.retirerNon) { b.blur(); retirerDe = null; render(); return; }
+    if (b && b.dataset.retirerOui) { b.blur(); retirerDe = null; envoyer("/poste/garder/enlever/" + encodeURIComponent(b.dataset.retirerOui)); return; }
     // the icon opens and closes its list; a touch beside the open list only closes it (the photo too)
     if (b && b.id === "b-alertes") { b.blur(); alertesOuvert = !alertesOuvert; oubliesOuvert = false; render(); return; }
     if (b && b.id === "b-oublies") { b.blur(); oubliesOuvert = !oubliesOuvert; alertesOuvert = false; render(); return; }

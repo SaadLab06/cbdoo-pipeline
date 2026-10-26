@@ -1512,6 +1512,32 @@ test('the footer: each sack\'s packed over « contrôlés N », « À garder » 
   sain(nav);
 });
 
+test('the X on an « À garder » line asks « Oui / Non » first; only « Oui » takes it off (Lukas, 2026-10-26)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {garder: GARDER}));
+  const {les, clic} = ecranDe(f);
+  const envois = () => f.appelsVers('/poste/garder/enlever/').map((a) => a.url);
+  clic(les('lien')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('retirer').length, 2, 'one X per line');
+  clic(les('retirer')[0]);                         // the X alone sends nothing: it asks
+  await nav.avancer(100);
+  assert.deepStrictEqual(envois(), []);
+  assert.ok(f.texte().includes('Retirer ce message de la liste ?'), 'the question is asked');
+  assert.strictEqual(les('panneau').length, 1, 'the list stays open');
+  clic(les('non')[0]);                             // « Non »: nothing sent, the X is back
+  await nav.avancer(100);
+  assert.deepStrictEqual(envois(), []);
+  assert.strictEqual(les('retirer').length, 2);
+  clic(les('retirer')[1]);
+  await nav.avancer(100);
+  clic(les('oui')[0]);                             // « Oui »: that line's order only
+  await nav.avancer(100);
+  assert.deepStrictEqual(envois(), ['/poste/garder/enlever/458700']);
+  assert.strictEqual(les('panneau').length, 1, 'the list stays open for the next one');
+  sain(nav);
+});
+
 test('« À garder » opens its list from the footer on any screen: by sack, bin · customer · order, then why', async () => {
   const nav = navigateur();
   const bandes = [{e1: '458620', e4: 'B31', client: 'Anthony LE GOFF', e9: 'Missing 1g WeNeed'}];

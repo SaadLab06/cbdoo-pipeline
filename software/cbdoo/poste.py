@@ -117,7 +117,10 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      ("titres", "TEXT"),
                      # the ⚠ list's text when the team touched « Enlever » (Lukas, 2026-10-20): hidden from the
                      # tablet while it reads the same; the parcel stays « Erreur » and held at pickup
-                     ("bande_cachee", "TEXT")]
+                     ("bande_cachee", "TEXT"),
+                     # « À garder »'s reasons when the team touched its X and said « Oui » (Lukas, 2026-10-26: old
+                     # errors stayed there for days): off that list and the ⚠ one while they read the same
+                     ("garder_cache", "TEXT")]
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -1603,7 +1606,7 @@ class Poste:
                                   (photo["id"], row["e1"]))
                 self.conn.execute(
                     # bande_cachee: a parcel validated again and sent back with the same words is on the list again
-                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL, bande_cachee = NULL,"
+                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL, bande_cachee = NULL, garder_cache = NULL,"
                     " file_t = ?, prio = ?, corrige = ?, note_emballe = ?, sav_coches = ? WHERE e1=?",
                     (self._heure(), self._heure(), renvoye, renvoye, note,
                      json.dumps(faits, ensure_ascii=False) if faits else None, row["e1"]))
@@ -1953,6 +1956,20 @@ class Poste:
                     self.conn.execute("UPDATE poste_commandes SET bande_cachee=? WHERE e1=?", (b["e9"] or "", e1))
             return self._change()
 
+    def enlever_garder(self, e1: str) -> dict:
+        """The X on a line of « À garder », confirmed with « Oui » (Lukas, 2026-10-26: Saturday's errors were
+        still listed on Monday, "so there is no misclick"): off « À garder » and off the ⚠ list. The parcel
+        stays « Erreur » for Catherine. A new reason on it (her next « Erreur » in other words, Jay's next
+        change) is another text: back on both lists."""
+        with self.lock:
+            c = next((c for s in self._a_garder() for c in s["colis"] if c["e1"] == e1), None)
+            if c is not None:
+                b = next((b for r, b in self._bandes() if r["e1"] == e1), None)
+                with self.conn:
+                    self.conn.execute("UPDATE poste_commandes SET garder_cache=?, bande_cachee=COALESCE(?, bande_cachee)"
+                                      " WHERE e1=?", (" ; ".join(c["raisons"]), b and (b["e9"] or ""), e1))
+            return self._change()
+
     def _photo_validee(self, e1: str):
         return self.conn.execute(
             "SELECT * FROM poste_photos WHERE e1=? AND validee=1 AND de IS NULL ORDER BY id DESC LIMIT 1",
@@ -2135,7 +2152,7 @@ class Poste:
                 raisons.append(jay)
             if r["e2"] not in TRANSPORTEURS:
                 raisons.append("transporteur inconnu" + (f" ({r['e2']})" if r["e2"] != "?" else ""))
-            if raisons:
+            if raisons and r["garder_cache"] != " ; ".join(raisons):   # X then « Oui » (enlever_garder)
                 colis.append({"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
                               "raisons": raisons})
         return _par_sac(colis)

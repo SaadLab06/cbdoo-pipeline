@@ -256,6 +256,32 @@ def test_enlever_takes_an_error_off_the_list_only(tmp_path):
     assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
 
 
+def test_x_on_a_garder_line_takes_it_off_both_lists(tmp_path):
+    """Lukas, 2026-10-26: Saturday's errors were still in « À garder » on Monday. The X (then « Oui ») takes a
+    line off « À garder » and off the ⚠ list; the parcel stays « Erreur »; a new reason brings it back."""
+    p, _, _ = _poste(tmp_path, [order("459881", "B35", [("SMALL BUD OG", "2 g")]),
+                                order("459622", "A01", [("AMNESIA HAZE", "6 g")])])
+    for bac in ("B35", "A01"):
+        _photographie(p, bac)
+        p.valider()
+
+    def erreur(e1, texte):
+        with p.conn:
+            p.conn.execute("UPDATE poste_commandes SET e8='Erreur', e9=?, e8_a=? WHERE e1=?", (texte, e1, e1))
+    garde = lambda e: [c["e1"] for s in e["garder"] for c in s["colis"]]
+    erreur("459881", "buyer name not visible")
+    erreur("459622", "clear copy of items")
+    assert sorted(garde(p.etat())) == ["459622", "459881"]
+    e = p.enlever_garder("459881")
+    assert garde(e) == ["459622"]
+    assert [b["e1"] for b in e["bandes"]] == ["459622"], "off the ⚠ list too"
+    assert p._row("459881")["e8"] == "Erreur"
+    p.enlever_garder("000000")                     # not on the list: nothing
+    erreur("459881", "buyer name not visible ; wrong bag")   # her next « Erreur »: back on both lists
+    e = p.etat()
+    assert "459881" in garde(e) and "459881" in [b["e1"] for b in e["bandes"]]
+
+
 # -- network#4: the COM scanner's reader thread -----------------------------------------------------
 
 class Port:

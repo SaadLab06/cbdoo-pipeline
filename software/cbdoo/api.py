@@ -885,6 +885,12 @@ def poste_enlever_bande(e1: str):
     return _poste().enlever_bande(e1)
 
 
+@app.post("/poste/garder/enlever/{e1}")
+def poste_enlever_garder(e1: str):
+    """The X on a line of « À garder », confirmed: off that list and the ⚠ one, the parcel stays « Erreur »."""
+    return _poste().enlever_garder(e1)
+
+
 @app.post("/poste/sav/etiquette/{i}")
 def poste_sav_etiquette(i: int, body: ColisIn = ColisIn()):
     """« Imprimer l'étiquette » on line i of the open parcel, a bag Jay added after the export: one
