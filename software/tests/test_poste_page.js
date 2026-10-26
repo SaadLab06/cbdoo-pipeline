@@ -274,8 +274,10 @@ function fenetre(nav, {appareils = false, locks = true, imageCapture = true, sto
         });
       }
       if (rep === JAMAIS) return;
-      Promise.resolve().then(() => ok({ok: rep.status < 400, status: rep.status, statusText: 'statut ' + rep.status,
-                                       json: async () => rep.body}));
+      const repondre = () => ok({ok: rep.status < 400, status: rep.status, statusText: 'statut ' + rep.status,
+                                 json: async () => rep.body});
+      if (rep.tard) nav.planifier(null, repondre, rep.tard);   // a station slow to answer
+      else Promise.resolve().then(repondre);
     });
   };
 
@@ -753,6 +755,40 @@ test('the two cameras never switch in the same tick: 300 ms between one stop and
   assert.ok(s2 && s2.piste.arretA != null && a1.t > s2.piste.arretA, 'switched back to the parcel camera');
   assert.ok(a1.t - s2.piste.arretA >= 300, `parcel camera asked ${a1.t - s2.piste.arretA} ms after the label camera stopped`);
   sain(nav);
+});
+
+test('press 1: the label camera is switched on while the parcel photo travels, not after the station answers (Lukas, 2026-10-26)', async () => {
+  for (const attendue of [true, false]) {   // false: the station did not ask for the label, the parcel camera comes back
+    const nav = navigateur();
+    const stockage = {'cbdoo.camera': 'c1', 'cbdoo.camera_etiquette': 'c2'};
+    const f = nav.ouvrir({appareils: true, stockage, etat: etat(colis(PRET))});
+    await nav.avancer(1000);
+    const apres = etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg', etiquette_attendue: attendue})));
+    f.routes['/poste/pedale'] = () => ({status: 200, body: apres, tard: 3000});
+    const t0 = nav.t;
+    f.appuyer();
+    let ensemble = 0;
+    for (let k = 0; k < 24; k++) {
+      await nav.avancer(250);
+      if (f.el('#cam').srcObject && f.el('#cam2').srcObject) ensemble++;
+    }
+    assert.strictEqual(ensemble, 0, 'the two cameras streamed together');
+    const a2 = nav.cameras.appels.filter((a) => a.id === 'c2');
+    assert.ok(a2.length && a2[0].t - t0 < 1000, 'label camera asked ' + (a2.length ? a2[0].t - t0 + ' ms' : 'never') + ' after the press');
+    f.etat = apres;
+    if (attendue) {
+      assert.strictEqual(a2.length, 1, 'opened once, not again at the answer');
+      assert.ok(f.el('#cam2').srcObject && !f.el('#cam').srcObject, 'the label camera streams, waiting for press 2');
+      f.appuyer();
+      await nav.avancer(500);   // already live: no 1 s exposure wait
+      const p = f.appelsVers('/poste/pedale').pop();
+      assert.ok(p.url.includes('etiquette_seule=1') && !p.url.includes('etiquette_manque'), 'label photo sent: ' + p.url);
+    } else {
+      assert.ok(f.el('#cam').srcObject && !f.el('#cam2').srcObject, 'the parcel camera is back');
+    }
+    assert.strictEqual(nav.orphelins().length, 0);
+    sain(nav);
+  }
 });
 
 test('one bench window: a second one runs nothing, says so, and reloads to take over once the first closes', async () => {

@@ -1165,7 +1165,8 @@
       cam.ic = null;
     }
     const etiquetteSuivante = () => voulue(1) && !!(E && E.commande && E.commande.etiquette_attendue);
-    const aOuvrir = () => (etiquetteSuivante() ? 1 : 0);   // the camera that should stream now
+    let avance = false;   // press 1 took its still: the label camera starts before the station answers
+    const aOuvrir = () => (avance || etiquetteSuivante() ? 1 : 0);   // the camera that should stream now
     // A camera refused or unplugged then freed or plugged back in waited out its pause, up to 60 s
     // with no QR read and nothing said (2026-10-07). Something changed: a device plugged or
     // unplugged, this window shown again, a new parcel open. Every camera is then asked at once.
@@ -1248,6 +1249,7 @@
         if (!aJour()) return;
         appui++;
         occupe = false;
+        avance = false;
         montrer("La photo n'a pas abouti : appuyez de nouveau sur la pédale", 5000);
         render();
         accorder();
@@ -1260,7 +1262,13 @@
         if (cams[0].v.srcObject && !cams[0].v.videoWidth) await prete(cams[0].v);   // still busy: say it at once
         if (!cams[0].v.videoWidth) { montrer(pourquoiCam(cams[0]), 5000); render(); return; }
         // press 1: the parcel; with a label camera the server then waits for its still (press 2)
-        const jpeg = await cliche(cams[0]), t1 = Date.now(), petit = await apercu(jpeg);
+        const jpeg = await cliche(cams[0]), t1 = Date.now();
+        // The label camera is switched on now, while the parcel photo is made light and sent: it
+        // waited for the station's answer, part of the 4-10 s between the two presses (Lukas,
+        // 2026-10-26). If the station does not ask for the label after all, accorder brings
+        // the parcel camera back in finally.
+        if (voulue(1)) { avance = true; couper(cams[0]); ouvrirCam(1); }
+        const petit = await apercu(jpeg);
         if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
         const q = voulue(1) ? ["suite=etiquette"] : [];
         q.push(duree(t0, t1));
@@ -1269,7 +1277,7 @@
                       petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
       } finally {
         clearTimeout(chien);
-        if (aJour()) { occupe = false; accorder(); }   // the label camera on now, ready for press 2
+        if (aJour()) { occupe = false; avance = false; accorder(); }   // the label camera on now, ready for press 2
       }
     };
 
