@@ -46,3 +46,4 @@
 2026.10.20.1345  nt-note                   baf477b  Stickers: a bag the order's note added says « NT B12 » again (Lukas, 2 (version A, transporteur)
 2026.10.21.1637  google-michal             6c55719  Setups: nt-note logged (version A, transporteur)
 2026.10.26.1213  crm-export                8892c39  Journal: a parcel's check keeps its packing date (Michal, 2026-10-26) (version A, transporteur)
+2026.10.26.1323  etiquette-rapide          d4236b8  Bench: the label camera switches on at press 1's still, not after the  (version A, transporteur)
