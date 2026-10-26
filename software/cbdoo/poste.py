@@ -2234,7 +2234,16 @@ class Poste:
         p = self.conn.execute("SELECT * FROM poste_photos WHERE e1=? AND fichier=?",
                               (row["e1"], photo)).fetchone() if photo else None
         etq = self._etiquette_de(p)
-        self.journal.noter(ligne_journal(row, statut, datetime.fromtimestamp(self.now()), n, photo, raison,
+        # a shipped parcel is dated by its packing (e7, the first validation), not by this send: Catherine's
+        # check of Saturday's parcels on Monday re-dated their rows and refiled their photos under Monday
+        # (2026-10-26, Michal). Its photos stay in the packing day's folder, its row in that day's count.
+        quand = datetime.fromtimestamp(self.now())
+        if statut == EXPEDIE and row["e7"]:
+            try:
+                quand = datetime.strptime(row["e7"], "%Y-%m-%d %H:%M:%S")
+            except ValueError:   # an older database's e7 in another shape: today, as before
+                pass
+        self.journal.noter(ligne_journal(row, statut, quand, n, photo, raison,
                                          etq["fichier"] if etq else None,
                                          bool(p is not None and etq is None and p["sans_etiquette"] == 1),
                                          lignes=_emballe(row)))   # Jay's changes in, as Catherine sees them

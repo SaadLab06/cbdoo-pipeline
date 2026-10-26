@@ -578,3 +578,28 @@ def test_le_controle_par_http(tmp_path):
         assert c.post("/poste/valider").json()["mode"] == "scan"
         assert c.get("/controle/etat").json()["colis"]["corrige"] is True
         assert c.post("/controle/repondre", json={"verdict": "n'importe quoi"}).status_code == 409
+
+
+def test_un_controle_le_lundi_garde_la_date_du_samedi(setup):
+    """2026-10-26 (Michal): Catherine checked Saturday's parcels on Monday, and each verdict re-sent them dated
+    Monday, so the journal refiled their photos under Monday's folder and moved them in the daily count. The
+    resend keeps the packing date and time; only the « Contrôle » column changes."""
+    envoyes = []
+
+    class FauxJournal:
+        def noter(self, c):
+            envoyes.append(c)
+
+        def statut(self):
+            return {"attente": 0, "erreur": None}
+
+    p, clock, _ = setup
+    p.journal = FauxJournal()
+    emballer(p, "A11")
+    emballe = envoyes[-1]
+    clock.t += 2 * 86400 + 3600                   # two days and an hour later: the check
+    p.ctrl_cocher(); p.ctrl_erreur(); p.ctrl_repondre(ERREUR)
+    verdict = envoyes[-1]
+    assert verdict["ref"] == emballe["ref"] and verdict["controle"] == ERREUR
+    assert (verdict["date"], verdict["heure"]) == (emballe["date"], emballe["heure"])
+
