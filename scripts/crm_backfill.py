@@ -29,8 +29,11 @@ ANNULEE = re.compile(r"annulée : préparation de (\d\d:\d\d)")
 
 
 def _iso(quand: str) -> str:
+    """journal.csv's times are the bench's, in France: read as Paris time whatever PC runs this (summer +02,
+    winter +01). astimezone() on a PC in Algeria put every summer export an hour off."""
+    from zoneinfo import ZoneInfo
     fmt = "%Y-%m-%d %H:%M:%S" if quand.count(":") == 2 else "%Y-%m-%d %H:%M"
-    return datetime.strptime(quand, fmt).astimezone().isoformat(timespec="seconds")
+    return datetime.strptime(quand, fmt).replace(tzinfo=ZoneInfo("Europe/Paris")).isoformat(timespec="seconds")
 
 
 def lire(chemin: Path) -> list[dict]:
