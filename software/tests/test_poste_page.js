@@ -1512,29 +1512,61 @@ test('the footer: each sack\'s packed over « contrôlés N », « À garder » 
   sain(nav);
 });
 
-test('the X on an « À garder » line asks « Oui / Non » first; only « Oui » takes it off (Lukas, 2026-10-26)', async () => {
+// Saturday's parcels still listed on Monday (Michal, 2026-10-26): Catherine sick, two never answered, one sent back
+const SAMEDI = [{transporteur: 'Colissimo', colis: [
+  {e1: '459881', e4: 'B35', e2: 'Colissimo', client: 'Massimo Albini', raisons: ['Erreur de Catherine : buyer name not visible'],
+   jour: '2026-10-24', attente: false, corriger: true},
+  {e1: '459870', e4: 'B20', e2: 'Colissimo', client: '', raisons: ['pas encore contrôlé par Catherine'],
+   jour: '2026-10-24', attente: true, corriger: false},
+  {e1: '459990', e4: 'C02', e2: 'Colissimo', client: '', raisons: ['pas encore contrôlé par Catherine'],
+   jour: '2026-10-26', attente: true, corriger: false}]},
+  {transporteur: 'Chronopost', colis: [{e1: '459871', e4: 'B21', e2: 'Chronopost', client: '', raisons: ['pas encore contrôlé par Catherine'],
+                                        jour: '2026-10-24', attente: true, corriger: false}]}];
+
+test('« À garder »: one « Marquer contrôlés » per day Catherine did not check, « Oui / Non » first (Michal, 2026-10-26)', async () => {
   const nav = navigateur();
-  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {garder: GARDER}));
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {garder: SAMEDI}));
   const {les, clic} = ecranDe(f);
-  const envois = () => f.appelsVers('/poste/garder/enlever/').map((a) => a.url);
   clic(les('lien')[0]);
   await nav.avancer(100);
-  assert.strictEqual(les('retirer').length, 2, 'one X per line');
-  clic(les('retirer')[0]);                         // the X alone sends nothing: it asks
+  assert.deepStrictEqual(les('marquer').map((b) => b.dataset.jour), ['2026-10-24', '2026-10-26'], 'one per day, oldest first');
+  assert.ok(f.texte().includes('2 colis du 24/10 pas contrôlés par Catherine'), 'her error is not counted');
+  clic(les('marquer')[0]);                          // asks, sends nothing
   await nav.avancer(100);
-  assert.deepStrictEqual(envois(), []);
-  assert.ok(f.texte().includes('Retirer ce message de la liste ?'), 'the question is asked');
+  assert.ok(f.texte().includes('Marquer les 2 colis du 24/10 comme contrôlés ?'));
+  assert.strictEqual(f.appelsVers('/poste/controler-jour').length, 0);
+  clic(les('non')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('marquer').length, 2, '« Non »: the button is back');
+  clic(les('marquer')[0]);
+  await nav.avancer(100);
+  clic(les('oui')[0]);
+  await nav.avancer(100);
+  // the parcels the question counted, never one validated since (review 2026-10-27)
+  assert.deepStrictEqual(envoyes(f, '/poste/controler-jour'), [{jour: '2026-10-24', e1s: ['459870', '459871']}]);
   assert.strictEqual(les('panneau').length, 1, 'the list stays open');
-  clic(les('non')[0]);                             // « Non »: nothing sent, the X is back
+  sain(nav);
+});
+
+test('« À garder »: an error opens its order on a touch, between two parcels only (Michal, 2026-10-26)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {garder: SAMEDI}));
+  const {les, clic} = ecranDe(f);
+  clic(les('lien')[0]);
   await nav.avancer(100);
-  assert.deepStrictEqual(envois(), []);
-  assert.strictEqual(les('retirer').length, 2);
-  clic(les('retirer')[1]);
+  const erreur = les('col').find((n) => n.textContent.startsWith('B35'));
+  assert.ok(erreur.className.includes('touchable') && erreur.textContent.includes('Ouvrir ›'));
+  clic(les('col').find((n) => n.textContent.startsWith('B20')));   // not an error: nothing
   await nav.avancer(100);
-  clic(les('oui')[0]);                             // « Oui »: that line's order only
+  assert.strictEqual(f.appelsVers('/poste/corriger/').length, 0);
+  clic(les('ouvrir')[0]);                           // « Ouvrir › » or anywhere on its line
   await nav.avancer(100);
-  assert.deepStrictEqual(envois(), ['/poste/garder/enlever/458700']);
-  assert.strictEqual(les('panneau').length, 1, 'the list stays open for the next one');
+  assert.deepStrictEqual(f.appelsVers('/poste/corriger/').map((a) => a.url), ['/poste/corriger/459881']);
+  f.pousser(Object.assign(etat(colis()), {garder: SAMEDI}));   // a parcel open: the list only reads
+  await nav.avancer(100);
+  clic(les('lien')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('ouvrir').length, 0);
   sain(nav);
 });
 
@@ -1996,30 +2028,94 @@ test('a bag the note added at the export: a plain line, its « Imprimer l\'étiq
 });
 
 // Lukas, 2026-10-20: the ⚠ list's errors could not be removed by touching them
-test('« Enlever » on a line of the ⚠ list: sent for that order, a parcel open or not, never reopens it', async () => {
+const envoyes = (f, p) => f.appelsVers(p).map((a) => JSON.parse(a.opts.body));
+
+test('« Cas réglé » on a parcel opened from its error: « Confirmez-vous… ? », only « Oui » sends (Michal, 2026-10-26)', async () => {
   const nav = navigateur();
-  const bandes = [{e1: '459149', e4: 'A27', client: 'Massimo Albini', e9: 'SMALL BUD OG 2g'},
-                  {e1: '459430', e4: 'C34', client: 'Flavia Greco', e9: 'Can I ask the full copy'}];
-  const ouvert = Object.assign(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg'}))), {bandes});
-  const f = nav.ouvrir({etat: ouvert});
-  await nav.avancer(500);
-  f.sockets[0].ouvrir();
-  await nav.avancer(100);
-  const ecran = f.el('#screen'), les = (cls) => ecran.tous((n) => n.className.split(' ').includes(cls));
-  const clic = (n) => ecran.ecouteurs.click.forEach((h) => h({target: n}));
+  const bandes = [{e1: '459881', e4: 'B35', client: 'Massimo Albini', e9: 'buyer name not visible'}];
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {bandes}));
+  const {les, clic} = ecranDe(f);
   clic(les('alertes')[0]);
   await nav.avancer(100);
-  assert.strictEqual(les('enlever').length, 2, 'one per line, with a parcel open too');
-  clic(les('enlever')[0]);
+  assert.strictEqual(f.texte().includes('Enlever'), false, '« Enlever » is gone: the case is closed from its order');
+  const correction = colis({e1: '459881', e4: 'B35', correction: true, termine: true, reglable: true, coches: [true],
+                            compte: {fait: true, ecart: null}, e9: 'buyer name not visible'});
+  f.pousser(Object.assign(etat(correction), {mode: 'correction', bandes}));
   await nav.avancer(100);
-  f.pousser(Object.assign(etat(null), {bandes}));   // between two parcels: the line reopens, its button does not
+  const regler = () => f.el('#screen').tous((n) => n.id === 'b-regler')[0];
+  assert.ok(regler(), '« Cas réglé » offered');
+  clic(regler());                                   // asks, sends nothing
   await nav.avancer(100);
-  clic(les('alertes')[0]);
+  assert.ok(f.texte().includes('Confirmez-vous que ce cas a été réglé ?'));
+  assert.deepStrictEqual(textes(les('ouinon')[0]).slice(1), ['Oui', 'Non']);
+  assert.strictEqual(f.appelsVers('/poste/regler').length, 0);
+  clic(les('ouinon')[0].enfants.find((x) => x.id === 'b-regler-non'));
   await nav.avancer(100);
-  clic(les('enlever')[1]);
+  assert.strictEqual(les('ouinon').length, 0, '« Non »: back to the buttons');
+  clic(regler());
   await nav.avancer(100);
-  assert.deepStrictEqual(f.appelsVers('/poste/bande/enlever/').map((a) => a.url),
-    ['/poste/bande/enlever/459149', '/poste/bande/enlever/459430']);
-  assert.strictEqual(f.appelsVers('/poste/corriger/').length, 0, 'never reopens the parcel');
+  clic(les('ouinon')[0].enfants.find((x) => x.id === 'b-regler-oui'));
+  await nav.avancer(100);
+  assert.deepStrictEqual(envoyes(f, '/poste/regler'), [{e1: '459881'}]);
+  f.pousser(Object.assign(etat(colis()), {bandes}));   // a bin scan, no error behind it: not offered
+  await nav.avancer(100);
+  assert.ok(!regler());
+  sain(nav);
+});
+
+test('« Manquant » top right: names the bags not ticked, « Oui » sends, « Non » keeps the order (Michal, 2026-10-26)', async () => {
+  const nav = navigateur();
+  const c = colis({lignes: [ligne('AMNESIA HAZE', '4 g'), ligne('MALANA CREAM', '20 g'), ligne('MALANA CREAM', '20 g')],
+                   coches: [true, false, false], manquants: ['2 × MALANA CREAM 20 g']});
+  const f = await ouvrirEnLigne(nav, etat(c));
+  const {les, clic} = ecranDe(f);
+  assert.strictEqual(les('manquant').length, 1);
+  assert.strictEqual(les('manquant')[0].parent.className, 'sous', 'on the bin line, top right');
+  clic(les('manquant')[0]);
+  await nav.avancer(100);
+  assert.ok(f.texte().includes('2 × MALANA CREAM 20 g manquant ?'));
+  assert.strictEqual(f.appelsVers('/poste/manquant').length, 0, 'asked first');
+  clic(f.el('#screen').tous((n) => n.id === 'b-manquant-non')[0]);
+  await nav.avancer(100);
+  assert.strictEqual(les('ouinon').length, 0);
+  clic(les('manquant')[0]);
+  await nav.avancer(100);
+  clic(f.el('#screen').tous((n) => n.id === 'b-manquant-oui')[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(envoyes(f, '/poste/manquant'), [{e1: '453615'}]);
+  f.pousser(etat(colis(Object.assign({}, PRET, {manquants: []}))));   // all ticked: nothing to call missing
+  await nav.avancer(100);
+  assert.strictEqual(les('manquant').length, 0);
+  sain(nav);
+});
+
+test('a footer sack touched opens its report: order, bin, export of the day, where each is (Michal, 2026-10-26)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur: COMPTEUR, garder: []}));
+  f.routes['/poste/rapport/'] = () => ({status: 200, body: {transporteur: 'Chronopost', colis: [
+    {e1: '459402', e4: 'A02', client: 'Serena Pepin', export: '1er export (07:05)', etat: 'emballé, contrôlé', emballe: true, controle: true},
+    {e1: '459622', e4: 'A01', client: '', export: '1er export du 24/10 (09:00)',
+     etat: 'emballé le 24/10, à garder : Erreur de Catherine : clear copy', emballe: true, controle: false},
+    {e1: '459403', e4: 'A09', client: '', export: '2e export (11:32)', etat: 'pas emballé', emballe: false, controle: false}]}});
+  const {les, clic} = ecranDe(f);
+  const chrono = les('transp').find((n) => n.textContent.includes('Chronopost'));
+  assert.strictEqual(chrono.tagName, 'BUTTON');
+  clic(chrono);
+  await nav.avancer(100);
+  assert.deepStrictEqual(f.appelsVers('/poste/rapport/').map((a) => a.url), ['/poste/rapport/Chronopost']);
+  assert.ok(les('panneau')[0].textContent.includes('Chronopost : 3 commandes · 2 emballés · 1 contrôlés'));
+  const lignes = les('col');
+  assert.ok(lignes[1].textContent.startsWith('A01 · 459622') && lignes[1].textContent.includes('1er export du 24/10 (09:00) · emballé le 24/10'));
+  clic(chrono);                                     // touched again: it closes
+  await nav.avancer(100);
+  assert.strictEqual(les('panneau').length, 0);
+  sain(nav);
+});
+
+test('the scan screen says « Scannez un bac », nothing more (Michal, 2026-10-26)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(null));
+  assert.ok(f.texte().includes('Scannez un bac'));
+  assert.ok(!f.texte().includes('Tapez son numéro'));
   sain(nav);
 });

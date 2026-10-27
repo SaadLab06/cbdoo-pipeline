@@ -71,7 +71,9 @@ def texte(conn: sqlite3.Connection, jour: datetime, avant: str = CONTROLE_AVANT)
     limite = f"{j} {avant}:00"
     # checked before the cutoff: an answer given before then; a parcel sent back and redone after it
     # counts as not checked in time, which is what the rule is for
-    pas_vus = [r for r in finis if not r["e8_a"] or r["e8_a"] > limite]
+    # a day the team marked checked (poste.MARQUE, « marqué… »): Catherine never saw those parcels
+    pas_vus = [r for r in finis if not r["e8_a"] or r["e8_a"] > limite
+               or (dict(r).get("equipe") or "").startswith("marqué")]
     h, mn = avant.split(":")
     heure = f"{int(h)}h" + ("" if mn == "00" else mn)   # 14h, 14h40
     npp = [r for r in rows if r["e10"] and r["e10_jour"] == j and not r["e7"]]
@@ -90,7 +92,10 @@ def texte(conn: sqlite3.Connection, jour: datetime, avant: str = CONTROLE_AVANT)
         f"[P] Expédition du {jour:%d/%m/%Y}",
         f"Colis terminés : {sum(par.values())}" + (" (" + ", ".join(f"{t} {par[t]}" for t in sorted(par, key=_ordre))
                                                    + ")" if par else ""),
-        "En erreur / corrigés : " + liste(erreurs, lambda r: f"{r['e1']} ({etat.get(r['e8'], r['e8'])}) : {r['e9']}"),
+        # « réglé »: closed by the team from its order, no new photo (poste.REGLE, « cas réglé… », 2026-10-26)
+        "En erreur / corrigés : " + liste(erreurs, lambda r: f"{r['e1']} ("
+                                          + ("réglé" if (dict(r).get("equipe") or "").startswith("cas réglé")
+                                             else etat.get(r["e8"], r["e8"])) + f") : {r['e9']}"),
         f"Pas contrôlés à {heure} : " + liste(pas_vus, lambda r: r["e1"]),
         "Pas expédiées : " + liste(npp, lambda r: f"{r['e1']} ({r['e10']})"),
         "Pas validés : " + liste(pas_valides, lambda r: f"{r['e1']} ({r['e4']}"

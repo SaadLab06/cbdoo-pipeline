@@ -879,16 +879,59 @@ def poste_corriger(e1: str):
     return _poste().corriger(e1)
 
 
-@app.post("/poste/bande/enlever/{e1}")
-def poste_enlever_bande(e1: str):
-    """« Enlever » on a line of the ⚠ list: off the tablet only, the parcel stays « Erreur »."""
-    return _poste().enlever_bande(e1)
+@app.post("/poste/regler")
+def poste_regler(body: ColisIn = ColisIn()):
+    """« Cas réglé », confirmed, on a parcel opened from its error: closed everywhere, the team's OK."""
+    p = _poste()
+    return p.pour(body.e1, p.regler)
 
 
-@app.post("/poste/garder/enlever/{e1}")
-def poste_enlever_garder(e1: str):
-    """The X on a line of « À garder », confirmed: off that list and the ⚠ one, the parcel stays « Erreur »."""
-    return _poste().enlever_garder(e1)
+@app.post("/poste/manquant")
+def poste_manquant(body: ColisIn = ColisIn()):
+    """« Manquant », confirmed: the bags not ticked are missing, the order stays in its bin."""
+    p = _poste()
+    return p.pour(body.e1, p.manquant)
+
+
+class JourIn(BaseModel):
+    jour: str              # "YYYY-MM-DD", a packing day of « À garder »
+    e1s: list[str] = []    # the parcels its question counted: none other is marked
+
+
+@app.post("/poste/controler-jour")
+def poste_controler_jour(body: JourIn):
+    """« Marquer contrôlés », confirmed: a day's parcels Catherine could not check, OK by the team."""
+    return _poste().controler_jour(body.jour.strip(), [e.strip() for e in body.e1s])
+
+
+@app.get("/poste/rapport/{transporteur}")
+def poste_rapport(transporteur: str):
+    """A footer sack touched (Michal, 2026-10-26): its orders with bin, where each is, and the label export
+    it came in (« 2e export (11:32) », numbered by day from journal.csv), by export then bin. « export
+    inconnu » when no journal line names it (a version B click, journal.csv lost). Only clicks that wrote their
+    labels count, the ones with a dated copy in historique\\: a click stopped on « à compléter » or Excel also
+    leaves journal lines, and a cancelled one loses its copy (review 2026-10-27: « 2e » for the first export)."""
+    from collections import Counter
+    p = _poste()
+    colis, aujourdhui = p.rapport(transporteur), p._jour()
+    try:
+        cfg = _cfg_etiquettes()
+        ecrits = {_cle_clic(f.name) for f in _historique(cfg)}
+        clics = {k: v for k, v in _clics(cfg).items() if k in ecrits}
+    except Exception as e:   # noqa: BLE001  a bad config.json never hides the report: no export numbers
+        _noter(f"rapport : exports pas lus ({type(e).__name__}: {e})")
+        clics = {}
+    export, rang = {}, Counter()
+    for cle in sorted(clics):      # later clicks last: an order exported twice keeps its last export
+        rang[cle[:10]] += 1
+        n = rang[cle[:10]]
+        jour = "" if cle[:10] == aujourdhui else f" du {cle[8:10]}/{cle[5:7]}"
+        for e1 in clics[cle][1].values():
+            export[e1] = (cle, f"{n}{'er' if n == 1 else 'e'} export{jour} ({cle[11:13]}:{cle[13:15]})")
+    for c in colis:
+        c["export"] = export.get(c["e1"], ("", "export inconnu"))[1]
+    colis.sort(key=lambda c: export.get(c["e1"], ("~",))[0])   # stable: by bin within an export
+    return {"transporteur": transporteur, "colis": colis}
 
 
 @app.post("/poste/sav/etiquette/{i}")

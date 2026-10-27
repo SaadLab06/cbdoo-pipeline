@@ -58,9 +58,12 @@ def charge(row, statut: str, quand: datetime, photos_prises: int = 0,
     n = Counter(nom(l) for l in lignes)
     champs = set(row.keys())   # a bench database from before the control station has neither
     suffixe = {EXPEDIE: "expedie", A_LA_MAIN: "main"}.get(statut, "nepart")
+    # the team's OK instead of Catherine's (poste.regler, controler_jour, 2026-10-26) says so in « Note d'erreur »:
+    # « Contrôle » stays OK, the one word its dropdown and its green row know (journal_colis.gs)
+    equipe = row["equipe"] if "equipe" in champs and row["e8"] else None
     return {"ref": f"{row['e1']}-{suffixe}", "statut": statut,
             "controle": row["e8"] if "e8" in champs else None,
-            "note_erreur": (row["e9"] or "") if "e9" in champs else "",
+            "note_erreur": " : ".join(filter(None, (equipe, row["e9"] if "e9" in champs else None))),
             "date": quand.strftime("%Y-%m-%d"), "heure": quand.strftime("%H:%M:%S"),
             "commande": row["e1"], "bac": row["e4"], "transporteur": row["e2"],
             "produits": "\n".join([f"{q} × {p}" for p, q in n.items()]

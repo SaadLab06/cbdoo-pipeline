@@ -268,7 +268,7 @@ def test_a_parcel_set_aside_today_stays_in_the_recap_after_a_later_paste(tmp_pat
     p.charger()
     assert p._row("459302")["lot"] == 0                        # its paste is gone, as before
     assert p._row("459301")["lot"] == p._lot()
-    assert "Pas expédiées : 1 : 459301 (Produit manquant)" in texte(p.conn, datetime(2026, 10, 13, 18, 0))
+    assert "Pas expédiées : 1 : 459301 (Produit manquant : SEED WEED 1 g)" in texte(p.conn, datetime(2026, 10, 13, 18, 0))
 
 
 def test_yesterdays_bin_given_to_a_paste_not_read_yet_reads_the_sheet(tmp_path):

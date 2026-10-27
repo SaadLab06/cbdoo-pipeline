@@ -115,12 +115,19 @@ COLONNES_CONTROLE = [("e8", "TEXT"), ("e9", "TEXT"), ("e8_a", "TEXT"), ("file_t"
                      # JSON [[place, bags], ...]: a box's own label in `lignes` and how many of its bags follow
                      # it (Lukas, 2026-10-13): their heading on the tablet, nothing to tick, never counted
                      ("titres", "TEXT"),
-                     # the ⚠ list's text when the team touched « Enlever » (Lukas, 2026-10-20): hidden from the
-                     # tablet while it reads the same; the parcel stays « Erreur » and held at pickup
+                     # the ⚠ list's text when the team touched « Enlever » (Lukas, 2026-10-20, gone 2026-10-27 for
+                     # « Cas réglé »): a line hidden then stays hidden while it reads the same
                      ("bande_cachee", "TEXT"),
-                     # « À garder »'s reasons when the team touched its X and said « Oui » (Lukas, 2026-10-26: old
-                     # errors stayed there for days): off that list and the ⚠ one while they read the same
-                     ("garder_cache", "TEXT")]
+                     # the check the TEAM gave instead of Catherine (Michal, 2026-10-26), e8 then OK: an error
+                     # closed from its order (regler) or a day she could not check (controler_jour). Said in the
+                     # journal's « Contrôle », on her page and in the recap, never passed off as hers
+                     ("equipe", "TEXT"),
+                     # « Manquant » tapped (Michal, 2026-10-26): the products not ticked then, and the day. The order
+                     # stays in its bin and in the day's count until it is validated, the next days too (_reporter)
+                     ("manquant", "TEXT"), ("manquant_jour", "TEXT")]
+
+# who gave the OK instead of Catherine (column equipe): recap.py reads the two by their first word
+REGLE, MARQUE = "cas réglé par l'équipe", "marqué contrôlé par l'équipe, sans Catherine"
 
 
 def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
@@ -398,6 +405,15 @@ def _etapes(row) -> list[dict]:
 
 def _fois(n: int, nom: str) -> str:
     return f"{n} × {nom}" if n > 1 else nom
+
+
+def _manquants(liste) -> list[str]:
+    """The bags not ticked in a list of Poste._liste, each once with its count: what « Manquant » says is
+    missing (Michal, 2026-10-26: "the missing product = the one not ticked, nothing to type or choose")."""
+    # never a box's heading, a bag Jay removed, nor one of his to take OUT of the bin (sav "sortir")
+    n = Counter(("🎁 " if l["cadeau"] else "") + f"{l['nom']} {l['var']}".strip()
+                for l in liste if not l["coche"] and not l.get("titre") and l["sav"] not in ("retrait", "sortir"))
+    return [_fois(q, nom) for nom, q in n.items()]
 
 
 def _choisis(lignes, sel) -> list[str]:
@@ -723,8 +739,9 @@ class Poste:
             # photographed, never validated: it stays today's (counted, on the « pas validés » list) until it
             # is validated or set aside; the new order gets the bin (_par_bac), it opens by its number. Sent
             # to lot 0, 458527 left the count and could no longer be scanned (2026-10-08). Set aside today:
-            # it stays today's too, or the 18h recap's « Pas expédiées » lost it (459301)
-            if self._photo(r["e1"]) or (r["e10"] and r["e10_jour"] == jour):
+            # it stays today's too, or the 18h recap's « Pas expédiées » lost it (459301). « Manquant »: it waits
+            # for its bag, counted, opened by its number (review 2026-10-27: lot 0 lost it for good)
+            if self._photo(r["e1"]) or (r["e10"] and r["e10_jour"] == jour) or r["manquant"]:
                 continue
             if r["e1"] == self.cur:
                 if self.mode != "ouverte" or any(json.loads(r["coches"])) or json.loads(r["sav_coches"] or "{}"):
@@ -925,6 +942,8 @@ class Poste:
                 self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", e1, None, None, False
                 self.compte = {"essais": 0, "fait": deja, "ecart": None}
                 self._flasher(f"Commande {e1} (bac {row['e4']}) mise de côté ({row['e10']}) : reprise" if row["e10"]
+                              else f"Commande {e1} (bac {row['e4']}) : objet manquant ({row['manquant']}) : reprise"
+                              if row["manquant"] and self._photo(e1) is None
                               else f"Commande {e1} (bac {row['e4']}) : photo prise, pas validée", 8.0, info=True)
                 ouvert = self._change()
             else:
@@ -948,6 +967,8 @@ class Poste:
             return False
         if row["e10"]:
             return (row["e10_jour"] or "") >= self._seuil()
+        if row["manquant"]:   # waiting for its missing bag, its bin maybe another order's since
+            return (row["manquant_jour"] or "") >= self._seuil()
         return row["lot"] == self._lot() and self._photo(row["e1"]) is not None
 
     def reimprimer(self) -> dict:
@@ -1232,7 +1253,8 @@ class Poste:
         left unfinished, so every list of the day has it until it is done: a parcel photographed and not
         validated (oubliés, pas validés, its number opens it), one validated and not answered by Catherine
         (her queue, « À garder »: also one validated after midnight), one she sent back and nobody
-        corrected (the red band), one set aside today (the 18h recap). Under the lock, at every reading of
+        corrected (the red band), one set aside today (the 18h recap), one waiting for a missing bag (« Manquant »:
+        its bin or its number opens it, 2026-10-27). Under the lock, at every reading of
         the day's lists; a look only, unless the day or the data changed. Nothing is validated, answered
         or set aside here: the bench never decides that for the packer. Not an order set aside on an
         earlier day (it stays aside: its number reopens it, quel_bac) nor one never photographed.
@@ -1247,8 +1269,9 @@ class Poste:
               " (SELECT e1 FROM poste_photos WHERE de IS NULL AND prise >= ?))"
               " OR (lot > 0 AND e7 IS NULL AND e10_jour = ?)"
               " OR (e7 IS NOT NULL AND e8 IS NULL AND file_t >= ?)"
-              " OR (lot > 0 AND e8 = ? AND e8_a >= ?))")
-        args = (lot, seuil, self._jour(), seuil, ERREUR, seuil)
+              " OR (lot > 0 AND e8 = ? AND e8_a >= ?)"
+              " OR (lot > 0 AND e7 IS NULL AND e10 IS NULL AND manquant_jour >= ?))")
+        args = (lot, seuil, self._jour(), seuil, ERREUR, seuil, seuil)
         if self.conn.execute(f"SELECT 1 FROM poste_commandes WHERE {ou} LIMIT 1", args).fetchone() is not None:
             try:
                 with self.conn:
@@ -1605,9 +1628,11 @@ class Poste:
                 self.conn.execute("UPDATE poste_photos SET validee = (id = ?) WHERE e1=?",
                                   (photo["id"], row["e1"]))
                 self.conn.execute(
-                    # bande_cachee: a parcel validated again and sent back with the same words is on the list again
-                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL, bande_cachee = NULL, garder_cache = NULL,"
-                    " file_t = ?, prio = ?, corrige = ?, note_emballe = ?, sav_coches = ? WHERE e1=?",
+                    # bande_cachee: a parcel validated again and sent back with the same words is on the list again;
+                    # equipe: Catherine checks the new photo; manquant: the missing bag is in
+                    "UPDATE poste_commandes SET e7 = COALESCE(e7, ?), e8 = NULL, e8_a = NULL, bande_cachee = NULL, equipe = NULL,"
+                    " manquant = NULL, manquant_jour = NULL, file_t = ?, prio = ?, corrige = ?, note_emballe = ?,"
+                    " sav_coches = ? WHERE e1=?",
                     (self._heure(), self._heure(), renvoye, renvoye, note,
                      json.dumps(faits, ensure_ascii=False) if faits else None, row["e1"]))
             self._journal(self._row(row["e1"]), EXPEDIE, photo["fichier"])
@@ -1625,20 +1650,45 @@ class Poste:
             row = self._ouverte()
             if row is None or self.mode != "ouverte" or row["e7"]:
                 return self.etat()
+            # « Produit manquant » names the bags not ticked (Michal, 2026-10-26: it "doesn't say which product")
+            manque = _manquants(self._liste(row)[0]) if raison == RAISONS[0] else []
+            texte = f"{raison} : {', '.join(manque)}" if manque else raison
             with self.conn:
                 self.conn.execute("UPDATE poste_commandes SET e10=?, e10_jour=? WHERE e1=?",
-                                  (raison, self._jour(), row["e1"]))
+                                  (texte, self._jour(), row["e1"]))
             if raison == A_LA_MAIN:     # sent by hand: the journal says so, with its photo if one was taken
                 photo = self._photo(row["e1"])
                 self._journal(row, A_LA_MAIN, photo["fichier"] if photo else None)
             else:
-                self._journal(row, NEPART, raison=raison)
+                self._journal(row, NEPART, raison=texte)
             # chosen on « Passer au bac X ? » for a parcel photographed and not validated: X opens next
             code = self.bascule
             self.mode, self.cur, self.bascule, self.retour = "scan", None, None, False
             if code is None:
                 return self._change()
         return self.scan(code)          # outside the lock, as basculer
+
+    def manquant(self) -> dict:
+        """« Manquant », top right of the order (Michal, 2026-10-26), after « <produit> manquant ? » › Oui: the
+        packer ticked every bag he has, so the missing ones are the lines not ticked. Not « Ne part pas »: the
+        order stays in its bin and in the day's count, its ticks kept; the bench goes back to the scan. Its bin
+        scanned later in the day opens it where it was (_par_bac): the missing bag ticked, counted, photographed
+        and validated as ever. The day's list says « Objet manquant : <produit> » meanwhile (pas_valides)."""
+        with self.lock:
+            row = self._ouverte()
+            if row is None or self.mode != "ouverte" or row["e7"]:
+                return self.etat()
+            manque = _manquants(self._liste(row)[0])
+            if not manque:
+                self._flasher("Tout est coché : rien ne manque")
+                return self._change()
+            with self.conn:
+                self.conn.execute("UPDATE poste_commandes SET manquant=?, manquant_jour=? WHERE e1=?",
+                                  (", ".join(manque), self._jour(), row["e1"]))
+            self._fermer()
+            self._flasher(f"Commande {row['e1']} : {', '.join(manque)} manquant, la commande reste dans le bac {row['e4']}",
+                          8.0, info=True)
+            return self._change()
 
     def parti_a_la_main(self, e1: str) -> dict:
         """« Parti à la main » straight from the « Pas validés » list (Saad, 2026-10-13: the reason inside
@@ -1749,8 +1799,9 @@ class Poste:
                        for r in self.conn.execute(
                            "SELECT * FROM poste_commandes WHERE lot=? AND e8='Erreur' ORDER BY e8_a",
                            (self._lot(),))]
+            # equipe: the team's OK, not hers (regler, controler_jour): her page says so
             faits = [{"h": r["e8_a"], "e1": r["e1"], "e2": r["e2"], "e4": r["e4"], "r": r["e8"],
-                      "note": (r["e9"] or "") if r["e8"] == ERREUR else ""}
+                      "note": (r["e9"] or "") if r["e8"] == ERREUR else "", "equipe": r["equipe"]}
                      for r in self.conn.execute(
                          "SELECT * FROM poste_commandes WHERE lot=? AND e8 IS NOT NULL"
                          " ORDER BY e8_a DESC", (self._lot(),))]
@@ -1915,7 +1966,7 @@ class Poste:
                 self._flasher("Terminez le colis en cours")
                 return self._change()
             row = self._row(e1)
-            if row is None or (row["e8"] != ERREUR and not self._apres_emballage(row)):
+            if row is None or not self._reglable(row):
                 return self.etat()
             self.mode, self.cur, self.label, self.bascule, self.retour = "correction", e1, None, None, False
             # nothing counted nor read here: never the gap of the parcel validated before it, nor the
@@ -1944,30 +1995,63 @@ class Poste:
                                 "e9": "Jay a modifié la commande après l'emballage : " + " ; ".join(lignes)}))
         return out
 
-    def enlever_bande(self, e1: str) -> dict:
-        """« Enlever » on one line of the ⚠ list (Lukas, 2026-10-20: "the error messages can't be removed by
-        clicking on them"): off the tablet, from any screen, a parcel open or not. Only the list: the parcel
-        stays « Erreur » for Catherine and in « À garder », never in the sack by a tap. A new problem on it
-        (her next « Erreur », Jay's next change) is another text: back on the list."""
+    @staticmethod
+    def _cas_ouvert(row) -> bool:
+        """Catherine sent it back, or it came back corrected and she has not checked it again."""
+        return row["e8"] == ERREUR or (row["e7"] is not None and row["e8"] is None and bool(row["corrige"]))
+
+    def _reglable(self, row) -> bool:
+        """A case « Cas réglé » closes: hers (_cas_ouvert), or Jay's change after its packing."""
+        return self._cas_ouvert(row) or bool(self._apres_emballage(row))
+
+    def regler(self) -> dict:
+        """« Cas réglé » on a parcel opened from its error (Michal, 2026-10-26: "tap an error to open its order,
+        and close it from there; closing it once should remove it everywhere"), after « Confirmez-vous que ce cas
+        a été réglé ? » › Oui. Her « Erreur » becomes OK, the team's (equipe), and Jay's change after the packing
+        counts as packed: off the ⚠ list, « À garder » and her errors, in the sack's « contrôlés ». No new photo:
+        the team settled it by hand (one taken in this correction is validated, never dropped: refused). A
+        corrected parcel waiting for her second look closes the same way; one she never sent back stays hers.
+        A new problem (her next « Erreur », Jay's next change) is a new case."""
         with self.lock:
-            b = next((b for r, b in self._bandes() if r["e1"] == e1), None)
-            if b is not None:
-                with self.conn:
-                    self.conn.execute("UPDATE poste_commandes SET bande_cachee=? WHERE e1=?", (b["e9"] or "", e1))
+            row = self._ouverte()
+            if row is None or self.mode != "correction" or not self._reglable(row):
+                return self.etat()
+            if self._photo_neuve(row) is not None:
+                self._flasher("Nouvelle photo prise : « Valider la photo »")
+                return self._change()
+            # the correction's own ticks are done with, as valider: Jay's next bag starts unticked (review 2026-10-27)
+            faits = {k: v for k, v in json.loads(row["sav_coches"] or "{}").items() if not k.startswith(("c|", "s|"))}
+            with self.conn:
+                self.conn.execute("UPDATE poste_commandes SET note_emballe = COALESCE(note_site, note_emballe), sav_coches=?"
+                                  " WHERE e1=?", (json.dumps(faits, ensure_ascii=False) if faits else None, row["e1"]))
+                if self._cas_ouvert(row):   # her « OK » would have said the same: corrige 0, her note kept for the recap
+                    self.conn.execute("UPDATE poste_commandes SET e8=?, e8_a=?, equipe=?, prio=0, corrige=0 WHERE e1=?",
+                                      (OK, self._heure(), REGLE, row["e1"]))
+            self._journal(self._row(row["e1"]), EXPEDIE, self._nom_photo(row["e1"]))
+            self._fermer()
+            self._flasher(f"Commande {row['e1']} : cas réglé", info=True)
             return self._change()
 
-    def enlever_garder(self, e1: str) -> dict:
-        """The X on a line of « À garder », confirmed with « Oui » (Lukas, 2026-10-26: Saturday's errors were
-        still listed on Monday, "so there is no misclick"): off « À garder » and off the ⚠ list. The parcel
-        stays « Erreur » for Catherine. A new reason on it (her next « Erreur » in other words, Jay's next
-        change) is another text: back on both lists."""
+    def controler_jour(self, jour: str, e1s: list[str]) -> dict:
+        """« Marquer contrôlés » in « À garder » (Michal, 2026-10-26: Catherine was sick, Saturday's parcels were
+        still listed on Monday), after « Oui »: the parcels the question named (`e1s`), packed that day and never
+        answered by her, become OK, the team's (equipe), off her queue and « À garder ». One validated since the
+        question was drawn is not in `e1s`: nobody looked at it. Her errors and the corrections waiting for her
+        second look stay: each is closed from its order (regler)."""
         with self.lock:
-            c = next((c for s in self._a_garder() for c in s["colis"] if c["e1"] == e1), None)
-            if c is not None:
-                b = next((b for r, b in self._bandes() if r["e1"] == e1), None)
-                with self.conn:
-                    self.conn.execute("UPDATE poste_commandes SET garder_cache=?, bande_cachee=COALESCE(?, bande_cachee)"
-                                      " WHERE e1=?", (" ; ".join(c["raisons"]), b and (b["e9"] or ""), e1))
+            self._reporter()
+            nommes = set(e1s)
+            rows = [r for r in self.conn.execute(
+                "SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NOT NULL AND e8 IS NULL AND corrige=0"
+                " AND substr(e7, 1, 10)=?", (self._lot(), jour)) if r["e1"] in nommes]
+            with self.conn:
+                for r in rows:
+                    self.conn.execute("UPDATE poste_commandes SET e8=?, e8_a=?, equipe=?, prio=0 WHERE e1=?",
+                                      (OK, self._heure(), MARQUE, r["e1"]))
+            for r in rows:
+                self._journal(self._row(r["e1"]), EXPEDIE, self._nom_photo(r["e1"]))
+            quand = "d'aujourd'hui" if jour == self._jour() else f"du {jour[8:10]}/{jour[5:7]}"
+            self._flasher(f"{len(rows)} colis {quand} marqués contrôlés", info=True)
             return self._change()
 
     def _photo_validee(self, e1: str):
@@ -2046,6 +2130,11 @@ class Poste:
                              or "").strip() or None,
                     "termine": row["e7"] is not None,
                     "correction": self.mode == "correction",
+                    # « Cas réglé » offered: opened from Catherine's error or Jay's change after the packing (regler)
+                    # not once a new photo is taken: « Valider la photo » then (regler refuses)
+                    "reglable": self.mode == "correction" and self._reglable(row) and self._photo_neuve(row) is None,
+                    # what « Manquant » would say is missing: the bags not ticked (manquant)
+                    "manquants": _manquants(liste) if self.mode == "ouverte" and row["e7"] is None else [],
                     "e9": (" ; ".join(filter(None, (row["e9"] if row["e8"] == ERREUR or not jay else None, jay)))
                            or None) if self.mode == "correction" else None,
                     "etiquette": self.label,
@@ -2146,15 +2235,19 @@ class Poste:
                 " AND (substr(e7, 1, 10)=? OR substr(file_t, 1, 10)=? OR e8 IS NULL OR e8=?)",
                 (self._lot(), jour, jour, ERREUR)):
             raisons = (["Erreur de Catherine : " + (r["e9"] or "(pas de note)")] if r["e8"] == ERREUR
+                       else ["corrigé, pas encore recontrôlé par Catherine"] if self._cas_ouvert(r)
                        else ["pas encore contrôlé par Catherine"] if r["e8"] is None else [])
             jay = self._jay_emballe(r)
             if jay:
                 raisons.append(jay)
             if r["e2"] not in TRANSPORTEURS:
                 raisons.append("transporteur inconnu" + (f" ({r['e2']})" if r["e2"] != "?" else ""))
-            if raisons and r["garder_cache"] != " ; ".join(raisons):   # X then « Oui » (enlever_garder)
+            if raisons:
+                # jour + attente: « Marquer contrôlés » per packing day (controler_jour); corriger: a touch opens
+                # the order, « Cas réglé » closes it there (Michal, 2026-10-26)
                 colis.append({"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
-                              "raisons": raisons})
+                              "raisons": raisons, "jour": r["e7"][:10], "attente": r["e8"] is None and not r["corrige"],
+                              "corriger": self._cas_ouvert(r) or jay is not None})   # _reglable, Jay's read once
         return _par_sac(colis)
 
     def pas_valides(self) -> dict:
@@ -2169,18 +2262,45 @@ class Poste:
             for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e7 IS NULL", (self._lot(),)):
                 if r["e10"] and r["e10_jour"] == jour:
                     continue
-                coches = json.loads(r["coches"])
-                n = sum(map(bool, coches))
+                # the bags to put in, as the tablet lists them: never a box's heading nor a bag Jay removed
+                liste = [l for l in self._liste(r)[0] if not l.get("titre") and l["sav"] not in ("retrait", "sortir")]
+                n, manque = sum(l["coche"] for l in liste), _manquants(liste)
                 photo = self._photo(r["e1"])
+                # « Commencé : 2 / 2 coché(s) » was not clear, nor « pas commencé » for an order waiting for
+                # a bag (Michal, 2026-10-26): what is missing, or how far the ticks got
                 etape = ("ouvert sur le poste" if r["e1"] == self.cur
                          else "photo prise, pas validée" if photo is not None and photo["prise"][:10] == jour
                          else f"photo prise le {photo['prise'][8:10]}/{photo['prise'][5:7]}, pas validée"
                          if photo is not None
-                         else f"commencé : {n} / {len(coches)} coché(s)" if n or json.loads(r["sav_coches"] or "{}")
+                         else "Objet manquant : " + ", ".join(manque) if r["manquant"] and manque
+                         else "tous les produits cochés, pas de photo" if n and n == len(liste)
+                         else f"{n} produit(s) coché(s) sur {len(liste)}, pas de photo" if n
                          else "pas commencé")
                 colis.append({"e1": r["e1"], "e4": r["e4"], "e2": r["e2"], "client": r["client"] or "",
                               "etape": etape})
             return {"total": len(colis), "transporteurs": _par_sac(colis)}
+
+    def rapport(self, transporteur: str) -> list[dict]:
+        """A sack's orders, the ones its footer box counts (_compteur), by bin, each with where it is (Michal,
+        2026-10-26: "Chronopost 46, 45 sent": a parcel packed on an earlier day and still held counts in
+        today's box, the report names it). api.poste_rapport adds each order's export of the day."""
+        with self.lock:
+            self._reporter()
+            tenus = {c["e1"]: c["raisons"] for s in self._a_garder() for c in s["colis"]}
+            jour, out = self._jour(), []
+            for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e2=?", (self._lot(), transporteur)):
+                if r["e10"] and r["e10_jour"] == jour and not r["e7"]:
+                    continue               # out of the box's count too
+                emballe = r["e7"] is not None
+                quand = "" if not emballe or r["e7"][:10] == jour else f" le {r['e7'][8:10]}/{r['e7'][5:7]}"
+                # what is still not ticked, as pas_valides: the stored text is stale once a bag is ticked
+                manque = _manquants(self._liste(r)[0]) if r["manquant"] and not emballe else []
+                etat = ("pas emballé" + (", objet manquant : " + ", ".join(manque) if manque else "") if not emballe
+                        else f"emballé{quand}, à garder : " + " ; ".join(tenus[r["e1"]]) if r["e1"] in tenus
+                        else f"emballé{quand}, contrôlé" + (f" ({r['equipe']})" if r["equipe"] else ""))
+                out.append({"e1": r["e1"], "e4": r["e4"], "client": r["client"] or "", "etat": etat,
+                            "emballe": emballe, "controle": emballe and r["e1"] not in tenus})
+            return sorted(out, key=lambda c: _cle_bac(c["e4"]))
 
     # -- plumbing ---------------------------------------------------------------------
 
@@ -2239,7 +2359,9 @@ class Poste:
         rows = [r for r in self.conn.execute(
                     "SELECT * FROM poste_commandes WHERE e4=? AND lot=? AND e7 IS NULL ORDER BY rowid", (code, lot))
                 if not (r["e10"] and r["e10_jour"] == jour and r["lu"] is not None and r["lu"] < dernier)]
-        rang = lambda r: (bool(r["e10"] and r["e10_jour"] == jour), self._photo(r["e1"]) is not None)   # noqa: E731
+        # « Manquant » of an older reading after the new order a later paste put in its bin: it opens by number
+        rang = lambda r: (bool(r["e10"] and r["e10_jour"] == jour), self._photo(r["e1"]) is not None,   # noqa: E731
+                          bool(r["manquant"]) and r["lu"] is not None and r["lu"] < dernier)
         return min(rows, key=rang, default=None)
 
     def _journal(self, row, statut: str, photo: str | None = None, raison: str = "") -> None:

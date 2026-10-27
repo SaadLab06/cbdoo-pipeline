@@ -59,7 +59,9 @@ def test_rows_wait_out_an_outage_then_reach_the_sheet_in_packing_order(tmp_path)
     assert (a["ref"], a["statut"], a["bac"], a["transporteur"]) == ("453615-expedie", "Expédié", "A11", "GLS")
     assert a["produits"] == "2 × SEED WEED 10 g\n1 × 🎁 COOKIE KUSH 3 g" and a["articles"] == 3 and a["cadeau"]
     assert base64.b64decode(a["photo"]) == JPEG and a["photos_prises"] == 1
-    assert (b["ref"], b["statut"], b["raison"], b["photo"]) == ("453614-nepart", "Ne part pas", "Produit manquant", None)
+    # the bags not ticked are named (Michal, 2026-10-26: « Produit manquant » did not say which)
+    assert (b["ref"], b["statut"], b["raison"], b["photo"]) == ("453614-nepart", "Ne part pas",
+                                                                "Produit manquant : OLIVETTE AMNESIA 6 g", None)
 
 
 def test_jays_changes_after_the_export_are_in_the_products_text(tmp_path):

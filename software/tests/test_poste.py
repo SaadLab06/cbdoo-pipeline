@@ -2857,23 +2857,29 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     site["458001"] = "Ajouter 4 g WHITE WIDOW V3."               # Jay, after the packing and her OK
     p.relire_notes()
     e = p.etat()
+    # jour + attente: « Marquer contrôlés » per packing day; corriger: a touch opens it for « Cas réglé » (2026-10-26)
+    j = p._jour()
     assert e["garder"] == [
         {"transporteur": "Colissimo", "colis": [
             {"e1": "458001", "e4": "A2", "e2": "Colissimo", "client": "Ana Lopes",
-             "raisons": ["Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3"]},
+             "raisons": ["Jay a modifié la commande après l'emballage : Ajouter 4 g WHITE WIDOW V3"],
+             "jour": j, "attente": False, "corriger": True},
             {"e1": "458002", "e4": "A11", "e2": "Colissimo", "client": "Marc",
-             "raisons": ["Erreur de Catherine : ce n'est pas la commande 458002 : il manque le grinder"]}]},
+             "raisons": ["Erreur de Catherine : ce n'est pas la commande 458002 : il manque le grinder"],
+             "jour": j, "attente": False, "corriger": True}]},
         {"transporteur": "GLS", "colis": [
-            {"e1": "458004", "e4": "C1", "e2": "GLS", "client": "", "raisons": ["pas encore contrôlé par Catherine"]}]},
+            {"e1": "458004", "e4": "C1", "e2": "GLS", "client": "", "raisons": ["pas encore contrôlé par Catherine"],
+             "jour": j, "attente": True, "corriger": False}]},
         {"transporteur": "?", "colis": [
-            {"e1": "458003", "e4": "B5", "e2": "?", "client": "", "raisons": ["transporteur inconnu"]}]}]
+            {"e1": "458003", "e4": "B5", "e2": "?", "client": "", "raisons": ["transporteur inconnu"],
+             "jour": j, "attente": False, "corriger": False}]}]
     c = e["compteur"]
     assert c["transporteurs"]["Colissimo"] == {"fait": 2, "total": 2, "controle": 0}   # Jay's change holds 458001
     assert c["controle"] == 0
     # the packer redoes 458002: back in her queue, held for that now
     p.corriger("458002"); p.pedale(JPEG); p.valider()
     raisons = {x["e1"]: x["raisons"] for s in p.etat()["garder"] for x in s["colis"]}
-    assert raisons["458002"] == ["pas encore contrôlé par Catherine"]
+    assert raisons["458002"] == ["corrigé, pas encore recontrôlé par Catherine"]   # « Cas réglé » can close it (2026-10-27)
     # the next morning yesterday's paste is read again: those she cleared left yesterday and stay in their
     # day (verdict #23); the two she has not answered (458002 redone, 458004) come into today's lot, still
     # in her queue and held (r12, 2026-10-12)
@@ -2882,7 +2888,7 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     p2.charger()
     e = p2.etat()
     assert {x["e1"]: x["raisons"] for s in e["garder"] for x in s["colis"]} == {
-        "458002": ["pas encore contrôlé par Catherine"], "458004": ["pas encore contrôlé par Catherine"]}
+        "458002": ["corrigé, pas encore recontrôlé par Catherine"], "458004": ["pas encore contrôlé par Catherine"]}
     assert (e["compteur"]["fait"], e["compteur"]["total"], e["compteur"]["controle"]) == (2, 2, 0)
     assert p2.controle_etat()["attente"] == 2
     assert {p2._row(x)["lot"] for x in ("458001", "458003")} == {p2._lot() - 1}
@@ -3021,7 +3027,8 @@ def test_the_counters_gap_is_listed_by_name_with_bin_and_stage(setup, monkeypatc
     c = p._compteur()
     assert v["total"] == c["total"] - c["fait"]
     p.quitter()
-    assert p.pas_valides()["transporteurs"][1]["colis"][0]["etape"] == "commencé : 1 / 2 coché(s)"
+    # « commencé : 1 / 2 coché(s) » was not clear (Michal, 2026-10-26)
+    assert p.pas_valides()["transporteurs"][1]["colis"][0]["etape"] == "1 produit(s) coché(s) sur 2, pas de photo"
 
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient

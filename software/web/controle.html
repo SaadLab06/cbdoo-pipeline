@@ -480,7 +480,8 @@ function rendreTiroir() {
     var d = bout("div", "jl");
     d.appendChild(bout("span", "h", j.h || ""));
     d.appendChild(bout("span", null, (j.e4 ? j.e4 + " · " : "") + "Commande " + j.e1 + " · " + j.e2));
-    d.appendChild(bout("span", "r " + (j.r === "OK" ? "ok" : "er"), j.r));
+    // the team's OK, not hers (an error closed from its order, a day she could not check: 2026-10-26)
+    d.appendChild(bout("span", "r " + (j.r === "OK" ? "ok" : "er"), j.equipe ? j.r + " (équipe)" : j.r));
     if (j.note) d.appendChild(bout("span", "note", j.note));
     f.appendChild(d);
   });

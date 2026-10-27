@@ -8,6 +8,8 @@ No Google, no shop, no scanner: the sheet is a dict, the clock a number, the ser
 import threading
 import time
 import types
+from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -224,62 +226,232 @@ def test_a_note_bag_beside_a_gift_of_the_same_bag_prints_nt_not_cadeau(tmp_path)
     assert sortis == [("SMALL BUD OG", "30", "B21.nt", "458552")]
 
 
-def test_enlever_takes_an_error_off_the_list_only(tmp_path):
-    """Lukas, 2026-10-20: the ⚠ list's errors could not be removed by touching them. « Enlever » hides one,
-    a parcel open or not; the parcel stays « Erreur » and held at pickup; a new problem brings it back."""
-    p, _, _ = _poste(tmp_path, [order("459149", "A27", [("SMALL BUD OG", "2 g")]),
-                                order("459430", "C34", [("AMNESIA HAZE", "6 g")])])
-    for bac in ("A27", "C34"):
-        _photographie(p, bac)
-        p.valider()
-
-    def erreur(e1, texte):
-        with p.conn:
-            p.conn.execute("UPDATE poste_commandes SET e8='Erreur', e9=?, e8_a=? WHERE e1=?", (texte, e1, e1))
-    erreur("459149", "manque 2 g")
-    erreur("459430", "photo floue")
-    assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
-    p.scan("C34")                                  # a parcel open: the list still takes « Enlever »
-    e = p.enlever_bande("459149")
-    assert [b["e1"] for b in e["bandes"]] == ["459430"]
-    assert "459149" in [c["e1"] for s in e["garder"] for c in s["colis"]], "still held out of the sack"
-    assert p._row("459149")["e8"] == "Erreur"
-    p.enlever_bande("000000")                      # not on the list: nothing
-    erreur("459149", "manque 2 g ; mauvais sachet")   # her next « Erreur »: another text, back on the list
-    assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
-    p.enlever_bande("459430")
-    p.quitter()                                    # corrected and validated again, then sent back in the same words
-    assert p.corriger("459430")["mode"] == "correction"
-    p.pedale(JPEG)
-    p.valider()
-    erreur("459430", "photo floue")
-    assert [b["e1"] for b in p.etat()["bandes"]] == ["459149", "459430"]
+def _erreur(p, e1, texte):
+    """Catherine's « Erreur » on a parcel, as ctrl_repondre writes it."""
+    with p.conn:
+        p.conn.execute("UPDATE poste_commandes SET e8='Erreur', e9=?, e8_a=? WHERE e1=?", (texte, p._heure(), e1))
 
 
-def test_x_on_a_garder_line_takes_it_off_both_lists(tmp_path):
-    """Lukas, 2026-10-26: Saturday's errors were still in « À garder » on Monday. The X (then « Oui ») takes a
-    line off « À garder » and off the ⚠ list; the parcel stays « Erreur »; a new reason brings it back."""
+def _garde(e):
+    return [c["e1"] for s in e["garder"] for c in s["colis"]]
+
+
+def test_cas_regle_closes_an_error_from_its_order_and_everywhere(tmp_path):
+    """Michal, 2026-10-26: tap an error to open its order, close it from there, once for every list. « Cas
+    réglé » only on a parcel opened from its error; then off the ⚠ list, « À garder » and Catherine's errors,
+    counted « contrôlé », said as the team's OK, never hers. A new « Erreur » after a new photo is a new case."""
     p, _, _ = _poste(tmp_path, [order("459881", "B35", [("SMALL BUD OG", "2 g")]),
                                 order("459622", "A01", [("AMNESIA HAZE", "6 g")])])
     for bac in ("B35", "A01"):
         _photographie(p, bac)
         p.valider()
-
-    def erreur(e1, texte):
-        with p.conn:
-            p.conn.execute("UPDATE poste_commandes SET e8='Erreur', e9=?, e8_a=? WHERE e1=?", (texte, e1, e1))
-    garde = lambda e: [c["e1"] for s in e["garder"] for c in s["colis"]]
-    erreur("459881", "buyer name not visible")
-    erreur("459622", "clear copy of items")
-    assert sorted(garde(p.etat())) == ["459622", "459881"]
-    e = p.enlever_garder("459881")
-    assert garde(e) == ["459622"]
-    assert [b["e1"] for b in e["bandes"]] == ["459622"], "off the ⚠ list too"
-    assert p._row("459881")["e8"] == "Erreur"
-    p.enlever_garder("000000")                     # not on the list: nothing
-    erreur("459881", "buyer name not visible ; wrong bag")   # her next « Erreur »: back on both lists
+    p.quitter()
+    _erreur(p, "459881", "buyer name not visible")
+    _erreur(p, "459622", "clear copy of items")
     e = p.etat()
-    assert "459881" in garde(e) and "459881" in [b["e1"] for b in e["bandes"]]
+    assert sorted(_garde(e)) == ["459622", "459881"] and sorted(b["e1"] for b in e["bandes"]) == ["459622", "459881"]
+    assert {c["e1"]: c["corriger"] for s in e["garder"] for c in s["colis"]} == {"459881": True, "459622": True}
+    p.regler()                                     # its green screen, nothing opened from an error: nothing
+    assert p._row("459881")["e8"] == "Erreur" and p._row("459622")["e8"] == "Erreur"
+    e = p.corriger("459881")                       # the touch on its line opens it
+    assert e["mode"] == "correction" and e["commande"]["reglable"] is True
+    e = p.regler()
+    assert e["mode"] == "scan" and e["flash"]["texte"] == "Commande 459881 : cas réglé"
+    r = p._row("459881")
+    assert (r["e8"], r["equipe"], r["e9"]) == ("OK", "cas réglé par l'équipe", "buyer name not visible")
+    assert _garde(e) == ["459622"] and [b["e1"] for b in e["bandes"]] == ["459622"]
+    assert e["compteur"]["transporteurs"]["GLS"]["controle"] == 1
+    c = p.controle_etat()
+    assert [x["e1"] for x in c["en_erreur"]] == ["459622"], "off her error list too"
+    assert [x["equipe"] for x in c["journal"] if x["e1"] == "459881"] == ["cas réglé par l'équipe"]
+    from cbdoo.journal import charge      # the sheet: « Contrôle » OK (its dropdown's word), whose in the note
+    c = charge(p._row("459881"), "Expédié", datetime(2026, 10, 27))
+    assert (c["controle"], c["note_erreur"]) == ("OK", "cas réglé par l'équipe : buyer name not visible")
+    c = charge(p._row("459622"), "Expédié", datetime(2026, 10, 27))
+    assert (c["controle"], c["note_erreur"]) == ("Erreur", "clear copy of items")
+    from cbdoo.recap import texte
+    assert "459881 (réglé) : buyer name not visible" in texte(p.conn, datetime.fromtimestamp(p.now()).replace(hour=18))
+
+
+def test_cas_regle_also_closes_a_correction_waiting_for_her_second_look(tmp_path):
+    """Review 2026-10-27: corrected and validated again, a parcel waits for Catherine's second look (e8 NULL,
+    corrige 1). « Marquer contrôlés » never takes it; « Cas réglé » from its line does. A new photo taken in the
+    correction is validated, never dropped: no « Cas réglé » then."""
+    p, _, _ = _poste(tmp_path, [order("459001", "A01", [("SEED WEED", "1 g")])])
+    _photographie(p, "A01")
+    p.valider()
+    _erreur(p, "459001", "il manque le grinder")
+    p.corriger("459001")
+    p.pedale(JPEG)
+    assert p.etat()["commande"]["reglable"] is False, "a new photo: « Valider la photo »"
+    assert p.regler()["flash"]["texte"] == "Nouvelle photo prise : « Valider la photo »"
+    assert p._row("459001")["e8"] == "Erreur"
+    p.valider()                                    # corrected: back in her queue as « Corrigé »
+    ligne = [c for s in p.etat()["garder"] for c in s["colis"]][0]
+    assert (ligne["raisons"], ligne["attente"], ligne["corriger"]) == (["corrigé, pas encore recontrôlé par Catherine"],
+                                                                       False, True)
+    p.controler_jour(p._jour(), ["459001"])       # even named: her second look is never swept up
+    assert p._row("459001")["e8"] is None and p._row("459001")["corrige"] == 1
+    assert p.corriger("459001")["commande"]["reglable"] is True
+    p.regler()
+    r = p._row("459001")
+    assert (r["e8"], r["corrige"], r["equipe"]) == ("OK", 0, "cas réglé par l'équipe")
+    assert p.controle_etat()["attente"] == 0
+
+
+def test_cas_regle_on_jays_change_leaves_no_tick_for_his_next_bag(tmp_path):
+    """Review 2026-10-27: « Cas réglé » after Jay's change, the correction's tick of his bag kept: his next bag of
+    the same product came already ticked. Cleared as « Valider » clears it."""
+    p, _, _ = _poste(tmp_path, [order("459500", "A05", [("SEED WEED", "1 g")])])
+    _photographie(p, "A05")
+    p.valider()
+    p._noter_site("459500", "Ajouter 4 g WHITE WIDOW V3.")
+    e = p.corriger("459500")
+    assert e["commande"]["reglable"] is True and p._row("459500")["e8"] is None
+    p.coche([l["sav"] for l in e["commande"]["lignes"]].index("ajout"))
+    p.regler()
+    r = p._row("459500")
+    assert r["sav_coches"] is None and r["note_emballe"] == r["note_site"] and r["e8"] is None, "still hers to check"
+    assert p.etat()["bandes"] == []
+    p._noter_site("459500", "Ajouter 4 g WHITE WIDOW V3.\nAjouter 4 g WHITE WIDOW V3.")
+    e = p.corriger("459500")
+    ajout = [i for i, l in enumerate(e["commande"]["lignes"]) if l["sav"] == "ajout"]
+    assert [e["commande"]["coches"][i] for i in ajout] == [False], "his new bag is to tick"
+
+
+def test_marquer_controles_a_day_catherine_could_not_check(tmp_path):
+    """Michal, 2026-10-26: Catherine was sick, Saturday's parcels were still listed on Monday. « Marquer
+    contrôlés » takes that day's parcels she never answered out of her queue and « À garder », as the team's
+    OK; her errors and another day's parcels stay."""
+    p, clock, sheet = _poste(tmp_path, [order("459001", "A01", [("SEED WEED", "1 g")]),
+                                        order("459002", "A02", [("SEED WEED", "1 g")]),
+                                        order("459003", "A03", [("SEED WEED", "1 g")])])
+    for bac in ("A01", "A02", "A03"):
+        _photographie(p, bac)
+        p.valider()
+    p.quitter()
+    _erreur(p, "459003", "photo floue")
+    samedi = p._jour()
+    clock.t += 2 * 86400                           # Monday: Saturday's unanswered ones are in today's lot
+    sheet["orders"] = [order("459100", "B01", [("SEED WEED", "1 g")])]
+    p.charger()
+    _photographie(p, "B01")
+    p.valider()
+    p.quitter()
+    e = p.etat()
+    attente = {c["e1"]: (c["jour"], c["attente"]) for s in e["garder"] for c in s["colis"]}
+    assert attente == {"459001": (samedi, True), "459002": (samedi, True), "459003": (samedi, False),
+                       "459100": (p._jour(), True)}
+    assert p.controle_etat()["attente"] == 3
+    # the question named 459001 and 459002; 459003 (her error) is named by mistake, today's never
+    e = p.controler_jour(samedi, ["459001", "459002", "459003"])
+    assert e["flash"]["texte"] == f"2 colis du {samedi[8:10]}/{samedi[5:7]} marqués contrôlés"
+    assert sorted(_garde(e)) == ["459003", "459100"], "her error and today's parcel stay"
+    assert [p._row(x)["equipe"] for x in ("459001", "459002")] == ["marqué contrôlé par l'équipe, sans Catherine"] * 2
+    assert p._row("459003")["e8"] == "Erreur" and p._row("459100")["e8"] is None
+    assert p.controle_etat()["attente"] == 1
+    p.controler_jour(p._jour(), [])               # validated after the question was drawn: not named, not marked
+    assert p._row("459100")["e8"] is None
+    from cbdoo.recap import texte                 # « Pas contrôlés »: she never saw them
+    assert "459001" in [l for l in texte(p.conn, datetime.fromtimestamp(p.now())).splitlines()
+                        if l.startswith("Pas contrôlés")][0]
+
+
+def test_manquant_keeps_the_order_in_its_bin_with_its_ticks(tmp_path):
+    """Michal, 2026-10-26: the packer ticks every bag he has, « Manquant » says the one not ticked is missing.
+    The order is not sent, stays in its bin and in the day's count; the list says « Objet manquant : <produit> »;
+    its bin scanned later opens it with the ticks kept, and validating it ends the « manquant »."""
+    p, _, _ = _poste(tmp_path, [order("459200", "C07", [("AMNESIA HAZE", "4 g"), ("MALANA CREAM", "20 g"),
+                                                        ("MALANA CREAM", "20 g")])])
+    e = p.scan("C07")
+    assert e["commande"]["manquants"] == ["AMNESIA HAZE 4 g", "2 × MALANA CREAM 20 g"]
+    p.coche(0)
+    assert p.etat()["commande"]["manquants"] == ["2 × MALANA CREAM 20 g"]
+    e = p.manquant()
+    assert e["mode"] == "scan" and e["commande"] is None
+    assert e["flash"]["texte"] == "Commande 459200 : 2 × MALANA CREAM 20 g manquant, la commande reste dans le bac C07"
+    assert p._row("459200")["manquant"] == "2 × MALANA CREAM 20 g" and p._row("459200")["e10"] is None
+    assert e["compteur"]["total"] == 1 and e["compteur"]["fait"] == 0, "still in the day's count"
+    etape = p.pas_valides()["transporteurs"][0]["colis"][0]["etape"]
+    assert etape == "Objet manquant : 2 × MALANA CREAM 20 g"
+    e = p.scan("C07")                              # later in the day: the ticks are where they were
+    assert e["commande"]["coches"] == [True, False, False]
+    p.coche(1)
+    p.manquant()                                   # one came, one still missing: it leaves again, saying so
+    assert p._row("459200")["manquant"] == "MALANA CREAM 20 g"
+    assert p.scan("C07")["commande"]["coches"] == [True, True, False]
+    p.coche(2)
+    assert p.manquant()["flash"]["texte"] == "Tout est coché : rien ne manque"
+    p.compter(3)
+    p.pedale(JPEG)
+    p.valider()
+    assert p._row("459200")["manquant"] is None and p._row("459200")["e7"]
+
+
+def test_manquant_survives_the_day_turn_and_a_later_paste_in_its_bin(tmp_path):
+    """Review 2026-10-27: a « Manquant » order has no photo and is not set aside, so the next morning left it in
+    yesterday's lot (out of the count, no bin, no number), and a later paste in its bin sent it to lot 0. It
+    waits for its bag: carried to today, counted, opened by its bin, or by its number once the bin is reused."""
+    p, clock, sheet = _poste(tmp_path, [order("459200", "C07", [("AMNESIA HAZE", "4 g"), ("MALANA CREAM", "20 g")])])
+    p.scan("C07")
+    p.coche(0)
+    p.manquant()
+    sheet["orders"] = [order("459301", "C07", [("SEED WEED", "1 g")])]   # a later paste reuses C07 the same day
+    p.charger()
+    assert p._row("459200")["lot"] == p._lot() and p._compteur()["total"] == 2
+    assert p.scan("C07")["commande"]["e1"] == "459301", "the new order gets the bin"
+    p.quitter()
+    clock.t += 86400                               # the next morning, another paste
+    sheet["orders"] = [order("459400", "A01", [("SEED WEED", "1 g")])]
+    p.charger()
+    assert p._row("459200")["lot"] == p._lot()
+    etapes = {c["e1"]: c["etape"] for s in p.pas_valides()["transporteurs"] for c in s["colis"]}
+    assert etapes["459200"] == "Objet manquant : MALANA CREAM 20 g"
+    e = p.scan("459200")                           # typed on the laptop: it opens, its tick kept
+    assert e["mode"] == "ouverte" and e["commande"]["e1"] == "459200" and e["commande"]["coches"] == [True, False]
+    assert e["flash"]["texte"] == "Commande 459200 (bac C07) : objet manquant (MALANA CREAM 20 g) : reprise"
+
+
+def test_ne_part_pas_produit_manquant_names_the_bags_not_ticked(tmp_path):
+    """Michal, 2026-10-26: « Ne part pas aujourd'hui → Produit manquant » did not say which product."""
+    p, _, _ = _poste(tmp_path, [order("459300", "C08", [("AMNESIA HAZE", "4 g"), ("SEED WEED", "1 g")])])
+    p.scan("C08")
+    p.coche(0)
+    p.ne_part_pas("Produit manquant")
+    assert p._row("459300")["e10"] == "Produit manquant : SEED WEED 1 g"
+
+
+def test_rapport_lists_a_sacks_orders_with_bin_state_and_export(tmp_path, monkeypatch):
+    """Michal, 2026-10-26: touching Colissimo / GLS / Chronopost opens a report, order, bin and export number
+    of the day (1st, 2nd...). Every order its footer box counts, by export then bin."""
+    from cbdoo import api
+    p, _, _ = _poste(tmp_path, [order("459401", "A05", [("SEED WEED", "1 g")]),
+                                order("459402", "A02", [("SEED WEED", "1 g")]),
+                                order("459403", "A09", [("SEED WEED", "1 g")]),
+                                order("459404", "A01", [("SEED WEED", "1 g")], e2="Colissimo")])
+    for bac in ("A05", "A02"):
+        _photographie(p, bac)
+        p.valider()
+    p.quitter()
+    _erreur(p, "459401", "photo floue")
+    j = p._jour()
+    clics = {f"{j} 065900": ("orders-1.xlsx", {"A02": "459402"}),            # stopped on « à compléter »: no file
+             f"{j} 070512": ("orders-1.xlsx", {"A02": "459402", "A05": "459401"}),
+             f"{j} 113207": ("orders-2.xlsx", {"A09": "459403"}),
+             "2026-01-02 0900": ("old.xlsx", {"Z99": "459401"})}   # another day's: numbered in its own day
+    ecrits = [Path(f"{k} EXPORT ETIQUETTE.xlsx") for k in clics if not k.endswith("065900")]
+    monkeypatch.setattr(api, "_poste", lambda: p)
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: {})
+    monkeypatch.setattr(api, "_clics", lambda cfg: clics)
+    monkeypatch.setattr(api, "_historique", lambda cfg: ecrits)
+    r = api.poste_rapport("GLS")
+    assert [(c["e4"], c["export"], c["etat"]) for c in r["colis"]] == [
+        ("A02", "1er export (07:05)", "emballé, à garder : pas encore contrôlé par Catherine"),
+        ("A05", "1er export (07:05)", "emballé, à garder : Erreur de Catherine : photo floue"),
+        ("A09", "2e export (11:32)", "pas emballé")]
+    assert [c["e1"] for c in api.poste_rapport("Colissimo")["colis"]] == ["459404"]
+    monkeypatch.setattr(api, "_clics", lambda cfg: {})
+    assert api.poste_rapport("Colissimo")["colis"][0]["export"] == "export inconnu"
 
 
 # -- network#4: the COM scanner's reader thread -----------------------------------------------------

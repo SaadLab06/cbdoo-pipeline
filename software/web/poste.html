@@ -181,12 +181,17 @@
   .liste-oublies .q, .oublies-scan .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
   .btn.petit.retour { margin-left:0; }
   .a-corriger .btn.main { width:auto; height:52px; font-size:22px; margin-top:8px; padding:0 20px; }
-  .a-corriger .btn.main.enlever { display:block; background:var(--white); border-color:var(--gris-line); color:var(--fg); }
   .a-corriger .btn.main.confirmer { background:#dc2626; border-color:#991b1b; color:#fff; }
   .pied-actions { flex:none; min-height:70px; padding:6px 32px 8px; display:flex; align-items:center; gap:16px; }
   .raisons { flex:1; display:flex; align-items:center; gap:10px; }
   .raisons .q { font-size:20px; font-weight:700; margin-right:4px; white-space:nowrap; }
   .raisons .btn { width:auto; height:46px; font-size:20px; padding:0 14px; }
+  /* « Cas réglé » / « Manquant » asked first (Michal, 2026-10-26): the question may name several products */
+  .raisons.ouinon .q { flex:1; white-space:normal; font-size:22px; font-weight:800; }
+  .raisons.ouinon .btn { min-width:130px; height:56px; font-size:24px; }
+  /* « Manquant », top right of the order (Michal, 2026-10-26), small: a tap asks before anything happens */
+  .sous .manquant { margin-left:auto; height:48px; padding:0 18px; border-radius:10px; border:2px solid var(--rouge-line);
+                    background:var(--rouge-bg); color:var(--rouge); font-size:20px; font-weight:800; }
 
   .footer { flex:none; height:60px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:20px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
   /* « hors ligne » always whole: on 12 Oct the words on screen were what helped */
@@ -196,7 +201,7 @@
      journée » their room; ever short, a sack's box gives way, never the alert */
   .footer .pied-c { display:flex; flex-direction:column; line-height:1.15; }
   .footer .pied-c .s { font-size:15px; }
-  .footer .pied-c.transp { min-width:0; font-size:18px; }
+  .footer .pied-c.transp { min-width:0; font-size:18px; padding:0; border:0; background:none; text-align:left; }
   .footer .pied-c.transp span { overflow:hidden; text-overflow:ellipsis; }
   .footer .jour { padding:0; border:0; background:none; text-align:left; }
   .footer .liens { display:flex; gap:8px; margin-top:3px; }
@@ -211,10 +216,12 @@
   .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
   .panneau .col .pb { font-size:18px; font-weight:600; color:var(--gris); white-space:normal; }
   .panneau.garder .col .pb { color:var(--rouge); }
-  /* its X, then « Oui / Non » (Lukas, 2026-10-26): big enough for a finger, never a misclick */
-  .panneau.garder .col { position:relative; padding-right:84px; }
-  .panneau .retirer { position:absolute; right:12px; top:8px; width:60px; height:52px; border-radius:10px;
-                      border:2px solid var(--gris-line); background:var(--white); color:var(--fg); font-size:26px; font-weight:900; }
+  /* an error opens its order on a touch (Michal, 2026-10-26); a day Catherine could not check is marked
+     with « Oui / Non » first, big enough for a finger, never a misclick */
+  .panneau.garder .col { position:relative; padding-right:100px; }
+  .panneau .col.touchable { cursor:pointer; }
+  .panneau .ouvrir { position:absolute; right:12px; top:8px; font-size:20px; font-weight:900; color:var(--fg); }
+  .panneau .marquer { width:auto; height:52px; margin-top:8px; font-size:22px; padding:0 20px; }
   .panneau .demande { margin-top:8px; font-size:20px; font-weight:800; color:var(--fg); white-space:normal; }
   .panneau .demande button { height:52px; min-width:110px; margin:6px 10px 0 0; border-radius:10px; font-size:22px; font-weight:900;
                              border:2px solid var(--gris-line); background:var(--white); color:var(--fg); }
@@ -268,7 +275,10 @@
 
   let E = null;                        // the last state the server sent
   let mainDe = null;                   // the « pas validés » line whose « Parti à la main » asks to confirm
-  let retirerDe = null;                // the « À garder » line whose X asks « Oui / Non »
+  // the order whose « Cas réglé » / « Manquant » asks « Oui / Non », the day of « À garder » whose « Marquer
+  // contrôlés » asks (Michal, 2026-10-26)
+  let reglerDe = null, manquantDe = null, jourDe = null;
+  let rapport = null;                  // a footer sack's report, asked when its list opens (null = loading)
   // the order whose « Réimprimer l'étiquette transporteur » asks to confirm, and the order whose reprint is on
   // its way (another parcel's button stays free)
   let transpDe = null, transpEnCours = null;
@@ -313,7 +323,8 @@
     E = etat;
     if (rouverte) montrer("Journée rouverte : touchez « Fin de journée » après le dernier colis", 5000, true);
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
-    if (etat.mode !== "ouverte" || autre || question) { raisons = false; raison = null; }
+    if (etat.mode !== "ouverte" || autre || question) { raisons = false; raison = null; manquantDe = null; }
+    if (etat.mode !== "correction" || autre) reglerDe = null;
     if (etat.mode !== "ouverte" || autre) depuis = 0;
     // the list seen again belongs to that open order: closed, or another bin, and the count comes first again
     if (etat.mode !== "ouverte" || !etat.commande || etat.commande.e1 !== revoir) revoir = "";
@@ -333,6 +344,20 @@
       if (!r.ok) throw new Error(r.statusText);
       pasValides = await r.json();
     } catch (ex) { pasValides = {erreur: true}; }
+    render();
+  }
+
+  // a sack touched in the footer (Michal, 2026-10-26): its orders, bin, where each is, its export of the day.
+  // ponytail: read once when opened, as a report; touched again it is read again
+  async function chargerRapport(t) {
+    let lu;
+    try {
+      const r = await fetch("/poste/rapport/" + encodeURIComponent(t));
+      if (!r.ok) throw new Error(r.statusText);
+      lu = await r.json();
+    } catch (ex) { lu = {erreur: true}; }
+    if (panneau !== "transp:" + t) return;   // another sack opened meanwhile: never its orders under this one's name
+    rapport = lu;
     render();
   }
 
@@ -401,9 +426,11 @@
       if (n) liens.append(bouton("lien rouge oublies-n", "⚠ " + n + " pas validé" + (n > 1 ? "s" : ""), {id: "b-oublies"}));
       jour.append(bouton("jour", "Aujourd'hui : " + c.fait + " / " + c.total + " colis ›", {panneau: "pas-valides"}), liens);
       f.append(jour);
-      // each sack: packed, then how many Catherine checked OK; the sack is ready when they agree (KX4)
+      // each sack: packed, then how many Catherine checked OK; the sack is ready when they agree (KX4). Touched,
+      // its report: order, bin, export of the day (Michal, 2026-10-26)
       TRANSPORTEURS.forEach(t => {
-        const p = c.transporteurs[t] || {fait: 0, total: 0, controle: 0}, d = el("div", "pied-c transp");
+        const p = c.transporteurs[t] || {fait: 0, total: 0, controle: 0}, d = el("button", "pied-c transp");
+        d.dataset.panneau = "transp:" + t;
         d.append(el("span", null, t + " " + p.fait + "/" + p.total), el("span", "s", "contrôlés " + (p.controle || 0)));
         f.append(d);
       });
@@ -495,6 +522,14 @@
     return p;
   }
 
+  // the action row asks first (Michal, 2026-10-26: « Cas réglé », « Manquant »): only « Oui » sends
+  function ouiNon(q, id) {
+    const p = el("div", "pied-actions"), r = el("div", "raisons ouinon");
+    r.append(el("span", "q", q), bouton("btn", "Oui", {id: id + "-oui"}), bouton("btn choix", "Non", {id: id + "-non"}));
+    p.append(r);
+    return p;
+  }
+
   function ouverte(c, fl) {
     const reste = c.lignes.length - c.coches.filter(Boolean).length, tout = reste === 0;
 
@@ -540,6 +575,12 @@
     if (!c.correction) sous.append(el("div", "bac", c.e4));
     sous.append(el("div", "cmd", "Commande " + c.e1), pill);
     if (c.correction) sous.append(el("span", "adef", "en correction (bac libéré)"));
+    // the bags not ticked are the missing ones (Michal, 2026-10-26): offered while one is left to tick
+    const manque = c.correction ? [] : c.manquants || [];
+    if (manque.length) sous.append(bouton("manquant", "Manquant", {id: "b-manquant"}));
+    // a question whose reason went (the last bag ticked, a new photo, Jay's change undone) never comes back alone
+    if (!manque.length && manquantDe === c.e1) manquantDe = null;
+    if (!c.reglable && reglerDe === c.e1) reglerDe = null;
 
     // "Nombre de produit ?" last (Saad, 2026-09-26): once every line is ticked, before the photo
     const compter = tout && !c.compte.fait;
@@ -666,7 +707,11 @@
     }
 
     let actions;
-    if (raisons) {
+    if (reglerDe === c.e1 && c.reglable) actions = ouiNon("Confirmez-vous que ce cas a été réglé ?", "b-regler");
+    else if (manquantDe === c.e1 && manque.length) {
+      actions = ouiNon(manque.join(", ") + (manque.length > 1 ? " manquants ?" : " manquant ?"), "b-manquant");
+    }
+    else if (raisons) {
       actions = el("div", "pied-actions");
       const r = el("div", "raisons");
       r.append(el("span", "q", "Ne part pas aujourd'hui :"),
@@ -684,8 +729,10 @@
                   enCours ? "Impression…" : (demande ? "Confirmer : réimprimer" : "Réimprimer") + " l'étiquette transporteur",
                   {id: "b-transp", disabled: enCours})] : [];
       // the review row has no room for the carrier label line: it shows before the last tick and after the count
+      // « Cas réglé »: opened from its error, closed here once for every list (Michal, 2026-10-26)
       actions = pied((compter ? [bouton("btn moyen", "Nombre de produit →", {id: "b-nombre"})] : [])
         .concat(c.etiquette && !compter ? etiquette(c.etiquette) : [], transp)
+        .concat(c.reglable ? [bouton("btn choix moyen", "Cas réglé", {id: "b-regler"})] : [])
         .concat(c.termine ? [] : [bouton("btn petit", "Ne part pas aujourd'hui", {id: "b-nepart"})]), c.correction);
     }
     return [sous].concat(c.correction ? [] : [barre(c, tout)], [corps, actions, footer()]);
@@ -711,10 +758,7 @@
       const d = el("div", "a-corriger" + (ouvert ? "" : " touchable"),
                    [b.sav ? "SAV" : "ERREUR", b.e4, b.client, b.e1 + (b.e1 === cur ? " (en cours)" : "")].filter(Boolean).join(" · "));
       d.append(el("div", "pb", b.e9 || "(pas de note)"));
-      // off the list only, from any screen (Lukas, 2026-10-20): the parcel stays « Erreur », held at pickup
-      const enlever = bouton("btn main enlever", "Enlever", {});
-      enlever.dataset.enlever = b.e1;
-      d.append(enlever);
+      // « Enlever » (2026-10-20) took it off this list only; now « Cas réglé » on its order closes it everywhere
       if (!ouvert) d.dataset.bande = b.e1;
       liste.append(d);
     });
@@ -727,6 +771,7 @@
   // far each got (the parcels photographed and never validated among them, as the red « pas validés » says)
   function panneauListe() {
     if (!panneau || !E) return [];
+    if (panneau.startsWith("transp:")) return [rapportListe(panneau.slice(7))];
     const garder = panneau === "garder", d = el("div", "panneau" + (garder ? " garder" : ""));
     d.dataset.liste = "1";
     const sacs = garder ? E.garder || [] : pasValides && pasValides.transporteurs;
@@ -738,6 +783,8 @@
                               : "Tous les colis du jour sont validés"));
       return [d];
     }
+    if (garder) d.append(...joursPasControles(sacs));
+    const ouvert = E.mode === "ouverte" || E.mode === "correction";
     sacs.forEach(s => {
       d.append(el("div", "sac", (s.transporteur === "?" ? "? (transporteur inconnu)" : s.transporteur) + " · " + s.colis.length));
       s.colis.forEach(x => {
@@ -745,19 +792,12 @@
         const l = el("div", "col", [x.e4, x.client, x.e1].filter(Boolean).join(" · "));
         l.append(el("div", "pb", garder ? x.raisons.join(" ; ")
                                         : x.etape + (s.transporteur === "?" && x.e2 !== "?" ? " (" + x.e2 + ")" : "")));
-        // an old error dealt with (Lukas, 2026-10-26: Saturday's still there on Monday): X, then « Oui » takes
-        // it off this list and the ⚠ one; the parcel stays « Erreur » for Catherine
-        if (garder && retirerDe === x.e1) {
-          const q = el("div", "demande", "Retirer ce message de la liste ?"), oui = bouton("oui", "Oui", {}), non = bouton("non", "Non", {});
-          oui.dataset.retirerOui = x.e1;
-          non.dataset.retirerNon = x.e1;
-          q.append(el("div", "", ""), oui, non);
-          l.append(q);
-        } else if (garder) {
-          const b = bouton("retirer", "✕", {});
-          b.setAttribute("aria-label", "Retirer " + x.e1 + " de la liste");
-          b.dataset.retirer = x.e1;
-          l.append(b);
+        // an error opens its order on a touch, « Cas réglé » closes it there (Michal, 2026-10-26: Saturday's
+        // were still there on Monday). Between two parcels only, as the icon's list
+        if (garder && x.corriger && !ouvert) {
+          l.className += " touchable";
+          l.dataset.bande = x.e1;
+          l.append(el("span", "ouvrir", "Ouvrir ›"));
         }
         d.append(l);
       });
@@ -765,11 +805,54 @@
     return [d];
   }
 
+  // « À garder »'s parcels Catherine has not answered, by packing day: one « Marquer contrôlés » each, « Oui / Non »
+  // first (Michal, 2026-10-26: she was sick, Saturday's were still listed on Monday). Her errors are not in it
+  function joursPasControles(sacs) {
+    const ids = {};   // day -> the parcels its question counts: « Oui » marks those, never one validated since
+    sacs.forEach(s => s.colis.forEach(x => { if (x.attente) (ids[x.jour] = ids[x.jour] || []).push(x.e1); }));
+    if (jourDe && !ids[jourDe]) jourDe = null;   // marked from the other tablet: the question goes
+    return Object.keys(ids).sort().map(j => {
+      const n = ids[j].length, dm = j.slice(8, 10) + "/" + j.slice(5, 7);
+      const l = el("div", "col", n + " colis du " + dm + " pas contrôlés par Catherine");
+      if (jourDe === j) {
+        const q = el("div", "demande", "Marquer les " + n + " colis du " + dm + " comme contrôlés ? Catherine ne les contrôlera pas.");
+        const oui = bouton("oui", "Oui", {}), non = bouton("non", "Non", {});
+        oui.dataset.jourOui = j;
+        oui.dataset.e1s = ids[j].join(",");
+        non.dataset.jourNon = j;
+        q.append(el("div", "", ""), oui, non);
+        l.append(q);
+      } else {
+        const b = bouton("btn choix marquer", "Marquer contrôlés", {});
+        b.dataset.jour = j;
+        l.append(b);
+      }
+      return l;
+    });
+  }
+
+  // a sack touched in the footer (Michal, 2026-10-26): every order its box counts, by export then bin
+  function rapportListe(t) {
+    const d = el("div", "panneau"), cs = rapport && rapport.colis;
+    d.dataset.liste = "1";
+    d.append(el("div", "q", t + (cs ? " : " + cs.length + " commandes · " + cs.filter(x => x.emballe).length + " emballés · "
+                                       + cs.filter(x => x.controle).length + " contrôlés" : "")));
+    if (!cs) d.append(el("div", "col", !rapport ? "Chargement…" : "Rapport indisponible : réessayez"));
+    else if (!cs.length) d.append(el("div", "col", "Aucune commande " + t + " aujourd'hui"));
+    cs && cs.forEach(x => {
+      const l = el("div", "col", [x.e4, x.client, x.e1].filter(Boolean).join(" · "));
+      l.append(el("div", "pb", x.export + " · " + x.etat));
+      d.append(l);
+    });
+    return d;
+  }
+
   function basculerPanneau(quoi) {
     panneau = panneau === quoi ? null : quoi;
-    retirerDe = null;
+    jourDe = null;
     alertesOuvert = oubliesOuvert = false;   // one list open at a time
     if (panneau === "pas-valides") { pasValides = null; chargerPasValides(); }
+    if (panneau && panneau.startsWith("transp:")) { rapport = null; chargerRapport(panneau.slice(7)); }
     render();
   }
 
@@ -836,7 +919,8 @@
     const ouvert = E && (E.mode === "ouverte" || E.mode === "correction");
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
-                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours, retirerDe]);
+                               panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours,
+                               reglerDe, manquantDe, jourDe, panneau && panneau.startsWith("transp:") ? rapport : null]);
     if (vu === dessine) return;
     dessine = vu;
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
@@ -872,9 +956,8 @@
     } else {
       const corps = el("div", "corps");   // empty between two parcels: the parcels not validated, if any
       if (E && E.oublies && E.oublies.length) corps.append(oublies("oublies-scan"));
-      nodes = [bandeau(fl ? (flashInfo ? "orange" : "rouge") : "blanc", fl || "Scannez un bac",
-                       fl ? "" : "Une commande ? Tapez son numéro sur le portable, puis Entrée : le poste dit son bac"),
-               corps, footer()];
+      // « Scannez un bac » is enough (Michal, 2026-10-26): typing an order number still works, unsaid
+      nodes = [bandeau(fl ? (flashInfo ? "orange" : "rouge") : "blanc", fl || "Scannez un bac"), corps, footer()];
     }
     // Every state (a tick, the camera, the other screen) redraws the screen, so the list was a new
     // box at the top each time: a packer who scrolled down to tick a bag was sent back up (Lukas,
@@ -907,11 +990,16 @@
     const b = e.target.closest("button");
     // « À garder » and the day's count open and close their list; a touch beside it only closes it, as the icon's
     if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
-    if (panneau && !e.target.closest("[data-liste]")) { panneau = null; retirerDe = null; render(); return; }
-    // « À garder »: the X asks, « Non » puts the X back, « Oui » sends; the list stays open for the next one
-    if (b && b.dataset.retirer) { b.blur(); retirerDe = b.dataset.retirer; render(); return; }
-    if (b && b.dataset.retirerNon) { b.blur(); retirerDe = null; render(); return; }
-    if (b && b.dataset.retirerOui) { b.blur(); retirerDe = null; envoyer("/poste/garder/enlever/" + encodeURIComponent(b.dataset.retirerOui)); return; }
+    if (panneau && !e.target.closest("[data-liste]")) { panneau = null; jourDe = null; render(); return; }
+    // « À garder »: « Marquer contrôlés » asks, « Non » puts it back, « Oui » sends; the list stays open
+    if (b && b.dataset.jour) { b.blur(); jourDe = b.dataset.jour; render(); return; }
+    if (b && b.dataset.jourNon) { b.blur(); jourDe = null; render(); return; }
+    if (b && b.dataset.jourOui) {
+      b.blur();
+      jourDe = null;
+      envoyer("/poste/controler-jour", {jour: b.dataset.jourOui, e1s: b.dataset.e1s.split(",")});
+      return;
+    }
     // the icon opens and closes its list; a touch beside the open list only closes it (the photo too)
     if (b && b.id === "b-alertes") { b.blur(); alertesOuvert = !alertesOuvert; oubliesOuvert = false; render(); return; }
     if (b && b.id === "b-oublies") { b.blur(); oubliesOuvert = !oubliesOuvert; alertesOuvert = false; render(); return; }
@@ -919,9 +1007,9 @@
     if (oubliesOuvert && !e.target.closest("[data-oublies]")) { oubliesOuvert = false; render(); return; }
     const ph = e.target.closest("[data-photo]");
     if (ph) { zoomPhoto(ph.dataset.photo, ph.dataset.hd); return; }
-    if (b && b.dataset.enlever) { b.blur(); envoyer("/poste/bande/enlever/" + encodeURIComponent(b.dataset.enlever)); return; }
+    // a line of the icon's list or an error of « À garder »: its order opens in correction
     const bande = e.target.closest("[data-bande]");
-    if (bande) { alertesOuvert = false; envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
+    if (bande) { alertesOuvert = false; panneau = null; envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
     if (!b || b.disabled) return;
     b.blur();
     if (b.dataset.compte) envoyer("/poste/compte/" + b.dataset.compte, pour());
@@ -966,6 +1054,12 @@
     }
     else if (b.id === "b-plus") { depuis += 20; render(); }
     else if (b.id === "b-moins") { depuis = Math.max(0, depuis - 20); render(); }
+    else if (b.id === "b-regler") { reglerDe = E && E.commande ? E.commande.e1 : null; render(); }
+    else if (b.id === "b-regler-oui") { reglerDe = null; envoyer("/poste/regler", pour()); }
+    else if (b.id === "b-regler-non") { reglerDe = null; render(); }
+    else if (b.id === "b-manquant") { manquantDe = E && E.commande ? E.commande.e1 : null; render(); }
+    else if (b.id === "b-manquant-oui") { manquantDe = null; envoyer("/poste/manquant", pour()); }
+    else if (b.id === "b-manquant-non") { manquantDe = null; render(); }
     else if (b.id === "b-valider") envoyer("/poste/valider", pour());
     else if (b.id === "b-retour") envoyer("/poste/quitter");
     else if (b.id === "b-bascule-oui") envoyer("/poste/basculer", pour({oui: true}));
