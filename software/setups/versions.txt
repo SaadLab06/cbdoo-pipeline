@@ -49,3 +49,4 @@
 2026.10.26.1323  etiquette-rapide          d4236b8  Bench: the label camera switches on at press 1's still, not after the  (version A, transporteur)
 2026.10.26.1521  retirer-garder            65ee32a  Bench: an X on each « À garder » line, « Oui / Non » before it goes (L (version A, transporteur)
 2026.10.27.1259  cas-regle-manquant        90d2f8d  Bench: the pedal works during « Nombre de produit ? », its photo shows (version A, transporteur)
+2026.10.27.1337  sauvegarde-nuit           f5ef6f7  Station: nightly backup of the database, logs and journal.csv to Drive (version A, transporteur)
