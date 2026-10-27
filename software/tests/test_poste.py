@@ -937,15 +937,26 @@ def test_nombre_de_produit_comes_last_after_the_ticks(tmp_path):
     e = p.scan("A20")
     assert e["commande"]["compte"] == {"fait": False, "ecart": None}
     assert p.compter(3)["commande"]["compte"]["fait"] is False    # no count before the ticks
+    assert p.pedale(b"\xff\xd8\xff photo")["flash"]["texte"] == "Validez les produits de la commande d'abord !"
     for i in range(3):
         e = p.coche(i)
     assert e["commande"]["coches"] == [True] * 3 and e["commande"]["compte"]["fait"] is False
-    e = p.pedale(b"\xff\xd8\xff photo")                          # no photo before the count
-    assert e["flash"]["texte"] == "Comptez les produits du bac d'abord !"
-    assert e["commande"]["photo"] is None
+    # the pedal during « Nombre de produit ? » (Lukas, 2026-10-27: the worker never waits for the picture)
+    e = p.pedale(b"\xff\xd8\xff photo")
+    assert e["commande"]["photo"] and e["commande"]["compte"]["fait"] is False
+    assert p.valider()["flash"]["texte"] == "Comptez les produits du bac d'abord !"   # still counted first
     e = p.compter(3)
-    assert e["commande"]["compte"] == {"fait": True, "ecart": None}
-    assert p.pedale(b"\xff\xd8\xff photo")["commande"]["photo"]
+    assert e["commande"]["compte"] == {"fait": True, "ecart": None} and e["commande"]["photo"]
+    assert p.valider()["mode"] == "vert"
+
+
+def test_a_wrong_count_after_an_early_photo_says_to_take_it_again(tmp_path):
+    p = _compte(tmp_path)
+    p.scan("A20")
+    for i in range(3):
+        p.coche(i)
+    p.pedale(b"\xff\xd8\xff photo")
+    assert p.compter(2)["flash"]["texte"] == "2 ne correspond pas : recomptez les produits du bac, puis reprenez la photo (pédale)"
 
 
 def test_a_wrong_count_asks_again_then_lets_the_photo_through_with_the_gap(tmp_path):
@@ -2493,9 +2504,8 @@ def test_jays_change_during_the_packing_asks_for_the_count_again_and_the_camera_
     e = p.camera(bilan(["453614-1/1"]))                           # the export's bag seen: never the count
     assert e["commande"]["compte"]["fait"] is False
     p.coche(1)
-    assert p.pedale(JPEG)["flash"]["texte"] == "Comptez les produits du bac d'abord !"
+    assert p.pedale(JPEG)["commande"]["photo"]                    # during the count (Lukas, 2026-10-27)
     assert p.compter(1)["commande"]["compte"]["fait"] is True     # -1 +1
-    assert p.pedale(JPEG)["commande"]["photo"]
 
     site["453614"] += " Ajouter 1 g GORILLA GLUE."                # once more, after the photo
     p.relire_notes()

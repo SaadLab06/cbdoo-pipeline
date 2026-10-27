@@ -1312,7 +1312,10 @@ class Poste:
             elif self.compte["essais"] >= 2:
                 self.compte.update(fait=True, ecart={"compte": n, "attendu": self._attendu(row)})
             else:
-                self._flasher(f"{n} ne correspond pas : recomptez les produits du bac")
+                # ponytail: a photo taken during the count (pedale) is only said stale here, never refused;
+                # Catherine checks it against the list. Refuse it if wrong bins start reaching her
+                self._flasher(f"{n} ne correspond pas : recomptez les produits du bac"
+                              + (", puis reprenez la photo (pédale)" if self._photo_vue(row) is not None else ""))
             return self._change()
 
     def recompter(self) -> dict:
@@ -1495,16 +1498,15 @@ class Poste:
         """`apercu` is the laptop's light copy (~300 KB) of the same still, for the screens.
         `etiquette` is the second camera's still of the shipping label, taken by the same press
         (2026-10-04), kept beside the parcel photo for Catherine. A bad label still never costs
-        the parcel photo: it is said, and the pedal can be pressed again."""
+        the parcel photo: it is said, and the pedal can be pressed again.
+        Taken during « Nombre de produit ? » too (Lukas, 2026-10-27: "the worker do not have to wait the
+        picture"): the tablet shows it once the count is done, « Valider » still waits for the count."""
         with self.lock:
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
                 return self.etat()
             if not self._tout_coche(row):
                 self._flasher("Validez les produits de la commande d'abord !")
-                return self._change()
-            if self.mode == "ouverte" and not self._compte_fait(row):
-                self._flasher("Comptez les produits du bac d'abord !")
                 return self._change()
             if jpeg[:3] != b"\xff\xd8\xff":
                 raise StationError("Ce n'est pas une photo JPEG : la caméra tourne-t-elle ?")

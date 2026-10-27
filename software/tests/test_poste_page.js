@@ -2112,6 +2112,26 @@ test('a footer sack touched opens its report: order, bin, export of the day, whe
   sain(nav);
 });
 
+test('a photo taken during « Nombre de produit ? » is said there, shown once counted (Lukas, 2026-10-27)', async () => {
+  const nav = navigateur();
+  const compter = {coches: [true], compte: {fait: false, ecart: null}};
+  const f = await ouvrirEnLigne(nav, etat(colis(compter)));
+  const {les} = ecranDe(f);
+  assert.ok(f.texte().includes('la pédale marche déjà'));
+  f.pousser(etat(colis(Object.assign({}, compter, {photo: '/photos/1.apercu.jpg', etiquette_attendue: true}))));
+  await nav.avancer(100);
+  assert.ok(f.texte().includes('Photo du colis prise : appuyez encore sur la pédale (étiquette), puis comptez'));
+  f.pousser(etat(colis(Object.assign({}, compter, {photo: '/photos/1.apercu.jpg', photo_etiquette: '/photos/1e.apercu.jpg'}))));
+  await nav.avancer(100);
+  assert.ok(f.texte().includes('Photo prise ✓ : comptez les produits dans le bac'));
+  assert.strictEqual(les('n').length, 20, 'the count grid stays first');
+  assert.strictEqual(f.el('#screen').tous((n) => n.tagName === 'IMG').length, 0, 'the photo waits for the count');
+  f.pousser(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg', photo_etiquette: '/photos/1e.apercu.jpg'}))));
+  await nav.avancer(100);
+  assert.strictEqual(f.el('#screen').tous((n) => n.tagName === 'IMG').length, 2, 'counted: both photos, then « Valider »');
+  sain(nav);
+});
+
 test('the scan screen says « Scannez un bac », nothing more (Michal, 2026-10-26)', async () => {
   const nav = navigateur();
   const f = await ouvrirEnLigne(nav, etat(null));

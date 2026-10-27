@@ -590,8 +590,11 @@
       for (let n = depuis + 1; n <= depuis + 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
       const corpsN = el("div", "corps");
       corpsN.append(grille);
-      return [sous, barre(c, tout), bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?",
-                            fl ? "" : "Tout est coché : comptez les produits dans le bac"), corpsN,
+      // the pedal is free during the count (Lukas, 2026-10-27): its photo shows once counted, said here meanwhile
+      const pris = c.etiquette_attendue ? "Photo du colis prise : appuyez encore sur la pédale (étiquette), puis comptez"
+                 : c.photo ? "Photo prise ✓ : comptez les produits dans le bac"
+                 : "Tout est coché : comptez les produits dans le bac (la pédale marche déjà)";
+      return [sous, barre(c, tout), bandeau(fl ? "rouge" : "orange", fl || "Nombre de produit ?", fl ? "" : pris), corpsN,
               pied([bouton("btn choix moyen", "← Revoir les produits", {id: "b-revoir"})]
                 .concat(depuis ? [bouton("btn choix moyen", "‹ " + (depuis - 19) + " à " + depuis, {id: "b-moins"})] : [],
                         [bouton("btn choix moyen", (depuis + 21) + " et plus ›", {id: "b-plus"})])), footer()];
