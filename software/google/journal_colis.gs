@@ -37,6 +37,11 @@ const COULEURS = {Colissimo: '#1d4ed8', Chronopost: '#b91c1c', GLS: '#ca8a04', A
 // Bump when the tabs change: the next parcel rebuilds the sheet by itself. Deploying a new version
 // runs nothing, so a change that only lives in installer() never happens until someone clicks Run.
 const VERSION = 4;   // 4: the shipping label's own photo, second camera (2026-10-05)
+// The station's nightly backup (2026-10-27), no sheet change so VERSION stays (bumping it rebuilds every
+// tab's formats). doGet says "sauvegarde": the station sends only then, an older script would make it a row.
+const SAUVEGARDE = 1;
+const GARDER = 30;   // nightly backups kept in « Sauvegardes »; older ones go to the Drive trash (30 days)
+const NOM_SAUVEGARDE = /^poste-\d{4}-\d\d-\d\d-[A-Za-z0-9-]{1,30}\.zip$/;
 
 function installer() {
   const props = PropertiesService.getScriptProperties();
@@ -133,7 +138,7 @@ function doGet() {
   // (label_button/private/journal_colis_A_COLLER.gs) or the repo copy, which still holds the
   // placeholder and refuses every parcel. The secret itself is never returned.
   return reponse({ok: true, service: 'CBDOO journal des colis', pret: !!props.getProperty('DOSSIER'),
-    version: VERSION, feuille: Number(props.getProperty('VERSION') || 0), onglets: ONGLETS,
+    version: VERSION, feuille: Number(props.getProperty('VERSION') || 0), onglets: ONGLETS, sauvegarde: SAUVEGARDE,
     jeton: JETON === '__JETON__' ? 'ABSENT' : 'en place', empreinte: JETON.slice(0, 4)});
 }
 
@@ -157,6 +162,7 @@ function ecrire(e) {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('DOSSIER')) return reponse({ok: false, erreur: 'lancez installer une fois'});
   if (d.test) return reponse({ok: true, test: true});
+  if (d.sauvegarde) return sauvegarder(props, d);
 
   const verrou = LockService.getScriptLock();
   verrou.waitLock(30000);
@@ -228,6 +234,34 @@ function deposer(jour, nom, base64, ancienLien) {
   const ancienId = ancienLien && (ancienLien.match(/[-\w]{25,}/) || [])[0];
   if (ancienId && !vieux.some(function (f) { return f.getId() === ancienId; })) jeter(ancienLien, neuf.getId());
   return neuf.getUrl();
+}
+
+/** The station's nightly backup (software/cbdoo/sauvegarde.py): its database, logs and journal.csv zipped,
+ *  "poste-YYYY-MM-DD-<machine>.zip", in « Sauvegardes » beside « Photos ». The same name again replaces it;
+ *  only the newest GARDER backups stay. Anything else in the folder is never touched nor counted, and the new
+ *  file is never trashed (a laptop clock in the past would sort it last). Never a row in the sheet. */
+function sauvegarder(props, d) {
+  const nom = String(d.nom || '');
+  if (!NOM_SAUVEGARDE.test(nom) || !d.fichier) return reponse({ok: false, erreur: 'sauvegarde illisible'});
+  // RACINE since installer(); a script pasted into an older sheet: the folder holding « Photos »
+  const racine = props.getProperty('RACINE') ? DriveApp.getFolderById(props.getProperty('RACINE'))
+    : DriveApp.getFolderById(props.getProperty('DOSSIER')).getParents().next();
+  const ici = racine.getFoldersByName('Sauvegardes');
+  const dossier = ici.hasNext() ? ici.next() : racine.createFolder('Sauvegardes');
+  const vieux = [];
+  const memes = dossier.getFilesByName(nom);
+  while (memes.hasNext()) vieux.push(memes.next());
+  const neuf = dossier.createFile(Utilities.newBlob(Utilities.base64Decode(d.fichier), 'application/zip', nom));
+  vieux.forEach(function (f) { f.setTrashed(true); });
+  const tous = [];
+  const fichiers = dossier.getFiles();
+  while (fichiers.hasNext()) {
+    const f = fichiers.next();
+    if (NOM_SAUVEGARDE.test(f.getName()) && !f.isTrashed() && f.getId() !== neuf.getId()) tous.push(f);
+  }
+  tous.sort(function (a, b) { return a.getName() < b.getName() ? 1 : -1; });   // the newest day first
+  tous.slice(GARDER - 1).forEach(function (f) { f.setTrashed(true); });          // + the new one = GARDER
+  return reponse({ok: true, sauvegarde: neuf.getUrl()});
 }
 
 function jeter(lien, sauf) {

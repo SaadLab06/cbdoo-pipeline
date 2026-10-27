@@ -698,6 +698,17 @@ def _poste() -> Poste:
                                           _etiquettes_out(_cfg_etiquettes()),
                                           reglages=memo.parent / "recap_reglages.json").run,
                              daemon=True).start()
+            # the nightly backup (2026-10-27): database, logs, journal.csv to Drive through the journal's script.
+            # Never a reason for the bench not to open: said in station.log, tried again at the next start
+            try:
+                from . import logs
+                from .sauvegarde import sauvegarde_depuis_config
+                s = sauvegarde_depuis_config(_config_feuille(), line.cfg.db_path, logs.dossier(line.cfg.db_path),
+                                             lambda: _etiquettes_out(_cfg_etiquettes()) / "journal.csv")
+                if s is not None:
+                    threading.Thread(target=s.run, name="cbdoo-sauvegarde", daemon=True).start()
+            except Exception as e:   # noqa: BLE001
+                _noter(f"sauvegarde : pas démarrée ({type(e).__name__}: {e})")
     return poste
 
 
