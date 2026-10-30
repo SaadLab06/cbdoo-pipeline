@@ -2112,6 +2112,32 @@ test('a footer sack touched opens its report: order, bin, export of the day, whe
   sain(nav);
 });
 
+test('the report says its bins as exact ranges, one line per export (Michal, 2026-10-30)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur: COMPTEUR, garder: []}));
+  const o = (e4, ex) => ({e1: e4 + ex, e4, client: '', export: ex, etat: 'pas emballé', emballe: false, controle: false});
+  const un = '1er export (09:12)', inc = 'export inconnu';   // in the report's order: by export, then bin
+  f.routes['/poste/rapport/'] = () => ({status: 200, body: {transporteur: 'Chronopost', colis: [
+    o('A05', '1er export du 28/10 (09:00)'), o('A5', '1er export du 28/10 (09:00)'),
+    o('A11', un), o('A12', un), o('A13', un), o('A15', un), o('A47', un), o('A48', un), o('B01', un), o('B02', un),
+    o('B12', '2e export (14:05)'), o('B13', '2e export (14:05)'), o('C14', '2e export (14:05)'),
+    o('A20', inc), o('A21', inc), o('', inc)]}});
+  const {les, clic} = ecranDe(f);
+  clic(les('transp').find((n) => n.textContent.includes('Chronopost')));
+  await nav.avancer(100);
+  const bacs = les('bacs')[0];
+  assert.ok(bacs.textContent.includes('Bacs utilisés : Chronopost'));
+  assert.deepStrictEqual(bacs.tous((n) => n.className === 'col').map((l) => l.enfants.map((e) => e.textContent)), [
+    ['1er export du 28/10 (09:00) · 2 commandes', 'A05'],                                  // the same bin twice
+    ['1er export (09:12) · 8 commandes', 'A11 → A13', 'A15', 'A47 → A48', 'B01 → B02'],   // A14 cut, A into B
+    ['2e export (14:05) · 3 commandes', 'B12 → B13', 'C14'],                               // B13 then C14: no run
+    ['export inconnu · 3 commandes', 'A20 → A21']]);                                       // a bin-less order counts
+  clic(bacs);                                       // a touch on the box keeps the report open
+  await nav.avancer(100);
+  assert.strictEqual(les('bacs').length, 1);
+  sain(nav);
+});
+
 test('a photo taken during « Nombre de produit ? » is said there, shown once counted (Lukas, 2026-10-27)', async () => {
   const nav = navigateur();
   const compter = {coches: [true], compte: {fait: false, ecart: null}};

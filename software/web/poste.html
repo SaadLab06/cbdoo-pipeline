@@ -211,6 +211,7 @@
   .panneau { position:absolute; left:14px; bottom:70px; z-index:20; width:680px; max-height:560px; overflow:auto;
              background:var(--white); border:3px solid var(--gris-line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
   .panneau.garder { border-color:#dc2626; }
+  .panneau.bacs { left:712px; right:14px; width:auto; }   /* « Bacs utilisés », beside a sack's report */
   .panneau .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
   .panneau .sac { padding:6px 18px; font-size:20px; font-weight:900; background:var(--bg); border-bottom:1px solid var(--line); }
   .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
@@ -774,7 +775,7 @@
   // far each got (the parcels photographed and never validated among them, as the red « pas validés » says)
   function panneauListe() {
     if (!panneau || !E) return [];
-    if (panneau.startsWith("transp:")) return [rapportListe(panneau.slice(7))];
+    if (panneau.startsWith("transp:")) return [rapportListe(panneau.slice(7))].concat(bacsUtilises(panneau.slice(7)));
     const garder = panneau === "garder", d = el("div", "panneau" + (garder ? " garder" : ""));
     d.dataset.liste = "1";
     const sacs = garder ? E.garder || [] : pasValides && pasValides.transporteurs;
@@ -848,6 +849,33 @@
       d.append(l);
     });
     return d;
+  }
+
+  // « Bacs utilisés » (Michal, 2026-10-30), in the room on the report's right: per export, in the report's
+  // order, its bins as ranges cut at every bin it does not hold (A21, A22 another sack's or empty: « A11 → A20 »
+  // then « A23 → A48 »), so a range is always exact; a new letter starts a new range
+  function bacsUtilises(t) {
+    const cs = rapport && rapport.colis, exports = new Map();
+    if (!cs || !cs.length) return [];
+    cs.forEach(x => {
+      if (!exports.has(x.export)) exports.set(x.export, {n: 0, plages: []});
+      const g = exports.get(x.export), b = (x.e4 || "").trim(), m = b.match(/^([A-Z]*)(\d+)$/i);
+      const p = g.plages[g.plages.length - 1], l = m && m[1].toUpperCase(), n = m && +m[2];
+      g.n++;
+      if (!b) return;
+      if (!m || !p || p.l !== l || (n !== p.n && n !== p.n + 1)) g.plages.push({l, n, debut: b, fin: b});
+      else if (n > p.n) [p.n, p.fin] = [n, b];   // the same bin twice (A05, A5) stays one bin
+    });
+    const d = el("div", "panneau bacs");
+    d.dataset.liste = "1";
+    d.append(el("div", "q", "Bacs utilisés : " + t));
+    exports.forEach((g, nom) => {
+      const l = el("div", "col");
+      l.append(el("div", "pb", nom + " · " + g.n + (g.n > 1 ? " commandes" : " commande")));
+      g.plages.forEach(p => l.append(el("div", null, p.debut === p.fin ? p.debut : p.debut + " → " + p.fin)));
+      d.append(l);
+    });
+    return [d];
   }
 
   function basculerPanneau(quoi) {
@@ -969,6 +997,7 @@
     // The icon's open list too, while it stays open (closed, it opens again at the top).
     const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
     const avantP = $("#screen .panneau"), hautP = avantP ? avantP.scrollTop : 0;
+    const avantB = $("#screen .bacs"), hautB = avantB ? avantB.scrollTop : 0;   // « Bacs utilisés » beside it
     if (avant) haut = avant.scrollTop;
     // Catherine silent or her link dead: a slim line between two parcels, under the top line so the icon
     // never sits on it; with one open it is in the footer (footer())
@@ -982,6 +1011,8 @@
     if (apresA) apresA.scrollTop = hautA;
     const apresP = $("#screen .panneau");
     if (apresP) apresP.scrollTop = hautP;
+    const apresB = $("#screen .bacs");
+    if (apresB) apresB.scrollTop = hautB;
     // a new shot closes the old one; the validated photos of a correction stay open until a new one is taken
     const v = E && E.commande && E.commande.envoyees;
     zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette].concat(v ? [v.photo, v.photo_etiquette] : [])
