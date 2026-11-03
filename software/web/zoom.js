@@ -12,6 +12,7 @@
 window.zoomPhoto = (() => {
   const MAX = 8, PAS = 1.8, HAUT = 64, BAS = 92;     // zoom limit, button step, the two bars (px)
   let voile, img, info, base = null, session = 0, pousse = false;
+  let plein = null;   // the original on its way (2026-11-03): dropped on closing, never decoded for nothing
   let s = 1, x = 0, y = 0;                          // zoom and the photo's top-left corner
   const doigts = new Map();                         // pointerId -> its last position
   let pince = null, geste = null, dernierTap = null;
@@ -182,7 +183,9 @@ window.zoomPhoto = (() => {
     voile.classList.toggle("zp-zoome", s > 1.01);
   }
 
-  function ouvrir(url, hd) {
+  // `secours`: the photo to fall back on when the original fails, opened on the bench card's small copy
+  // (2026-11-03): its light copy, still sharp enough to read a label
+  function ouvrir(url, hd, secours) {
     if (!url) return;
     construire();
     const n = ++session;
@@ -195,16 +198,32 @@ window.zoomPhoto = (() => {
     img.src = url;
     voile.hidden = false;
     if (!pousse) { history.pushState({zoomPhoto: 1}, ""); pousse = true; }
+    lacherPlein();                                 // another photo opened while the last one's original loaded
     if (hd && hd !== url) {                        // the original, swapped in once it has arrived
       info.textContent = "Chargement de la pleine qualité…";
-      const h = new Image();
+      const h = plein = new Image();
       // decode() first, so the sharp photo replaces the copy with no blank frame; but Chrome only
       // decodes for a page on screen and it never settles while hidden, hence the 1.5 s way out
-      h.onload = () => Promise.race([h.decode().catch(() => {}), new Promise(r => setTimeout(r, 1500))])
-        .then(() => { if (n === session) { img.src = hd; info.textContent = "Pleine qualité"; } });
-      h.onerror = () => { if (n === session) info.textContent = ""; };
+      h.onload = () => {
+        if (n !== session) return;                 // closed meanwhile: a 4K original is 33 MB decoded, on a tablet
+        Promise.race([h.decode().catch(() => {}), new Promise(r => setTimeout(r, 1500))])
+          .then(() => { if (n === session) { img.src = hd; info.textContent = "Pleine qualité"; } });
+      };
+      h.onerror = () => {
+        if (n !== session) return;
+        info.textContent = "";
+        if (secours && secours !== url) img.src = secours;   // same frame: the view does not move
+      };
       h.src = hd;
     }
+  }
+
+  // up to 12 MB of Wi-Fi a tablet kept downloading for a viewer already closed
+  function lacherPlein() {
+    if (!plein) return;
+    plein.onload = plein.onerror = null;
+    plein.removeAttribute("src");
+    plein = null;
   }
 
   function fermer() {
@@ -218,6 +237,7 @@ window.zoomPhoto = (() => {
     base = null;
     voile.hidden = true;
     img.removeAttribute("src");                    // a 4K photo is 33 MB decoded, on a tablet
+    lacherPlein();
     doigts.clear();
     pince = geste = dernierTap = null;
   }

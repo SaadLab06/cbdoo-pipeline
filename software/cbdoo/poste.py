@@ -57,6 +57,12 @@ def _apercu(fichier: str) -> str:
     """453615_1.jpg -> 453615_1.apercu.jpg: the light copy the laptop makes of the same still."""
     return fichier[:-4] + ".apercu.jpg"
 
+
+def _carte(fichier: str) -> str:
+    """453615_1.jpg -> 453615_1.carte.jpg: the bench card's small copy (2026-11-03), made by the station at
+    its first request (api.photo_file); the light copy stays for the zoom."""
+    return fichier[:-4] + ".carte.jpg"
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS poste_commandes (
     e1 TEXT PRIMARY KEY,   -- N° commande
@@ -143,6 +149,16 @@ def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
         if nom not in photos:
             conn.execute(f"ALTER TABLE poste_photos ADD COLUMN {nom} {decl}")
     conn.commit()
+    # etat() runs on every push, tap and 15 s look of the tablet, and it read the whole history each time
+    # (2026-11-03: 18 ms with 30 days of parcels, 60 ms with 90; 2.5 and 8 ms with these). After the columns:
+    # `de` is one of them. Partial on `de`: a plain index made the planner walk every parcel photo for `de IS NULL`
+    conn.executescript("""
+        CREATE INDEX IF NOT EXISTS ix_poste_commandes_lot ON poste_commandes(lot);
+        CREATE INDEX IF NOT EXISTS ix_poste_commandes_bac ON poste_commandes(e4, lot);
+        CREATE INDEX IF NOT EXISTS ix_poste_photos_e1 ON poste_photos(e1, de);
+        CREATE INDEX IF NOT EXISTS ix_poste_photos_de ON poste_photos(de) WHERE de IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_poste_photos_prise ON poste_photos(prise);
+    """)
 
 
 def transporteur(titre: str) -> str:
@@ -635,6 +651,7 @@ class Poste:
         self._essai = float("-inf")
         self._lecture = threading.Lock()
         self._reporte = None   # (lot, total_changes) of the last _reporter: nothing new, nothing to look at
+        self._dernier_push = None   # the last state pushed, as _publier compares it
 
     # -- the sheet --------------------------------------------------------------------
 
@@ -1264,7 +1281,9 @@ class Poste:
         if self._reporte == (lot, self.conn.total_changes):
             return
         seuil = self._seuil()
-        ou = ("lot < ? AND ("
+        # +lot: nearly every row of the history is an earlier lot, and walking ix_poste_commandes_lot for all of
+        # them was slower than the plain scan (2.9 against 1.8 ms at 9 000 orders, review 2026-11-03)
+        ou = ("+lot < ? AND ("
               "(lot > 0 AND e7 IS NULL AND e10 IS NULL AND e1 IN"
               " (SELECT e1 FROM poste_photos WHERE de IS NULL AND prise >= ?))"
               " OR (lot > 0 AND e7 IS NULL AND e10_jour = ?)"
@@ -1730,7 +1749,7 @@ class Poste:
                 self.mode, self.cur, self.label, self.compte, self.qr, self.bascule = "scan", None, None, None, None, None
                 self.retour = False
             for (f,) in self.conn.execute("SELECT fichier FROM poste_photos WHERE e1=?", (e1,)).fetchall():
-                for nom in (f, _apercu(f)):
+                for nom in (f, _apercu(f), _carte(f)):
                     (self.photos / nom).unlink(missing_ok=True)
             envoye = False
             with self.conn:
@@ -2069,12 +2088,15 @@ class Poste:
                                  (photo["id"],)).fetchone()
 
     def _photos(self, photo) -> dict:
-        """The screens' four links for one press: parcel and label, light copy and original."""
+        """The screens' links for one press: parcel and label, light copy and original, and the card's small
+        copy (the bench's card drew the 2560 px light copy in a ~530 px box, 2026-11-03)."""
         etq = self._etiquette_de(photo)
         return {"photo": self._url(photo),
                 "photo_hd": f"/photos/{photo['fichier']}" if photo else None,
+                "photo_carte": f"/photos/{_carte(photo['fichier'])}" if photo else None,
                 "photo_etiquette": self._url(etq),
                 "photo_etiquette_hd": f"/photos/{etq['fichier']}" if etq else None,
+                "photo_etiquette_carte": f"/photos/{_carte(etq['fichier'])}" if etq else None,
                 "etiquette_manque": bool(photo is not None and etq is None and photo["sans_etiquette"] == 1),
                 "etiquette_attendue": bool(photo is not None and etq is None and photo["sans_etiquette"] == 2)}
 
@@ -2086,7 +2108,8 @@ class Poste:
         """Her own screen gets the answer it just asked for; the push is for the tablet,
         whose red bands change the moment she sends an error."""
         self._vue = self.now()   # her red panel open, her page stops asking: her clicks say she is there
-        self.publish(self.etat())
+        with self.lock:
+            self._publier(self.etat())
         return self.controle_etat()
 
     # -- what both screens draw -------------------------------------------------------
@@ -2307,9 +2330,27 @@ class Poste:
     # -- plumbing ---------------------------------------------------------------------
 
     def _change(self) -> dict:
-        etat = self.etat()
-        self.publish(etat)
+        # computed and sent in one go (review 2026-11-03): the 30 s reading's state, computed before a tick and sent
+        # after it, left both screens on the old ticks, and _publier then skipped every push of the right one
+        with self.lock:
+            etat = self.etat()
+            self._publier(etat)
         return etat
+
+    def _publier(self, etat: dict) -> None:
+        """A push equal to the last one sent is not sent (2026-11-03: 21 pushes a parcel, 11 that changed
+        anything; each cost both screens a parse and Catherine's page a fetch). The flash by its end, never
+        its countdown; the reading's minute and count are on no screen, its error is. Sent under the lock, in the
+        order the states were made: publish only hands the state to each socket's loop (api._fanout), it never waits."""
+        f = etat.get("flash")
+        with self.lock:
+            cle = json.dumps({**etat, "flash": f and [f["texte"], f["info"], self.flash and self.flash[1]],
+                              "chargement": (etat.get("chargement") or {}).get("erreur")},
+                             sort_keys=True, ensure_ascii=False, default=str)
+            if cle == self._dernier_push:
+                return
+            self._dernier_push = cle
+            self.publish(etat)
 
     def _flasher(self, texte: str, duree: float = FLASH_S, info: bool = False) -> None:
         self.flash = (texte, self.now() + duree, info)

@@ -542,3 +542,45 @@ def test_a_socket_of_the_second_server_gets_its_updates_on_its_own_loop(monkeypa
             t.join(5)
             b.close()
     assert len(api._sockets) == 0   # gone with its disconnect
+
+
+def test_a_bench_screen_s_speed_goes_to_the_log_on_one_line(client, capsys):
+    # the tablet slow with time (2026-11-03): its last 5 minutes beside the « sante » line
+    r = client.post("/poste/vitesse", json={"qui": "tablette", "depuis_min": 40, "rendus": 12, "rendu_moy_ms": 9,
+                                            "rendu_max_ms": 85, "retard_max_ms": 310, "tas_mo": None, "coupures": 1})
+    assert r.status_code == 200
+    ligne = [l for l in capsys.readouterr().out.splitlines() if " vitesse " in l]
+    assert len(ligne) == 1 and "vitesse tablette testclient : ouverte depuis 40 min, 12 rendus (moy 9 ms, max 85 ms)" in ligne[0]
+    assert "memoire JS ?" in ligne[0] and "1 coupures" in ligne[0]
+    # nothing but its own numbers reaches the log
+    assert client.post("/poste/vitesse", json={"qui": "x\nfaux 00:00 sante"}).status_code == 422
+    assert client.post("/poste/vitesse", json={"qui": "tablette", "rendus": -1}).status_code == 422
+
+
+def test_the_card_copy_is_made_once_small_and_kept_for_good(client, tmp_path, monkeypatch):
+    # the tablet slow with time (2026-11-03): its card drew the 2560 px light copy in a ~530 px box
+    import io
+    import PIL.Image
+    from PIL import Image
+    ouvertes, vraie = [], PIL.Image.open
+    monkeypatch.setattr(PIL.Image, "open", lambda f, *a, **k: ouvertes.append(f) or vraie(f, *a, **k))
+    photos = tmp_path / "photos"
+    photos.mkdir(exist_ok=True)
+    Image.new("RGB", (2560, 1440), (200, 30, 30)).save(photos / "453615_1.apercu.jpg", quality=90)
+    Image.new("RGB", (3840, 2160)).save(photos / "453615_1.jpg", quality=95)
+    r = client.get("/photos/453615_1.carte.jpg")
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
+    with Image.open(io.BytesIO(r.content)) as im:
+        assert im.size == (960, 540) and im.getpixel((480, 270))[0] > 150, "from the light copy, not the original"
+    n = len(ouvertes)
+    assert client.get("/photos/453615_1.carte.jpg").content == r.content
+    assert len(ouvertes) == n, "made once, then served as a file"
+    assert not list(photos.glob("*.tmp"))
+    Image.new("RGB", (3840, 2160), (30, 30, 200)).save(photos / "453616_1_etiquette.jpg", quality=95)
+    with Image.open(io.BytesIO(client.get("/photos/453616_1_etiquette.carte.jpg").content)) as im:
+        assert im.size == (960, 540), "no light copy: from the original"
+    assert client.get("/photos/999_1.carte.jpg").status_code == 404
+    (photos / "453617_1.apercu.jpg").write_bytes(b"\xff\xd8\xff pas une image")
+    r = client.get("/photos/453617_1.carte.jpg")
+    assert r.status_code == 200 and r.content.startswith(b"\xff\xd8\xff pas"), "unreadable: shown as it is"
+    assert r.headers["cache-control"] == "no-cache" and not (photos / "453617_1.carte.jpg").exists()

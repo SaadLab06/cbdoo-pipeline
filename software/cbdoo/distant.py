@@ -57,7 +57,7 @@ def fichier_cle(nom: str = "cle_distante.txt") -> Path:
 _CONTROLE = re.compile(r"/controle(?:/[A-Za-z0-9_-]+)*")
 #: the bench photos her page shows, named as Poste.pedale and pedale_etiquette name them (the same
 #: rule as api._PHOTO_POSTE, which a test pins): never the old /ship flow's <order>.jpg
-_PHOTO = re.compile(r"/photos/[A-Za-z0-9_-]*_\d+(?:_etiquette\d*)?(?:\.apercu)?\.jpg")
+_PHOTO = re.compile(r"/photos/[A-Za-z0-9_-]*_\d+(?:_etiquette\d*)?(?:\.apercu|\.carte)?\.jpg")
 
 
 def pour_controle(chemin: str, genre: str = "http") -> bool:

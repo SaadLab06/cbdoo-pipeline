@@ -76,6 +76,10 @@ function ouvrir({etat: e0 = etat(null), version = {}} = {}) {
   Object.assign(FauxWS, {CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3});
   const fetch = (url, opts = {}) => {
     f.appels.push({url, opts});
+    if (f.pageKO && url === 'http://192.168.1.20:8000/poste') return Promise.reject(new Error('Failed to fetch'));
+    if (f.pageLente && url === 'http://192.168.1.20:8000/poste') {   // a slow Wi-Fi: the page comes when f.lacher()
+      return new Promise((r) => { f.lacher = () => r({ok: true, status: 200, json: async () => ({})}); });
+    }
     const corps = url === '/version' ? f.version : f.etat;
     if (corps instanceof Error) return Promise.reject(corps);
     return Promise.resolve({ok: true, status: 200, json: async () => corps});
@@ -102,6 +106,7 @@ function ouvrir({etat: e0 = etat(null), version = {}} = {}) {
   };
   f.pousser = (e) => { f.etat = e; f.sockets.filter((s) => s.readyState === 1).forEach((s) => s.message({topic: 'poste', etat: e})); };
   f.texte = () => ids.screen.textContent;
+  f.ecran = () => ids.screen;
   const sandbox = {
     console: {log() {}, info() {}, warn() {}, error() {}},
     document, navigator: {},
@@ -109,7 +114,8 @@ function ouvrir({etat: e0 = etat(null), version = {}} = {}) {
                reload: () => { f.recharges++; }},
     localStorage: {getItem: () => null, setItem() {}},
     WebSocket: FauxWS, fetch, AbortController, Blob, URLSearchParams,
-    Image: class {}, zoomPhoto: Object.assign(() => {}, {garder() {}}),
+    // f.garde: the photos the page last told the viewer to keep open (any other closes it)
+    Image: class {}, zoomPhoto: Object.assign(() => {}, {garder: (l) => { f.garde = l; }}),
     innerWidth: 1024, innerHeight: 768, addEventListener() {}, removeEventListener() {},
     setTimeout: (fn, ms, ...args) => planifier(() => fn(...args), ms, false),
     setInterval: (fn, ms) => planifier(fn, ms, true),
@@ -187,6 +193,85 @@ test('idle when the new pages arrive: reloaded at once; the photo open full scre
   await h.avancer(120000);
   assert.strictEqual(h.recharges, 0);
   assert.deepStrictEqual(f.erreurs.concat(g.erreurs, h.erreurs).map(String), []);
+});
+
+test('the tablet reloads itself after 45 min, at a free moment, and only once the station sent the page', async () => {
+  const f = await enLigne({etat: etat(colis), version: {build: 'aaa'}});
+  await f.avancer(46 * 60000);
+  assert.strictEqual(f.recharges, 0, 'a parcel open: it waits');
+  f.pageKO = true;   // the Wi-Fi drops just as the parcel ends
+  f.pousser(etat(null));
+  await f.avancer(10000);
+  assert.strictEqual(f.recharges, 0, 'the page did not come: no reload onto an error page');
+  f.pageKO = false;
+  await f.avancer(3000);
+  assert.strictEqual(f.recharges, 1, 'the next tick, the page came: reloaded');
+  assert.deepStrictEqual(f.erreurs.map(String), []);
+});
+
+test('a bin scanned while the page is on its way: no reload under the parcel, the next free moment then', async () => {
+  const f = await enLigne({version: {build: 'aaa'}});
+  f.pageLente = true;
+  await f.avancer(45 * 60000 + 3000);
+  assert.ok(f.lacher, 'free at 45 min: the page is asked');
+  f.pousser(etat(colis));   // the scan opens a parcel before the page arrives
+  await f.avancer(100);
+  f.lacher();
+  await f.avancer(100);
+  assert.strictEqual(f.recharges, 0, 'a parcel is open now: no reload');
+  f.pageLente = false;
+  f.pousser(etat(null));
+  await f.avancer(3000);
+  assert.strictEqual(f.recharges, 1, 'free again: reloaded');
+  assert.deepStrictEqual(f.erreurs.map(String), []);
+});
+
+test('a redraw keeps the same photo <img>: the 2560 px copy is never decoded again for a tick', async () => {
+  const avecPhoto = Object.assign({}, colis, {coches: [true], compte: {fait: true, ecart: null},
+                                              photo: '/photos/a.jpg', photo_hd: '/photos/a_hd.jpg'});
+  const f = await enLigne({etat: etat(avecPhoto)});
+  const img = () => f.ecran().tous((n) => n.tagName === 'IMG')[0];
+  const avant = img();
+  assert.ok(avant && avant.src === '/photos/a.jpg', 'the photo is drawn (a station with no card copy: the light one)');
+  f.pousser(etat(Object.assign({}, avecPhoto, {note: 'fragile'})));   // Jay's note comes in: the screen redraws
+  await f.avancer(100);
+  assert.ok(f.texte().includes('fragile') && img() === avant, 'the same node, moved into the new screen');
+  avant.complete = true; avant.naturalWidth = 0;   // it failed on a Wi-Fi blip: the next redraw asks again
+  f.pousser(etat(Object.assign({}, avecPhoto, {note: 'fragile, 2'})));
+  await f.avancer(100);
+  assert.ok(img() !== avant && img().src === '/photos/a.jpg', 'a failed photo gets a new node, same address');
+  f.pousser(etat(Object.assign({}, avecPhoto, {photo: '/photos/b.jpg'})));
+  await f.avancer(100);
+  assert.ok(img().src === '/photos/b.jpg', 'a new photo: its own node');
+  assert.deepStrictEqual(f.erreurs.map(String), []);
+});
+
+test('the card shows the small copy made by the station; the zoom opens on it, then the original', async () => {
+  const avecPhoto = Object.assign({}, colis, {coches: [true], compte: {fait: true, ecart: null},
+    photo: '/photos/a.apercu.jpg', photo_hd: '/photos/a.jpg', photo_carte: '/photos/a.carte.jpg'});
+  const f = await enLigne({etat: etat(avecPhoto)});
+  const img = f.ecran().tous((n) => n.tagName === 'IMG')[0];
+  assert.strictEqual(img.src, '/photos/a.carte.jpg');
+  // already on screen, so the viewer opens at once; the 2560 px light copy is never fetched on the bench
+  assert.ok(img.parent.dataset.photo === '/photos/a.carte.jpg' && img.parent.dataset.hd === '/photos/a.jpg');
+  assert.strictEqual(img.parent.dataset.secours, '/photos/a.apercu.jpg', 'the original fails: the light copy');
+  // opened on the card, the viewer stays open across redraws: the card is in the list the page keeps
+  assert.ok(f.garde && f.garde.includes('/photos/a.carte.jpg'), JSON.stringify(f.garde));
+  assert.deepStrictEqual(f.erreurs.map(String), []);
+});
+
+test('the speed line: every 5 min the tablet sends its redraws, then counts again', async () => {
+  const f = await enLigne();
+  await f.avancer(300000);
+  const v = f.appels.filter((a) => a.url === '/poste/vitesse');
+  assert.strictEqual(v.length, 1);
+  const b = JSON.parse(v[0].opts.body);
+  assert.strictEqual(b.qui, 'tablette');
+  assert.ok(b.rendus >= 1 && b.depuis_min === 5 && b.tas_mo === null && b.coupures === 0, v[0].opts.body);
+  await f.avancer(300000);
+  const b2 = JSON.parse(f.appels.filter((a) => a.url === '/poste/vitesse')[1].opts.body);
+  assert.strictEqual(b2.rendus, 0, 'nothing redrawn in the second window');
+  assert.deepStrictEqual(f.erreurs.map(String), []);
 });
 
 (async () => {

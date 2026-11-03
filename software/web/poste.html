@@ -66,9 +66,13 @@
   .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-color:var(--orange-line); }
   .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-color:var(--rouge-line); }
   /* the second press is missing (Saad, 2026-10-05): impossible to miss, so no parcel leaves with one photo */
-  .bandeau.rappel { background:#dc2626; color:#fff; border-color:#991b1b; animation:rappel .8s ease-in-out infinite alternate; }
-  @keyframes rappel { to { background:#ea580c; } }
-  @media (prefers-reduced-motion: reduce) { .bandeau.rappel { animation:none; } }
+  /* the same pulse, on opacity (2026-11-03): the GPU runs it, where a background-color animation repainted the band
+     every frame for as long as the second press was awaited */
+  .bandeau.rappel { position:relative; isolation:isolate; background:#dc2626; color:#fff; border-color:#991b1b; }
+  .bandeau.rappel::before { content:""; position:absolute; inset:0; z-index:-1; background:#ea580c; opacity:0;
+                            animation:rappel .8s ease-in-out infinite alternate; }
+  @keyframes rappel { to { opacity:1; } }
+  @media (prefers-reduced-motion: reduce) { .bandeau.rappel::before { animation:none; } }
 
   .sous { flex:none; display:flex; align-items:center; gap:28px; padding:12px 32px; border-bottom:2px solid var(--line); white-space:nowrap; }
   .sous .bac { font-size:64px; font-weight:900; line-height:1; letter-spacing:1px; }
@@ -294,6 +298,13 @@
   let depuis = 0;
   let listeDe = "", haut = 0;   // the order whose list was last drawn, and how far down it was scrolled
   let dessine = "";   // the screen as last drawn: a push that changes nothing redraws nothing
+  // the photo cards' <img> as last drawn, by address (2026-11-03, the tablet slow with time): a redraw moves the
+  // same ones into the new screen, so a tick, a print or Catherine's push never decodes the 2560 px copy again
+  let photosImg = new Map(), photosAvant = new Map();
+  // the speed line (2026-11-03): every 5 min this screen tells station.log how long its redraws took, how late
+  // its timers ran, its JS memory and its dropped lines, so a tablet slow with time leaves numbers (envoyerVitesse)
+  const vitesse = {debut: Date.now(), n: 0, total: 0, max: 0, retard: 0, coupures: 0,
+                   rendu(ms) { this.n++; this.total += ms; this.max = Math.max(this.max, ms); }};
   let enLigne = false;
   let imprime = null;   // the line whose sticker is printing (D5): one at a time, a second tap prints nothing
   let alertesOuvert = false, alertesDe = "";   // the icon's list is open, and on which screen
@@ -677,22 +688,29 @@
     const vue = c.photo ? c : c.envoyees;
     if (vue) {
       const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!vue.photo_etiquette || !!c.etiquette_attendue;
-      const cadre = (url, hd, quoi) => {
-        const d = el("div", "photo"), img = el("img");
+      // `carte`: the station's small copy for this box (2026-11-03: the 2560 px one cost 15 MB decoded a photo and
+      // kept the tablet's browser memory climbing all day, 2.7 MB a parcel; 0.23 with it). The zoom opens on it, at
+      // once since it is on screen, and swaps in the original: the 2560 px copy is no longer fetched on the bench
+      const cadre = (url, hd, quoi, carte) => {
+        const d = el("div", "photo"), src = carte || url;
         // the sharp light copy (2560 px, made on the laptop), and the 4K original only once the photo
         // is opened (zoom.js): preloading both originals cost the tablet 6-24 MB of Wi-Fi and two 4K
         // decodes a parcel (Saad, 2026-10-07: "a sharp copy, and 4K when opened")
-        img.src = url;
+        // one that failed (a Wi-Fi blip) is asked again by a new node, as every redraw did before
+        let img = photosAvant.get(src);
+        if (!img || (img.complete && !img.naturalWidth)) { img = el("img"); img.decoding = "async"; img.src = src; }
+        photosImg.set(src, img);
         img.alt = quoi;
-        d.dataset.photo = url;
+        d.dataset.photo = src;
         if (hd) d.dataset.hd = hd;
+        if (src !== url) d.dataset.secours = url;   // the original fails (Wi-Fi): the light copy, never the card alone
         d.append(img, el("span", "loupe", "🔍 Agrandir"));
         if (deux) d.append(el("span", "quoi", quoi));
         return d;
       };
       const rang = el("div", "rang");
-      rang.append(cadre(vue.photo, vue.photo_hd, "Colis"));
-      if (vue.photo_etiquette) rang.append(cadre(vue.photo_etiquette, vue.photo_etiquette_hd, "Étiquette"));
+      rang.append(cadre(vue.photo, vue.photo_hd, "Colis", vue.photo_carte));
+      if (vue.photo_etiquette) rang.append(cadre(vue.photo_etiquette, vue.photo_etiquette_hd, "Étiquette", vue.photo_etiquette_carte));
       else if (c.etiquette_attendue) rang.append(el("div", "photo attente", "📷 2e appui sur la pédale : l'étiquette"));
       else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
       carte.append(c.photo ? el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS")
@@ -933,7 +951,13 @@
     return [d];
   }
 
+  // every redraw timed for the speed line (vitesse, below)
   function render() {
+    const t0 = Date.now();
+    if (dessiner()) vitesse.rendu(Date.now() - t0);   // a push that changed nothing is no redraw
+  }
+
+  function dessiner() {
     const fl = Date.now() < flashJusqua ? flash : null;
     // the icon's list closes on another screen or another order, and when nothing is left in it
     // « Passer au bac X ? » and « PAS VALIDÉ » are another screen too: a list left open sat over their big
@@ -952,8 +976,10 @@
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
                                panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours,
                                reglerDe, manquantDe, jourDe, panneau && panneau.startsWith("transp:") ? rapport : null]);
-    if (vu === dessine) return;
+    if (vu === dessine) return false;
     dessine = vu;
+    photosAvant = photosImg;   // what this redraw does not show again is let go
+    photosImg = new Map();
     const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
     let nodes;
     if (!E) {
@@ -1003,6 +1029,8 @@
     // never sits on it; with one open it is in the footer (footer())
     if (!ouvert && ligneCatherine(E)) nodes.splice(1, 0, el("div", "veille", ligneCatherine(E)));
     $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe(), oubliesOuvert ? [oublies("liste-oublies")] : []));
+    photosAvant = new Map();   // a photo not shown again held its old card, and with it the whole screen before
+
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
     const apres = $("#screen .liste"), ordre = E && E.commande && E.mode !== "vert" ? E.commande.e1 : "";
     if (ordre !== listeDe) { listeDe = ordre; haut = 0; }
@@ -1014,9 +1042,11 @@
     const apresB = $("#screen .bacs");
     if (apresB) apresB.scrollTop = hautB;
     // a new shot closes the old one; the validated photos of a correction stay open until a new one is taken
-    const v = E && E.commande && E.commande.envoyees;
-    zoomPhoto.garder(E && E.commande ? [E.commande.photo, E.commande.photo_etiquette].concat(v ? [v.photo, v.photo_etiquette] : [])
-                                     : null);
+    // (the card's copy too: the viewer opens on it when the station made one)
+    const c = E && E.commande, v = c && c.envoyees;
+    zoomPhoto.garder(c ? [c, v].filter(Boolean).flatMap(p => [p.photo, p.photo_carte, p.photo_etiquette, p.photo_etiquette_carte])
+                       : null);
+    return true;
   }
 
   // -- the finger -------------------------------------------------------------------
@@ -1040,7 +1070,7 @@
     if (alertesOuvert && !e.target.closest("[data-alertes]")) { alertesOuvert = false; render(); return; }
     if (oubliesOuvert && !e.target.closest("[data-oublies]")) { oubliesOuvert = false; render(); return; }
     const ph = e.target.closest("[data-photo]");
-    if (ph) { zoomPhoto(ph.dataset.photo, ph.dataset.hd); return; }
+    if (ph) { zoomPhoto(ph.dataset.photo, ph.dataset.hd, ph.dataset.secours); return; }
     // a line of the icon's list or an error of « À garder »: its order opens in correction
     const bande = e.target.closest("[data-bande]");
     if (bande) { alertesOuvert = false; panneau = null; envoyer("/poste/corriger/" + encodeURIComponent(bande.dataset.bande)); return; }
@@ -1141,6 +1171,7 @@
     ws.onopen = () => { enLigne = true; entendu = Date.now(); if (surPedale) ws.send("banc"); rafraichir(); };
     ws.onclose = () => {
       if (sock !== ws) return;   // an old line we already replaced
+      vitesse.coupures++;
       enLigne = false; render(); setTimeout(connecter, 3000);
     };
     ws.onmessage = ev => {
@@ -1152,7 +1183,7 @@
     };
   }
   // A line given up is said at once (2026-10-07): the footer said « en ligne » until the new one opened.
-  function remplacer() { const vieux = sock; sock = null; enLigne = false; render(); vieux.close(); connecter(); }
+  function remplacer() { const vieux = sock; sock = null; vitesse.coupures++; enLigne = false; render(); vieux.close(); connecter(); }
   setInterval(() => {
     if (!sock) return;
     // a connection that never opens (the tablet waking on a dead Wi-Fi) is given up after 10 s
@@ -1164,20 +1195,48 @@
   addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   setInterval(rafraichir, 15000);
 
+  // -- the speed line: a 1 s tick that runs late = a busy screen; sent every 5 min, then counted again -----------
+  // Not while hidden (the laptop window behind WordPress, the tablet asleep): Chrome then ticks once a minute
+  let tic = Date.now(), visible = !document.hidden;
+  setInterval(() => {
+    const t = Date.now(), vu = !document.hidden;
+    if (vu && visible) vitesse.retard = Math.max(vitesse.retard, t - tic - 1000);
+    tic = t; visible = vu;
+  }, 1000);
+  setInterval(() => {
+    const v = vitesse, m = typeof performance !== "undefined" && performance.memory;
+    fetch("/poste/vitesse", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+      qui: APPAREILS ? "portable" : "tablette", depuis_min: Math.round((Date.now() - v.debut) / 60000),
+      rendus: v.n, rendu_moy_ms: v.n ? Math.round(v.total / v.n) : 0, rendu_max_ms: v.max,
+      retard_max_ms: Math.min(1e7, Math.max(0, v.retard)), tas_mo: m ? Math.round(m.usedJSHeapSize / 2 ** 20) : null,
+      coupures: v.coupures})}).catch(() => {});   // the station is away: this window's numbers are lost, no harm
+    Object.assign(v, {n: 0, total: 0, max: 0, retard: 0, coupures: 0});
+  }, 300000);
+
   // -- a new Setup installed: this page reloads itself, once (verify2 upgrade-db#1, 2026-10-12) -------------
   // After the install the tablet kept the old page (Fully Kiosk never reloads it), so the new « À garder »,
   // « pas validés » and the three-choice question stayed invisible. /version names the pages the station serves
   // (`build`); another one than at the opening = new pages. Only on « Scannez un bac » with nothing open or
   // showing: never in the middle of a parcel, a photo, a print or a question.
+  // The tablet also reloads itself after RECHARGE_MS, at the same free moment (Saad, 2026-11-03: fine after a
+  // restart, slower with the hours): what the browser piles up is let go before it slows a parcel. Not the laptop
+  // window: a reload closes its cameras and pedal for seconds.
+  const RECHARGE_MS = 45 * 60000;   // ponytail: a fixed 45 min; shorten if the speed line still climbs before it
   function suivreVersion() {
     let chargee = null, nouvelle = false, rechargee = false, tics = 0;
+    const chargeeA = Date.now();
     const libre = () => !!E && !E.commande && !finQuestion && !raisons && imprime === null && !panneau
-      && !alertesOuvert && !oubliesOuvert && Date.now() >= flashJusqua && !$(".zp:not([hidden])");
+      && !alertesOuvert && !oubliesOuvert && mainDe === null && Date.now() >= flashJusqua && !$(".zp:not([hidden])");
     const essayer = () => {
       if (!nouvelle || rechargee || !libre()) return;
       rechargee = true;
-      // the page fetched past the browser's cache first, so the reload cannot show the old one again
-      fetch(location.href, {cache: "reload"}).catch(() => {}).then(() => location.reload());
+      // the page fetched past the browser's cache first, so the reload cannot show the old one again; only once
+      // the station sent it: a reload on a dead Wi-Fi leaves Fully Kiosk on an error page, so the next tick tries.
+      // Still free when it came (review 2026-11-03): a bin scanned meanwhile opened a parcel, never reloaded under it
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+      fetch(location.href, {cache: "reload", signal: ctl.signal})
+        .then(r => { clearTimeout(t); if (r.ok && libre()) location.reload(); else rechargee = false; },
+              () => { clearTimeout(t); rechargee = false; });
     };
     const voir = async () => {
       try {
@@ -1189,7 +1248,10 @@
     };
     voir();
     // every 3 s: the moment the bench is free, once new pages are known; /version itself every 30 s
-    setInterval(() => { if (nouvelle) essayer(); else if (++tics % 10 === 0) voir(); }, 3000);
+    setInterval(() => {
+      if (!APPAREILS && Date.now() - chargeeA >= RECHARGE_MS) nouvelle = true;
+      if (nouvelle) essayer(); else if (++tics % 10 === 0) voir();
+    }, 3000);
   }
   suivreVersion();
 

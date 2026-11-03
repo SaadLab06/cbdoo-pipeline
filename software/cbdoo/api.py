@@ -20,11 +20,12 @@ import time
 import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import carrier, db, douchette, pedale_globale, woo, zpl
 from .journal import crm_depuis_config, journal_depuis_config
@@ -375,6 +376,12 @@ def photo_file(name: str):
     if name != Path(name).name or not name.endswith(".jpg"):
         raise HTTPException(400, "bad photo name")
     path = Path(line.cfg.photos_dir) / name
+    if not path.exists() and name.endswith(".carte.jpg") and _PHOTO_POSTE.fullmatch(name):
+        source = _faire_carte(path)
+        if source is None:
+            raise HTTPException(404, "no photo")
+        if source != path:   # Pillow could not read it: the photo as it is, asked again next time
+            return FileResponse(source, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
     if not path.exists():
         raise HTTPException(404, "no photo")
     # A bench photo's name is never used twice (Poste.pedale: <order>_<n> from poste_numeros, kept
@@ -385,8 +392,45 @@ def photo_file(name: str):
     return FileResponse(path, media_type="image/jpeg", headers=entetes)
 
 
-#: the names Poste.pedale and Poste.pedale_etiquette write, light copies included
-_PHOTO_POSTE = re.compile(r"[A-Za-z0-9_-]*_\d+(?:_etiquette\d*)?(?:\.apercu)?\.jpg")
+#: the names Poste.pedale and Poste.pedale_etiquette write, light copies and the cards' copies included
+_PHOTO_POSTE = re.compile(r"[A-Za-z0-9_-]*_\d+(?:_etiquette\d*)?(?:\.apercu|\.carte)?\.jpg")
+
+#: The bench card's copy (2026-11-03, the tablet slow with time): the card draws a photo ~530 x 300 device px
+#: (a 1920 x 1200 tablet), the 2560 px light copy cost it 0.5-0.8 MB of Wi-Fi and 15 MB decoded a photo, and
+#: Android's 20 MB web cache held only the last 13-20 parcels. 960 px: ~60 KB, 2 MB decoded, still 1.8x its box
+CARTE_PX = 960
+_carte_verrou = threading.Lock()   # ponytail: one for every photo (a build is 30-60 ms); the tablet and the laptop ask at once
+
+
+def _faire_carte(cible: Path) -> Path | None:
+    """Writes <base>.carte.jpg from <base>.apercu.jpg (else the original), once: Poste._photos names it, the
+    first screen to draw the card makes it. Returns the card, or the source when Pillow cannot read it (served
+    as it is, as before), or None when the photo is not there at all."""
+    base = cible.name[:-len(".carte.jpg")]
+    source = next((s for s in (cible.with_name(base + ".apercu.jpg"), cible.with_name(base + ".jpg")) if s.exists()),
+                  None)
+    if source is None:
+        return None
+    with _carte_verrou:
+        if cible.exists():   # the other screen made it while this one waited
+            return cible
+        tmp = cible.with_name(cible.name + ".tmp")
+        try:
+            from PIL import Image
+            with Image.open(source) as im:
+                k = CARTE_PX / max(im.size)
+                if k < 1:   # libjpeg decodes at 1/2 or 1/4 straight away: a 4K original costs 60 ms, not 300
+                    im.draft("RGB", (round(im.width * k), round(im.height * k)))
+                petite = im.convert("RGB")
+                petite.thumbnail((CARTE_PX, CARTE_PX))
+                petite.save(tmp, "JPEG", quality=80)
+            os.replace(tmp, cible)   # whole or not at all: a screen never gets half a file
+        except Exception:   # noqa: BLE001  a photo Pillow cannot read still shows, as before
+            with contextlib.suppress(OSError):   # held by another program: left for the next build to replace
+                tmp.unlink(missing_ok=True)
+            # deleted meanwhile (« Test du poste »): a 404, never a 500 for a file that is gone
+            return source if source.exists() else None
+    return cible
 
 
 @app.post("/ship/complete")
@@ -824,6 +868,29 @@ class SupprimerIn(BaseModel):
 @app.post("/poste/supprimer")
 def poste_supprimer(body: SupprimerIn):
     return _poste().supprimer(body.e1.strip())
+
+
+class VitesseIn(BaseModel):
+    qui: Literal["tablette", "portable"]
+    depuis_min: int = Field(0, ge=0, le=10**6)
+    rendus: int = Field(0, ge=0, le=10**7)
+    rendu_moy_ms: int = Field(0, ge=0, le=10**7)
+    rendu_max_ms: int = Field(0, ge=0, le=10**7)
+    retard_max_ms: int = Field(0, ge=0, le=10**7)
+    tas_mo: int | None = Field(None, ge=0, le=10**6)
+    coupures: int = Field(0, ge=0, le=10**6)
+
+
+@app.post("/poste/vitesse")
+def poste_vitesse(body: VitesseIn, request: Request):
+    """A bench screen's last 5 minutes (2026-11-03, the tablet slow with time): its redraws, how late its 1 s
+    tick ran, its JS memory, its dropped lines. One line in station.log beside « sante », per screen (its IP)."""
+    b = body
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} vitesse {b.qui} {request.client.host if request.client else '?'} : "
+          f"ouverte depuis {b.depuis_min} min, {b.rendus} rendus (moy {b.rendu_moy_ms} ms, max {b.rendu_max_ms} ms), "
+          f"retard {b.retard_max_ms} ms au pire, memoire JS {'?' if b.tas_mo is None else f'{b.tas_mo} Mo'}, "
+          f"{b.coupures} coupures", flush=True)
+    return {"ok": True}
 
 
 @app.post("/poste/qr")

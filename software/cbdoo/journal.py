@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS {table} (
     envoye TEXT,            -- when the script answered ok
     erreur TEXT             -- the last failure, for the tablet's footer
 );
+-- statut() runs in every push: without it, two scans of every row ever sent (5-6 ms at 30 days, 2026-11-03)
+CREATE INDEX IF NOT EXISTS ix_{table}_attente ON {table}(envoye) WHERE envoye IS NULL;
 """
 
 

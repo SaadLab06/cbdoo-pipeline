@@ -754,6 +754,8 @@ def test_a_test_parcel_comes_off_the_bench(setup):
     assert [c["e1"] for c in p.termines()] == ["453614"]
     assert sorted(f.name for f in (tmp / "photos").iterdir()) == [
         "453614_1.apercu.jpg", "453614_1.jpg", "453614_1_etiquette.apercu.jpg", "453614_1_etiquette.jpg"]
+    for nom in ("453614_1.carte.jpg", "453614_1_etiquette.carte.jpg"):   # the cards' copies a screen asked for
+        (tmp / "photos" / nom).write_bytes(JPEG)
     r = p.supprimer("453614")
     assert r == {"ok": True, "e1": "453614", "journal_envoye": False}
     assert p.termines() == [] and list((tmp / "photos").iterdir()) == []
@@ -1352,8 +1354,10 @@ def test_a_packed_parcel_reopened_shows_its_validated_photos_to_look_at_only(set
     e = p.scan("A12")                                                 # packed: looked up by its bin
     assert e["mode"] == "correction" and e["commande"]["photo"] is None
     assert e["commande"]["envoyees"] == {"photo": "/photos/453614_1.jpg", "photo_hd": "/photos/453614_1.jpg",
+                                         "photo_carte": "/photos/453614_1.carte.jpg",
                                          "photo_etiquette": "/photos/453614_1_etiquette.jpg",
                                          "photo_etiquette_hd": "/photos/453614_1_etiquette.jpg",
+                                         "photo_etiquette_carte": "/photos/453614_1_etiquette.carte.jpg",
                                          "etiquette_manque": False, "etiquette_attendue": False,
                                          "quand": f"à {heure}"}
     e = p.valider()                                                   # never sent back to her as « Corrigé »
@@ -3061,3 +3065,50 @@ def test_a_bin_cell_with_a_line_break_still_sorts_the_lists(setup):
     p.scan("A11"); p.coche(0); p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()
     p.conn.execute("UPDATE poste_commandes SET e4=? WHERE e1='453615'", ("A11\nbis",))   # a sheet re-read
     assert [c["e1"] for s in p.etat()["garder"] for c in s["colis"]] == ["453615"]
+
+
+def test_a_push_that_changes_nothing_is_not_sent(setup):
+    """2026-11-03, the tablet slow with time: 21 pushes a parcel, 11 that changed anything, and each cost both
+    screens a parse and Catherine's page a fetch. The same message again still goes: its countdown restarts."""
+    p, clock, sheet, reads, published, tmp = setup
+    p.scan("A11")
+    n = len(published)
+    p._change()
+    p._change()
+    assert len(published) == n, "the same state twice: nothing sent"
+    p.coche(0)
+    assert len(published) == n + 1 and published[-1]["commande"]["coches"][0] is True
+    p._flasher("Bac A99 inconnu")
+    p._change()
+    clock.t += 1
+    p._flasher("Bac A99 inconnu")                     # scanned again: the same words, a new end
+    p._change()
+    assert len(published) == n + 3
+    p.chargement["a"] = "12:34"                        # the reading's minute is on no screen
+    p._change()
+    assert len(published) == n + 3
+    p.chargement["erreur"] = "feuille illisible"       # its error is, in the footer
+    p._change()
+    assert len(published) == n + 4
+
+
+def test_a_late_state_never_lands_after_a_newer_one(setup):
+    """Review 2026-11-03: the 30 s reading made its state, a tick went through and was sent, then the reading
+    sent its older one. Both screens showed the bag unticked, and every later push of the right state was
+    skipped as already sent. A state is now made and sent in one go, under the lock."""
+    import threading
+    p, clock, sheet, reads, published, tmp = setup
+    p.scan("A11")
+    envoyer, fils = p.publish, []
+
+    def publish(etat):
+        if not fils:   # the reading's push: the packer ticks a bag while it is on its way
+            fils.append(threading.Thread(target=p.coche, args=(0,)))
+            fils[0].start()
+            fils[0].join(0.3)   # the tick waits for this push, it never overtakes it
+        envoyer(etat)
+    p.publish = publish
+    p.chargement["erreur"] = "feuille illisible"   # something new: the reading's state is sent
+    p._change()
+    fils[0].join(5)
+    assert published[-1]["commande"]["coches"][0] is True, "the newest state is the last one sent"
