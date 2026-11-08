@@ -52,3 +52,6 @@
 2026.10.27.1337  sauvegarde-nuit           f5ef6f7  Station: nightly backup of the database, logs and journal.csv to Drive (version A, transporteur)
 2026.10.30.1549  bacs-utilises             7c281db  Bench: « Bacs utilisés » beside a sack's report, its bins as exact ran (version A, transporteur)
 2026.11.03.1728  tablette-rapide           1651d45  Bench: the tablet stays fast all day: small card photos, self-reload,  (version A, transporteur)
+2026.11.06.1219  compte-photo              5d37c67  Setups: tablette-rapide logged (version A, transporteur) + uncommitted changes
+2026.11.08.1331  -                         5d37c67  Setups: tablette-rapide logged (version B, transporteur) + uncommitted changes
+2026.11.08.1402  scan-camera               006354f  Bench: carrier label on the bin scan, doypack QR camera check, both sw (version A, transporteur)
