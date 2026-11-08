@@ -6,6 +6,7 @@ No Google, no camera: the sheet is a dict, the clock is a number, the photo is 3
 import json
 import re
 import sqlite3
+import threading
 
 import pytest
 
@@ -780,6 +781,86 @@ def poste_imprimante(tmp_path, etiquette, imprimer=None):
     return p, printed
 
 
+def poste_au_scan(tmp_path, au_scan):
+    p = Poste(db.connect(tmp_path / "e.db"), tmp_path / "photos", now=Clock(), au_scan=au_scan,
+              source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")], e2="Colissimo"),
+                              order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
+    p.charger()
+    return p
+
+
+def fini_au_scan(p):
+    """The scan's print thread, finished: a thing that must NOT happen cannot be seen by waiting for it."""
+    for t in threading.enumerate():
+        if getattr(t, "_target", None) == p._imprimer_au_scan:
+            t.join(5)
+
+
+def test_the_bin_scan_prints_the_carrier_label_without_waiting_for_it_and_only_once(tmp_path):
+    demande, libre, asked = threading.Event(), threading.Event(), []
+
+    def au_scan(e1):
+        asked.append(e1)
+        demande.set()
+        assert libre.wait(5)
+        return {"ok": True}
+
+    p = poste_au_scan(tmp_path, au_scan)
+    assert p.scan("A11")["mode"] == "ouverte"                # back before the printer has answered
+    assert demande.wait(5) and asked == ["453615"]
+    libre.set()
+    fini_au_scan(p)
+    p._fermer()                                              # set aside, then the bin scanned again later
+    assert p.scan("A11")["mode"] == "ouverte"
+    fini_au_scan(p)
+    assert asked == ["453615"] and p.etat().get("flash") is None   # a label out says nothing
+
+
+def test_a_label_that_did_not_come_out_is_said_with_the_way_to_get_it(tmp_path):
+    reponses = [{"ok": False, "pas_faite": True}, RuntimeError("printer offline"), {"ok": True}]
+    asked = []
+
+    def au_scan(e1):
+        asked.append(e1)
+        r = reponses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    p = poste_au_scan(tmp_path, au_scan)
+    p.scan("A11")
+    fini_au_scan(p)
+    assert "Pas encore d'étiquette transporteur pour la commande 453615" in p.etat()["flash"]["texte"]
+    p.scan("A11")                                            # its own open bin again: changes nothing
+    fini_au_scan(p)
+    assert asked == ["453615"]
+    p._fermer()
+    p.scan("A11")                                            # opened again later: tried again
+    fini_au_scan(p)
+    texte = p.etat()["flash"]["texte"]
+    assert "non imprimée (RuntimeError: printer offline)" in texte and "« Réimprimer l'étiquette transporteur »" in texte
+    p._fermer()
+    p.scan("A11")
+    fini_au_scan(p)
+    p._fermer()
+    p.scan("A11")                                            # out at last: never a fourth try
+    fini_au_scan(p)
+    assert asked == ["453615"] * 3
+
+
+def test_a_failed_reprint_does_not_make_the_next_scan_print_the_label_again(tmp_path):
+    asked = []
+    p = poste_au_scan(tmp_path, lambda e1: asked.append(e1) or {"ok": True})
+    p.scan("A11")
+    fini_au_scan(p)
+    p.now.t += 61
+    p.reimprimer_transporteur(lambda e1: {"ok": False, "problems": ["shop down"]}, "453615")
+    p._fermer()
+    p.scan("A11")
+    fini_au_scan(p)
+    assert asked == ["453615"]
+
+
 def test_no_label_source_prints_nothing_which_is_v1(tmp_path):
     p, printed = poste_imprimante(tmp_path, None)
     e = p.scan("A11")
@@ -1420,7 +1501,7 @@ def test_the_tablet_reprints_the_open_parcels_carrier_label_and_never_books_one(
     assert pendant == ["Étiquette transporteur encore en route : attendez qu'elle sorte de l'imprimante"]
     clock.t += IMPRIME_S - 1
     e = p.reimprimer_transporteur(imprimer({"ok": True}), "453615")    # out a moment ago: look first
-    assert e["flash"]["texte"] == "Étiquette transporteur déjà réimprimée : regardez l'imprimante avant de réimprimer"
+    assert e["flash"]["texte"] == "Étiquette transporteur déjà envoyée : regardez l'imprimante avant de réimprimer"
     assert len(appels) == n + 1
     clock.t += 1
     p.reimprimer_transporteur(imprimer({"ok": True}), "453615")        # its minute is over
@@ -1503,7 +1584,7 @@ def test_reimprimer_l_etiquette_transporteur_over_http(tmp_path, monkeypatch):
             assert jobs == [("ZDesigner EXPÉDITION", [b"%PDF-453615"])] and shop.made == []
             assert shop.delais == [api.REIMPRIME_S, api.REIMPRIME_S]     # never a booking's 90 s
             e = c.post("/poste/etiquette-transporteur", json={"e1": "453615"}).json()   # a second confirm, just after
-            assert "déjà réimprimée" in e["flash"]["texte"] and len(jobs) == 1
+            assert "déjà envoyée" in e["flash"]["texte"] and len(jobs) == 1
             assert json.loads((tmp_path / "tournee_du_jour.json").read_text(encoding="utf-8")) == tour
             c.post("/poste/quitter")
             c.post("/poste/scan", json={"code": "A12"})
@@ -2178,29 +2259,333 @@ def test_an_order_number_the_shop_does_not_know_is_refused(tmp_path, monkeypatch
         assert c.post("/sav", json={"numero": "458999"}).json()["ok"] is True
 
 
-def test_the_camera_ticks_the_parcel_once_every_bag_is_seen(tmp_path):
+def qr_sachet(commande, k, n, nom, poids):
+    from cbdoo.qrcam import code_produit
+    return f"{commande}-{k}/{n}-{code_produit(nom, poids)}"
+
+
+def test_the_camera_ticks_the_parcel_bag_by_bag(tmp_path):
     from cbdoo.qrcam import bilan
     a11 = {**order("453615", "A11", [("SEED WEED", "10 g"), ("SEED WEED", "10 g")]), "attendu": 2}
     p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(),
               source=lambda: [a11, order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")])])
     p.charger()
     p.scan("A11")
+    un, deux = (qr_sachet("453615", k, 2, "SEED WEED", 10) for k in (1, 2))
     assert p.camera(bilan([])) is None                                # nothing read, no push
-    e = p.camera(bilan(["453615-1/2", "453614-1/1"]))                 # bag 1, and a stranger
-    assert e["commande"]["camera"] == {"vus": [1], "n": 2} and not any(e["commande"]["coches"])
-    assert "453614" in e["flash"]["texte"]
-    assert p.camera(bilan(["453615-1/2"])) is None                    # nothing new: no push
-    e = p.camera(bilan(["453615-2/2"]))                               # bag 1 now covered, still counted
-    assert all(e["commande"]["coches"]) and e["commande"]["compte"]["fait"]
+    e = p.camera(bilan([un]))
+    assert e["commande"]["camera"] == {"vus": [1], "n": 2, "attente": False} and e["commande"]["coches"] == [True, False]
+    assert not e["commande"]["compte"]["fait"]
+    assert p.camera(bilan([un])) is None                              # nothing new: no push
+    e = p.camera(bilan([deux]))                                       # bag 1 now covered, still counted
+    assert all(e["commande"]["coches"]) and not e["commande"]["compte"]["fait"]
+    assert e["commande"]["camera"]["attente"] is True                 # the page keeps sending frames
+    p.now.t += 1.9
+    assert p.camera(bilan([un, deux])) is None                        # still within the two seconds
+    p.now.t += 0.2
+    e = p.camera(bilan([un, deux]))
+    assert e["commande"]["compte"]["fait"] and e["commande"]["camera"]["attente"] is False
+    assert p.camera(bilan([un, deux])) is None                        # done: the frames can stop
     assert p.pedale(JPEG)["commande"]["photo"]                        # straight to the photo
+
+
+@pytest.mark.parametrize("arrive", ["doublon", "etranger"])
+def test_a_bad_bag_laid_during_the_two_seconds_keeps_the_count_for_the_hand(tmp_path, arrive):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits(), {**order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), "attendu": 1})
+    p.scan("A11")
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["camera"]["attente"] is True
+    p.now.t += 1
+    tard = QR_SEED if arrive == "doublon" else qr_sachet("453614", 1, 1, "OLIVETTE AMNESIA", 6)
+    e = p.camera(bilan([QR_SEED, QR_AMNESIA, tard]))
+    assert e["flash"] and e["commande"]["camera"]["attente"] is False
+    p.now.t += 5
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA])) is None and not p.etat()["commande"]["compte"]["fait"]
+
+
+def test_a_wait_left_half_way_never_finishes_on_a_later_opening(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits())
+    p.scan("A11")
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["camera"]["attente"] is True
+    p.quitter()
+    p.now.t += 3600
+    e = p.scan("A11")
+    assert not (e["commande"]["camera"] or {}).get("attente")
+    assert p.camera(bilan([])) is None and not p.etat()["commande"]["compte"]["fait"]
+
+
+def test_a_sticker_with_another_total_during_the_wait_keeps_the_count_for_the_hand(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits())
+    p.scan("A11")
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    assert "3 sachets" in p.camera(bilan([qr_sachet("453615", 3, 3, "SEED WEED", 10)]))["flash"]["texte"]
+    p.now.t += 5
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    assert not p.etat()["commande"]["compte"]["fait"]
+
+
+def test_the_keypad_comes_back_if_the_camera_goes_away_during_the_wait(tmp_path):
+    from cbdoo.qrcam import bilan
+    allumee = [True]
+    p = poste_camera(tmp_path, deux_produits(), camera_on=lambda: allumee[0])
+    p.scan("A11")
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["camera"]["attente"] is True
+    allumee[0] = False                                                # switched off during the wait
+    assert p.etat()["commande"]["camera"]["attente"] is False
+    allumee[0] = True
+    assert p.etat()["commande"]["camera"]["attente"] is True
+    p.now.t += 8                                                      # still on, but no frame came: unplugged
+    assert p.etat()["commande"]["camera"]["attente"] is False
+
+
+def test_with_the_camera_switched_off_nothing_is_read(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits(), camera_on=lambda: False)
+    e = p.scan("A11")
+    assert e["commande"]["camera_on"] is False                        # the page stops sending frames
+    assert p.camera(bilan([QR_SEED])) is None and p.etat()["commande"]["coches"] == [False, False]
+
+
+def test_with_the_scan_print_switched_off_the_bin_scan_prints_nothing(tmp_path):
+    asked = []
+    p = Poste(db.connect(tmp_path / "e.db"), tmp_path / "photos", now=Clock(), au_scan=lambda e1: asked.append(e1) or {"ok": True},
+              au_scan_on=lambda: False, source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")])])
+    p.charger()
+    assert p.scan("A11")["mode"] == "ouverte"
+    fini_au_scan(p)
+    assert asked == []
+
+
+def test_the_camera_ticks_the_line_of_the_product_it_read_and_says_a_wrong_one(tmp_path):
+    from cbdoo.qrcam import bilan
+    a11 = {**order("453615", "A11", [("SEED WEED", "10 g"), ("AMNESIA HAZE", "4 g")]), "attendu": 2}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(), source=lambda: [a11])
+    p.charger()
+    p.scan("A11")
+    e = p.camera(bilan([qr_sachet("453615", 2, 2, "AMNESIA HAZE", 4)]))
+    assert e["commande"]["coches"] == [False, True]                   # the line still white is what is missing
+    e = p.camera(bilan([qr_sachet("453615", 1, 2, "SEED WEED", 4)]))  # the right name at the wrong weight
+    assert e["flash"]["texte"].startswith("Sachet 1/2 : ce produit n'est pas (ou plus) dans cette commande")
+    assert e["commande"]["coches"] == [False, True] and not e["commande"]["compte"]["fait"]
+
+
+def poste_camera(tmp_path, *commandes, **k):
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(), source=lambda: list(commandes), **k)
+    p.charger()
+    return p
+
+
+def deux_produits(e1="453615", e4="A11", **k):
+    return {**order(e1, e4, [("SEED WEED", "10 g"), ("AMNESIA HAZE", "4 g")]), "attendu": 2, **k}
+
+
+QR_SEED, QR_AMNESIA = qr_sachet("453615", 1, 2, "SEED WEED", 10), qr_sachet("453615", 2, 2, "AMNESIA HAZE", 4)
+
+
+def test_a_bag_of_another_order_seen_keeps_the_count_for_the_hand(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits(), {**order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), "attendu": 1})
+    p.scan("A11")
+    e = p.camera(bilan([QR_SEED, qr_sachet("453614", 1, 1, "OLIVETTE AMNESIA", 6)]))
+    assert "453614" in e["flash"]["texte"] and e["commande"]["coches"] == [True, False]
+    e = p.camera(bilan([QR_SEED, QR_AMNESIA]))                              # the stranger out of the frame now
+    assert all(e["commande"]["coches"]) and not e["commande"]["compte"]["fait"]
+
+
+def test_a_wrong_bag_keeps_the_count_for_the_hand_even_when_the_line_was_ticked(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits())
+    p.scan("A11")
+    p.coche(1)
+    e = p.camera(bilan([QR_SEED, qr_sachet("453615", 2, 2, "WHITE WIDOW", 4)]))
+    assert "pas (ou plus)" in e["flash"]["texte"]
+    assert all(e["commande"]["coches"]) and not e["commande"]["compte"]["fait"]
+
+
+def test_one_sticker_seen_twice_is_said_and_keeps_the_count_for_the_hand(tmp_path):
+    """458757: a sticker printed again carries the same code, and the extra bag went in the parcel."""
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits())
+    p.scan("A11")
+    e = p.camera(bilan([QR_SEED, QR_SEED, QR_AMNESIA]))
+    assert "vu deux fois" in e["flash"]["texte"]
+    assert all(e["commande"]["coches"]) and not e["commande"]["compte"]["fait"]
+
+
+@pytest.mark.parametrize("avant", ["a la main", "reouvert"])
+def test_one_bag_never_ticks_two_lines_of_the_same_product(tmp_path, avant):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, {**order("453615", "A11", [("X", "10 g"), ("X", "10 g")]), "attendu": 2},
+                     {**order("453614", "A12", [("Z", "6 g")]), "attendu": 1})
+    p.scan("A11")
+    un = qr_sachet("453615", 1, 2, "X", 10)
+    if avant == "a la main":
+        p.coche(0)
+    else:
+        p.camera(bilan([un]))
+        p.quitter()
+        p.scan("A12")
+        p.camera(bilan([]))                                           # the camera's memory is this parcel's now
+        p.quitter()
+        p.scan("A11")
+    assert p.camera(bilan([un]))["commande"]["coches"] == [True, False]
+
+
+def test_a_stray_sticker_with_another_total_is_said_once_and_uses_up_nothing(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits())
+    p.scan("A11")
+    vieux = qr_sachet("453615", 1, 3, "SEED WEED", 10)
+    assert "3 sachets" in p.camera(bilan([vieux]))["flash"]["texte"]
+    assert p.camera(bilan([vieux])) is None
+    assert p.camera(bilan([QR_SEED]))["commande"]["coches"] == [True, False]
+
+
+def jay(tmp_path, lignes, note):
+    site = {"453615": ""}
+    p = poste_camera(tmp_path, {**order("453615", "A11", lignes), "attendu": len(lignes), "note": ""},
+                     notes_site=lambda e1s: dict(site))
+    p.relire_notes()
+    p.scan("A11")
+    site["453615"] = note
+    p.relire_notes()
+    return p
+
+
+def test_the_bag_laid_ticks_the_line_jay_left_not_the_one_he_removed(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = jay(tmp_path, [("X", "10 g"), ("X", "10 g")], "Retirer 10 g X.")
+    retiree = next(k for k, l in enumerate(p.etat()["commande"]["lignes"]) if l["sav"] == "retrait")
+    p.camera(bilan([qr_sachet("453615", 1, 2, "X", 10)]))
+    coches = json.loads(p._row("453615")["coches"])
+    assert coches[1 - retiree] is True and coches[retiree] is False
+
+
+def test_a_bag_jay_removed_still_on_the_table_is_said(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = jay(tmp_path, [("SEED WEED", "10 g"), ("AMNESIA HAZE", "4 g")], "Retirer 4 g AMNESIA HAZE.")
+    e = p.camera(bilan([QR_AMNESIA]))
+    assert "pas (ou plus)" in e["flash"]["texte"]
+
+
+def test_jays_added_bag_keeps_the_count_for_the_hand_even_with_every_line_ticked(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = jay(tmp_path, [("SEED WEED", "10 g")], "Ajouter 4 g WHITE WIDOW V3.")
+    p.coche(1)                                                        # his bag, which has no QR of the order
+    e = p.camera(bilan([qr_sachet("453615", 1, 1, "SEED WEED", 10)]))
+    assert all(e["commande"]["coches"]) and not e["commande"]["compte"]["fait"]
+
+
+@pytest.mark.parametrize("main_dabord", [True, False])
+def test_a_line_with_no_qr_keeps_the_count_for_the_hand_whatever_the_order(tmp_path, main_dabord):
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, {**order("453615", "A11", [("SEED WEED", "10 g"), ("GRINDER", "")]), "attendu": 2})
+    p.scan("A11")
+    if main_dabord:
+        p.coche(1)
+    p.camera(bilan([qr_sachet("453615", 1, 1, "SEED WEED", 10)]))
+    if not main_dabord:
+        p.coche(1)
+    assert not p.etat()["commande"]["compte"]["fait"]
+
+
+def test_a_line_with_no_weight_has_no_qr_and_stays_for_the_hand(tmp_path):
+    from cbdoo.qrcam import bilan
+    a11 = {**order("453615", "A11", [("SEED WEED", "10 g"), ("GRINDER", "")]), "attendu": 2}
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(), source=lambda: [a11])
+    p.charger()
+    p.scan("A11")
+    e = p.camera(bilan([qr_sachet("453615", 1, 1, "SEED WEED", 10)]))
+    assert e["commande"]["coches"] == [True, False] and "flash" not in {k for k, v in e.items() if v}
+    assert not e["commande"]["compte"]["fait"]
+
+
+def test_a_line_in_the_reports_words_is_read_but_a_box_name_is_not():
+    from cbdoo.poste import _code_ligne
+    from cbdoo.qrcam import code_produit
+    assert _code_ligne(["LE ROYAL - 4 grammes", ""]) == code_produit("LE ROYAL", 4)
+    assert _code_ligne(["BOX SIGNATURE - 20 grammes", ""]) is None
 
 
 def test_labels_that_disagree_with_the_order_tick_nothing(setup):
     from cbdoo.qrcam import bilan
     p, *_ = setup
     p.scan("A11")                                                     # 2 lines
-    e = p.camera(bilan(["453615-1/3", "453615-2/3", "453615-3/3"]))
-    assert "3 sachets" in e["flash"]["texte"] and not all(e["commande"]["coches"])
+    e = p.camera(bilan(["453615-1/3-AAA", "453615-2/3-AAA", "453615-3/3-AAA"]))
+    assert "3 sachets" in e["flash"]["texte"] and not any(e["commande"]["coches"])
+
+
+def test_real_labels_and_the_benchs_list_agree_bag_for_bag(tmp_path):
+    """Both come from the sheet by different roads: the file the Zebra prints (button.run, completer) and
+    the tablet's list. A gift note, a quantity of 2, a grinder, a product completed by hand and every kind
+    of box are where they could drift apart: each order here must come out clean, with no alarm."""
+    from cbdoo import api
+    from cbdoo.qrcam import bilan, poser_qr
+    T = button.TABS
+    commandes_bacs = [("453615", "A11"), ("453616", "A12"), ("453617", "A13"), ("453618", "A14")]
+    feuille = Feuille({
+        T["paste"]: [["Order Number", "Order Status", "Order Date", "Customer Note", "Shipping Method Title",
+                      "First Name (Billing)", "Last Name (Billing)", "First Name (Shipping)", "Last Name (Shipping)"]]
+                    + [[o, "processing", "", "", "GLS Domicile", "Jean", "Dupont", "", ""] for o, _ in commandes_bacs],
+        T["first_bin"]: [], T["active_bins"]: [[b] for _, b in commandes_bacs],
+        T["report"]: [["Emplacement", "Produit", "Quantité", "Batch", "Catégorie de produit", "VT",
+                       "Catégorie de produit", "Nom produit", "Poids"],
+                      ["", "", "sum"],
+                      ["A11", "SEED WEED - 10 grammes", "2", "4429", "Fleur", "2", "CBD", "SEED WEED", "10"],
+                      ["A11", "AMNESIA HAZE - 4 grammes", "1", "4392", "Fleur", "2", "CBD", "AMNESIA HAZE", "4"],
+                      ["A11", "Grinder", "1", "", "", "", "", "Grinder", ""],
+                      ["A11", "LE ROYAL - 4 grammes", "1", "#N/A", "#N/A", "", "#N/A", "#N/A", "#N/A"],
+                      ["A12", "BOX WENEED 5G", "2", "", "", "", "", "BOX WENEED", "5"],             # a box ordered twice
+                      ["A12", "SEED WEED - 10 grammes", "1", "4429", "Fleur", "2", "CBD", "SEED WEED", "10"],
+                      ["A13", "BOX WENEED 5G", "1", "", "", "", "", "BOX WENEED", "5"],             # two boxes, one code
+                      ["A13", "BOX WENEED 20G", "1", "", "", "", "", "BOX WENEED", "20"],
+                      ["A14", "BOX MONO", "1", "", "", "", "", "BOX MONO", "5"]],                   # two identical bags
+        T["kdo"]: [["A11", "GREEN BOMB - 2 grammes", "1", "4478", "Fleur", "1", "CBD", "GREEN BOMB", "2"]],
+        T["boxes"]: [["", "Produit report"],
+                     ["BOX WENEED 5g", "BOX WENEED 5G", "", "", "", "", "BOX WENEED", "5"],
+                     ["", "TARMAC - 2 grammes", "", "4471", "AAAA+", "1", "WeNeed | TARMAC", "2"],
+                     ["", "SKUNK - 3 grammes", "", "4472", "AAAA+", "1", "WeNeed | SKUNK", "3"],
+                     [],
+                     ["BOX WENEED 20g", "BOX WENEED 20G", "", "", "", "", "BOX WENEED", "20"],
+                     ["", "MILKA - 4 grammes", "", "4473", "AAAA+", "1", "WeNeed | MILKA", "4"],
+                     ["", "TOAD - 4 grammes", "", "4474", "AAAA+", "1", "WeNeed | TOAD", "4"],
+                     [],
+                     ["BOX MONO", "BOX MONO", "", "", "", "", "BOX MONO", "5"],
+                     ["", "TARMAC - 2 grammes", "", "4471", "AAAA+", "1", "WeNeed | TARMAC", "2"],
+                     ["", "TARMAC - 2 grammes", "", "4471", "AAAA+", "1", "WeNeed | TARMAC", "2"]],
+        T["order_bins"]: [list(x) for x in commandes_bacs],
+        button.PRODUCT_DB_TAB: [["", "", "Type principal", "Type secondaire", "Nom produit", "DDM"]],
+    })
+    feuille.writable = False                                          # a copy: never written to
+    commandes = commandes_de_la_feuille(feuille)
+    r = button.run(feuille, feuille.tabs[T["paste"]], "A11", None, paste=False)
+    reste, _ = button.completer(r["labels"], {"LE ROYAL - 4 grammes": {
+        "batch": "4400", "catégorie": "CBD", "nom produit": "LE ROYAL", "poids": "4"}})
+    assert not reste
+    chemin = button.write_label_file(r["header"], r["labels"], tmp_path)
+    bacs = {c["e4"]: c["e1"] for c in commandes}
+    etiquettes = poser_qr(api._etiquettes_du_fichier({}, chemin)[1], lambda b: bacs.get(api._bac_commande(b)))
+    qr = [e["qr"] for e in etiquettes if e.get("qr")]
+
+    p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", now=Clock(), source=lambda: commandes)
+    p.charger()
+    for commande, bac, sachets in (("453615", "A11", 5), ("453616", "A12", 5), ("453617", "A13", 4), ("453618", "A14", 2)):
+        assert p.scan(bac)["mode"] == "ouverte"
+        miens = [q for q in qr if q.startswith(commande + "-")]
+        assert len(miens) == sachets and all(f"/{sachets}-" in q for q in miens)
+        e = p.camera(bilan(miens))
+        assert e.get("flash") is None, (bac, e["flash"])
+        vues = [(l["nom"], c) for l, c in zip(e["commande"]["lignes"], e["commande"]["coches"])]
+        if bac == "A11":                                              # the grinder: the hand's, and its count too
+            assert [c for n, c in vues if n == "Grinder"] == [False] and all(c for n, c in vues if n != "Grinder")
+            assert not e["commande"]["compte"]["fait"]
+        else:
+            assert all(c for _, c in vues), (bac, vues)
+            p.now.t += 2.1
+            assert p.camera(bilan(miens))["commande"]["compte"]["fait"], bac
+        p.quitter()
 
 
 # -- Jay's SAV notes: before the export the bench's list follows them, after it a red band --
@@ -2505,7 +2890,7 @@ def test_jays_change_during_the_packing_asks_for_the_count_again_and_the_camera_
     e = p.etat()
     assert e["flash"]["texte"] == "Jay a modifié cette commande : recomptez"
     assert e["commande"]["compte"]["fait"] is False and e["commande"]["coches"] == [True, False]
-    e = p.camera(bilan(["453614-1/1"]))                           # the export's bag seen: never the count
+    e = p.camera(bilan([qr_sachet("453614", 1, 1, "OLIVETTE AMNESIA", 6)]))   # the export's bag seen: never the count
     assert e["commande"]["compte"]["fait"] is False
     p.coche(1)
     assert p.pedale(JPEG)["commande"]["photo"]                    # during the count (Lukas, 2026-10-27)
@@ -2566,8 +2951,8 @@ def test_a_correction_starts_with_no_count_gap_and_no_camera_of_another_packing(
               notes_site=lambda e1s: {e: site[e] for e in e1s if e in site})
     p.charger(); p.relire_notes()
     p.scan("A12")
-    assert p.camera(bilan(["453614-1/2"]))["commande"]["camera"] == {"vus": [1], "n": 2}
-    p.coche(0); p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()
+    assert p.camera(bilan([qr_sachet("453614", 1, 2, "OLIVETTE AMNESIA", 6)]))["commande"]["camera"] == {"vus": [1], "n": 2, "attente": False}
+    p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()         # line 0: the camera ticked it
     p.scan("A20")
     for i in range(3):
         p.coche(i)

@@ -436,8 +436,13 @@ def test_doypacks_print_one_label_per_sticker_with_the_qr():
     job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 74 x 58
     assert job.count("^XA") == job.count("^XZ") == job.count("^GFA,") == 3
     assert job.count("^PW591") == 3 and job.count("^LL464") == 3
-    assert "^BQN,2,4^FDQA,T00001-1/2^FS" in job                         # 21 x 4 dots = 10 mm
+    assert zpl.TEST_DOYPACKS[0]["qr"].startswith("T00001-1/2-")
+    assert f"^BQN,2,4^FDQM,A{zpl.TEST_DOYPACKS[0]['qr']}^FS" in job     # 21 x 4 dots = 10 mm
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"bac": "A11", "nom": "X"}])
     assert "^LS-16\n^LT8" in zpl.build_etiquettes_sachets([{"nom": "X"}], decalage_mm=(2, 1))
-    with pytest.raises(ValueError):
-        zpl.build_etiquettes_sachets([{"nom": "X", "qr": "12345678901-10/10"}])
+    une = {"nom": "X", "qr": "458921-2/3-K7Q"}
+    assert "^FO198,278^BQN" in zpl.build_etiquettes_sachets([une], qr_centre_mm=(30, 40))   # the knob for the real stock
+    # an order of 100 bags still prints: one size of code up, the same 10 mm
+    assert "^BQN,2,3^FDQM,A458921-100/105-K7Q^FS" in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "458921-100/105-K7Q"}])
+    # too long to stay readable: the sticker still prints, without its QR
+    assert "^BQ" not in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "1" * 30}])

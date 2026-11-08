@@ -132,8 +132,10 @@
                          background:var(--white); border-color:var(--gris-line); color:var(--fg); }
 
   /* "Nombre de produit ?": 20 big targets, a gloved finger must not hit the neighbour */
-  .grille-compte { flex:1; display:grid; grid-template-columns:repeat(5, 1fr); grid-auto-rows:1fr; gap:12px; padding-bottom:12px; }
-  .grille-compte .btn.n { height:auto; font-size:40px; }
+  /* minmax(0, ...): beside the photo card (2026-11-06) the column is 564 px, and a « 105 » with the buttons' 26 px
+     padding widened its track under the card, whose zoom then took the tap */
+  .grille-compte { flex:1; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); grid-auto-rows:1fr; gap:12px; padding-bottom:12px; }
+  .grille-compte .btn.n { height:auto; font-size:40px; padding:0 8px; }
   /* never painted over the row below it: a spill put « Ne part pas » on the photos (2026-10-08) */
   .bas { flex:none; width:372px; display:flex; flex-direction:column; gap:10px; min-height:0; overflow:hidden; padding-bottom:10px; }
   /* the photos take the column's whole height (Lukas, 2026-10-14: two small pictures, white above and below
@@ -542,6 +544,44 @@
     return p;
   }
 
+  // the photo card (one function since 2026-11-06: the count screen shows it too, the worker no longer goes back
+  // to the list to see the photo the pedal just took). `vue`: the parcel itself, or the photos validated last
+  function photos(c, vue) {
+    if (!vue) return null;
+    const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!vue.photo_etiquette || !!c.etiquette_attendue;
+    // `carte`: the station's small copy for this box (2026-11-03: the 2560 px one cost 15 MB decoded a photo and
+    // kept the tablet's browser memory climbing all day, 2.7 MB a parcel; 0.23 with it). The zoom opens on it, at
+    // once since it is on screen, and swaps in the original: the 2560 px copy is no longer fetched on the bench
+    const cadre = (url, hd, quoi, carte) => {
+      const d = el("div", "photo"), src = carte || url;
+      // the sharp light copy (2560 px, made on the laptop), and the 4K original only once the photo
+      // is opened (zoom.js): preloading both originals cost the tablet 6-24 MB of Wi-Fi and two 4K
+      // decodes a parcel (Saad, 2026-10-07: "a sharp copy, and 4K when opened")
+      // one that failed (a Wi-Fi blip) is asked again by a new node, as every redraw did before
+      let img = photosAvant.get(src);
+      if (!img || (img.complete && !img.naturalWidth)) { img = el("img"); img.decoding = "async"; img.src = src; }
+      photosImg.set(src, img);
+      img.alt = quoi;
+      d.dataset.photo = src;
+      if (hd) d.dataset.hd = hd;
+      if (src !== url) d.dataset.secours = url;   // the original fails (Wi-Fi): the light copy, never the card alone
+      d.append(img, el("span", "loupe", "🔍 Agrandir"));
+      if (deux) d.append(el("span", "quoi", quoi));
+      return d;
+    };
+    const rang = el("div", "rang");
+    rang.append(cadre(vue.photo, vue.photo_hd, "Colis", vue.photo_carte));
+    if (vue.photo_etiquette) rang.append(cadre(vue.photo_etiquette, vue.photo_etiquette_hd, "Étiquette", vue.photo_etiquette_carte));
+    else if (c.etiquette_attendue) rang.append(el("div", "photo attente", "📷 2e appui sur la pédale : l'étiquette"));
+    else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
+    carte.append(c.photo ? el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS")
+                         : el("h3", "validees", (deux ? "Photos validées " : "Photo validée ") + vue.quand), rang);
+    bas.append(carte, el("div", "astuce", !c.photo ? "Pas bonne ? Appuyez sur la pédale pour une nouvelle photo"
+                                          : c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
+                                          : "Photo floue ? Appuyez de nouveau sur la pédale"));
+    return bas;
+  }
+
   function ouverte(c, fl) {
     const reste = c.lignes.length - c.coches.filter(Boolean).length, tout = reste === 0;
 
@@ -595,14 +635,19 @@
     if (!c.reglable && reglerDe === c.e1) reglerDe = null;
 
     // "Nombre de produit ?" last (Saad, 2026-09-26): once every line is ticked, before the photo
-    const compter = tout && !c.compte.fait;
+    // not during the camera's last seconds: the keypad would flash up on every parcel it closes by itself
+    const compter = tout && !c.compte.fait && !(c.camera && c.camera.attente);
     if (compter && revoir !== c.e1) {
       raisons = false; raison = null;   // the grid hides the « Ne part pas » bar: its choice ends here
       const grille = el("div", "grille-compte");
       for (let n = depuis + 1; n <= depuis + 20; n++) grille.append(bouton("btn choix n", String(n), {compte: String(n)}));
-      const corpsN = el("div", "corps");
-      corpsN.append(grille);
-      // the pedal is free during the count (Lukas, 2026-10-27): its photo shows once counted, said here meanwhile
+      const corpsN = el("div", "corps"), colonne = el("div", "gauche");
+      colonne.append(grille);
+      corpsN.append(colonne);
+      // the pedal is free during the count (Lukas, 2026-10-27), and its photo shows right here beside the grid
+      // (Saad, 2026-11-06: going back to the list to see it cost a touch a parcel); « Valider » waits for the count
+      const bas = c.photo ? photos(c, c) : null;
+      if (bas) corpsN.append(bas);
       const pris = c.etiquette_attendue ? "Photo du colis prise : appuyez encore sur la pédale (étiquette), puis comptez"
                  : c.photo ? "Photo prise ✓ : comptez les produits dans le bac"
                  : "Tout est coché : comptez les produits dans le bac (la pédale marche déjà)";
@@ -685,36 +730,8 @@
     corps.append(gauche);
     // the photo card appears once a photo is taken; in a correction with none yet, the photos validated last,
     // to look at only (Lukas, 2026-10-14): no « Valider la photo » for them, a new photo takes their place
-    const vue = c.photo ? c : c.envoyees;
-    if (vue) {
-      const bas = el("div", "bas"), carte = el("div", "carte"), deux = !!vue.photo_etiquette || !!c.etiquette_attendue;
-      // `carte`: the station's small copy for this box (2026-11-03: the 2560 px one cost 15 MB decoded a photo and
-      // kept the tablet's browser memory climbing all day, 2.7 MB a parcel; 0.23 with it). The zoom opens on it, at
-      // once since it is on screen, and swaps in the original: the 2560 px copy is no longer fetched on the bench
-      const cadre = (url, hd, quoi, carte) => {
-        const d = el("div", "photo"), src = carte || url;
-        // the sharp light copy (2560 px, made on the laptop), and the 4K original only once the photo
-        // is opened (zoom.js): preloading both originals cost the tablet 6-24 MB of Wi-Fi and two 4K
-        // decodes a parcel (Saad, 2026-10-07: "a sharp copy, and 4K when opened")
-        // one that failed (a Wi-Fi blip) is asked again by a new node, as every redraw did before
-        let img = photosAvant.get(src);
-        if (!img || (img.complete && !img.naturalWidth)) { img = el("img"); img.decoding = "async"; img.src = src; }
-        photosImg.set(src, img);
-        img.alt = quoi;
-        d.dataset.photo = src;
-        if (hd) d.dataset.hd = hd;
-        if (src !== url) d.dataset.secours = url;   // the original fails (Wi-Fi): the light copy, never the card alone
-        d.append(img, el("span", "loupe", "🔍 Agrandir"));
-        if (deux) d.append(el("span", "quoi", quoi));
-        return d;
-      };
-      const rang = el("div", "rang");
-      rang.append(cadre(vue.photo, vue.photo_hd, "Colis", vue.photo_carte));
-      if (vue.photo_etiquette) rang.append(cadre(vue.photo_etiquette, vue.photo_etiquette_hd, "Étiquette", vue.photo_etiquette_carte));
-      else if (c.etiquette_attendue) rang.append(el("div", "photo attente", "📷 2e appui sur la pédale : l'étiquette"));
-      else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
-      carte.append(c.photo ? el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS")
-                           : el("h3", "validees", (deux ? "Photos validées " : "Photo validée ") + vue.quand), rang);
+    const bas = photos(c, c.photo ? c : c.envoyees);
+    if (bas) {
       if (c.photo) {
         // the label still first, when there is a label camera: « Valider » looks off but still answers,
         // and the server's refusal says to press the pedal again (a tap that did nothing taught nothing).
@@ -722,9 +739,6 @@
         const ok = tout && !c.etiquette_attendue;
         gauche.append(bouton("btn valider jaune" + (ok ? "" : " pale"), "Valider la photo", {id: "b-valider", disabled: !tout}));
       }
-      bas.append(carte, el("div", "astuce", !c.photo ? "Pas bonne ? Appuyez sur la pédale pour une nouvelle photo"
-                                            : c.photo_etiquette ? "Étiquette lisible ? Touchez-la pour la revoir. Floue : pédale, les 2 photos se refont"
-                                            : "Photo floue ? Appuyez de nouveau sur la pédale"));
       corps.append(bas);
     }
 
@@ -1440,7 +1454,9 @@
     async function boucleQR() {
       try {
         const v = $("#cam"), c = E && E.commande;
-        if (c && E.mode === "ouverte" && !c.correction && c.coches.some(x => !x) && v.videoWidth) {
+        // camera_on: its switch on « Vérifier les appareils »; attente: all seen, the seconds before the count closes
+        if (c && c.camera_on !== false && E.mode === "ouverte" && !c.correction
+            && (c.coches.some(x => !x) || (c.camera && c.camera.attente)) && v.videoWidth) {
           const k = Math.min(1, qrLargeur / v.videoWidth), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
           lecteur.width = w; lecteur.height = h;
           gl.drawImage(v, 0, 0, w, h);

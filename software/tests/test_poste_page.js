@@ -2138,7 +2138,20 @@ test('the report says its bins as exact ranges, one line per export (Michal, 202
   sain(nav);
 });
 
-test('a photo taken during « Nombre de produit ? » is said there, shown once counted (Lukas, 2026-10-27)', async () => {
+// 2026-11-06, Saad: the worker had to touch « ← Revoir les produits » to see the photo the pedal just took
+test('the count keypad waits out the camera\'s last two seconds, and comes back if the wait is called off', async () => {
+  const nav = navigateur();
+  const coche = {coches: [true], compte: {fait: false, ecart: null}};
+  const f = await ouvrirEnLigne(nav, etat(colis(Object.assign({}, coche, {camera: {vus: [1], n: 1, attente: true}}))));
+  const {les} = ecranDe(f);
+  assert.strictEqual(les('n').length, 0, 'no keypad while the camera is about to close the count');
+  f.pousser(etat(colis(Object.assign({}, coche, {camera: {vus: [1], n: 1, attente: false}}))));
+  await nav.avancer(100);
+  assert.strictEqual(les('n').length, 20, 'a wrong bag seen: the packer counts');
+  sain(nav);
+});
+
+test('a photo taken during « Nombre de produit ? » shows beside the grid, « Valider » only once counted (2026-11-06)', async () => {
   const nav = navigateur();
   const compter = {coches: [true], compte: {fait: false, ecart: null}};
   const f = await ouvrirEnLigne(nav, etat(colis(compter)));
@@ -2150,8 +2163,10 @@ test('a photo taken during « Nombre de produit ? » is said there, shown once c
   f.pousser(etat(colis(Object.assign({}, compter, {photo: '/photos/1.apercu.jpg', photo_etiquette: '/photos/1e.apercu.jpg'}))));
   await nav.avancer(100);
   assert.ok(f.texte().includes('Photo prise ✓ : comptez les produits dans le bac'));
-  assert.strictEqual(les('n').length, 20, 'the count grid stays first');
-  assert.strictEqual(f.el('#screen').tous((n) => n.tagName === 'IMG').length, 0, 'the photo waits for the count');
+  assert.strictEqual(les('n').length, 20, 'the count grid stays');
+  assert.strictEqual(f.el('#screen').tous((n) => n.tagName === 'IMG').length, 2, 'both photos beside the grid, no back and forth');
+  assert.strictEqual(f.el('#b-valider'), null, '« Valider » waits for the count');
+  assert.strictEqual(les('carte').length, 1);
   f.pousser(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg', photo_etiquette: '/photos/1e.apercu.jpg'}))));
   await nav.avancer(100);
   assert.strictEqual(f.el('#screen').tous((n) => n.tagName === 'IMG').length, 2, 'counted: both photos, then « Valider »');

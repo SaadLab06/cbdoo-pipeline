@@ -22,6 +22,8 @@ import socket
 import sys
 from dataclasses import dataclass
 
+from . import qrcam
+
 DPI = 300                     # ZD421t 300 dpi: required if fine legal text goes on the front
 MM = DPI / 25.4               # dots per mm
 
@@ -351,11 +353,13 @@ CHAMPS = {
     # order it is, not me to write it"): the DDM's line, which no label fills today
     "commande":  dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
-# QR payload: "<order>-<bag>/<bags in the order>", e.g. "453640-2/3". Uppercase, digits, "-" and
-# "/" are all QR alphanumerics, so up to 16 characters stay a version 1 code (21 x 21) at error
-# level Q. It goes in the free middle between the BATCH and "g" boxes (ponytail: that spot is
-# not measured on the stock yet; only the camera test labels carry a QR today).
-QR_MAX = 16
+# QR payload (cbdoo/qrcam.py): "<order>-<bag>/<bags in the order>-<product>", "453640-2/3-K7Q".
+# Uppercase, digits, "-" and "/" are all QR alphanumerics, so up to 16 characters stay a version 1
+# code (21 x 21) at error level Q; an order of 100 bags and more takes a version 2 (29 characters),
+# and a code longer than that prints no QR at all: the sticker matters more than the camera.
+# CALIBRATE: it goes in the free middle between the BATCH and "g" boxes, not measured on the real
+# stock yet. "etiquettes_qr_centre_mm": [x, y] in label_button\config.json moves it.
+QR_MAX, QR_MAX_V2 = 16, 29
 QR_CENTRE = (37.0, 47.5)
 
 
@@ -476,7 +480,8 @@ def _graphique(img) -> str:
 
 def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
                              vitesse: int = 3, contraste: int = 30,
-                             decalage_mm: tuple[float, float] = (0.0, 0.0)) -> str:
+                             decalage_mm: tuple[float, float] = (0.0, 0.0),
+                             qr_centre_mm: tuple[float, float] = QR_CENTRE) -> str:
     """One ^XA per label (one label per sticker). Each label is a dict: bac, nom, categorie,
     batch, poids, ddm, and optionally qr. Speed 3 and contrast 30 are the team's ZDesigner
     settings; decalage_mm (right, down) is the calibration knob if the stock sits off."""
@@ -484,30 +489,28 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
     job = [f"~SD{max(0, min(30, contraste))}"]
     for e in etiquettes:
         qr = str(e.get("qr") or "").upper()
-        if len(qr) > QR_MAX:
-            raise ValueError(f"QR {qr!r} is over {QR_MAX} characters: the code would shrink")
+        if len(qr) > QR_MAX_V2:
+            qr = ""
         job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
                 f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
                 f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
         if qr:
-            mag = max(1, round(10 * d / 21))                 # a 10 mm code
-            x, y = (round(v * d - 21 * mag / 2) for v in QR_CENTRE)
-            job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQA,{_texte(qr)}^FS")
+            modules = 21 if len(qr) <= QR_MAX else 25
+            mag = max(1, round(10 * d / modules))            # a 10 mm code
+            x, y = (round(v * d - modules * mag / 2) for v in qr_centre_mm)
+            # "M,A" = alphanumeric by hand: left to itself the printer may pick a bulkier mode and a bigger code
+            job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQM,A{_texte(qr)}^FS")
         job.append("^XZ")
     return "\n".join(job)
 
 
 # Four labels, three orders, one of them with two bags: the camera test before any live order.
-TEST_DOYPACKS = [
-    {"bac": "A11", "nom": "WHITE WIDOW", "categorie": "CBD", "batch": "4399", "poids": "4",
-     "qr": "T00001-1/2"},
-    {"bac": "A11", "nom": "AMNESIA HAZE", "categorie": "CBD", "batch": "4402", "poids": "10",
-     "qr": "T00001-2/2"},
-    {"bac": "A12", "nom": "ICEROCK CBN", "categorie": "CBN-CBD", "batch": "4453", "poids": "4",
-     "qr": "T00002-1/1"},
-    {"bac": "A13", "nom": "BELDIA CBN 0% THC", "categorie": "CBN-CBD", "batch": "4489", "poids": "10",
-     "qr": "T00003-1/1"},
-]
+TEST_DOYPACKS = qrcam.poser_qr([
+    {"bac": "A11", "nom": "WHITE WIDOW", "categorie": "CBD", "batch": "4399", "poids": "4"},
+    {"bac": "A11", "nom": "AMNESIA HAZE", "categorie": "CBD", "batch": "4402", "poids": "10"},
+    {"bac": "A12", "nom": "ICEROCK CBN", "categorie": "CBN-CBD", "batch": "4453", "poids": "4"},
+    {"bac": "A13", "nom": "BELDIA CBN 0% THC", "categorie": "CBN-CBD", "batch": "4489", "poids": "10"},
+], {"A11": "T00001", "A12": "T00002", "A13": "T00003"}.get)
 
 
 # Printed from the devices page, so on the bench roll, not the pouch stock.

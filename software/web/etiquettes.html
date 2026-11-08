@@ -339,10 +339,10 @@
 
   <section data-etape="5" hidden>
     <div class="block">
-      <div class="bt"><h3>Imprimez les étiquettes transporteur</h3></div>
+      <div class="bt"><h3 id="ttitre">Imprimez les étiquettes transporteur</h3></div>
       <ol class="faire">
         <li><span>Vérifiez que l'imprimante <b>EXPÉDITION</b> est allumée et qu'elle a du papier.</span></li>
-        <li><span>Cliquez <b>une seule fois</b> sur le bouton jaune <b>« Créer et imprimer »</b>, puis sur <b>OK</b>.</span></li>
+        <li><span>Cliquez <b>une seule fois</b> sur le bouton jaune <b>« <span id="tmot">Créer et imprimer</span> »</b>, puis sur <b>OK</b>.</span></li>
         <li><span>Attendez : environ 5 secondes par commande.</span></li>
       </ol>
       <div class="msg note"><h3>Attention</h3><p>Chaque étiquette crée un vrai colis, payé chez Chronopost, Colissimo ou GLS.
@@ -502,6 +502,7 @@
   // placed (a second run picking up after « Arrêté ici » continues it); A16 fixed and printed after A30 is « à part »
   const enPlace5 = new Set(), apart5 = new Set();
   let premier5 = -1, rang5 = -1;   // positions in commandes5 of the pile's first and last label in place
+  let au5 = false;   // the bin scan prints the labels (transporteur_au_scan): no pile, and step 5 only books
   let reprise = false;   // step 3 reached through « Réimprimer les étiquettes de cet export »: a file made earlier
   let tape = false, avisNouveau = false;   // the planning number was typed by hand; a newer export cancelled a paste
   let suivant = "";   // the time of a newer export seen while this round is still being printed (it waits)
@@ -615,10 +616,11 @@
   // the file on screen is the one this round prepared (or the one it chose to reprint), not another window's
   const fichierOk = () => fait.has(2) && (reprise || !fichierTour || cree === fichierTour);
   // nothing left to book counts as done, unless a run failed: then every booked label must have printed since
-  const aReimprimer = () => [...tentees5].some((o) => reservees.includes(o) && !imprimees5.has(o));
+  // (au5: the bin scan prints every booked label, a reprint here would be a second copy)
+  const aReimprimer = () => !au5 && [...tentees5].some((o) => reservees.includes(o) && !imprimees5.has(o));
   const fini5 = () => fait.has(5)
     || (transpOk && !aCreer.length
-        && (!echec5 || [...tentees5].filter((o) => reservees.includes(o)).every((o) => imprimees5.has(o))));
+        && (au5 || !echec5 || [...tentees5].filter((o) => reservees.includes(o)).every((o) => imprimees5.has(o))));
   function peutSuivre() {   // [may « Étape suivante » go, and if not, what to tell]
     if (etape === 1) {
       if (lecture) return [false, "Recherche de l'export dans Téléchargements…"];
@@ -749,7 +751,8 @@
   function manquantes5() {
     if (!tentees5.size && !fait.has(5)) return [];   // before the click every order is « à créer »: no warning
     // booked elsewhere and never tried here: a hole only inside this page's pile (a reopened page did not print the rest)
-    return commandes5.filter((c, k) => !enPlace5.has(c.commande)
+    // with no pile, the only hole is an order with no label made
+    return commandes5.filter((c, k) => au5 ? !c.creee : !enPlace5.has(c.commande)
         && (!c.creee || tentees5.has(c.commande) || apart5.has(c.commande) || (premier5 < k && k < rang5))).map((c) => {
       const o = {commande: c.commande, bac: c.bac};
       if (apart5.has(c.commande)) return {...o, groupe: "apart", raison: "imprimée à part, après la pile : posez-la à la main dans ce bac"};
@@ -760,7 +763,7 @@
       const r = raisons5.get(c.commande) || "";
       return {...o, groupe: DOUTE.test(r) ? "paye" : "non", raison: r
         || (!c.transporteur ? "aucun transporteur (Chronopost, Colissimo, GLS) sur la commande"
-            : "pas encore créée : « Créer et imprimer » à l'étape Transporteur")};
+            : `pas encore créée : « ${au5 ? "Créer" : "Créer et imprimer"} » à l'étape Transporteur`)};
     });
   }
   function avertir5() {
@@ -793,7 +796,7 @@
              apart.length > 1 ? "Posez chacune à la main dans son bac. Ne les réimprimez pas." : "Posez-la à la main dans son bac. Ne la réimprimez pas.");
       p.textContent = m.length > 1 ? "Ces bacs n'ont pas d'étiquette dans la pile imprimée : sautez-les en rangeant les étiquettes."
                                    : "Ce bac n'a pas d'étiquette dans la pile imprimée : sautez-le en rangeant les étiquettes.";
-      ou.append(p);
+      if (!au5) ou.append(p);
     }
   }
 
@@ -1504,7 +1507,13 @@
       const enVerif = attente5 ? r.commandes.filter((c) => !c.creee && incertains5.has(c.commande)).length : 0;
       const creees = r.commandes.filter((c) => c.creee).length;
       $("tinfo").textContent = `${nb(r.commandes.length, "commande")} dans la feuille · ` +
-        `${creees} déjà créée${creees > 1 ? "s" : ""} · imprimante : ${r.imprimante || "introuvable"}`;
+        `${creees} déjà créée${creees > 1 ? "s" : ""} · imprimante : ${r.imprimante || "introuvable"}` +
+        (r.au_scan ? " · chaque étiquette sort au scan de son bac" : "");
+      // the bin scan prints them (transporteur_au_scan): this step only books, and must not promise a pile
+      au5 = !!r.au_scan;
+      const motCreer = r.au_scan ? "Créer" : "Créer et imprimer";
+      $("tmot").textContent = motCreer;
+      $("ttitre").textContent = (r.au_scan ? "Créez" : "Imprimez") + " les étiquettes transporteur";
       if (aCreer.length && !r.imprimante) {
         bloc($("terr"), "err", "Imprimante EXPÉDITION introuvable",
              ["Allumez-la et vérifiez son câble, puis cliquez sur « ↻ Actualiser » en haut.",
@@ -1514,7 +1523,7 @@
              ["Ne recréez rien, ni ici ni dans WordPress.", "Attendez 5 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
       } else vider("terr");
       $("tcreer").textContent = !aCreer.length ? "Aucune étiquette à créer"
-        : aCreer.length === 1 ? "Créer et imprimer l'étiquette" : `Créer et imprimer les ${aCreer.length} étiquettes`;
+        : aCreer.length === 1 ? `${motCreer} l'étiquette` : `${motCreer} les ${aCreer.length} étiquettes`;
       // a booking run in flight keeps every button off: a second click would only meet the server's lock
       $("tcreer").disabled = enCours5 || !aCreer.length || !r.imprimante;
       $("tcreer").className = aCreer.length && r.imprimante && !enCours5 ? "btn big" : "btn sec";
@@ -1532,7 +1541,7 @@
         if (c.creee) {
           const b = document.createElement("button");
           // booked by this round's run but never printed: this reprint is the thing to do now
-          const aFaire = tentees5.has(c.commande) && !imprimees5.has(c.commande);
+          const aFaire = !au5 && tentees5.has(c.commande) && !imprimees5.has(c.commande);
           b.type = "button"; b.className = aFaire ? "btn" : "btn sec"; b.textContent = "Réimprimer";
           b.disabled = enCours5;
           b.onclick = () => creer([c.commande], false);
@@ -1590,7 +1599,7 @@
         imprimees5.add(f.commande);
         // the pile starts with the round's first booking run: a printer test before it is « à part » too
         const k = commandes5.findIndex((c) => c.commande === f.commande);
-        if (tentees5.size && k > rang5) {
+        if (r.au_scan || (tentees5.size && k > rang5)) {
           enPlace5.add(f.commande); apart5.delete(f.commande); rang5 = k;
           if (premier5 < 0) premier5 = k;
         } else if (!enPlace5.has(f.commande)) apart5.add(f.commande);
@@ -1601,7 +1610,8 @@
       commandes5 = commandes5.map((c) => reservees5.has(c.commande) ? {...c, creee: true} : c);
       if (r.ok) {
         if (nouvelles) fait.add(5);
-        bloc(tres, "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "imprimées" : "imprimée"} sur ${r.imprimante}`, lignes);
+        bloc(tres, "ok", r.au_scan ? `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "créées" : "créée"} : rien ne sort maintenant, chacune sort au scan de son bac`
+                                   : `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "imprimées" : "imprimée"} sur ${r.imprimante}`, lignes);
       } else {
         // a run that was attempted and failed lets the worker finish (step 5 stays « pas fait »);
         // the server's « Déjà en cours » (another tab running) attempted nothing: this click tried nothing either
@@ -2209,7 +2219,7 @@
                    ["Une étiquette ratée ? Cliquez dessus dans l'aperçu (elle devient jaune), puis « Réimprimer la sélection »."]);
     if (e[4]) bloc($("planres"), "ok", `✓ Planning imprimé à ${e[4]}`, ["Il manque une feuille ? « Réimprimer le planning »."]);
     if (imprimees5.size) bloc(tres, "info", `Tournée reprise : ${nb(imprimees5.size, "étiquette")} transporteur ` +
-                              `${imprimees5.size > 1 ? "imprimées" : "imprimée"} avant`, ["La liste ci-dessous vient de la boutique."]);
+                              `${au5 ? "créée" : "imprimée"}${imprimees5.size > 1 ? "s" : ""} avant`, ["La liste ci-dessous vient de la boutique."]);
     etat1(); plan4(); boutons();
     apercu(false);   // the file on disk, as step 3 shows it
     const liste = etapes(), ici = local && liste.includes(local.etape) ? local.etape : liste.find((k) => !fait.has(k));

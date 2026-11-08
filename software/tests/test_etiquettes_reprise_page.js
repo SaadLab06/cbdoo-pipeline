@@ -208,6 +208,60 @@ test('a restart mid-round: the saved round is offered, nothing moves until « Re
   assert.deepStrictEqual(p.erreurs, []);
 });
 
+test('labels printed on the bin scan: step 5 only books, says so, and a booked order is never a hole', async () => {
+  const faites = [];
+  const p = await ouvrir(station({
+    'GET /transporteur/etat': () => Object.assign(LISTE(['458919', ...faites]), {au_scan: true}),
+    'POST /transporteur/imprimer': (c) => {
+      faites.push(...c.commandes);
+      return {ok: true, au_scan: true, imprimees: c.commandes.length, imprimante: 'ZDesigner EXPÉDITION', problems: [], refusees: [],
+              faites: c.commandes.map((commande) => ({commande, bac: 'C25', transporteur: 'gls', suivi: 'XT1', nouvelle: true}))};
+    }}));
+  p.$('reprendre').onclick();
+  await vider();
+  assert.ok(p.$('ttitre').textContent.includes('Créez'), p.$('ttitre').textContent);
+  assert.strictEqual(p.$('tmot').textContent.trim(), 'Créer');
+  assert.ok(p.$('tcreer').textContent.startsWith('Créer les 3'), p.$('tcreer').textContent);
+  assert.ok(p.$('tinfo').textContent.includes('sort au scan de son bac'), p.$('tinfo').textContent);
+  // the LAST bin booked first: with a pile, the two before it would then read « imprimée à part »
+  p.lire("creer(['458924'], true)");
+  await vider();
+  assert.ok(p.$('tres').textContent.includes('rien ne sort maintenant'), p.$('tres').textContent);
+  const m = p.$('manque5').textContent;
+  assert.ok(m.includes('Commande #458921') && m.includes('« Créer »') && !m.includes('Créer et imprimer'), m);
+  assert.ok(!m.includes('458924') && !m.includes('pile imprimée'), m);
+  p.lire("creer(['458921', '458923'], true)");
+  await vider();
+  assert.strictEqual(p.lire('manquantes5().length'), 0, 'all booked: no hole, whatever the order they were booked in');
+  assert.strictEqual(p.lire('apart5.size'), 0);
+  assert.deepStrictEqual(p.erreurs, []);
+});
+
+test('labels printed on the bin scan: an order that timed out then booked asks for no reprint and holds nothing open', async () => {
+  // a reprint here prints it now, and the bin scan prints it again: the same label twice
+  const creees = ['458919', '458923', '458924'];
+  const p = await ouvrir(station({
+    'GET /transporteur/etat': () => Object.assign(LISTE(creees), {au_scan: true}),
+    'POST /transporteur/imprimer': () => {
+      creees.push('458921');   // PHP went on booking after the station gave up
+      return {ok: false, au_scan: true, rien_reserve: false, imprimees: 0, imprimante: 'ZDesigner EXPÉDITION', faites: [],
+              refusees: [{commande: '458921', bac: 'C23', raison: 'timed out → PEUT-ÊTRE'}],
+              problems: ['C23 · 458921 : timed out → PEUT-ÊTRE']};
+    }}));
+  p.$('reprendre').onclick();
+  await vider();
+  p.lire("creer(['458921'], true)");
+  await vider();
+  p.lire('transporteurs()');
+  await vider();
+  assert.strictEqual(p.lire('manquantes5().length'), 0);
+  assert.strictEqual(p.lire('aReimprimer()'), false, 'no reprint asked for');
+  assert.strictEqual(p.lire('fini5()'), true, 'step 5 can close');
+  const boutons = p.lire('boutonsLigne.map((b) => b.className)');
+  assert.ok(boutons.length && boutons.every((c) => c === 'btn sec'), 'no reprint button highlighted: ' + boutons);
+  assert.deepStrictEqual(p.erreurs, []);
+});
+
 test('a reload after a carrier run: its refusals come back, a « PEUT-ÊTRE » is held, a printed one is no hole', async () => {
   const maintenant = Date.now() / 1000;
   const t = tournee({echec5: true, transporteur: {

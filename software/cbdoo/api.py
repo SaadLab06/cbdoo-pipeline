@@ -727,7 +727,9 @@ def _poste() -> Poste:
                           journal=journal,
                           note_site=_note_site(), notes_site=_notes_site(),
                           # the tablet's « Réimprimer l'étiquette transporteur » only where the plugin is on
-                          transporteur_actif=_boutique_etiquettes() is not None)
+                          transporteur_actif=_boutique_etiquettes() is not None,
+                          au_scan=_etiquette_au_scan, au_scan_on=_au_scan,
+                          camera_on=lambda: _options()["camera_qr"])
             if poste.source is not None:
                 threading.Thread(target=poste.suivre, daemon=True).start()
             if poste.notes_site is not None:   # Jay's notes written after the export, every minute
@@ -1970,7 +1972,7 @@ def _tournee_etape(etape: str, cree: str | None = None, fichier: str | None = No
 
 
 def _tournee_transporteur(creer: bool, envoyees: list[str], faites: list[dict], imprimees: bool,
-                          refusees: list[dict], ok: bool, tour: str | None) -> None:
+                          refusees: list[dict], ok: bool, tour: str | None, au_scan: bool = False) -> None:
     """A carrier run of the export in the sheet, per order: sent in a booking run, printed, or why not, in the
     words of the page's warning. A reloaded page gets its hole guard back from it. A reprint's failure keeps
     what an earlier run did; « Réimprimer une ancienne commande » never comes here. `tour`: the round saved when
@@ -1983,6 +1985,8 @@ def _tournee_transporteur(creer: bool, envoyees: list[str], faites: list[dict], 
         if t.get("id") != tour:
             return False
         c5 = t.setdefault("transporteur", {})
+        if creer:   # how this round's labels come out: on the bin scan, or in a pile (_avis_tournee)
+            t["au_scan"] = au_scan
         for o in envoyees if creer else []:
             c5.setdefault(o, {})["tente"] = True
         for f in faites:
@@ -2422,6 +2426,19 @@ def _fichier_vu(cfg, courant: Path, copie: str) -> Path | None:
     return next((p for p in _historique(cfg) if p.name == copie), None)
 
 
+def _avec_qr(cfg, chemin: Path, etiquettes: list[dict]) -> list[dict]:
+    """The file's labels with their doypack QR (cbdoo/qrcam.py) when the camera's switch is on (_options). The
+    orders are those of the click that wrote the file. None found (journal.csv open in Excel, a version B
+    click): printed without, the packer ticks by hand."""
+    from . import qrcam
+    if not _options()["camera_qr"]:
+        return etiquettes
+    bacs = _clics(cfg).get(_cle_clic(_nom_impression(cfg, chemin)), ("", {}))[1]
+    if not bacs:
+        _noter(f"etiquettes : pas de QR pour {chemin.name}, ses commandes ne sont pas dans journal.csv")
+    return qrcam.poser_qr(etiquettes, lambda bac: bacs.get(_bac_commande(bac)))
+
+
 @app.post("/etiquettes/imprimer")
 def etiquettes_imprimer(body: ImprimerIn | None = None):
     """One print job for the chosen labels, raw ZPL to the Zebra (zpl.send_to), in file order."""
@@ -2438,7 +2455,7 @@ def etiquettes_imprimer(body: ImprimerIn | None = None):
                 return {"ok": False, "problems": [
                     "Les étiquettes ont changé depuis l'aperçu (un autre « Préparer ») : rien n'est imprimé. "
                     "Cliquez sur « ↻ Actualiser »."]}
-        _, etiquettes = _etiquettes_du_fichier(cfg, chemin)
+        etiquettes = _avec_qr(cfg, chemin, _etiquettes_du_fichier(cfg, chemin)[1])
         tout = body is None or body.lignes is None
         rangs = range(len(etiquettes)) if tout else [i for i in sorted(set(body.lignes)) if 0 <= i < len(etiquettes)]
         choix = [etiquettes[i] for i in rangs]
@@ -2542,6 +2559,15 @@ def _noter_impressions(cfg, chemin: Path, choix: list[dict], rangs: list[int] | 
         _noter(f"etiquettes : impressions.csv pas écrit ({type(err).__name__}: {err})")
 
 
+def _qr_centre(cfg) -> tuple[float, float]:
+    """"etiquettes_qr_centre_mm": [x, y], the knob for the real stock. A typo never costs the print job."""
+    try:
+        x, y = cfg.get("etiquettes_qr_centre_mm") or zpl.QR_CENTRE
+        return float(x), float(y)
+    except (TypeError, ValueError):
+        return zpl.QR_CENTRE
+
+
 def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
     """The labels to the team's Zebra, one job, as the day's labels print (stock, shift, speed)."""
     cible, (w, h, dpi, _) = _stock_equipe(cfg)
@@ -2553,7 +2579,8 @@ def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
         # etiquettes_decalage_mm [right, down]: the knob if the print sits off the pre-printed stock
         job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
                                            int(cfg.get("etiquettes_contraste", 30)),
-                                           _decalage_sachets(cfg))
+                                           _decalage_sachets(cfg),
+                                           _qr_centre(cfg))
     except ValueError as err:   # a font missing on this PC
         return {"ok": False, "problems": [str(err)]}
     try:
@@ -2679,6 +2706,77 @@ def _boutique_etiquettes():
     return transporteur.depuis_woo_json(_config_feuille().parent / "private" / "woo.json")
 
 
+def _options_path() -> Path:
+    """Next to the station's database, which a new Setup keeps (config.json it overwrites)."""
+    return _memo_etiquettes().parent / "poste_options.json"
+
+
+_options_lock = threading.RLock()   # re-entrant: a save reads under it. A read must not meet the file being replaced
+
+
+def _options() -> dict:
+    """The two switches of « Vérifier les appareils », off until someone turns them on: the carrier label
+    printed on the bin scan, and the doypack QR with its camera check. Read each time, so a change holds
+    at once for the scan, step 5 and the stickers alike, with no restart."""
+    import json
+    try:
+        with _options_lock:
+            o = json.loads(_options_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        o = {}
+    return {k: isinstance(o, dict) and o.get(k) is True for k in ("au_scan", "camera_qr")}
+
+
+class OptionsIn(BaseModel):
+    au_scan: bool | None = None
+    camera_qr: bool | None = None
+
+
+@app.get("/poste/options")
+def poste_options():
+    return {**_options(), "boutique": _boutique_etiquettes() is not None}
+
+
+def _avis_tournee(avant: bool, apres: bool) -> list[str]:
+    """What flipping the scan print does to a round already at its carrier step: its labels came out one
+    way, and the rest of the round would now go the other. Said at the switch, in what to do. Flipped back
+    to the way the round was booked (t["au_scan"], _tournee_transporteur), there is nothing to say."""
+    t = _tournee_lire()
+    if avant == apres or not t or not t.get("transporteur") or t.get("fini") or apres == t.get("au_scan", avant):
+        return []
+    if apres:
+        return ["Tournée en cours : les étiquettes de la pile déjà imprimée ressortiront au scan, en double. "
+                "Retirez la pile, ou éteignez ce réglage jusqu'à la fin de la tournée."]
+    return ["Tournée en cours : les étiquettes déjà créées ne sortiront plus au scan et aucune pile n'a été imprimée. "
+            "Ressortez-les avec « Réimprimer » à l'étape Transporteur, ou rallumez ce réglage."]
+
+
+@app.post("/poste/options")
+def poste_options_poser(request: Request, body: OptionsIn):
+    """One switch at a time from the page; the other keeps its state. Port 8000 only: the outside door
+    (distant.py) opens nothing but its own short list. The bin scan needs the shop's plugin to read from."""
+    import json
+    # only the station's page, which sends JSON: a form or a body-less POST from another site cannot
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        return {"ok": False, **poste_options(), "problems": ["Requête refusée : seule la page du poste change ces réglages."]}
+    if body.au_scan and _boutique_etiquettes() is None:
+        return {"ok": False, **poste_options(),
+                "problems": ["Étiquettes transporteur pas branchées sur ce poste : impression au scan impossible."]}
+    with _options_lock:   # two clicks at once: neither lost
+        avant = _options()
+        o = {**avant, **{k: v for k, v in body.model_dump().items() if v is not None}}
+        p = _options_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        _ecrire_entier(p, json.dumps(o))   # a tmp file and os.replace: a crash never leaves half a file
+    _noter(f"réglages du poste : impression au scan {o['au_scan']}, contrôle caméra {o['camera_qr']}")
+    return {"ok": True, **poste_options(), "problems": _avis_tournee(avant["au_scan"], o["au_scan"])}
+
+
+def _au_scan() -> bool:
+    """The bin scan prints the carrier label, and step 5 no longer prints its pile: one answer for both."""
+    return _options()["au_scan"] and _boutique_etiquettes() is not None
+
+
 def _commandes_du_jour():
     """(config, [(order, bin)]) of the export the sheet holds now, in bin order: the sheet gives
     the bins Chronopost, Colissimo, GLS, oldest first, which is the order Lukas prints in."""
@@ -2771,6 +2869,7 @@ def transporteur_etat(commandes: str | None = None):
         return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
     return {"ok": True, "actif": True,
             "imprimante": transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", "")),
+            "au_scan": _au_scan(),
             "reglages": _reglages(),
             "commandes": [{"commande": o, "bac": b, "transporteur": s.get("carrier", ""),
                            "creee": bool(s.get("booked")), "suivi": s.get("tracking", ""),
@@ -2967,8 +3066,11 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         refus = [f"{r['bac']} · {r['commande']} : {r['raison']}" for r in refusees]
         rien_reserve = not faites and (not body.creer or (apres is not None and not incertains
                                                           and not any(s.get("booked") for s in apres.values())))
-        imprimees, rapport, pas_imprimees = 0, "", False
-        if faites:
+        # the bin scan prints each one (_etiquette_au_scan): booked here as ever, no pile, and counted as
+        # done so that the page and the round read as they do after a pile. An older order still prints now
+        au_scan = body.creer and not body.hors_export and _au_scan()
+        imprimees, rapport, pas_imprimees = len(faites) if au_scan else 0, "", False
+        if faites and not au_scan:
             reglages = _reglages()
             try:
                 imprimees, rapport = transporteur.imprimer(
@@ -3002,9 +3104,9 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
         _noter_transporteur(cfg, (ligne(o) for o in choix))
         if not body.hors_export:   # an older export's order is no part of today's round (bug 6)
             _tournee_transporteur(body.creer, [o for o in voulues if o in bacs], faites, imprimees > 0,
-                                  refusees, bool(faites) and not refus, tour)
+                                  refusees, bool(faites) and not refus, tour, au_scan)
         return {"ok": bool(faites) and not refus, "rien_reserve": rien_reserve, "imprimante": nom, "rapport": rapport,
-                "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
+                "au_scan": au_scan, "imprimees": imprimees, "faites": [{k: v for k, v in f.items() if k != "pdf"} for f in faites],
                 "refusees": refusees, "problems": refus}
     finally:
         _transporteur_lock.release()
@@ -3031,6 +3133,34 @@ def _reimprimer_transporteur(request: Request, e1: str) -> dict:
     if s.get("carrier") and not s.get("booked"):
         return {"ok": False, "pas_faite": True}
     return transporteur_imprimer(request, TransporteurIn(commandes=[e1], creer=False, hors_export=True))
+
+
+def _etiquette_au_scan(e1: str) -> dict:
+    """The bin scan's carrier label (Poste._imprimer_au_scan): the one step 5 booked, out on the EXPÉDITION
+    queue. Reads, never books (creer False): a stray scan must not cost a parcel. Not transporteur_imprimer:
+    that reads the Google Sheet and answers « Déjà en cours » beside a run, and a scan must do neither."""
+    from . import transporteur
+
+    cfg, shop = _cfg_etiquettes(), _boutique_etiquettes()
+    nom = transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", ""))
+    if shop is None or nom is None:
+        return {"ok": False, "problems": ["imprimante EXPÉDITION introuvable sur ce PC." if shop
+                                          else "étiquettes transporteur pas branchées sur ce poste."]}
+    shop.timeout = REIMPRIME_S
+    try:
+        e, r = shop.etiquette(e1, creer=False), _reglages()
+        transporteur.imprimer(nom, [e["pdf"]], r["taille"] / 100,
+                              int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
+                              (r["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
+    except Exception as err:  # noqa: BLE001  shop or printer down: said on the tablet, the packer goes on
+        if getattr(err, "error", None) == "no_carrier":   # « Point retrait »: no label to print, nothing wrong
+            return {"ok": True}
+        if getattr(err, "error", None) == "not_booked":
+            return {"ok": False, "pas_faite": True}
+        _noter_transporteur(cfg, [(e1, "", "", "pas imprimée au scan", "", str(err))])
+        return {"ok": False, "problems": [str(err)]}
+    _noter_transporteur(cfg, [(e1, "", e["transporteur"], "imprimée au scan", e["suivi"], "")])
+    return {"ok": True}
 
 
 # -- the station's health in station.log (2026-10-07). "Fine after a restart, then the tablet slows

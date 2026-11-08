@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import zpl
+from . import qrcam, zpl
 from .journal import A_LA_MAIN, EXPEDIE, NEPART, charge as ligne_journal
 from .service import StationError
 
@@ -46,6 +46,7 @@ RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets ca
 NOTES_S = 60.0         # the shop's notes of the day's lot, one batched call this often (suivre_notes)
 IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap, and none for this long after it is out (imprimer_sav)
 EN_ROUTE = float("inf")   # _imprimes: a sticker still on its way, any second tap refused until it is out
+CAMERA_STABLE_S = 2.0     # every bag seen: this long with nothing wrong before the camera closes the count
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 VEILLE_S = 600.0       # Catherine's page silent this long while parcels wait for her: said on the bench
 # an earlier day's unfinished work comes into today's lot for this many days (_reporter): Friday's is
@@ -324,6 +325,17 @@ def _titres(row) -> dict[int, int]:
     return dict(e if isinstance(e, list) else (e, 0) for e in brut)
 
 
+def _code_ligne(l) -> str | None:
+    """A bench line's product code (qrcam.code_produit). A product missing from the base is listed in the
+    report's own words ("LE ROYAL - 4 grammes", no weight) while its sticker was completed by hand with the
+    name and the grams: read them off those words, or the camera would stop on that whole order. A box's
+    name is no bag's, whatever grams it says."""
+    if button.norm(l[0]).startswith(("BOX ", "PACK ")):
+        return qrcam.code_produit(l[0], l[1])
+    nom, g, _ = button._titre(l[0])
+    return qrcam.code_produit(nom or l[0], g or l[1])
+
+
 def _vue(row, note) -> tuple[list, dict]:
     """(the parcel's lines [name, weight, gift, sav], sav_de) with the shop's note `note`: the export's
     lines, one Jay removed marked "retrait", then the bags he added, "ajout"."""
@@ -520,7 +532,7 @@ def commandes_de_la_feuille(sheet, box_suffixes=None) -> list[dict]:
         if button.cell_text(bac) in button.MISSING:
             continue
         n = int(lab[2]) if str(lab[2]).isdigit() else 1
-        poids = lab[8] or ""
+        poids = "" if button._box_inconnue(lab) else lab[8] or ""   # such a box gets no sticker, so no QR
         var = f"{poids} g" if re.fullmatch(r"\d+(?:[.,]\d+)?", poids) else ""
         # a product missing from the base has "#N/A" for its name: the tablet shows "Produit report"
         nom = lab[7] if button.cell_text(lab[7]) not in button.MISSING else lab[1]
@@ -608,7 +620,10 @@ class Poste:
                  journal=None,
                  note_site: Callable[[str], str] | None = None,
                  notes_site: Callable[[list[str]], dict[str, str]] | None = None,
-                 transporteur_actif: bool = False):
+                 transporteur_actif: bool = False,
+                 au_scan: Callable[[str], dict] | None = None,
+                 au_scan_on: Callable[[], bool] = lambda: True,
+                 camera_on: Callable[[], bool] = lambda: True):
         self.conn, self.photos = conn, Path(photos_dir)
         self.source, self.publish, self.now = source, publish, now
         # v2 of Lukas's table: the carrier label prints on the bin scan. `etiquette` reads the
@@ -618,6 +633,9 @@ class Poste:
         # the shop's plugin makes the carrier labels on this station (api._boutique_etiquettes): the tablet
         # offers to reprint the open parcel's (reimprimer_transporteur); False, it shows no such button
         self.transporteur_actif = transporteur_actif
+        # the shop's own label out by itself on the bin scan (api._etiquette_au_scan). au_scan_on and
+        # camera_on are the two switches of « Vérifier les appareils », asked each time: no restart
+        self.au_scan, self.au_scan_on, self.camera_on = au_scan, au_scan_on, camera_on
         # cbdoo/journal.py: each finished parcel's row and photo for CBDOO's sheet. None = off.
         self.journal = journal
         self.label = None      # the open parcel's label: {kind, raison}; None = nothing tried
@@ -859,9 +877,14 @@ class Poste:
             # when Jay changed the order since that photo: what goes in changed, count again
             deja = self._photo_vue(row) is not None
             self.compte = {"essais": 0, "fait": deja, "ecart": None}
+            if self.qr:                      # a wait left half-way never finishes on a later opening
+                self.qr["stable"] = None
             etat = self._change()            # the tablet shows the order before the shop answers
         if self.note_site is not None:       # the shop answers on its own time, never the scan's
             threading.Thread(target=self._verifier_sav, args=(row["e1"],), daemon=True).start()
+        if self.au_scan is not None and self.au_scan_on():   # nor does the scan wait for the shop's PDF and the printer
+            threading.Thread(target=self._imprimer_au_scan, args=(row["e1"],), daemon=True).start()
+            return etat
         if self.etiquette is None:
             return etat
         return self._imprimer_etiquette(row["e1"], row["e4"], row["e2"])
@@ -958,6 +981,8 @@ class Poste:
                 deja = self._photo_vue(row) is not None
                 self.mode, self.cur, self.label, self.bascule, self.retour = "ouverte", e1, None, None, False
                 self.compte = {"essais": 0, "fait": deja, "ecart": None}
+                if self.qr:
+                    self.qr["stable"] = None
                 self._flasher(f"Commande {e1} (bac {row['e4']}) mise de côté ({row['e10']}) : reprise" if row["e10"]
                               else f"Commande {e1} (bac {row['e4']}) : objet manquant ({row['manquant']}) : reprise"
                               if row["manquant"] and self._photo(e1) is None
@@ -1016,6 +1041,35 @@ class Poste:
             if self.cur == e1:
                 self.label = {"kind": kind, "raison": raison}
             return self._change()
+
+    def _imprimer_au_scan(self, e1: str) -> None:
+        """The order's carrier label on its bin's scan, once: the same bin scanned again prints nothing, and
+        a label that did not come out is said, with the way to get it: scanning its own open bin changes
+        nothing (_autre_bac), so « Réimprimer », or the scan that opens it again later. Success says
+        nothing: the label in the packer's hand says it, and a flash could hide the camera's warning.
+        ponytail: _imprimes is memory, so a parcel open across a station restart prints a second copy of
+        the same label (paper only). A column in poste_commandes if that ever matters."""
+        cle = (e1, "transporteur")
+        with self.lock:
+            if cle in self._imprimes:
+                return
+            self._imprimes[cle] = EN_ROUTE
+        try:
+            r = self.au_scan(e1)
+        except Exception as e:                          # noqa: BLE001  said on the tablet, the parcel goes on
+            r = {"ok": False, "problems": [f"{type(e).__name__}: {e}"]}
+        with self.lock:
+            if r.get("ok"):
+                self._imprimes[cle] = self.now()
+                return
+            self._imprimes.pop(cle, None)
+            self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
+                          " « Étiquettes du jour », puis touchez « Réimprimer l'étiquette transporteur »"
+                          if r.get("pas_faite") else
+                          f"Commande {e1} : étiquette transporteur non imprimée ("
+                          + " ".join(r.get("problems") or ["?"])
+                          + ") : touchez « Réimprimer l'étiquette transporteur »", 8.0)
+            self._change()
 
     def _verifier_sav(self, e1: str) -> None:
         """The shop's note of the order just scanned (sav_de says what changed since the export).
@@ -1455,7 +1509,7 @@ class Poste:
                 self._flasher("Étiquette transporteur encore en route : attendez qu'elle sorte de l'imprimante", 8.0)
                 return self._change()
             if self.now() - t < IMPRIME_S:
-                self._flasher("Étiquette transporteur déjà réimprimée : regardez l'imprimante avant de réimprimer", 8.0)
+                self._flasher("Étiquette transporteur déjà envoyée : regardez l'imprimante avant de réimprimer", 8.0)
                 return self._change()
             self._imprimes[cle] = EN_ROUTE
         try:
@@ -1468,6 +1522,8 @@ class Poste:
                 self._flasher(f"Étiquette transporteur de la commande {e1} réimprimée", 8.0, info=True)
                 return self._change()
             self._imprimes.pop(cle, None)
+            if t != float("-inf"):                      # one came out before: the next scan must not print it again
+                self._imprimes[cle] = t
             if r.get("pas_faite"):
                 self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
                               " « Étiquettes du jour »", 8.0)
@@ -1476,40 +1532,90 @@ class Poste:
             return self._change()
 
     def camera(self, b: dict) -> dict | None:
-        """What the laptop camera read on the bench (qrcam.bilan of one frame). Bags seen add up
-        over the frames, so one the packer covers later still counts. Every bag of the open
-        order seen, and its labels agree with the order's line count: all lines ticked and the
-        count done, the packer goes straight to the photo. Returns the state only when something
-        changed: the laptop sends several frames a second and the tablet must not flicker. An order
-        Jay changed after the export is never closed this way: his bags carry no QR of the order."""
+        """What the laptop camera read on the bench (qrcam.bilan of one frame). Each bag seen ticks the
+        line of its product and weight, so what stays unticked on the tablet is what is missing, and a
+        bag of this order that matches no line is said. Bags add up over the frames, so one the packer
+        covers later still counts. A line with no weight (a grinder) has no QR: ticked by hand, and the
+        count stays for the hand too. Every line ticked, every bag of the labels seen and nothing wrong
+        seen for CAMERA_STABLE_S (a last bag may still be coming): the count is done, the packer goes
+        straight to the photo. Anything wrong (a bag of another
+        order, a product with no line left, one sticker twice) leaves that count to the packer. Returns
+        the state only when something changed: the laptop sends several frames a second and the tablet
+        must not flicker. An order Jay changed after the export is never closed this way: his bags carry
+        no QR of the order."""
+        if not self.camera_on():
+            return None
         with self.lock:
             row = self._ouverte()
-            if row is None or self.mode != "ouverte" or self._tout_coche(row):
+            if row is None or self.mode != "ouverte":
                 return None
-            e1, n = row["e1"].upper(), len(json.loads(row["lignes"]))
+            e1 = row["e1"].upper()
+            en_attente = self.qr is not None and self.qr["e1"] == e1 and self.qr["stable"] is not None
+            if self._tout_coche(row) and not en_attente:
+                return None
             if self.qr is None or self.qr["e1"] != e1:
-                self.qr = {"e1": e1, "vus": set(), "autres": set(), "total": None}
-            q, avant = self.qr, (len(self.qr["vus"]), len(self.qr["autres"]))
-            mien = b["commandes"].get(e1)
-            if mien:
-                q["vus"] |= set(mien["vus"])
-                q["total"] = mien["n"]
+                # vus: {bag: its product}; faux: bags that keep the count for the hand; ecart: the total said;
+                # stable: since when everything is seen and right
+                self.qr = {"e1": e1, "vus": {}, "autres": set(), "faux": set(), "total": None, "ecart": None,
+                           "stable": None}
+            q = self.qr
+            mesure = lambda: (len(q["vus"]), len(q["autres"]), len(q["faux"]))  # noqa: E731
+            avant = mesure()
             for autre in sorted(set(b["commandes"]) - {e1} - q["autres"]):
                 q["autres"].add(autre)
                 self._flasher(f"Sachet de la commande {autre} : il n'est pas de ce colis !")
-            if (len(q["vus"]), len(q["autres"])) == avant:
+            titres = _titres(row)
+            codes = [None if i in titres else _code_ligne(l) for i, l in enumerate(json.loads(row["lignes"]))]
+            n, mien, neufs = sum(1 for c in codes if c), b["commandes"].get(e1), {}
+            if mien and mien["n"] != n:           # said once; those bags stay unread, a stray old sticker costs nothing
+                if q["ecart"] != mien["n"]:
+                    q["ecart"] = mien["n"]
+                    self._flasher(f"Les étiquettes disent {mien['n']} sachets, la commande en a {n} :"
+                                  " vérifiez à la main")
+                    return self._change()
+            elif mien:
+                neufs = {k: c for k, c in mien["codes"].items() if k not in q["vus"]}
+                q["vus"].update(neufs)
+                q["total"] = mien["n"]
+                for k in mien["doublons"]:
+                    if k not in q["faux"]:
+                        q["faux"].add(k)
+                        self._flasher(f"Sachet {k}/{mien['n']} vu deux fois : une étiquette en double ?"
+                                      " Vérifiez à la main")
+            change = mesure() != avant
+            if not change and q["stable"] is None:
                 return None
-            if q["total"] is not None and q["total"] != n:
-                self._flasher(f"Les étiquettes disent {q['total']} sachets, la commande en a {n} :"
-                              " vérifiez à la main")
-            elif q["vus"] >= set(range(1, n + 1)):
+            if change:
+                coches, retraits = json.loads(row["coches"]), self._liste(row)[1]["retraits"]
+                ouvertes = [None if i in retraits else c for i, c in enumerate(codes)]   # Jay took those out
+                lignes, faits = Counter(c for c in ouvertes if c), Counter(c for c, x in zip(ouvertes, coches) if c and x)
+                vus = Counter(c for k, c in q["vus"].items() if k not in neufs)
+                for k, c in sorted(neufs.items()):
+                    vus[c] += 1
+                    if vus[c] > lignes[c]:
+                        q["faux"].add(k)
+                        self._flasher(f"Sachet {k}/{q['total']} : ce produit n'est pas (ou plus) dans cette commande,"
+                                      " vérifiez à la main")
+                    elif faits[c] < vus[c]:       # a line ticked by hand already stands for its bag
+                        coches[next(i for i, a in enumerate(ouvertes) if a == c and not coches[i])] = True
+                        faits[c] += 1
                 with self.conn:
                     self.conn.execute("UPDATE poste_commandes SET coches=? WHERE e1=?",
-                                      (json.dumps([True] * n), row["e1"]))
-                liste, s = self._liste(row)
-                if self.compte is not None and not s["lignes"] and not any(l["sav"] for l in liste):
-                    self.compte.update(fait=True, ecart=None)
-            return self._change()
+                                      (json.dumps(coches), row["e1"]))
+            liste, s = self._liste(self._ouverte())
+            sans_qr = any(c is None and i not in titres for i, c in enumerate(codes))
+            pret = (self.compte is not None and not self.compte["fait"] and not sans_qr and not q["autres"]
+                    and not q["faux"] and q["ecart"] is None and q["total"] and set(q["vus"]) >= set(range(1, q["total"] + 1))
+                    and all(l["coche"] for l in liste) and not s["lignes"] and not any(l["sav"] for l in liste))
+            if not pret:
+                change = change or q["stable"] is not None
+                q["stable"] = None
+            elif q["stable"] is None:
+                q["stable"], change = self.now(), True
+            elif self.now() - q["stable"] >= CAMERA_STABLE_S:
+                self.compte.update(fait=True, ecart=None)
+                q["stable"], change = None, True
+            return self._change() if change else None
 
     def pedale(self, jpeg: bytes, apercu: bytes | None = None, etiquette: bytes | None = None,
                etiquette_apercu: bytes | None = None, etiquette_manque: bool | str = False,
@@ -2169,7 +2275,13 @@ class Poste:
                     "sav_lu": (None if self.note_site is None and self.notes_site is None
                                else row["note_site"] is not None),
                     # a correction reopens a parcel already counted: no question then
-                    "camera": ({"vus": sorted(self.qr["vus"]), "n": len(json.loads(row["lignes"]))}
+                    "camera_on": self.camera_on(),
+                    # attente: every bag seen, the last seconds before the count closes: frames still wanted
+                    "camera": ({"vus": sorted(self.qr["vus"]), "n": self.qr["total"],
+                                # never for long: the tablet hides the keypad meanwhile, and a camera unplugged or
+                                # switched off during the wait must not leave the packer with no way to count
+                                "attente": (self.qr["stable"] is not None and self.camera_on()
+                                            and self.now() - self.qr["stable"] < CAMERA_STABLE_S + 5)}
                                if self.qr and self.qr["e1"] == row["e1"].upper() and self.qr["vus"]
                                else None),
                     "compte": {"fait": self.mode != "ouverte" or self._compte_fait(row),

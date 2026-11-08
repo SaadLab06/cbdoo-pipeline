@@ -284,6 +284,140 @@ def route(monkeypatch, tmp_path):
         yield c, state, cfg
 
 
+def test_with_labels_on_the_scan_creer_books_without_a_pile_and_the_scan_never_books(route, monkeypatch):
+    c, state, cfg = route
+    monkeypatch.setattr(api, "_au_scan", lambda: True)
+    assert c.get("/transporteur/etat").json()["au_scan"] is True
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101", "102"], "creer": True}).json()
+    assert r["ok"] and r["au_scan"] and r["imprimees"] == 2 and state["jobs"] == []
+    assert state["shop"].made == ["101", "102"]
+
+    assert api._etiquette_au_scan("101") == {"ok": True}
+    assert [j[1] for j in state["jobs"]] == [["%PDF-101"]]
+    assert api._etiquette_au_scan("103") == {"ok": False, "pas_faite": True}   # step 5 has not made it
+    assert state["shop"].made == ["101", "102"] and len(state["jobs"]) == 1
+
+    state["print_fails"] = True
+    r = api._etiquette_au_scan("102")
+    assert r["ok"] is False and "printer offline" in r["problems"][0]
+
+
+@pytest.mark.parametrize("corps", [{"creer": False}, {"creer": False, "hors_export": True}])
+def test_with_labels_on_the_scan_a_reprint_still_prints_at_once(route, monkeypatch, corps):
+    c, state, _ = route
+    monkeypatch.setattr(api, "_au_scan", lambda: True)
+    state["shop"].booked.add("101")
+    r = c.post("/transporteur/imprimer", json={"commandes": ["101"], **corps}).json()
+    assert r["ok"] and not r["au_scan"] and len(state["jobs"]) == 1
+
+
+def test_an_order_with_no_carrier_is_no_alarm_on_the_scan(route, monkeypatch):
+    _, state, _ = route
+
+    def etiquette(o, creer=False):
+        raise transporteur.EtiquetteRefusee("Point retrait", 422, "no_carrier")
+
+    monkeypatch.setattr(state["shop"], "etiquette", etiquette)
+    assert api._etiquette_au_scan("101") == {"ok": True} and state["jobs"] == []
+
+
+def test_the_switches_are_kept_on_the_station_and_hold_at_once_for_the_scan_and_step_5(route, tmp_path, monkeypatch):
+    from cbdoo import distant
+
+    c, _, _ = route
+    monkeypatch.setattr(api, "_options_path", lambda: tmp_path / "poste_options.json")
+    monkeypatch.setattr(api, "_noter", lambda *a: None)
+    assert c.get("/poste/options").json() == {"au_scan": False, "camera_qr": False, "boutique": True}   # off to start
+    assert c.post("/poste/options", json={"au_scan": True}).json()["au_scan"] is True
+    assert api._au_scan() is True and c.get("/transporteur/etat").json()["au_scan"] is True             # no restart
+    r = c.post("/poste/options", json={"camera_qr": True}).json()
+    assert r["au_scan"] is True and r["camera_qr"] is True                                              # one at a time
+    c.post("/poste/options", json={"au_scan": False})
+    assert api._au_scan() is False and api._options()["camera_qr"] is True
+    assert c.post("/poste/options", content=b'{"au_scan": true}').json()["ok"] is False                 # a page elsewhere, no JSON header
+    assert c.post("/poste/options", data={"au_scan": "true"}).status_code >= 400                        # a form from another site
+    assert api._au_scan() is False and not distant.pour_controle("/poste/options")                      # never the outside door
+    assert not list(tmp_path.glob("poste_options*.tmp"))                                                # the save left nothing behind
+    (tmp_path / "poste_options.json").write_text("[1]")                                                 # a damaged file: off
+    assert api._options() == {"au_scan": False, "camera_qr": False}
+
+
+def test_flipping_the_scan_print_during_a_round_says_what_to_do_about_its_labels(route, tmp_path, monkeypatch):
+    c, _, _ = route
+    monkeypatch.setattr(api, "_options_path", lambda: tmp_path / "poste_options.json")
+    monkeypatch.setattr(api, "_noter", lambda *a: None)
+    tournee = {"transporteur": {"101": {"tente": True}}, "fini": "", "au_scan": False}              # booked with a pile
+    monkeypatch.setattr(api, "_tournee_lire", lambda: tournee)
+    assert "en double" in c.post("/poste/options", json={"au_scan": True}).json()["problems"][0]
+    assert c.post("/poste/options", json={"au_scan": True}).json()["problems"] == []                # nothing changed
+    assert c.post("/poste/options", json={"camera_qr": True}).json()["problems"] == []              # the camera is no matter
+    assert c.post("/poste/options", json={"au_scan": False}).json()["problems"] == []               # undone, as it told them to
+    tournee["au_scan"] = True                                                                       # booked for the scan, no pile
+    c.post("/poste/options", json={"au_scan": True})
+    assert "Réimprimer" in c.post("/poste/options", json={"au_scan": False}).json()["problems"][0]
+    assert c.post("/poste/options", json={"au_scan": True}).json()["problems"] == []                # back: the scan prints them
+    tournee["fini"] = "17:02"
+    assert c.post("/poste/options", json={"au_scan": False}).json()["problems"] == []               # the round is over
+    monkeypatch.setattr(api, "_tournee_lire", lambda: None)
+    assert c.post("/poste/options", json={"au_scan": True}).json()["problems"] == []                # no round today
+
+
+def test_a_round_remembers_how_its_labels_came_out(route, monkeypatch):
+    c, _, _ = route
+    notes = {}
+    monkeypatch.setattr(api, "_tournee_noter", lambda maj: maj(notes))
+    monkeypatch.setattr(api, "_tournee_lire", lambda: {"id": None})
+    notes["id"] = None
+    monkeypatch.setattr(api, "_au_scan", lambda: True)
+    c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": True})
+    assert notes["au_scan"] is True
+    c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": False})
+    assert notes["au_scan"] is True                                                                 # a reprint changes nothing
+    monkeypatch.setattr(api, "_au_scan", lambda: False)
+    c.post("/transporteur/imprimer", json={"commandes": ["102"], "creer": True})
+    assert notes["au_scan"] is False
+
+
+def test_the_scan_print_cannot_be_turned_on_without_the_shops_plugin(route, tmp_path, monkeypatch):
+    c, _, _ = route
+    monkeypatch.setattr(api, "_options_path", lambda: tmp_path / "poste_options.json")
+    monkeypatch.setattr(api, "_boutique_etiquettes", lambda: None)
+    r = c.post("/poste/options", json={"au_scan": True}).json()
+    assert r["ok"] is False and r["au_scan"] is False and r["boutique"] is False and "problems" in r
+    assert not (tmp_path / "poste_options.json").exists()
+
+
+def test_the_station_asks_the_switches_each_time(route, monkeypatch):
+    class Vu(Exception):
+        pass
+
+    seen = {}
+
+    def poste(*a, **k):
+        seen.update(k)
+        raise Vu
+
+    monkeypatch.setattr(api, "poste", None)
+    monkeypatch.setattr(api, "Poste", poste)
+    monkeypatch.setattr(api.db, "connect", lambda *a: None)
+    for nom in ("journal_depuis_config", "source_depuis_config"):
+        monkeypatch.setattr(api, nom, lambda *a: None)
+    for nom in ("_note_site", "_notes_site"):
+        monkeypatch.setattr(api, nom, lambda: None)
+    with pytest.raises(Vu):
+        api._poste()
+    assert seen["au_scan"] is api._etiquette_au_scan and seen["au_scan_on"] is api._au_scan
+    monkeypatch.setattr(api, "_options", lambda: {"au_scan": False, "camera_qr": True})
+    assert seen["camera_on"]() is True
+
+
+def test_a_stuck_printer_job_does_not_hold_every_later_scan_for_ever(monkeypatch):
+    monkeypatch.setattr(transporteur, "ATTENTE_JOB", 0.01)
+    with transporteur._UN_JOB:
+        with pytest.raises(RuntimeError, match="occupée"):
+            transporteur.imprimer("x", [])
+
+
 def test_not_set_up_hides_the_block(route, monkeypatch):
     c, _, _ = route
     monkeypatch.setattr(api, "_boutique_etiquettes", lambda: None)

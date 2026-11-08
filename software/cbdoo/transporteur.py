@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -158,8 +159,21 @@ def rendre(pdf: bytes, page_px, dpi, echelle=ECHELLE, rotation=ROTATION, decalag
         doc.close()
 
 
-def imprimer(nom: str, pdfs, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0, 0),
-             fichier: str | None = None) -> tuple[int, str]:  # pragma: no cover  needs a Windows printer
+_UN_JOB = threading.Lock()   # pdfium is not thread-safe, and a bin scan can print beside a run of the page
+ATTENTE_JOB = 60.0           # a driver that hangs must not leave every later scan waiting without a word
+
+
+def imprimer(*args, **kwargs) -> tuple[int, str]:
+    if not _UN_JOB.acquire(timeout=ATTENTE_JOB):
+        raise RuntimeError("imprimante occupée depuis une minute")
+    try:
+        return _imprimer(*args, **kwargs)
+    finally:
+        _UN_JOB.release()
+
+
+def _imprimer(nom: str, pdfs, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0, 0),
+              fichier: str | None = None) -> tuple[int, str]:  # pragma: no cover  needs a Windows printer
     """One print job, one page per label, in the order given. Returns the label count and what
     the driver gave and where the first label went, in mm: the only way to tell from the bench
     whether a size change was eaten by a driver page smaller than the label.

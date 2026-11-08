@@ -226,12 +226,12 @@ def main():
         import sys
         sys.path.insert(0, str(ROOT / "software"))   # test_qrcam imports cbdoo
         from test_qrcam import _gris
-        g, w, h = _gris(["T00001-1/2", "T00001-2/2", "T00002-1/1"])
+        g, w, h = _gris(["T00001-1/2-AAA", "T00001-2/2-BBB", "T00002-1/1-CCC"])
         req = urllib.request.Request(f"{BASE}/poste/qr?w={w}&h={h}", data=g, method="POST")
         with urllib.request.urlopen(req, timeout=30) as r:
             lu = json.loads(r.read())
         check("camera reads 3 doypack QRs in one frame",
-              sorted(q["texte"] for q in lu["codes"]) == ["T00001-1/2", "T00001-2/2", "T00002-1/1"],
+              sorted(q["texte"] for q in lu["codes"]) == ["T00001-1/2-AAA", "T00001-2/2-BBB", "T00002-1/1-CCC"],
               f"{lu.get('ms')} ms")
     finally:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)

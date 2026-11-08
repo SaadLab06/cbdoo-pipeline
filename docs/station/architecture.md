@@ -353,9 +353,10 @@ Rules enforced by `cbdoo/poste.py` (server side, so no page can bypass them):
 - **Jay's changes after the export** (lines « Ajouter 4 g X », « Retirer ... » in the WooCommerce
   customer note, grammar in `docs/CONTRAT_NOTE_COMMANDE.md`) show as a band on the tablet; an added
   bag can get its sticker from the tablet (`POST /poste/sav/etiquette/{i}`).
-- The **camera QR loop** (`POST /poste/qr`, `cbdoo/qrcam.py`) can tick an order when all its doypack
-  QRs (`<order>-<bag>/<n>`) are seen, but only the camera test labels carry a QR today
-  (`software/cbdoo/zpl.py`, comment above `QR_MAX`).
+- The **camera QR loop** (`POST /poste/qr`, `cbdoo/qrcam.py`) ticks each line of the open order when
+  its doypack QR (`<order>-<bag>/<n>-<product>`) is seen. Real stickers carry the QR only while
+  « Contrôle des sachets par la caméra » is on (`/devices`, saved in `poste_options.json` beside the
+  database); otherwise only the camera test labels do.
 
 ### 5.4 Catherine's remote check
 
