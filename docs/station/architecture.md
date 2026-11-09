@@ -356,7 +356,10 @@ Rules enforced by `cbdoo/poste.py` (server side, so no page can bypass them):
 - The **camera QR loop** (`POST /poste/qr`, `cbdoo/qrcam.py`) ticks each line of the open order when
   its doypack QR (`<order>-<bag>/<n>-<product>`) is seen. Real stickers carry the QR only while
   « Contrôle des sachets par la caméra » is on (`/devices`, saved in `poste_options.json` beside the
-  database); otherwise only the camera test labels do.
+  database); otherwise only the camera test labels do. While « Demander avant de cocher » is on (the
+  default), the camera ticks nothing: all bags seen for 2 s, the tablet shows them against the order and
+  asks « est-ce correct ? » (`POST /poste/camera-reponse`, one line in station.log per answer). « Non »
+  leaves the parcel to the hand. Turned off, the camera ticks and closes the count by itself.
 
 ### 5.4 Catherine's remote check
 

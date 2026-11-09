@@ -729,7 +729,8 @@ def _poste() -> Poste:
                           # the tablet's « Réimprimer l'étiquette transporteur » only where the plugin is on
                           transporteur_actif=_boutique_etiquettes() is not None,
                           au_scan=_etiquette_au_scan, au_scan_on=_au_scan,
-                          camera_on=lambda: _options()["camera_qr"])
+                          camera_on=lambda: _options()["camera_qr"],
+                          camera_demande=lambda: _options()["camera_confirmer"])
             if poste.source is not None:
                 threading.Thread(target=poste.suivre, daemon=True).start()
             if poste.notes_site is not None:   # Jay's notes written after the export, every minute
@@ -933,6 +934,21 @@ def poste_basculer(body: dict):
     "e1": the parcel the tablet showed (Poste.pour)."""
     p = _poste()
     return p.pour(body.get("e1"), lambda: p.basculer(body.get("oui") is True, body.get("valider") is True))
+
+
+@app.post("/poste/camera-reponse")
+def poste_camera_reponse(body: dict):
+    """The answer to « La caméra a vu N sachets : est-ce correct ? »: {"oui": true} ticks them, anything else
+    leaves the parcel to the hand. One line in station.log each: how often it was right says when to trust it."""
+    p, oui = _poste(), body.get("oui") is True
+
+    def repondre():
+        avant = p.qr and p.qr["question"]
+        etat = p.camera_reponse(oui)
+        if avant == "posee" and p.qr["question"] == "repondue":   # a double tap or a second tablet is no answer
+            _noter(f"caméra : commande {body.get('e1')}, « est-ce correct ? » {'oui' if oui else 'NON'}")
+        return etat
+    return p.pour(body.get("e1"), repondre)
 
 
 @app.post("/poste/valider")
@@ -2715,21 +2731,25 @@ _options_lock = threading.RLock()   # re-entrant: a save reads under it. A read 
 
 
 def _options() -> dict:
-    """The two switches of « Vérifier les appareils », off until someone turns them on: the carrier label
-    printed on the bin scan, and the doypack QR with its camera check. Read each time, so a change holds
-    at once for the scan, step 5 and the stickers alike, with no restart."""
+    """The switches of « Vérifier les appareils ». Off until someone turns them on: the carrier label printed
+    on the bin scan, and the doypack QR with its camera check. On until someone turns it off, the safe way
+    round: the camera asks before it ticks. Read each time, so a change holds at once for the scan, step 5
+    and the stickers alike, with no restart."""
     import json
     try:
         with _options_lock:
             o = json.loads(_options_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         o = {}
-    return {k: isinstance(o, dict) and o.get(k) is True for k in ("au_scan", "camera_qr")}
+    d = o if isinstance(o, dict) else {}
+    return {"au_scan": d.get("au_scan") is True, "camera_qr": d.get("camera_qr") is True,
+            "camera_confirmer": d.get("camera_confirmer") is not False}
 
 
 class OptionsIn(BaseModel):
     au_scan: bool | None = None
     camera_qr: bool | None = None
+    camera_confirmer: bool | None = None
 
 
 @app.get("/poste/options")
@@ -2768,7 +2788,11 @@ def poste_options_poser(request: Request, body: OptionsIn):
         p = _options_path()
         p.parent.mkdir(parents=True, exist_ok=True)
         _ecrire_entier(p, json.dumps(o))   # a tmp file and os.replace: a crash never leaves half a file
-    _noter(f"réglages du poste : impression au scan {o['au_scan']}, contrôle caméra {o['camera_qr']}")
+    _noter(f"réglages du poste : impression au scan {o['au_scan']}, contrôle caméra {o['camera_qr']},"
+           f" confirmation caméra {o['camera_confirmer']}")
+    if poste is not None:   # the screens at once: a question up goes, the camera reads again
+        with contextlib.suppress(Exception):   # the switch is saved: the 15 s refresh catches up
+            poste._change()
     return {"ok": True, **poste_options(), "problems": _avis_tournee(avant["au_scan"], o["au_scan"])}
 
 

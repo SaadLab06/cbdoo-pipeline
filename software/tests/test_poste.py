@@ -2274,7 +2274,7 @@ def test_the_camera_ticks_the_parcel_bag_by_bag(tmp_path):
     un, deux = (qr_sachet("453615", k, 2, "SEED WEED", 10) for k in (1, 2))
     assert p.camera(bilan([])) is None                                # nothing read, no push
     e = p.camera(bilan([un]))
-    assert e["commande"]["camera"] == {"vus": [1], "n": 2, "attente": False} and e["commande"]["coches"] == [True, False]
+    assert e["commande"]["camera"] == {"vus": [1], "n": 2, "attente": False, "question": None} and e["commande"]["coches"] == [True, False]
     assert not e["commande"]["compte"]["fait"]
     assert p.camera(bilan([un])) is None                              # nothing new: no push
     e = p.camera(bilan([deux]))                                       # bag 1 now covered, still counted
@@ -2382,6 +2382,179 @@ def deux_produits(e1="453615", e4="A11", **k):
 
 
 QR_SEED, QR_AMNESIA = qr_sachet("453615", 1, 2, "SEED WEED", 10), qr_sachet("453615", 2, 2, "AMNESIA HAZE", 4)
+
+
+def poste_qui_demande(tmp_path, *commandes):
+    """The bench with « Demander avant de cocher » on; p.demande["on"] is the switch."""
+    interrupteur = {"on": True}
+    p = poste_camera(tmp_path, *commandes, camera_demande=lambda: interrupteur["on"])
+    p.demande = interrupteur
+    p.scan("A11")
+    return p
+
+
+def question_posee(p, codes):
+    """All the bags seen, then the two seconds: the tablet asks."""
+    from cbdoo.qrcam import bilan
+    p.camera(bilan(codes))
+    p.now.t += 2.1
+    return p.camera(bilan(codes))["commande"]
+
+
+def test_with_the_switch_on_the_camera_ticks_nothing_and_asks(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    e = p.camera(bilan([QR_SEED]))
+    assert e["commande"]["coches"] == [False, False] and e["commande"]["camera"]["question"] is None   # one of two: no question
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["camera"]["question"] is None            # the two seconds
+    p.now.t += 2.1
+    c = p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]
+    assert c["coches"] == [False, False] and not c["compte"]["fait"]
+    q = c["camera"]["question"]
+    assert q["n"] == 2 and not q["autres"] and not q["douteux"]
+    assert sorted((l["nom"], l["vus"], l["attendus"]) for l in q["lignes"]) == [("AMNESIA HAZE", 1, 1), ("SEED WEED", 1, 1)]
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA])) is None                                               # asked once, no flicker
+    c = p.camera_reponse(True)["commande"]
+    assert c["coches"] == [True, True] and c["compte"]["fait"] and c["camera"]["question"] is None      # straight to the photo
+    assert p.pedale(JPEG)["commande"]["photo"]
+
+
+def test_answering_no_ticks_nothing_and_leaves_the_parcel_to_the_hand(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    question_posee(p, [QR_SEED, QR_AMNESIA])
+    c = p.camera_reponse(False)["commande"]
+    assert c["coches"] == [False, False] and not c["compte"]["fait"] and c["camera"]["question"] is None
+    p.now.t += 5
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA])) is None                                              # never asks again
+    p.demande["on"] = False                                                                            # nor ticks if switched off now
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA])) is None and p.etat()["commande"]["coches"] == [False, False]
+    assert p.camera_reponse(True)["commande"]["coches"] == [False, False]                              # a late second tap
+
+
+def test_a_wrong_product_is_shown_and_oui_never_closes_the_count(tmp_path):
+    p = poste_qui_demande(tmp_path, deux_produits())
+    c = question_posee(p, [QR_SEED, qr_sachet("453615", 2, 2, "WHITE WIDOW", 4)])
+    lignes = sorted((l["nom"] or "", l["vus"], l["attendus"]) for l in c["camera"]["question"]["lignes"])
+    assert lignes == [("", 1, 0), ("AMNESIA HAZE", 0, 1), ("SEED WEED", 1, 1)]                         # no name: on no line of this order
+    c = p.camera_reponse(True)["commande"]
+    assert c["coches"] == [True, False] and not c["compte"]["fait"]                                    # only the right bag ticked
+
+
+def test_a_late_bag_or_a_stranger_shows_on_the_question(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits(), {**order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), "attendu": 1})
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    p.now.t += 1.5
+    autre = qr_sachet("453614", 1, 1, "OLIVETTE AMNESIA", 6)
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA, autre]))["commande"]["camera"]["question"] is None     # it starts the seconds again
+    p.now.t += 1.5
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA])) is None
+    p.now.t += 0.6
+    c = p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]
+    assert c["camera"]["question"]["autres"] == ["453614"]
+    assert not p.camera_reponse(True)["commande"]["compte"]["fait"]                                    # a stranger: the count stays for the hand
+
+
+def test_switching_the_question_off_lets_the_camera_tick_alone_at_once(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    assert question_posee(p, [QR_SEED, QR_AMNESIA])["camera"]["question"]
+    p.demande["on"] = False
+    assert p.etat()["commande"]["camera"]["question"] is None                                          # the tablet is freed at once
+    c = p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]
+    assert c["coches"] == [True, True] and not c["compte"]["fait"]                                     # bags already seen tick now
+    p.now.t += 2.1
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["compte"]["fait"]
+
+
+def test_the_question_comes_back_on_a_parcel_left_and_reopened(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))                                                             # all seen, left during the seconds
+    p.quitter()
+    p.scan("A11")
+    assert p.etat()["commande"]["camera"]["question"] is None
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    p.now.t += 2.1
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["camera"]["question"]["n"] == 2
+
+
+def test_a_stray_sticker_with_another_total_is_shown_and_does_not_cancel_the_question(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    assert "3 sachets" in p.camera(bilan([qr_sachet("453615", 3, 3, "SEED WEED", 10)]))["flash"]["texte"]
+    q = question_posee(p, [QR_SEED, QR_AMNESIA])["camera"]["question"]
+    assert q["n"] == 2 and q["ecart"] == 3
+    c = p.camera_reponse(True)["commande"]
+    assert c["coches"] == [True, True] and not c["compte"]["fait"]                                     # the count stays for the hand
+
+
+def test_every_line_ticked_by_hand_in_the_two_seconds_asks_nothing(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    p.coche(0), p.coche(1)
+    p.now.t += 2.1
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    assert p.etat()["commande"]["camera"]["question"] is None
+
+
+def test_a_busy_database_leaves_the_question_up_to_tap_again(tmp_path):
+    class Occupee:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def __getattr__(self, k):                   # reads go through, the write is refused
+            return getattr(self.conn, k)
+
+        def __enter__(self):
+            raise RuntimeError("database is locked")
+
+        def __exit__(self, *a):
+            return False
+
+    p = poste_qui_demande(tmp_path, deux_produits())
+    question_posee(p, [QR_SEED, QR_AMNESIA])
+    vrai, p.conn = p.conn, Occupee(p.conn)
+    with pytest.raises(RuntimeError):
+        p.camera_reponse(True)
+    p.conn = vrai
+    assert p.etat()["commande"]["camera"]["question"]
+    assert p.camera_reponse(True)["commande"]["coches"] == [True, True]
+
+
+def test_a_bag_of_another_order_is_still_said_after_the_answer(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits(), {**order("453614", "A12", [("OLIVETTE AMNESIA", "6 g")]), "attendu": 1})
+    question_posee(p, [QR_SEED, QR_AMNESIA])
+    p.camera_reponse(False)
+    autre = qr_sachet("453614", 1, 1, "OLIVETTE AMNESIA", 6)
+    assert "453614" in p.camera(bilan([QR_SEED, QR_AMNESIA, autre]))["flash"]["texte"]
+
+
+def test_only_a_real_answer_goes_in_the_log(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from cbdoo import api
+    p, lignes = poste_qui_demande(tmp_path, deux_produits()), []
+    question_posee(p, [QR_SEED, QR_AMNESIA])
+    monkeypatch.setattr(api, "_poste", lambda: p)
+    monkeypatch.setattr(api, "_noter", lignes.append)
+    c = TestClient(api.app)
+    for _ in range(2):                                                                                  # a double tap
+        assert c.post("/poste/camera-reponse", json={"e1": "453615", "oui": False}).status_code == 200
+    assert len(lignes) == 1 and "NON" in lignes[0] and "453615" in lignes[0]
+
+
+def test_a_hand_tick_stands_for_its_bag_when_the_answer_is_yes(tmp_path):
+    from cbdoo.qrcam import bilan
+    p = poste_qui_demande(tmp_path, deux_produits())
+    p.coche(0)
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    p.now.t += 2.1
+    assert p.camera(bilan([QR_SEED, QR_AMNESIA]))["commande"]["camera"]["question"]
+    c = p.camera_reponse(True)["commande"]
+    assert c["coches"] == [True, True] and c["compte"]["fait"]
 
 
 def test_a_bag_of_another_order_seen_keeps_the_count_for_the_hand(tmp_path):
@@ -2951,7 +3124,7 @@ def test_a_correction_starts_with_no_count_gap_and_no_camera_of_another_packing(
               notes_site=lambda e1s: {e: site[e] for e in e1s if e in site})
     p.charger(); p.relire_notes()
     p.scan("A12")
-    assert p.camera(bilan([qr_sachet("453614", 1, 2, "OLIVETTE AMNESIA", 6)]))["commande"]["camera"] == {"vus": [1], "n": 2, "attente": False}
+    assert p.camera(bilan([qr_sachet("453614", 1, 2, "OLIVETTE AMNESIA", 6)]))["commande"]["camera"] == {"vus": [1], "n": 2, "attente": False, "question": None}
     p.coche(1); p.compter(2); p.pedale(JPEG); p.valider()         # line 0: the camera ticked it
     p.scan("A20")
     for i in range(3):

@@ -91,6 +91,11 @@
     <span><b>Contrôle des sachets par la caméra</b>
       <small>Les étiquettes sachets portent un QR et la caméra vérifie chaque colis. Sachets déjà étiquetés sans QR : à cocher à la main.</small></span>
   </label>
+  <label class="bascule">
+    <input type="checkbox" id="opt-camera_confirmer" disabled>
+    <span><b>Demander avant de cocher (essai de la caméra)</b>
+      <small>Allumé : la caméra montre ce qu'elle a vu et demande « Est-ce correct ? », rien n'est coché avant la réponse. Éteint : elle coche et valide seule. Sert seulement si le contrôle par la caméra est allumé.</small></span>
+  </label>
   <div class="note">À changer entre deux tournées. Si vous éteignez l'impression au scan après « Créer », ressortez ces étiquettes avec « Réimprimer » à l'étape Transporteur.</div>
   <div class="fix" id="f-options" hidden></div>
 </div>
@@ -478,11 +483,12 @@ $("#btn-test-printer").onclick = async () => {
 
 loadPrinter();
 
-// The two switches: saved on the station at once, an update keeps them, no restart.
+// The switches: saved on the station at once, an update keeps them, no restart.
+const OPTIONS = ["au_scan", "camera_qr", "camera_confirmer"];
 let optionsVues = null;   // the last state the station gave: what a failed save goes back to
 function afficherOptions(d) {
   optionsVues = d;
-  for (const k of ["au_scan", "camera_qr"]) {
+  for (const k of OPTIONS) {
     $("#opt-" + k).checked = d[k];
     $("#opt-" + k).disabled = false;
   }
@@ -497,12 +503,12 @@ function optionsInjoignables() {
   $("#f-options").hidden = false;
 }
 fetch("/poste/options").then(r => r.json()).then(afficherOptions).catch(optionsInjoignables);
-for (const k of ["au_scan", "camera_qr"]) {
+for (const k of OPTIONS) {
   const c = $("#opt-" + k);
   c.onchange = async () => {
     const voulu = c.checked;
-    // both, until the station answers: its answer redraws both, and must not land on a second click
-    for (const j of ["au_scan", "camera_qr"]) $("#opt-" + j).disabled = true;
+    // all, until the station answers: its answer redraws them, and must not land on a second click
+    for (const j of OPTIONS) $("#opt-" + j).disabled = true;
     try {
       const r = await fetch("/poste/options", {method: "POST", headers: {"Content-Type": "application/json"},
                                                body: JSON.stringify({[k]: voulu})});

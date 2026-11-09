@@ -23,7 +23,7 @@ EXE = ROOT / "software" / "dist" / "cbdoo-station" / "cbdoo-station.exe"   # one
 SCR = Path(tempfile.mkdtemp(prefix="cbdoo_e2e_"))
 PORT = 8767
 BASE = f"http://127.0.0.1:{PORT}"
-state = {"pdf": False, "asked": [], "journal": []}
+state = {"pdf": False, "asked": [], "journal": [], "boutique": []}
 
 
 class WP(http.server.BaseHTTPRequestHandler):
@@ -39,7 +39,17 @@ class WP(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):   # the parcel journal's Apps Script (software/google/journal_colis.gs)
+    def do_POST(self):
+        if self.path.endswith("admin-post.php"):   # the shop's label plugin, read on the bin scan
+            state["boutique"].append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            body = b"%PDF-1.4 fake"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # the parcel journal's Apps Script (software/google/journal_colis.gs)
         state["journal"].append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
         body = b'{"ok": true}'
         self.send_response(200)
@@ -106,6 +116,94 @@ def app_mode():
               and f"--app=http://localhost:{PORT}/devices" in opened.read_text())
     finally:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+
+
+def interrupteurs(cfg, port):
+    """Every switch of « Vérifier les appareils » on, as on the bench (2026-11-09). The shop is this file's
+    fake and the printer a queue that does not exist: nothing is booked, nothing comes out."""
+    from cbdoo.poste import _code_ligne
+    from test_qrcam import _gris
+
+    def etat():
+        return json.loads(get("/poste/etat"))["commande"]
+
+    def image(qrs):
+        g, w, h = _gris(qrs)
+        urllib.request.urlopen(urllib.request.Request(f"{BASE}/poste/qr?w={w}&h={h}", data=g, method="POST"), timeout=30).read()
+
+    def sacs(c):
+        return [x for l, x in zip(c["lignes"], c["coches"]) if not l.get("titre")]
+
+    deja = set()
+
+    def bac_lisible():
+        """A bin of the sheet with a QR on every bag, of an order not used yet: the camera can finish it alone."""
+        for bac in (f"{r}{n:02d}" for r in "ABCDEF" for n in range(13, 61)):
+            c = post("/poste/scan", {"code": bac}).get("commande") or {}
+            if c.get("e4") == bac and not c.get("correction"):
+                codes = [_code_ligne([l["nom"], l["var"]]) for l in c["lignes"] if not l.get("titre")]
+                if codes and all(codes) and len(codes) < 10 and not any(c["coches"]) and c["e1"] not in deja:
+                    deja.add(c["e1"])
+                    return c, [f"{c['e1']}-{k}/{len(codes)}-{x}" for k, x in enumerate(codes, 1)]
+                post("/poste/nepart", {"raison": "Autre"})
+        raise SystemExit("no bin with a QR on every bag in this sheet")
+
+    (SCR / "private").mkdir(exist_ok=True)
+    (SCR / "private" / "woo.json").write_text(json.dumps({"url": f"http://127.0.0.1:{port}", "etiquettes_token": "t" * 24}),
+                                              encoding="utf-8")
+    cfg.update(transporteur=True, transporteur_imprimante="CBDOO E2E AUCUNE FILE",
+               etiquettes_dir=str(SCR / "etiquettes"))   # its carrier log stays out of the team's folder
+    (SCR / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    d = json.loads(get("/poste/options"))
+    check("the camera asks by default, the other switches off", d["camera_confirmer"] and not d["camera_qr"] and not d["au_scan"], str(d))
+    check("the third switch is on the page", "opt-camera_confirmer" in get("/devices").decode("utf-8"))
+    post("/poste/options", {"au_scan": True})
+    d = post("/poste/options", {"camera_qr": True})
+    check("all switches saved", d["ok"] and d["au_scan"] and d["camera_qr"] and d["camera_confirmer"], str(d))
+
+    c, qrs = bac_lisible()
+    t0, dit = time.time(), ""
+    while time.time() - t0 < 15 and "transporteur" not in dit:
+        fl = json.loads(get("/poste/etat")).get("flash")
+        dit = (fl or {}).get("texte", "")
+        time.sleep(0.3)
+    check("bin scan asks the shop for the label", any("do=pdf" in b for b in state["boutique"]), str(state["boutique"][:2]))
+    check("bin scan never books", not any("do=make" in b for b in state["boutique"]))
+    check("a label that cannot print is said on the tablet", "transporteur" in dit, dit)
+
+    image(qrs)
+    v = etat()
+    check("camera on, asking: a bag seen ticks nothing", not any(sacs(v)) and v["camera"]["question"] is None, str(v["camera"]))
+    time.sleep(2.3)
+    image(qrs)
+    q = etat()["camera"]["question"]
+    check("after the two seconds it asks, with the content", q and q["n"] == len(qrs) and all(l["nom"] for l in q["lignes"]), str(q))
+    v = etat()
+    check("still nothing ticked while it asks", not any(sacs(v)))
+    r = post("/poste/camera-reponse", {"e1": c["e1"], "oui": True})["commande"]
+    check("« Oui » ticks the bags and closes the count", all(sacs(r)) and r["compte"]["fait"] and r["camera"]["question"] is None, str(r["compte"]))
+    post("/poste/nepart", {"raison": "Autre"})
+
+    c, qrs = bac_lisible()
+    image(qrs)
+    time.sleep(2.3)
+    image(qrs)
+    q = etat()["camera"]["question"]
+    check("it asks on the next parcel too", bool(q))
+    r = post("/poste/camera-reponse", {"e1": c["e1"], "oui": False})["commande"]
+    check("« Non » ticks nothing and leaves the count to the hand", not any(sacs(r)) and not r["compte"]["fait"], str(r["compte"]))
+    post("/poste/nepart", {"raison": "Autre"})
+
+    d = post("/poste/options", {"camera_confirmer": False})
+    check("the question switched off from the page", d["ok"] and not d["camera_confirmer"], str(d))
+    c, qrs = bac_lisible()
+    image(qrs)
+    v = etat()
+    check("switched off: the camera ticks alone at once", all(sacs(v)) and v["camera"]["question"] is None, str(v["camera"]))
+    time.sleep(2.3)
+    image(qrs)
+    check("switched off: it closes the count alone", etat()["compte"]["fait"])
+    post("/poste/nepart", {"raison": "Autre"})
 
 
 def main():
@@ -233,6 +331,7 @@ def main():
         check("camera reads 3 doypack QRs in one frame",
               sorted(q["texte"] for q in lu["codes"]) == ["T00001-1/2-AAA", "T00001-2/2-BBB", "T00002-1/1-CCC"],
               f"{lu.get('ms')} ms")
+        interrupteurs(cfg, srv.server_port)
     finally:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
         srv.shutdown()
@@ -247,6 +346,7 @@ def main():
     check("no exe left running", str(EXE).lower() not in left.lower(), left.strip())
     text = (SCR / "exe.log").read_text(encoding="utf-8", errors="replace")
     check("no traceback in the exe log", "Traceback" not in text, text[-400:] if "Traceback" in text else "")
+    check("each answer to the camera is in the log", "est-ce correct" in text and "NON" in text)
     print("ALL PASS" if all(results) else "SOMETHING FAILED", f"(work folder {SCR})")
     return 0 if all(results) else 1
 

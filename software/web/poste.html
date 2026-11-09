@@ -178,6 +178,11 @@
   /* the same question on a parcel photographed and not validated (2026-10-12): three choices, their
      words longer, so they wrap */
   .bascule.trois .btn { height:180px; font-size:32px; line-height:1.15; padding:0 18px; white-space:normal; text-align:center; }
+  /* « La caméra a vu… est-ce correct ? »: what it saw takes the room, a long order scrolls, the answers stay in view */
+  .vus-camera { flex:1; min-height:0; overflow:auto; }
+  .vus-camera .combien { margin-left:auto; flex:none; }
+  .bascule.reponse { flex:none; }
+  .bascule.reponse .btn { height:120px; }
   /* photographed, never validated (2026-10-12): Catherine never gets them. The footer says how many
      (a red .lien under the day's count), the list on a touch, over the screen like Catherine's; on the
      scan screen it is the page */
@@ -622,6 +627,31 @@
               corpsB, footer()];
     }
 
+    // « La caméra a vu… est-ce correct ? » (Saad, 2026-11-09): its trial switch, nothing ticked before the answer.
+    // In red what differs from the order; the station says which line each bag ticks
+    const qc = c.camera && c.camera.question;
+    if (qc && !c.correction) {
+      const vus = el("div", "vus-camera"), gaucheQ = el("div", "gauche"), corpsQ = el("div", "corps");
+      const choix = el("div", "bascule trois reponse");
+      const rouge = t => { const d = el("div", "ligne sortir"); d.append(el("span", "nom", t)); return d; };
+      qc.lignes.forEach(l => {
+        const juste = l.vus === l.attendus, ligne = el("div", "ligne" + (juste ? "" : " sortir"));
+        ligne.append(el("span", "nom", l.nom || "Produit qui n'est pas dans cette commande"), el("span", "var", l.var),
+                     el("span", "var combien", "× " + l.vus + (juste ? "" : " (commandé : " + l.attendus + ")")));
+        vus.append(ligne);
+      });
+      if (qc.autres.length) vus.append(rouge("Sachet d'une autre commande : " + qc.autres.join(", ")));
+      if (qc.douteux.length) vus.append(rouge("À vérifier, vu en double : sachet " + qc.douteux.join(", ")));
+      if (qc.ecart) vus.append(rouge("Une étiquette dit " + qc.ecart + " sachets, la commande en a " + qc.n));
+      choix.append(bouton("btn", "Oui, c'est correct", {id: "b-camera-oui"}),
+                   bouton("btn choix", "Non, je vérifie à la main", {id: "b-camera-non"}));
+      gaucheQ.append(vus, choix);
+      corpsQ.append(gaucheQ);
+      return [bandeau(fl ? "rouge" : "orange", "La caméra a vu " + qc.n + " sachet" + (qc.n > 1 ? "s" : "") + " : est-ce correct ?",
+                      fl || "Commande " + c.e1 + " (bac " + c.e4 + ") : la caméra ne coche rien avant votre réponse"),
+              corpsQ, footer()];
+    }
+
     const sous = el("div", "sous"), pill = el("div");
     pill.append(el("span", "pill", c.e2));
     if (!c.correction) sous.append(el("div", "bac", c.e4));
@@ -976,7 +1006,8 @@
     // the icon's list closes on another screen or another order, and when nothing is left in it
     // « Passer au bac X ? » and « PAS VALIDÉ » are another screen too: a list left open sat over their big
     // buttons and the first tap on one only closed it (pages-js#3)
-    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") + "|" + (E.bascule || "") + "|" + !!E.avertir : "";
+    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") + "|" + (E.bascule || "") + "|" + !!E.avertir
+                        + "|" + !!(E.commande && E.commande.camera && E.commande.camera.question) : "";
     if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
     // the footer's list too, on another screen or order: a scan never opens a parcel under it
     if (ecranDe !== panneauDe) { panneauDe = ecranDe; panneau = null; }
@@ -1140,6 +1171,8 @@
     else if (b.id === "b-manquant-non") { manquantDe = null; render(); }
     else if (b.id === "b-valider") envoyer("/poste/valider", pour());
     else if (b.id === "b-retour") envoyer("/poste/quitter");
+    else if (b.id === "b-camera-oui") envoyer("/poste/camera-reponse", pour({oui: true}));
+    else if (b.id === "b-camera-non") envoyer("/poste/camera-reponse", pour({oui: false}));
     else if (b.id === "b-bascule-oui") envoyer("/poste/basculer", pour({oui: true}));
     else if (b.id === "b-bascule-non") envoyer("/poste/basculer", pour({oui: false}));
     else if (b.id === "b-continuer") envoyer("/poste/basculer", pour({oui: false}));   // « PAS VALIDÉ »: the question goes
@@ -1455,7 +1488,8 @@
       try {
         const v = $("#cam"), c = E && E.commande;
         // camera_on: its switch on « Vérifier les appareils »; attente: all seen, the seconds before the count closes
-        if (c && c.camera_on !== false && E.mode === "ouverte" && !c.correction
+        // not while it asks « est-ce correct ? »: the list on the tablet is what is being answered
+        if (c && c.camera_on !== false && E.mode === "ouverte" && !c.correction && !(c.camera && c.camera.question)
             && (c.coches.some(x => !x) || (c.camera && c.camera.attente)) && v.videoWidth) {
           const k = Math.min(1, qrLargeur / v.videoWidth), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
           lecteur.width = w; lecteur.height = h;
