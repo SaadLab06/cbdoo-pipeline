@@ -55,3 +55,4 @@
 2026.11.06.1219  compte-photo              5d37c67  Setups: tablette-rapide logged (version A, transporteur) + uncommitted changes
 2026.11.08.1331  -                         5d37c67  Setups: tablette-rapide logged (version B, transporteur) + uncommitted changes
 2026.11.08.1402  scan-camera               006354f  Bench: carrier label on the bin scan, doypack QR camera check, both sw (version A, transporteur)
+2026.11.09.1157  camera-question           400cdfd  Bench: the camera asks « est-ce correct ? » before it ticks, a third s (version A, transporteur)
