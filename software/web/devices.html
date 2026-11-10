@@ -285,7 +285,8 @@ async function listerCameras2() {
     .filter(d => d.kind === "videoinput");
   sel.textContent = "";
   const aucune = document.createElement("option");
-  aucune.value = ""; aucune.textContent = "(aucune : une seule photo)";
+  // never silent (T57, 2026-11-10): with none, the bench says « pas de photo de l'étiquette » at each parcel
+  aucune.value = ""; aucune.textContent = "(aucune : pas de photo de l'étiquette, signalé à chaque colis)";
   sel.append(aucune);
   cams.forEach((d, i) => {
     const o = document.createElement("option");
@@ -300,6 +301,8 @@ async function listerCameras2() {
     // the bench never streams both cameras together (one USB bandwidth, 2026-10-04): neither does this page
     $("#cam2-note").textContent = "Au poste : 1er appui sur la pédale = photo du colis, 2e appui = photo de l'étiquette (une caméra à la fois). Pour la cadrer : « Tester la caméra de l'étiquette ».";
     $("#cam2-test").hidden = false;
+  } else {
+    $("#cam2-note").textContent = "Aucune caméra d'étiquette : le poste ne prend que la photo du colis et signale « pas de photo de l'étiquette » à chaque colis. Choisissez la 2e caméra.";
   }
 }
 $("#cam2-test").onclick = () => {

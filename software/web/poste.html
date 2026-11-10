@@ -581,6 +581,7 @@
     rang.append(cadre(vue.photo, vue.photo_hd, "Colis", vue.photo_carte));
     if (vue.photo_etiquette) rang.append(cadre(vue.photo_etiquette, vue.photo_etiquette_hd, "Étiquette", vue.photo_etiquette_carte));
     else if (c.etiquette_attendue) rang.append(el("div", "photo attente", "📷 2e appui sur la pédale : l'étiquette"));
+    else if (c.etiquette_reglage) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : caméra de l'étiquette pas choisie sur le portable (« Vérifier les appareils »)"));
     else if (c.etiquette_manque) rang.append(el("div", "astuce", "Pas de photo de l'étiquette : appuyez de nouveau sur la pédale"));
     carte.append(c.photo ? el("h3", null, deux ? "PHOTOS COLIS + ÉTIQUETTE" : "PHOTO COLIS")
                          : el("h3", "validees", (deux ? "Photos validées " : "Photo validée ") + vue.quand), rang);
@@ -1552,10 +1553,12 @@
         if (voulue(1)) { avance = true; couper(cams[0]); ouvrirCam(1); }
         const petit = await apercu(jpeg);
         if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
-        const q = voulue(1) ? ["suite=etiquette"] : [];
-        q.push(duree(t0, t1));
+        // no label camera chosen on « Vérifier les appareils » (or the parcel's own): one photo used to
+        // go through in silence, the label never taken (Michal, 2026-11-10, T57). Now said on the tablet
+        // and to Catherine, like a label camera that gave nothing.
+        const q = [voulue(1) ? "suite=etiquette" : "etiquette_manque=reglage", duree(t0, t1)];
         if (petit) q.push("apercu=" + petit.size);
-        await envoyer("/poste/pedale" + (q.length ? "?" + q.join("&") : ""),
+        await envoyer("/poste/pedale?" + q.join("&"),
                       petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
       } finally {
         clearTimeout(chien);

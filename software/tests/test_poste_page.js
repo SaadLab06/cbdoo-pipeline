@@ -792,6 +792,23 @@ test('press 1: the label camera is switched on while the parcel photo travels, n
   }
 });
 
+test('no label camera chosen (or the parcel one chosen twice): press 1 says so, never one photo in silence (T57)', async () => {
+  const cas = [[{'cbdoo.camera': 'c1'}, 'etiquette_manque=reglage'],
+               [{'cbdoo.camera': 'c1', 'cbdoo.camera_etiquette': 'c1'}, 'etiquette_manque=reglage'],
+               [{'cbdoo.camera': 'c1', 'cbdoo.camera_etiquette': 'c2'}, 'suite=etiquette']];
+  for (const [stockage, attendu] of cas) {
+    const nav = navigateur();
+    const f = nav.ouvrir({appareils: true, stockage, etat: etat(colis(PRET))});
+    await nav.avancer(1000);
+    f.appuyer();
+    await nav.avancer(5000);
+    const [p] = f.appelsVers('/poste/pedale');
+    assert.ok(p && p.url.includes(attendu), JSON.stringify(stockage) + ' sent ' + (p && p.url));
+    assert.ok(!p.url.includes(attendu.startsWith('suite') ? 'etiquette_manque' : 'suite='), p.url);
+    sain(nav);
+  }
+});
+
 test('one bench window: a second one runs nothing, says so, and reloads to take over once the first closes', async () => {
   const nav = navigateur();
   const e = etat(colis());   // a line to tick: the QR loop reads

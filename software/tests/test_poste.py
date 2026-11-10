@@ -727,6 +727,12 @@ def test_the_label_photo_is_its_own_pedal_press(tmp_path):
             assert e["commande"]["etiquette_manque"] and not e["commande"]["etiquette_attendue"]
             assert "port USB" in e["flash"]["texte"]
             assert c.post("/poste/valider").json()["mode"] == "vert"
+            # no label camera chosen on the laptop (T57): said with what to do, never one photo in silence
+            e = c.post("/poste/pedale?etiquette_manque=reglage", content=colis).json()
+            assert e["commande"]["etiquette_manque"] and not e["commande"]["etiquette_attendue"]
+            assert e["commande"]["etiquette_reglage"]   # the tablet's card names the setting, not « appuyez »
+            assert "Vérifier les appareils" in e["flash"]["texte"]
+            assert c.post("/poste/valider").json()["mode"] == "vert"
     finally:
         api.poste = None
 
@@ -1442,7 +1448,7 @@ def test_a_packed_parcel_reopened_shows_its_validated_photos_to_look_at_only(set
                                          "photo_etiquette_hd": "/photos/453614_1_etiquette.jpg",
                                          "photo_etiquette_carte": "/photos/453614_1_etiquette.carte.jpg",
                                          "etiquette_manque": False, "etiquette_attendue": False,
-                                         "quand": f"à {heure}"}
+                                         "etiquette_reglage": False, "quand": f"à {heure}"}
     e = p.valider()                                                   # never sent back to her as « Corrigé »
     assert e["flash"]["texte"] == "Correction : prenez une nouvelle photo (pédale), puis validez"
     assert p._row("453614")["e8"] == OK and p._photo_validee("453614")["fichier"] == "453614_1.jpg"

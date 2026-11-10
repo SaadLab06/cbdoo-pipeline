@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS poste_photos (
     prise TEXT NOT NULL,
     validee INTEGER NOT NULL DEFAULT 0,  -- E6: every shot is kept, one is validated
     de INTEGER,            -- the shipping-label camera's shot: id of the parcel photo of the same press
-    sans_etiquette INTEGER, -- 1 = the label camera gave no still; 2 = its still is the next pedal press
+    sans_etiquette INTEGER, -- 1 = the label camera gave no still; 2 = its still is the next pedal press; 3 = no label camera chosen
     note TEXT              -- the note the parcel was packed from at the press (Jay's changes, 2026-10-08)
 );
 CREATE TABLE IF NOT EXISTS poste_numeros (
@@ -1761,6 +1761,12 @@ class Poste:
             return self._change()
 
     def _sans_etiquette(self, photo_id: int, raison) -> None:
+        if raison == "reglage":   # no label camera chosen on the laptop: pressing again changes nothing (T57)
+            self.conn.execute("UPDATE poste_photos SET sans_etiquette=3 WHERE id=?", (photo_id,))
+            self._flasher("Pas de photo de l'étiquette : caméra de l'étiquette pas choisie (ou la même que celle du colis). "
+                          "Sur le portable, « Vérifier les appareils » : choisissez la 2e caméra, puis rouvrez "
+                          "« Poste d'expédition »", 10.0)
+            return
         self.conn.execute("UPDATE poste_photos SET sans_etiquette=1 WHERE id=?", (photo_id,))
         quoi = {"NotReadableError": "caméra 2 occupée ou port USB saturé : branchez-la sur un autre port du portable",
                 "OverconstrainedError": "caméra 2 débranchée : branchez-la",
@@ -2284,8 +2290,9 @@ class Poste:
                 "photo_etiquette": self._url(etq),
                 "photo_etiquette_hd": f"/photos/{etq['fichier']}" if etq else None,
                 "photo_etiquette_carte": f"/photos/{_carte(etq['fichier'])}" if etq else None,
-                "etiquette_manque": bool(photo is not None and etq is None and photo["sans_etiquette"] == 1),
-                "etiquette_attendue": bool(photo is not None and etq is None and photo["sans_etiquette"] == 2)}
+                "etiquette_manque": bool(photo is not None and etq is None and photo["sans_etiquette"] in (1, 3)),
+                "etiquette_attendue": bool(photo is not None and etq is None and photo["sans_etiquette"] == 2),
+                "etiquette_reglage": bool(photo is not None and etq is None and photo["sans_etiquette"] == 3)}
 
     def _nom_photo(self, e1: str) -> str | None:
         p = self._photo_validee(e1)
@@ -2633,7 +2640,7 @@ class Poste:
                 pass
         self.journal.noter(ligne_journal(row, statut, quand, n, photo, raison,
                                          etq["fichier"] if etq else None,
-                                         bool(p is not None and etq is None and p["sans_etiquette"] == 1),
+                                         bool(p is not None and etq is None and p["sans_etiquette"] in (1, 3)),
                                          lignes=_emballe(row)))   # Jay's changes in, as Catherine sees them
 
     def _jour(self) -> str:
