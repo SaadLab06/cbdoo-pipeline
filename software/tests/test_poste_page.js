@@ -69,6 +69,7 @@ class Noeud {
     this.scrollTop = 0;
   }
   get textContent() { return [this._texte, ...this.enfants.map((e) => e.textContent)].join(' '); }
+  get childNodes() { return this.enfants; }
   set textContent(v) { this._texte = String(v); this.enfants = []; }
   append(...xs) {
     for (const x of xs) {
@@ -2132,6 +2133,11 @@ test('the report says its bins as exact ranges, one line per export (Michal, 202
     ['1er export (09:12) · 8 commandes', 'A11 → A13', 'A15', 'A47 → A48', 'B01 → B02'],   // A14 cut, A into B
     ['2e export (14:05) · 3 commandes', 'B12 → B13', 'C14'],                               // B13 then C14: no run
     ['export inconnu · 3 commandes', 'A20 → A21']]);                                       // a bin-less order counts
+  // a long list has the product list's bar beside its lines (Lukas, 2026-11-09), the report too
+  for (const p of les('panneau')) {
+    assert.deepStrictEqual(p.enfants.map((n) => n.className.split(' ')[0]), ['panneau-l', 'piste']);
+  }
+  assert.ok(bacs.enfants[0].className.includes('bacs-l') && bacs.enfants[0].textContent.includes('A11 → A13'));
   clic(bacs);                                       // a touch on the box keeps the report open
   await nav.avancer(100);
   assert.strictEqual(les('bacs').length, 1);

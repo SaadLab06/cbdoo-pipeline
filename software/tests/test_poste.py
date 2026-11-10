@@ -1152,8 +1152,10 @@ def test_an_order_survives_the_next_export_and_dies_with_the_day(setup):
     sheet["orders"] = [order("454100", "A11", [("BIG BUDDHA", "2 g")])]
     assert p.scan("A12")["mode"] == "vert"           # yesterday's unpacked bin: nothing opens
     assert p.scan("A11")["commande"]["e1"] == "454100"   # the bin is somebody else's now
-    # 454100, and yesterday's two parcels Catherine has not checked yet (_reporter); 453614 died with the day
-    assert p._compteur()["total"] == 3 and p._row("453614")["lot"] != p._lot()
+    # 454100 only: yesterday's two parcels Catherine has not checked yet are held (_reporter, « À garder »),
+    # not today's work (Lukas, 2026-11-09: 5 / 5 before anything was packed); 453614 died with the day
+    assert p._compteur()["total"] == 1 and p._row("453614")["lot"] != p._lot()
+    assert {c["e1"] for s in p._a_garder() for c in s["colis"]} == {"453999", "453615"}
 
 
 def test_a_paste_starting_again_at_a11_replaces_the_morning_paste(setup):
@@ -3461,7 +3463,8 @@ def test_the_hold_list_keeps_out_of_the_sack_what_catherine_has_not_cleared(tmp_
     e = p2.etat()
     assert {x["e1"]: x["raisons"] for s in e["garder"] for x in s["colis"]} == {
         "458002": ["corrigé, pas encore recontrôlé par Catherine"], "458004": ["pas encore contrôlé par Catherine"]}
-    assert (e["compteur"]["fait"], e["compteur"]["total"], e["compteur"]["controle"]) == (2, 2, 0)
+    # held and in her queue, but yesterday's work: not in today's count (Lukas, 2026-11-09, « 5 / 5 » at the start)
+    assert (e["compteur"]["fait"], e["compteur"]["total"], e["compteur"]["controle"]) == (0, 0, 0)
     assert p2.controle_etat()["attente"] == 2
     assert {p2._row(x)["lot"] for x in ("458001", "458003")} == {p2._lot() - 1}
 
@@ -3554,7 +3557,7 @@ def test_a_parcel_cleared_on_an_earlier_day_that_an_older_build_moved_into_today
     clock.t += DAY
     with p.conn:                                      # what 71344db's reading after midnight did
         p.conn.execute("UPDATE poste_commandes SET lot=?", (p._lot(),))
-    assert p._compteur()["fait"] == 2
+    assert p._compteur()["fait"] == 0                 # was 2; packed yesterday is never today's count (_du_jour)
     p.charger()                                       # this build's first reading, the paste still there
     c = p._compteur()
     assert (c["fait"], c["total"], c["controle"]) == (0, 1, 0)          # was 2 / 3, contrôlés 2

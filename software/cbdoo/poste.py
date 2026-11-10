@@ -184,6 +184,22 @@ def _cle_bac(e4: str) -> tuple:
     return m[1].upper(), int(m[2]) if m[2] else -1, m[3]
 
 
+def _du_jour(r, jour: str) -> bool:
+    """In the footer's count of `jour` (the day, a sack): not packed yet, packed that day, or packed again
+    that day (a correction, as « À garder » says it). Not one packed on an earlier day: Catherine had not
+    answered it, so _reporter carried it into today's lot for her queue and « À garder », and Monday
+    9 Nov started at « 5 / 5 » with Saturday's (Lukas). It was counted on its own day (the recap too counts by
+    the packing day, but keeps a correction redone today in its first day)."""
+    return not r["e7"] or r["e7"][:10] == jour or (r["file_t"] or "")[:10] == jour
+
+
+def _au_sac(r, jour: str) -> bool:
+    """In a carrier's box and its report: today's work (_du_jour), and an earlier day's parcel cleared today (her OK,
+    « Cas réglé », « Marquer contrôlés » all write e8_a): it goes into today's sack, so the box says what the sack
+    holds (Saad, 2026-11-10). Never in « Aujourd'hui »."""
+    return _du_jour(r, jour) or (r["e8"] == OK and (r["e8_a"] or "")[:10] == jour)
+
+
 def _par_sac(colis: list[dict]) -> list[dict]:
     """[{transporteur, colis}], one per sack: the bench's three carriers in the footer's order, then
     « ? » for any other title (it has no sack), each by bin. Empty sacks are left out."""
@@ -2406,20 +2422,27 @@ class Poste:
         """Packed against the day's orders, per sack. « controle »: packed and not held (_a_garder), that is
         checked OK by Catherine with nothing since: « Colissimo 19/19 » could hold parcels she had not seen
         yet or had sent back (KX4, 2026-10-12). Packed minus checked is what « À garder » lists for that
-        sack, so the sack is ready when both numbers agree; a parcel packed before today left already."""
+        sack, so the sack is ready when both numbers agree. The day: only today's work (_du_jour), an earlier
+        day's parcel still held is on « À garder », never in the count. A sack: also an earlier day's parcel
+        cleared today, it goes in that sack (_au_sac)."""
         tenus = {c["e1"] for s in (self._a_garder() if garder is None else garder) for c in s["colis"]}
         par = {t: {"fait": 0, "total": 0, "controle": 0} for t in TRANSPORTEURS}
         fait = total = controle = 0
-        for r in self.conn.execute("SELECT e1, e2, e7, e10, e10_jour FROM poste_commandes WHERE lot=?",
-                                   (self._lot(),)):
-            if r["e10"] and r["e10_jour"] == self._jour() and not r["e7"]:
+        jour = self._jour()
+        for r in self.conn.execute("SELECT e1, e2, e7, e8, e8_a, e10, e10_jour, file_t FROM poste_commandes"
+                                   " WHERE lot=?", (self._lot(),)):
+            if r["e10"] and r["e10_jour"] == jour and not r["e7"]:
                 continue               # leaves today's count, as the mockup does
+            if not _au_sac(r, jour):
+                continue
             done = r["e7"] is not None
             ok = done and r["e1"] not in tenus
             t = par.setdefault(r["e2"], {"fait": 0, "total": 0, "controle": 0})
             t["total"] += 1
             t["fait"] += done
             t["controle"] += ok
+            if not _du_jour(r, jour):
+                continue               # in today's sack, not today's work
             total += 1
             fait += done
             controle += ok
@@ -2488,14 +2511,16 @@ class Poste:
 
     def rapport(self, transporteur: str) -> list[dict]:
         """A sack's orders, the ones its footer box counts (_compteur), by bin, each with where it is (Michal,
-        2026-10-26: "Chronopost 46, 45 sent": a parcel packed on an earlier day and still held counts in
-        today's box, the report names it). api.poste_rapport adds each order's export of the day."""
+        2026-10-26: "Chronopost 46, 45 sent"). A parcel packed on an earlier day and still held is no longer
+        in the box (2026-11-09), so not here either; one cleared or packed again today is (_au_sac), with its
+        first day said.
+        api.poste_rapport adds each order's export of the day."""
         with self.lock:
             self._reporter()
             tenus = {c["e1"]: c["raisons"] for s in self._a_garder() for c in s["colis"]}
             jour, out = self._jour(), []
             for r in self.conn.execute("SELECT * FROM poste_commandes WHERE lot=? AND e2=?", (self._lot(), transporteur)):
-                if r["e10"] and r["e10_jour"] == jour and not r["e7"]:
+                if (r["e10"] and r["e10_jour"] == jour and not r["e7"]) or not _au_sac(r, jour):
                     continue               # out of the box's count too
                 emballe = r["e7"] is not None
                 quand = "" if not emballe or r["e7"][:10] == jour else f" le {r['e7'][8:10]}/{r['e7'][5:7]}"

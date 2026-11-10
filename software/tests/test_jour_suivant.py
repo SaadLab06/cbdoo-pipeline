@@ -375,3 +375,47 @@ def test_parti_a_la_main_straight_from_the_pas_valides_list(tmp_path):
     assert j["statut"] == "Parti à la main" and j["photo"] == p._photo("458922")["fichier"]
     assert _journal(p, "458922-nepart") is None and p.controle_etat()["attente"] == 0
     assert p.parti_a_la_main("458922")["flash"]["texte"] == "Commande 458922 : plus dans les pas validés"
+
+
+def test_saturdays_parcels_waiting_for_catherine_are_not_in_mondays_count(tmp_path):
+    """Lukas, 2026-11-09: the bench started Monday at « 5 / 5 » before anything was packed. Saturday's parcels
+    Catherine had not answered are carried into Monday's lot (her queue, « À garder »), and the footer
+    counted them as Monday's work. Counted on the day they were packed, as the recap does; one sent back and
+    corrected on Monday is Monday's work."""
+    clock = Clock(datetime(2026, 11, 7, 16, 19))
+    bacs = ["A11", "A12", "A13", "A14", "A15", "A16"]
+    p, sheet = _poste(tmp_path, [order(f"4611{i}", b) for i, b in enumerate(bacs)], clock)
+    for b in bacs:
+        _photographier(p, b)
+        p.valider()
+        clock.t += 60
+    _verdict(p, ERREUR, "il manque le sachet")                 # 46110 sent back, the other five not answered
+    clock.a(datetime(2026, 11, 9, 7, 55))
+    p = _redemarrer(p, sheet, clock)                           # the sheet still holds Saturday's paste
+
+    e = p.etat()
+    assert (e["compteur"]["fait"], e["compteur"]["total"]) == (0, 0)            # was 6 / 6
+    assert e["compteur"]["transporteurs"]["GLS"] == {"fait": 0, "total": 0, "controle": 0}
+    assert p.rapport("GLS") == []
+    assert len(_garder(p)) == 6                                # still held out of the sack
+    assert p.controle_etat()["colis"]["e1"] == "46111"         # still in Catherine's queue
+    _verdict(p, OK)                                            # she clears one on Monday morning
+    c = p.etat()["compteur"]
+    assert (c["fait"], c["total"]) == (0, 0) and "46111" not in _garder(p)   # never Monday's work
+    # but it goes into Monday's GLS sack: its box and report say so (Saad, 2026-11-10)
+    assert c["transporteurs"]["GLS"] == {"fait": 1, "total": 1, "controle": 1}
+    assert [(x["e1"], x["etat"]) for x in p.rapport("GLS")] == [("46111", "emballé le 07/11, contrôlé")]
+
+    sheet["orders"] = [order("461200", "B01"), order("461201", "B02")]   # Monday's first paste
+    clock.a(datetime(2026, 11, 9, 9, 6))
+    p.charger()
+    p.quitter()
+    assert p.corriger("46110")["mode"] == "correction"         # Saturday's sent-back parcel, redone today
+    p.pedale(JPEG); p.valider()
+    _photographier(p, "B01"); p.valider()
+    c = p.etat()["compteur"]
+    assert (c["fait"], c["total"]) == (2, 3)                   # 46110 again, 461200; 461201 to do
+    # the sack: those two, 461201 to do, and 46111 cleared this morning; only 46111 is checked yet
+    assert c["transporteurs"]["GLS"] == {"fait": 3, "total": 4, "controle": 1}
+    assert [x["e1"] for x in p.rapport("GLS")] == ["46110", "46111", "461200", "461201"]
+    assert sum(len(s["colis"]) for s in p.pas_valides()["transporteurs"]) == c["total"] - c["fait"]

@@ -219,10 +219,13 @@
   .footer .lien { height:26px; padding:0 10px; border-radius:8px; border:2px solid var(--gris-line); background:var(--white); color:var(--gris); font-size:15px; font-weight:700; }
   .footer .lien.rouge { border-color:#991b1b; background:#dc2626; color:#fff; }
   /* « À garder » / the day's gap: opened from the footer on any screen, over it, as the icon's list */
-  .panneau { position:absolute; left:14px; bottom:70px; z-index:20; width:680px; max-height:560px; overflow:auto;
+  /* its list scrolls in .panneau-l, the bar beside it (aPiste, Lukas 2026-11-09) */
+  .panneau { position:absolute; left:14px; bottom:70px; z-index:20; width:680px; max-height:560px; overflow:hidden; display:flex;
              background:var(--white); border:3px solid var(--gris-line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
   .panneau.garder { border-color:#dc2626; }
   .panneau.bacs { left:712px; right:14px; width:auto; }   /* « Bacs utilisés », beside a sack's report */
+  .panneau .panneau-l { flex:1; min-width:0; overflow:auto; }
+  .panneau > .piste { margin:10px 8px 10px 0; }
   .panneau .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
   .panneau .sac { padding:6px 18px; font-size:20px; font-weight:900; background:var(--bg); border-bottom:1px solid var(--line); }
   .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
@@ -940,6 +943,17 @@
     return [d];
   }
 
+  // a footer list longer than its box (Lukas, 2026-11-09, « Bacs utilisés »): its lines scroll in .panneau-l with
+  // the product list's bar beside them (piste()), there whenever there is more to see
+  function aPiste(d) {
+    const corps = el("div", "panneau-l" + (d.className.includes("bacs") ? " bacs-l" : "")), p = el("div", "piste");
+    corps.append(...d.childNodes);
+    p.append(el("div", "pouce"));
+    corps.addEventListener("scroll", () => piste(corps));
+    d.replaceChildren(corps, p);
+    return d;
+  }
+
   function basculerPanneau(quoi) {
     panneau = panneau === quoi ? null : quoi;
     jourDe = null;
@@ -1067,13 +1081,13 @@
     // count, « Passer au bac ? »); another order's starts at the top.
     // The icon's open list too, while it stays open (closed, it opens again at the top).
     const avant = $("#screen .liste"), avantA = $("#screen .liste-alertes"), hautA = avantA ? avantA.scrollTop : 0;
-    const avantP = $("#screen .panneau"), hautP = avantP ? avantP.scrollTop : 0;
-    const avantB = $("#screen .bacs"), hautB = avantB ? avantB.scrollTop : 0;   // « Bacs utilisés » beside it
+    const avantP = $("#screen .panneau-l"), hautP = avantP ? avantP.scrollTop : 0;
+    const avantB = $("#screen .bacs-l"), hautB = avantB ? avantB.scrollTop : 0;   // « Bacs utilisés » beside it
     if (avant) haut = avant.scrollTop;
     // Catherine silent or her link dead: a slim line between two parcels, under the top line so the icon
     // never sits on it; with one open it is in the footer (footer())
     if (!ouvert && ligneCatherine(E)) nodes.splice(1, 0, el("div", "veille", ligneCatherine(E)));
-    $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe(), oubliesOuvert ? [oublies("liste-oublies")] : []));
+    $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe().map(aPiste), oubliesOuvert ? [oublies("liste-oublies")] : []));
     photosAvant = new Map();   // a photo not shown again held its old card, and with it the whole screen before
 
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
@@ -1082,10 +1096,10 @@
     if (apres) { apres.scrollTop = haut; piste(apres); }
     const apresA = $("#screen .liste-alertes");
     if (apresA) apresA.scrollTop = hautA;
-    const apresP = $("#screen .panneau");
-    if (apresP) apresP.scrollTop = hautP;
-    const apresB = $("#screen .bacs");
-    if (apresB) apresB.scrollTop = hautB;
+    const apresP = $("#screen .panneau-l");
+    if (apresP) { apresP.scrollTop = hautP; piste(apresP); }
+    const apresB = $("#screen .bacs-l");
+    if (apresB) { apresB.scrollTop = hautB; piste(apresB); }
     // a new shot closes the old one; the validated photos of a correction stay open until a new one is taken
     // (the card's copy too: the viewer opens on it when the station made one)
     const c = E && E.commande, v = c && c.envoyees;
