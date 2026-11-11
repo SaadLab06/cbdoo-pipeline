@@ -709,6 +709,74 @@ def _config_feuille() -> Path:
     return base / "label_button" / "config.json"
 
 
+def _renvois_path() -> Path:
+    """The last « Préparer »'s renvois, as the bench reads them (cbdoo/renvois.py), beside the memo."""
+    return _memo_etiquettes().parent / "renvois_poste.json"
+
+
+def _source_poste(feuille):
+    """The bench's reading: the sheet's orders, then the renvois of the last « Préparer » (no sheet row:
+    they come from the CRM). None stays None: a station with no sheet reads nothing."""
+    if feuille is None:
+        return None
+    from . import renvois
+    from .poste import transporteur
+
+    def lire():
+        commandes = feuille()
+        return commandes + [dict(f, e2=transporteur(f.get("e2", "")))
+                            for f in renvois.du_poste(_renvois_path(), {c["e1"] for c in commandes})]
+    return lire
+
+
+def _ajouter_renvois(button, cfg, sheet, r, deja, premier, warnings) -> list | None:
+    """The CRM's renvois added to a version A click's result `r` (labels, bins, orders): the bench's parcels
+    for them, [] when there is none, None when "renvois_depuis" is not set (the feature is off: the bench's
+    file is left alone). Never raises: the day's labels never wait on the CRM."""
+    from datetime import date
+    from . import renvois
+
+    if not (cfg.get("renvois_depuis") and cfg.get("crm_url")):
+        return None
+    try:
+        lus = renvois.lire(cfg["crm_url"], cfg.get("crm_cle", ""), str(cfg["renvois_depuis"]), date.today())
+        # no order got a bin (all done by hand): the renvois take the bins the export was given
+        dernier = button.last_bin(r["active"], r["bins"].values())
+        # on the bench already and not in the memo: a click whose memo could not be written (its stickers
+        # are printed). ponytail: the file is replaced at the next click, so that covers one click only;
+        # the memo is the lasting guard, and a disk that refuses it is said on the page
+        deja = set(deja) | {f["e1"] for f in renvois.du_poste(_renvois_path())}
+        plus = renvois.preparer(button, lus, deja, r["active"], dernier, premier if not dernier else "",
+                                lambda: button.read_products(sheet))
+    except Exception as err:  # noqa: BLE001  CRM down, a bad answer, the sheet's base unreadable mid-way
+        _noter(f"renvois : pas lus ({type(err).__name__}: {err})")
+        warnings.append(f"Renvois du CRM pas lus ({' '.join(str(err).split())[:100]}) : cet export part sans "
+                        "eux, ils viendront au prochain « Préparer ». D'ici là, préparez-les à la main.")
+        return []
+    r["labels"] += plus["labels"]
+    button._sort_bags(r["labels"])
+    r["bins"].update(plus["bins"])
+    r["orders"] = set(r["orders"]) | set(plus["bins"])
+    warnings.extend(plus["dits"])
+    return plus["fiches"]
+
+
+def _renvois_noter(fiches, tour: str, commandes, warnings) -> None:
+    """The bench's file after a click that wrote its labels. `fiches` None (version B, or the feature off):
+    the file goes, so the renvois of an older click never stay listed under a paste that is not theirs."""
+    from . import renvois
+    if fiches is None:
+        renvois.effacer(_renvois_path())
+        return
+    try:
+        renvois.noter(_renvois_path(), tour, [o for o in commandes if not renvois.est_renvoi(o)], fiches)
+    except OSError as err:
+        _noter(f"renvois : pas notés pour le poste ({type(err).__name__}: {err})")
+        if fiches:
+            warnings.append(f"Renvois : le poste d'emballage n'a pas pu les noter ({err}) : leurs étiquettes sont "
+                            "dans le fichier, mais leurs bacs ne s'ouvriront pas au scan. Préparez-les à la main.")
+
+
 def _poste() -> Poste:
     """Built on first use, like `line`'s connection: importing this module must not read a
     Google Sheet. The first page to open (the laptop's, at start-up) starts the readings in
@@ -720,7 +788,7 @@ def _poste() -> Poste:
             # every finished parcel's row + photo for CBDOO's sheet, once the script is deployed
             journal = journal_depuis_config(_config_feuille(), line.cfg.db_path, line.cfg.photos_dir)
             poste = Poste(db.connect(line.cfg.db_path), line.cfg.photos_dir,
-                          source=source_depuis_config(_config_feuille()),
+                          source=_source_poste(source_depuis_config(_config_feuille())),
                           publish=lambda etat: _fanout({"topic": "poste", "etat": etat}),
                           etiquette=labels.zpl_for if labels is not None else None,
                           imprimer=lambda z: line.printer(z),  # the devices page's printer
@@ -1643,7 +1711,11 @@ def _note_site():
     shop = _boutique(timeout=4.0)
     if shop is None:
         return None
-    return lambda e1: _customer_note(shop._get(f"orders/{e1}", _fields="customer_note"))
+    def lire(e1):
+        if not e1.isdigit():   # a renvoi (RV1437) is no shop order: nothing to ask, as _notes_site
+            raise ValueError("pas une commande de la boutique")
+        return _customer_note(shop._get(f"orders/{e1}", _fields="customer_note"))
+    return lire
 
 
 def _customer_note(o) -> str:
@@ -1739,6 +1811,7 @@ def etiquettes(body: EtiquettesIn | None = None):
     try:
         now = _heure_du_clic()
         cfg, trace, warnings, tapes, notes_sav = {}, None, [], [], []
+        fiches_renvois = None   # the CRM's renvois of this click, for the bench; None = feature off
         valeurs, sans = (body.valeurs, {s.strip() for s in body.sans}) if body else ({}, set())
         # a window left open over the Setup has no box to type in nor « Continuer sans »: it would loop
         f5 = [] if body and body.page >= 2 else [
@@ -1824,6 +1897,8 @@ def etiquettes(body: EtiquettesIn | None = None):
                              "sur le site, cochez-la dans WooCommerce même si son « État d'export » n'est plus « - », "
                              "et exportez-la." for o in ecartees]
                 r = button.run(sheet, todo, premier, cfg.get("box_suffixes"))
+                # the CRM's renvois: no WooCommerce order, so no sheet row; a bin after the export's last
+                fiches_renvois = _ajouter_renvois(button, cfg, sheet, r, done, premier, warnings)
             else:
                 memo_path = None
                 # ponytail: version B reads the team's paste only, so a note Jay writes after THEIR
@@ -1879,6 +1954,8 @@ def etiquettes(body: EtiquettesIn | None = None):
         # the file is written: a round starts, whatever the memo says (bug 6: a restart must not lose it)
         tournee = lambda non_note=False: _tournee_preparee(  # noqa: E731
             now, export if trace is not None else None, fichier, r, premier_bac, dernier_bac, non_note)
+        # the renvois' stickers are in the file: the bench lists them from now on, memo written or not
+        _renvois_noter(fiches_renvois, f"{now:%Y-%m-%d %H:%M:%S}", r["orders"], warnings)
         if memo_path is not None:   # only once the file exists: a failed click marks nothing
             try:   # no Google call here: nothing between the file and the memo can fail but the disk
                 _avant_noter(f"{now:%Y-%m-%d %H:%M:%S}", memo_path)   # « Annuler » puts this back
@@ -2101,7 +2178,8 @@ def etiquettes_annuler(body: AnnulerIn):
             else:
                 _ecrire_entier(memo_path, avant["memo"])
         out = _etiquettes_out(_cfg_etiquettes())
-        for p in (_tournee_path(), _avant_path(), out / "historique" / t.get("fichier", "-"), out / button.LABEL_FILE):
+        for p in (_tournee_path(), _avant_path(), _renvois_path(),
+                  out / "historique" / t.get("fichier", "-"), out / button.LABEL_FILE):
             try:
                 p.unlink(missing_ok=True)   # the cancelled stickers: never offered for printing again
             except OSError:
@@ -3146,6 +3224,9 @@ def _reimprimer_transporteur(request: Request, e1: str) -> dict:
     # its JSON-only guard first (review 2026-10-14): a body-less POST from another site never reaches the shop
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         return {"ok": False, "problems": ["Requête refusée : seule la page du poste imprime."]}
+    from . import renvois
+    if renvois.est_renvoi(e1):   # no shop order: nothing to ask the plugin (as _etiquette_au_scan)
+        return {"ok": False, "problems": ["c'est un renvoi, son étiquette est à imprimer à la main."]}
     shop = _boutique_etiquettes()
     if shop is None:
         return {"ok": False, "problems": ["étiquettes transporteur pas branchées sur ce poste."]}
@@ -3163,8 +3244,10 @@ def _etiquette_au_scan(e1: str) -> dict:
     """The bin scan's carrier label (Poste._imprimer_au_scan): the one step 5 booked, out on the EXPÉDITION
     queue. Reads, never books (creer False): a stray scan must not cost a parcel. Not transporteur_imprimer:
     that reads the Google Sheet and answers « Déjà en cours » beside a run, and a scan must do neither."""
-    from . import transporteur
+    from . import renvois, transporteur
 
+    if renvois.est_renvoi(e1):   # no shop order: the plugin has no label for it, Jay makes it by hand
+        return {"ok": False, "renvoi": True}
     cfg, shop = _cfg_etiquettes(), _boutique_etiquettes()
     nom = transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", ""))
     if shop is None or nom is None:

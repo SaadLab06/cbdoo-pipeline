@@ -858,7 +858,8 @@ class Poste:
         brut, alt = code.strip().upper(), alt.strip().upper()
         # an ORDER number typed on the laptop (Jay's notes name orders, the team works by bin,
         # 2026-10-05): "which bin is it?" said on both screens, nothing opened, nothing printed
-        num = next((c for c in (brut, alt) if re.fullmatch(r"\d{5,9}", c)), None)
+        # a renvoi's name (RV1437, cbdoo/renvois.py) is asked the same way; two letters: never a bin
+        num = next((c for c in (brut, alt) if re.fullmatch(r"\d{5,9}|RV\d+", c)), None)
         if num is not None:
             return self.quel_bac(num)
         with self.lock:
@@ -1082,6 +1083,10 @@ class Poste:
                 self._imprimes[cle] = self.now()
                 return
             self._imprimes.pop(cle, None)
+            if r.get("renvoi"):   # no shop order, so no label from the plugin: Jay's, printed by hand
+                self._flasher(f"{e1} est un renvoi : son étiquette transporteur est à imprimer à la main", 8.0)
+                self._change()
+                return
             self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
                           " « Étiquettes du jour », puis touchez « Réimprimer l'étiquette transporteur »"
                           if r.get("pas_faite") else
