@@ -8,7 +8,8 @@ Off until config.json has "renvois_depuis" (a date: nothing sent before it is ev
 crm_url and crm_cle. Never a stop for the day's labels: a CRM that does not answer is said, and the
 renvois come with the next « Préparer ».
 
-Not here yet: the carrier label (still printed by hand), and the planning page (it reads the sheet).
+The printed planning lists them with their click's orders (au_planning, 2026-11-12).
+Not here yet: the carrier label (still printed by hand).
 """
 from __future__ import annotations
 
@@ -178,3 +179,33 @@ def du_poste(path: Path, dans_la_feuille=None) -> list[dict]:
     if dans_la_feuille is not None and commandes and not commandes & set(dans_la_feuille):
         return []
     return [f for f in fiches if isinstance(f, dict) and est_renvoi(f.get("e1")) and f.get("e4")]
+
+
+# -- the printed planning (Karol, 2026-11-12: "comme une commande normale"): the pickers work from the
+# paper, one page per poste, and the sheet's planning never lists a renvoi (it is no sheet row).
+
+def au_planning(postes: dict, fiches: list[dict], largeur: int, transporteur=lambda t: t) -> dict:
+    """`postes` (button.picking_list: {poste letter: rows}) with the renvois `fiches` (du_poste) added,
+    each as an order's rows: carrier, name on its first row, quantity, bin, name, product, weight; the
+    other cells empty. One row per product and weight, its bags counted, as the sheet does. After its
+    poste's orders: a renvoi's bin follows the export's last. A renvoi typed as text is one row of that
+    text. A new dict; `postes` and its rows are left as they are."""
+    out = {p: list(lignes) for p, lignes in postes.items()}
+    for f in fiches:
+        if not isinstance(f, dict):
+            continue
+        e1, bac = str(f.get("e1") or ""), str(f.get("e4") or "").strip()
+        if not est_renvoi(e1) or not bac:
+            continue
+        sacs: dict[tuple[str, str], int] = {}   # (product, weight) in the bench's order, its bags counted
+        for l in f.get("lignes") or []:
+            if isinstance(l, (list, tuple)) and l and str(l[0]).strip():
+                cle = (str(l[0]).strip(), str(l[1]).strip() if len(l) > 1 else "")
+                sacs[cle] = sacs.get(cle, 0) + 1
+        rangees = out.setdefault(bac[0].upper(), [])
+        for i, ((nom, poids), n) in enumerate(sacs.items()):
+            g = re.fullmatch(r"(\d+) g", poids)   # the bench's "10 g" as the sheet writes it: "10 grammes"
+            poids = f"{g.group(1)} gramme{'s' if int(g.group(1)) > 1 else ''}" if g else poids
+            r = [transporteur(str(f.get("e2") or "")), "" if i else e1, "", str(n), bac, e1, nom, poids]
+            rangees.append(r + [""] * (largeur - len(r)))
+    return dict(sorted(out.items()))

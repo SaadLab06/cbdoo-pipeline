@@ -418,3 +418,73 @@ def test_a_stale_file_never_keeps_a_later_orders_bin(tmp_path):
     p.charger()
     e = p.scan("A12")
     assert e["mode"] == "ouverte" and e["commande"]["e1"] == "460002"
+
+
+# -- the printed planning (Karol, 2026-11-12): the pickers work from the paper, and a renvoi was not on it
+
+def test_the_planning_lists_a_renvoi_after_its_postes_orders_as_an_orders_rows():
+    from cbdoo.poste import transporteur
+    commande = ["GLS", "459906", "A11-1", "1", "A11", "459906", "SEED WEED", "10 grammes"] + [""] * 5
+    postes = {"A": [commande]}
+    fiche = renvois.preparer(button, [rv(1478, [ligne("GELATO", 3), ligne("White Widow V3", 10, 2)],
+                                         transporteur="colissimo point relais")],
+                             set(), ACTIFS, "A11", "A11", lambda: BASE)["fiches"][0]
+    plan = renvois.au_planning(postes, [fiche], button.LISTING_WIDTH, transporteur)
+    assert plan["A"][0] is commande and postes == {"A": [commande]}   # the sheet's rows as they were
+    # carrier, name on the first row only, hidden cell, bags counted, bin, name, product, weight as the sheet's
+    assert plan["A"][1:] == [["Colissimo", "RV1478", "", "1", "A12", "RV1478", "GELATO", "3 grammes"] + [""] * 5,
+                             ["Colissimo", "", "", "2", "A12", "RV1478", "WHITE WIDOW V3", "10 grammes"] + [""] * 5]
+    assert all(len(r) == button.LISTING_WIDTH for r in plan["A"])
+    # counted as an order on the page: « 2 commande(s) »
+    assert "2 commande(s)" in button.listing_html(["Titre", "N°", "", "Q", "Emplacement", "N° order", "Nom", ""],
+                                                  plan, "1")
+
+
+def test_the_planning_gives_a_renvoi_its_own_poste_and_a_text_renvoi_one_row_of_its_text():
+    texte = {"e1": "RV1438", "e2": "", "e4": "B01", "lignes": [["1 grinder + 2g Gelato", "", False]], "attendu": None}
+    un = {"e1": "RV1500", "e2": "GLS", "e4": "A14", "lignes": [["GELATO", "1 g", False]]}
+    plan = renvois.au_planning({"A": [["GLS", "1", "", "1", "A11", "1", "X"]]}, [texte, un], 13)
+    assert list(plan) == ["A", "B"]   # the export ended on poste A, the renvoi's bin opens poste B
+    assert plan["B"] == [["", "RV1438", "", "1", "B01", "RV1438", "1 grinder + 2g Gelato", ""] + [""] * 5]
+    assert plan["A"][1][6:8] == ["GELATO", "1 gramme"]
+    # what is no renvoi, or has no bin, is never printed
+    assert renvois.au_planning({}, [{"e1": "459906", "e4": "A12", "lignes": [["X", "1 g", False]]},
+                                    {"e1": "RV1", "e4": "", "lignes": [["X", "1 g", False]]}, "rien"], 13) == {}
+
+
+def test_the_planning_route_prints_the_renvois_of_its_click_and_never_another_pastes(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from cbdoo import planning
+
+    entete = ["Titre", "N°", "Réf", "Qté", "Emplacement", "N° order", "Produit"] + [""] * 6
+    listing = [entete, ["Total"] + [""] * 12,
+               ["Chronopost", "1", "A11-1", "1", "A11", "459906", "SEED WEED", "10 grammes"] + [""] * 5]
+
+    class Feuille:
+        titles = [button.LISTING_TAB]
+
+        def get(self, tab, cells):
+            return listing
+
+    jobs = []
+    monkeypatch.setattr(api, "_renvois_path", lambda: tmp_path / "renvois_poste.json")
+    monkeypatch.setattr(api, "_etiquettes_setup", lambda: (button, {"etiquettes_dir": str(tmp_path)}, Feuille(), True))
+    monkeypatch.setattr(planning, "imprimante_logistique", lambda voulue="": "Imprimante Logistique")
+    monkeypatch.setattr(planning, "imprimer", lambda nom, header, postes, export, rang=0: jobs.append(postes) or 1)
+    monkeypatch.setattr(api, "_exports_du_jour", lambda: 1)
+    renvois.noter(tmp_path / "renvois_poste.json", "t", ["459906"],
+                  [{"e1": "RV1478", "e2": "colissimo point relais", "e4": "A12",
+                    "lignes": [["GELATO", "3 g", False], ["GELATO", "3 g", False]]}])
+    with TestClient(api.app) as c:
+        assert c.post("/listing/imprimer", json={"export": "1"}).json()["ok"] is True
+        assert [(r[0], r[3], r[4], r[5], r[6], r[7]) for r in jobs[-1]["A"]] == [
+            ("Chronopost", "1", "A11", "459906", "SEED WEED", "10 grammes"),
+            ("Colissimo", "2", "A12", "RV1478", "GELATO", "3 grammes")]
+        assert "RV1478" in c.get("/listing").text
+        # another paste in the sheet (a hand paste, the next day): that click's renvoi is not on its planning
+        listing[2] = ["Chronopost", "1", "A11-1", "1", "A11", "460001", "SEED WEED", "10 grammes"] + [""] * 5
+        assert c.post("/listing/imprimer", json={"export": "2"}).json()["ok"] is True
+        assert [r[5] for r in jobs[-1]["A"]] == ["460001"]
+        # a file that cannot be read never stops the planning
+        (tmp_path / "renvois_poste.json").write_text("{", encoding="utf-8")
+        assert c.post("/listing/imprimer", json={"export": "3"}).json()["ok"] is True

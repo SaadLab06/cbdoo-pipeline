@@ -777,6 +777,22 @@ def _renvois_noter(fiches, tour: str, commandes, warnings) -> None:
                             "dans le fichier, mais leurs bacs ne s'ouvriront pas au scan. Préparez-les à la main.")
 
 
+def _planning_avec_renvois(postes: dict) -> dict:
+    """The sheet's planning plus the renvois of the click it belongs to (the bench's file: the last
+    « Préparer »'s, and only while the sheet still lists one of that click's orders, as the bench reads
+    it). Never a reason for the planning to fail: what cannot be read is one line of station.log, and
+    the planning goes out as the sheet has it."""
+    from . import renvois
+    from .poste import button, transporteur
+    try:
+        commandes = {button.cell_text(r[5]) for lignes in postes.values() for r in lignes if len(r) > 5}
+        fiches = renvois.du_poste(_renvois_path(), commandes)
+        return renvois.au_planning(postes, fiches, button.LISTING_WIDTH, transporteur) if fiches else postes
+    except Exception as err:  # noqa: BLE001
+        _noter(f"renvois : pas ajoutés au planning ({type(err).__name__}: {err})")
+        return postes
+
+
 def _poste() -> Poste:
     """Built on first use, like `line`'s connection: importing this module must not read a
     Google Sheet. The first page to open (the laptop's, at start-up) starts the readings in
@@ -1232,8 +1248,8 @@ def listing():
     # the header cut to A:M as the print takes it: the same visible columns, and one shape for the kept planning
     header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
     # kept only when its export has none yet: the screen never replaces what was printed (its number, its time)
-    plan = _planning_garder(cfg, header, button.picking_list(rows, boxes), datetime.now().strftime("%d/%m"),
-                            remplacer=False)
+    plan = _planning_garder(cfg, header, _planning_avec_renvois(button.picking_list(rows, boxes)),
+                            datetime.now().strftime("%d/%m"), remplacer=False)
     return HTMLResponse(button.listing_html(plan["entete"], plan["postes"], plan["export"]))
 
 
@@ -1269,7 +1285,7 @@ def listing_imprimer(body: PlanningIn | None = None):
             r["avertissements"] = [f"Pas d'internet : c'est le planning gardé le {plan['quand'][8:10]}/"
                                    f"{plan['quand'][5:7]} à {plan['quand'][11:16]}, tel qu'il était."]
         return r
-    postes = button.picking_list(rows, boxes)
+    postes = _planning_avec_renvois(button.picking_list(rows, boxes))
     if not postes:
         return {"ok": False, "problems": ["Aucune commande dans le listing : rien n'est imprimé."]}
     header = button.pad(rows[0] if rows else [], button.LISTING_WIDTH)[:button.LISTING_WIDTH]
