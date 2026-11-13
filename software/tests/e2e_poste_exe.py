@@ -5,7 +5,8 @@ before zipping:
     python software/tests/e2e_poste_exe.py
 
 Needs label_button/config.json to point at a sheet with orders in bins A11 and A12 (Saad's copy
-holds the 34 orders of 2026-09-15). Not collected by pytest. Every line must say PASS.
+holds the 34 orders of 2026-09-15). Another copy: CBDOO_E2E_BACS="A17,A18" names its first two
+bins. Not collected by pytest. Every line must say PASS.
 """
 import base64
 import http.server
@@ -207,6 +208,7 @@ def interrupteurs(cfg, port):
 
 
 def main():
+    b1, b2 = os.environ.get("CBDOO_E2E_BACS", "A11,A12").split(",")   # ponytail: the copy sheet changes
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), WP)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     printed = SCR / "printed.zpl"
@@ -272,9 +274,9 @@ def main():
             time.sleep(2)
         check("sheet read", bool(e["chargement"]["commandes"]), str(e["chargement"]))
 
-        e = post("/poste/scan", {"code": "Q", "alt": "A11"})   # a US scanner on AZERTY: "Q&&"
+        e = post("/poste/scan", {"code": "Q", "alt": b1})   # a US scanner on AZERTY: "Q&&"
         c = e.get("commande") or {}
-        check("A11 opens from the AZERTY-mangled scan", e["mode"] == "ouverte" and c.get("e4") == "A11",
+        check("A11 opens from the AZERTY-mangled scan", e["mode"] == "ouverte" and c.get("e4") == b1,
               f"order {c.get('e1')}, {c.get('e2')}")
         check("the shop was asked for THAT order", any(f"order={c.get('e1')}" in a for a in state["asked"]),
               str(state["asked"]))
@@ -283,12 +285,12 @@ def main():
               str(c.get("etiquette")))
 
         before = labels().count("^XA")
-        post("/poste/scan", {"code": "A11"})
+        post("/poste/scan", {"code": b1})
         check("same bin again prints nothing", labels().count("^XA") == before)
 
         check("ne part pas frees A11", post("/poste/nepart", {"raison": "Autre"})["mode"] == "scan")
         state["pdf"] = True
-        e = post("/poste/scan", {"code": "A12"})
+        e = post("/poste/scan", {"code": b2})
         lab = (e.get("commande") or {}).get("etiquette") or {}
         check("PDF refused: marked placeholder printed", "PAS D'ETIQUETTE" in labels() and "PDF" in labels(),
               str(lab))
