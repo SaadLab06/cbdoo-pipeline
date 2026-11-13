@@ -57,6 +57,15 @@ if __name__ == "__main__":
     cfg.update(credentials=str(ROOT / "label_button" / "private" / "service_account.json"),
                journal_url=f"http://127.0.0.1:{srv.server_port}/journal", journal_jeton="j", lien_public="")
     cfg.pop("recap_slack", None)   # never Lukasz's 18h recap from a demo
+    # « Étiquettes du jour » on the copy sheet: --export <a WooCommerce export.xlsx> is its Downloads, and every
+    # file it writes (label file, memo, stickers sent to "the Zebra") stays in the demo folder
+    if sys.argv[1:2] == ["--export"]:
+        import shutil
+        (e2e.SCR / "downloads").mkdir()
+        shutil.copy(sys.argv[2], e2e.SCR / "downloads" / Path(sys.argv[2]).name)
+        cfg.update(downloads=str(e2e.SCR / "downloads"), out_dir=str(e2e.SCR / "etiquettes"),
+                   etiquettes_dir=str(e2e.SCR / "etiquettes"),
+                   etiquettes_imprimante=f"file:{e2e.SCR / 'sachets.zpl'}")
     (e2e.SCR / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     env = dict(os.environ, CBDOO_PORT="8010", CBDOO_PORT_DISTANT="8011", CBDOO_DB=str(e2e.SCR / "cbdoo.db"), CBDOO_PHOTOS=str(e2e.SCR / "photos"),
                CBDOO_WOO_URL=f"http://127.0.0.1:{srv.server_port}", CBDOO_LABEL_TOKEN="t",

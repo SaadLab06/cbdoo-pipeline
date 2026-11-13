@@ -193,6 +193,19 @@
             margin-top:4px; padding:12px 0 16px; background:var(--bg); border-top:1px solid var(--line); }
   .navbas .droite { margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; text-align:right; }
   @media (max-width:760px) { .ugl { white-space:normal; } .btn, .tool, .uarrow, .ugrp { min-height:44px; } }
+
+  /* « ▶ Tout faire » (Lukas, 2026-11-13): the run's progress, fixed on the right while a run exists; the steps
+     make room for it (980 px of steps still fit a 1366 px laptop), and a narrow screen gets it on top instead */
+  #main.pilote { padding-right:316px; }
+  #pilote { position:fixed; top:64px; right:16px; width:284px; max-height:calc(100vh - 80px); overflow:auto; z-index:4;
+            background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+  #pilote ol { list-style:none; display:grid; gap:8px; margin:6px 0 10px; }
+  #pilote li { font-size:14px; }
+  #pilote li small { display:block; margin-left:1.7em; font-size:12.5px; color:var(--muted); }
+  #pilote li.pb small { color:var(--auto); font-weight:600; } #pilote li.vous small { color:var(--orange); font-weight:600; }
+  #pilote .fin { font-size:14px; font-weight:600; }
+  #pilote .actions { margin-top:8px; }
+  @media (max-width:900px) { #main.pilote { padding-right:20px; } #pilote { position:static; width:auto; max-height:none; margin:0 0 14px; } }
 </style>
 
 <header id="top">
@@ -203,6 +216,14 @@
     <button id="actualiser" class="tool" type="button">↻ Actualiser</button></div>
 </header>
 <main id="main"><div id="screen">
+ <!-- « ▶ Tout faire » (Lukas, 2026-11-13): where the run stands, one line per step, while a run exists -->
+ <aside id="pilote" hidden aria-label="Tout faire">
+   <h3>▶ Tout faire</h3>
+   <ol id="piloteListe"></ol>
+   <p id="piloteEtat" class="fin"></p>
+   <div class="actions"><button id="piloteStop" class="btn sec" type="button">■ Arrêter</button>
+     <button id="piloteReprendre" class="btn" type="button" hidden>Reprendre l'automatique</button></div>
+ </aside>
  <div id="guide">
   <div class="hdr">
     <h2>Étiquettes du jour</h2>
@@ -253,6 +274,8 @@
     <div id="transp1" class="msg" role="status"></div>
     <div id="sav1" class="msg" role="status"></div>
     <div class="actions">
+      <div class="pile" id="toutPile" hidden><button id="tout" class="btn" type="button">▶ Tout faire</button>
+        <span class="pourquoi">Le poste fait toutes les étapes suivantes tout seul, après une seule question.</span></div>
       <button id="verifier" class="btn sec" type="button" hidden>↻ Chercher l'export à nouveau</button>
       <button id="garder" class="btn sec" type="button" hidden>Utiliser quand même cet export</button>
       <button id="vers3" class="btn sec" type="button" hidden>Réimprimer les étiquettes de cet export</button>
@@ -513,6 +536,10 @@
   let sauvee = null;
   let offre = null;   // {t, local}: the station's unfinished round of today, offered at the opening, never taken by itself
   let pile5 = [];     // a resumed round's printed carrier labels: the pile so far, placed once the list is read
+  // « ▶ Tout faire » (Lukas, 2026-11-13): {marche, stop, etape, termine, etat: {step: [how, detail]}, fin}; null = no run.
+  // reveil: the run waiting on a step-2 question, woken by its « Continuer », « Arrêter » or the question closing
+  let auto = null, reveil = null;
+  const file5 = new Set();   // orders the run will still book: not holes yet
   // Jay's check (Michal, 2026-10-06): {derniere, non_verifiees} from /etiquettes/export, and what each box shows now
   let sav = null;
   const savVu = {};
@@ -567,6 +594,8 @@
          "Ne fermez pas cette fenêtre : attendez une minute, puis cliquez sur « ↻ Actualiser » en haut."]]
       : ["Le poste a eu une erreur", [String(e.message || e), "Attendez une minute, puis recliquez."]];
   }
+  // why « Tout faire » stopped, in one line: the box's title and the station's first line
+  const raison = (titre, l = []) => (l || []).length ? `${titre} (${String(l[0]).slice(0, 160)})` : titre;
   function dates() {   // a page left open overnight: the date follows the day, unless someone typed another number
     const d = aujourdhui();
     if (!tape) exp.value = d;
@@ -599,6 +628,7 @@
     transpOk = false; aCreer = []; reservees = []; boutonsLigne = []; commandes5 = []; raisons5.clear();
     enPlace5.clear(); apart5.clear(); premier5 = rang5 = -1;
     sauvee = null; pile5 = []; offre = null; montrerOffre();   // a resumed round is the one before now
+    if (auto && !auto.marche) auto = null;   // a stopped or finished run was the round before: its panel goes
     $("tcreer").disabled = true; $("tcreer").className = "btn sec"; $("tcreer").textContent = "Créer et imprimer";
     $("tliste").textContent = ""; $("tinfo").textContent = "";
     fermerSuite(); memoire = {export: "", valeurs: {}, sans: []};
@@ -693,6 +723,7 @@
     $("suivant").className = etape === 5 && aReimprimer() ? "btn sec big" : "btn big";
     $("pourquoi").textContent = ok ? "" : pourquoi;
     garderLocal();   // every change of step or of what is done goes through here
+    autoPanneau();
   }
   async function avancer() {
     if (etape === 1) await charger();   // the export may have been made, or changed, since the page read it
@@ -751,8 +782,8 @@
   function manquantes5() {
     if (!tentees5.size && !fait.has(5)) return [];   // before the click every order is « à créer »: no warning
     // booked elsewhere and never tried here: a hole only inside this page's pile (a reopened page did not print the rest)
-    // with no pile, the only hole is an order with no label made
-    return commandes5.filter((c, k) => au5 ? !c.creee : !enPlace5.has(c.commande)
+    // with no pile, the only hole is an order with no label made; one « Tout faire » has still to book is none yet
+    return commandes5.filter((c, k) => file5.has(c.commande) ? false : au5 ? !c.creee : !enPlace5.has(c.commande)
         && (!c.creee || tentees5.has(c.commande) || apart5.has(c.commande) || (premier5 < k && k < rang5))).map((c) => {
       const o = {commande: c.commande, bac: c.bac};
       if (apart5.has(c.commande)) return {...o, groupe: "apart", raison: "imprimée à part, après la pile : posez-la à la main dans ce bac"};
@@ -1082,6 +1113,7 @@
     const t0 = Date.now(), tic = () => {
       const s = Math.floor((Date.now() - t0) / 1000);
       $("entexte").textContent = `${texte} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      if (auto && auto.etape === 2) ligne(2, "cours", `le sheet calcule ${s} s`);
     };
     tic(); chrono = setInterval(tic, 1000);
   }
@@ -1093,6 +1125,8 @@
     suite = ""; aEcarter = [];
     $("suite").hidden = true;
     $("suiteChamps").textContent = "";
+    // « Tout faire » waited on this question (a newer export closed it): it ends on step 2
+    if (reveil) { const f = reveil; reveil = null; f({stop: "la question de l'étape 2 a été fermée (nouvel export ?)"}); }
   }
   function ouvrirSuite(quoi, lequel) {   // the same export keeps what was answered; another one starts empty
     if (memoire.export !== lequel) memoire = {export: lequel, valeurs: {}, sans: []};
@@ -1156,22 +1190,31 @@
     } else if (suite === "site") {
       memoire.sans = [...new Set(memoire.sans.concat(aEcarter))];
     }
-    preparer();
+    const f = reveil;   // « Tout faire » waited for this click: it goes on with what it gives
+    reveil = null;
+    if (f) ligne(2, "cours", "");
+    return preparer().then((s) => f && f(s));
   };
   go.onclick = () => preparer();
+  const bloque2 = () => ({stop: $("pourquoi2").textContent || "« Préparer » est bloqué"});
+  // {fait, detail} | {pause} (a question on screen) | {stop: why}: « Tout faire » goes by it, a click ignores it
   async function preparer() {
-    if (versionA && !premier.value.trim()) { premier.focus(); return; }
+    if (versionA && !premier.value.trim()) { premier.focus(); return {stop: "le premier bac est vide"}; }
     verrou();
-    if (go.disabled) return;   // Entrée in the bin field on a locked page
+    if (go.disabled) return bloque2();   // Entrée in the bin field on a locked page
     if (versionA) {   // the server pastes the NEWEST export at the click: check it is still the one on screen
       const vu = cetExport, bac = premier.value;
       await charger();
-      if (cetExport !== vu) { avisNouveau = true; allerA(1); return; }   // a newer export arrived: step 1 shows it
+      // a newer export arrived: step 1 shows it
+      if (cetExport !== vu) { avisNouveau = true; allerA(1); return {stop: "un export plus récent est arrivé (étape 1)"}; }
       // already pasted (another tab, a reload): the server would refuse. A failed read: step 1 shows the details
-      if (situation === "fait" || situation === "erreur") { allerA(1); return; }
+      if (situation === "fait" || situation === "erreur") {
+        allerA(1);
+        return {stop: situation === "fait" ? "cet export est déjà fait (étape 1)" : "l'export n'a pas pu être relu (étape 1)"};
+      }
       premier.value = bac;   // the re-read proposes a bin again: keep the one on screen
       verrou();
-      if (go.disabled) { barre(); return; }
+      if (go.disabled) { barre(); return bloque2(); }
     }
     const lequel = cetExport;   // what this click pastes, even if a read lands during the 2 minutes
     // answers given for another export never go with this one
@@ -1180,6 +1223,7 @@
     attendre(versionA ? "Ne touchez à rien et ne fermez pas la page. Le sheet calcule (jusqu'à 2 minutes) :"
                       : "Lecture de la feuille :");
     let ok = false, fichierEcrit = false, neuve = null;   // neuve: the round the station started for this file
+    let st = null;   // what « Tout faire » is told, when it is not « fait »
     try {
       const r = await lire("/etiquettes", {method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -1191,17 +1235,21 @@
         bloc(res, "note", "Il manque des informations dans la feuille",
              ["Rien n'est bloqué : complétez le cadre ci-dessous, puis cliquez sur le bouton jaune « Continuer »."]
              .concat(avert.length ? ["À lire aussi :"].concat(avert) : []));
+        st = {pause: true};
       } else if (!r.ok && (r.ecarter || []).length) {
         demanderEcart(r.ecarter, lequel);
         bloc(res, "err", "Le site ne correspond pas à l'export : rien n'a été collé",
              r.problems.filter((p) => !/^Le site ne correspond/.test(p)).concat(avert));
+        st = {pause: true};
       } else if (!r.ok && r.problems.some((p) => /écartées : rien à préparer/.test(p))) {
         // every order left was set aside: asking again would loop, the fix is on the site, then a new export
         fermerSuite(); memoire.sans = [];
         bloc(res, "note", "Toutes les commandes qui restaient sont écartées : rien à préparer",
              ["Corrigez-les sur le site, refaites l'export WooCommerce, puis revenez ici."]);
+        st = {stop: "toutes les commandes sont écartées : rien à préparer"};
       } else if (r.ok) {
         ok = true; neuve = r.tournee || null;
+        st = {fait: true, detail: `${nb(r.etiquettes, "étiquette")} pour ${nb(r.commandes, "commande")}`};
         if (r.dernier_bac) $("dernier").textContent = `Dernier bac utilisé : ${r.dernier_bac}`;
         bloc(res, avert.length ? "note" : "ok",
              `✓ C'est prêt : ${nb(r.etiquettes, "étiquette")} pour ${nb(r.commandes, "commande")}` +
@@ -1222,18 +1270,22 @@
         if (r.problems.some((p) => /Déjà en cours/.test(p))) {   // another window is pasting: nothing to fix
           bloc(res, "note", "Le poste prépare déjà ces étiquettes (une autre fenêtre est ouverte)",
                ["Attendez 2 minutes, puis cliquez sur « ↻ Actualiser » en haut."]);
+          st = {stop: "le poste prépare déjà ces étiquettes (une autre fenêtre est ouverte)"};
         } else if (r.sans_internet) {   // nothing written, nothing marked: the same click works once it is back
           const [titre, lignes] = panne(r);
           bloc(res, "err", titre, lignes.concat(avert));
+          st = {stop: titre};
         } else {
           bloc(res, "err", "Ça n'a pas marché : lisez ce cadre",
                r.problems.concat(avert, ditQuoiFaire ? [] : [`Corrigez, puis recliquez sur « ${suite ? $("continuer").textContent : libelleGo()} ».`],
                                  fichierEcrit ? ["Allez à l'étape 3 (« Étape suivante ») et imprimez ce fichier."] : []), true);
+          st = {stop: raison("ça n'a pas marché", r.problems)};
         }
       }
     } catch (e) {
       const [titre, lignes] = panne(e);
       bloc(res, "err", titre, lignes, true);
+      st = {stop: titre};
     }
     occupe = false; attendre("");
     if (ok || fichierEcrit) {
@@ -1261,6 +1313,7 @@
       await apercu(false);   // a failure can still have written the file: step 3 must show what is on disk
     }
     verrou(); barre();
+    return st;
   };
 
   // -- step 3: the preview and the print (Saad, 2026-09-26). The labels of EXPORT ETIQUETTE.xlsx
@@ -1368,27 +1421,34 @@
     const t = maintenant();
     for (const e of liste) { e.imprimee = e.imprimee || t; e.derniere = t; }
   }
-  async function imprimer(lignes) {
+  // sansQuestion: « Tout faire », whose start question covers this print; it never prints a file this round did not
+  // prepare. {fait, detail} | {stop: why}, which a click ignores
+  async function imprimer(lignes, sansQuestion = false) {
     const n = lignes ? lignes.length : etiquettes.length;
-    if (!lignes && imprime && !confirm(n === 1 ? "Cette étiquette est déjà imprimée. La réimprimer ?"
-                                               : `Ces ${n} étiquettes sont déjà imprimées. Les réimprimer toutes ?`)) return;
+    if (sansQuestion && !etiquettes.length) return {stop: "l'aperçu des étiquettes n'a pas pu se charger"};
+    if (sansQuestion && (reprise || !fichierOk())) return {stop: "ces étiquettes ne sont pas celles de cet export"};
+    if (!sansQuestion && !lignes && imprime && !confirm(n === 1 ? "Cette étiquette est déjà imprimée. La réimprimer ?"
+                                               : `Ces ${n} étiquettes sont déjà imprimées. Les réimprimer toutes ?`)) return {stop: "pas confirmé"};
     // a file this round did not prepare: printing it is a reprint, so it asks too, with the file's time
     const [jour, h] = cree.split(" ");
     if (!lignes && !imprime && (reprise || !fichierOk())
         && !confirm(`Ces étiquettes ont été préparées ${jour === aujourdhui() ? "aujourd'hui" : "le " + jour} à ${h}, ` +
-                    "pas maintenant. Les imprimer quand même ?")) return;
+                    "pas maintenant. Les imprimer quand même ?")) return {stop: "pas confirmé"};
     // chosen labels: asked unless they are this round's own, never printed yet (a test label before the roll)
     const neuf = fichierOk() && !reprise && !imprime, choix = lignes ? lignes.map((i) => etiquettes[i]) : [];
     if (lignes && (!neuf || choix.some((e) => e.imprimee))
         && !confirmerReimpression(choix, neuf ? "pas encore imprimée" : imprime ? "déjà imprimée avec tout le fichier"
-                                         : `préparée le ${jour} à ${h}, sans doute déjà imprimée`)) return;
+                                         : `préparée le ${jour} à ${h}, sans doute déjà imprimée`)) return {stop: "pas confirmé"};
     for (const b of ["imprimer", "selection"]) $(b).disabled = true;
     bloc($("imp3"), "info", `Envoi de ${nb(n, "étiquette")} à la Zebra…`);
+    let st;
     try {
       const r = await lire("/etiquettes/imprimer", {method: "POST",
         headers: {"Content-Type": "application/json"}, body: JSON.stringify(copie3 ? {lignes, copie: copie3} : {lignes})});
       if (r.ok) {
         if (!lignes) { imprime = true; if (fichierOk()) fait.add(3); }   // a file this round did not prepare never counts
+        st = fait.has(3) ? {fait: true, detail: `${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "envoyées" : "envoyée"} à la Zebra`}
+                         : {stop: "ces étiquettes ne sont pas celles de cet export"};
         notees(lignes ? choix : etiquettes);
         choisies.clear();   // nothing stays ticked for a second click to send again
         bloc($("imp3"), "ok", `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "envoyées" : "envoyée"} à la Zebra`,
@@ -1400,13 +1460,16 @@
              .filter(Boolean));
       } else {
         bloc($("imp3"), "err", "Rien n'est imprimé", r.problems.concat(["Vérifiez que la Zebra est allumée, puis recliquez."]), true);
+        st = {stop: raison("rien n'est imprimé", r.problems)};
       }
     } catch (e) {
       const [titre, lignes2] = panne(e);
       bloc($("imp3"), "err", titre, lignes2, true);
+      st = {stop: titre};
     }
     for (const b of ["imprimer", "selection"]) $(b).disabled = false;
     boutons(); barre();
+    return st;
   }
   $("imprimer").onclick = () => imprimer(null);
   $("selection").onclick = () => imprimer([...choisies].sort((a, b) => a - b));
@@ -1421,16 +1484,19 @@
   exp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("plan").disabled) $("plan").click(); });
   // a number typed by hand is never replaced by the date; typing today's date back gives the field to the day again
   exp.addEventListener("input", () => { tape = exp.value.trim() !== aujourdhui(); });
-  $("plan").onclick = async () => {
+  $("plan").onclick = () => planning();
+  async function planning() {   // {fait, detail} | {stop: why}: « Tout faire » goes by it, a click ignores it
     dates();   // a step 4 left open past midnight prints today's date
     $("plan").disabled = true;
     bloc($("planres"), "info", "Impression du planning…");
+    let st;
     try {
       // `tape`: a number typed by hand; without internet the station then prints it on the kept planning
       const r = await lire("/listing/imprimer", {method: "POST",
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({export: exp.value, tape})});
       if (r.ok) {
         fait.add(4);
+        st = {fait: true, detail: `planning imprimé (${nb(r.pages, "page")})`};
         // no internet: the station printed the planning it kept for this round's export, and says so (2026-10-14)
         bloc($("planres"), "ok", `✓ Planning imprimé : ${nb(r.pages, "page")}`,
              (r.avertissements || []).map((a) => "⚠ " + a).concat(
@@ -1439,17 +1505,21 @@
       } else if (r.sans_internet) {   // the printer is not the problem: never send them to it
         const [titre, lignes] = panne(r);
         bloc($("planres"), "err", titre, lignes);
+        st = {stop: titre};
       } else {
         bloc($("planres"), "err", "Rien n'est imprimé",
              r.problems.concat(["Vérifiez que l'Imprimante Logistique est allumée, puis recliquez."]), true);
+        st = {stop: raison("rien n'est imprimé", r.problems)};
       }
     } catch (e) {
       const [titre, lignes] = panne(e);
       bloc($("planres"), "err", titre, lignes, true);
+      st = {stop: titre};
     }
     $("plan").disabled = false;
     plan4(); barre();
-  };
+    return st;
+  }
 
   // -- step 5: carrier labels (Export 3). The shop's plugin makes each order's label ONCE through
   // Chronopost / Colissimo / GLS's own plugins (a second ask returns the same label, never a
@@ -1565,14 +1635,19 @@
       }
     }
   }
-  async function creer(commandes, nouvelles) {
-    if (enCours5 || (nouvelles && !commandes.length)) return;   // never an empty booking
+  // dernier: a « Tout faire » batch, booked without a question (its start question covers it); only its last batch
+  // marks the step done, and the list is read again after its last one or a failed one (Lukas, 2026-11-13).
+  // {fait} | {stop: why}, which a click ignores
+  async function creer(commandes, nouvelles, dernier = null) {
+    // never an empty booking
+    if (enCours5 || (nouvelles && !commandes.length)) return {stop: "une création d'étiquettes transporteur est déjà en cours"};
     const ceTour = tour;
     if (["rtaille", "rdroite"].includes(document.activeElement && document.activeElement.id)) await enregistrer();
-    if (nouvelles && !confirm(`Créer ${nb(commandes.length, "étiquette")} transporteur ` +
+    if (nouvelles && dernier === null && !confirm(`Créer ${nb(commandes.length, "étiquette")} transporteur ` +
                               `(${commandes.length > 1 ? "commandes" : "commande"} ${commandes.join(", ")}) ? ` +
                               "Chaque colis est réservé et payé chez Chronopost, Colissimo ou GLS, comme avec " +
-                              "le bouton dans WordPress.")) return;
+                              "le bouton dans WordPress.")) return {stop: "pas confirmé"};
+    let st;
     enCours5 = true;
     const neuves5 = nouvelles ? commandes.filter((o) => !tentees5.has(o)) : [];   // what this click adds to the round's tries
     for (const o of neuves5) tentees5.add(o);
@@ -1588,7 +1663,7 @@
                                                  (f.nouvelle ? "" : " (déjà créée, réimprimée)"));
       if (r.rapport) lignes.push(r.rapport);   // the settings used and the driver's page, in mm
       if (ceTour !== tour) {   // « Recommencer » while it ran: its answer belongs to the round before, change nothing now
-        enCours5 = false; barre(); transporteurs(); return;   // but draw the new round's buttons, live again
+        enCours5 = false; barre(); transporteurs(); return {stop: "une nouvelle tournée a commencé"};   // but draw the new round's buttons, live again
       }
       // the server says which orders are still uncertain (busy, timeout): never offer them again for 5 minutes
       if (nouvelles) {
@@ -1611,7 +1686,8 @@
       const reservees5 = new Set((r.faites || []).map((f) => f.commande));
       commandes5 = commandes5.map((c) => reservees5.has(c.commande) ? {...c, creee: true} : c);
       if (r.ok) {
-        if (nouvelles) fait.add(5);
+        if (nouvelles && dernier !== false) fait.add(5);
+        st = {fait: true};
         bloc(tres, "ok", r.au_scan ? `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "créées" : "créée"} : rien ne sort maintenant, chacune sort au scan de son bac`
                                    : `✓ ${nb(r.imprimees, "étiquette")} ${r.imprimees > 1 ? "imprimées" : "imprimée"} sur ${r.imprimante}`, lignes);
       } else {
@@ -1622,9 +1698,10 @@
         // "Rien n'est créé" only when the server checked it: a timeout can still be a paid parcel
         bloc(tres, "err", r.rien_reserve ? "Rien n'est créé" : "Vérifiez la liste ci-dessous avant de recommencer",
              r.problems.concat(lignes), true);
+        st = {stop: raison(r.rien_reserve ? "rien n'est créé" : "vérifiez la liste avant de recommencer", r.problems)};
       }
     } catch (e) {
-      if (ceTour !== tour) { enCours5 = false; barre(); transporteurs(); return; }
+      if (ceTour !== tour) { enCours5 = false; barre(); transporteurs(); return {stop: "une nouvelle tournée a commencé"}; }
       if (nouvelles) {   // no answer at all: any of these may be booked, so none is offered again for 5 minutes
         echec5 = true;
         for (const o of commandes) {
@@ -1635,11 +1712,14 @@
       }
       const [titre, lignes] = panne(e);
       bloc(tres, "err", titre, [lignes[0], "Des colis ont peut-être été créés : vérifiez la liste ci-dessous avant de recommencer."], true);
+      st = {stop: `${titre} : des colis ont peut-être été créés`};
     }
     enCours5 = false;
     avertir5();   // now, from the run's own answer: the list's next read may fail, it redraws if it works
     barre();
-    transporteurs();
+    // a batch that went well and has another behind it: no read racing the next booking (it would redraw stale rows)
+    if (!(st.fait && dernier === false)) transporteurs();
+    return st;
   }
   $("tcreer").onclick = () => creer(aCreer, true);
   // Test-print loop: change, Enregistrer, « Réimprimer » one label already made (books nothing).
@@ -1654,6 +1734,146 @@
   $("renreg").onclick = enregistrer;
   // saved as soon as a value changes: « Réimprimer » right after typing printed the old ones
   for (const id of ["rtaille", "rdroite"]) $(id).addEventListener("change", enregistrer);
+
+  // -- « ▶ Tout faire » (Lukas, 2026-11-13, approved by Saad): after ONE question at the start (the client's consent
+  // for the paid carrier labels too), steps 2 to 5 run by themselves through the buttons' own functions, each step's
+  // screen on view, each marked done the same way (fait, so the page's copy, and the station's round). A step-2
+  // question (fields to type, orders to leave out) waits for its « Continuer », then the run goes on; anything else
+  // that needs a human ends the run on that step's normal screen, with its usual messages. « Arrêter » ends it once
+  // the request in flight has answered: a fetch is never aborted (a booking may be paid). Nothing of a run survives
+  // a reload: the round does (« Reprendre là où j'en étais »), the rest is done by hand or with a new « ▶ Tout faire ».
+  const ICONES = {attente: "○", cours: "⏳", fait: "✅", vous: "✋", pb: "❌", arret: "⏸"};
+  const MOTS = {attente: "à venir", cours: "en cours", fait: "fait", vous: "à vous", pb: "problème", arret: "arrêté"};
+  const DEBUT = {2: "le sheet calcule 0 s", 3: "envoi à la Zebra…", 4: "impression…", 5: "lecture de la liste…"};
+  const AUTO = {2: preparerAuto, 3: () => imprimer(null, true), 4: planning, 5: transporteurAuto};
+  // version A only, on an export ready to paste (or an old one kept with « Utiliser quand même »)
+  const toutPossible = () => !!versionA && !prepareOk() && !(auto && auto.marche)
+    && (situation === "pret" || (situation === "vieux" && accepte === cetExport));
+  function autoPanneau() {   // « ▶ Tout faire » on step 1, and the side panel while a run exists
+    $("toutPile").hidden = !toutPossible();
+    $("pilote").hidden = !auto;
+    $("main").classList.toggle("pilote", !!auto);
+    if (!auto) return;
+    const ul = $("piloteListe");
+    ul.textContent = "";
+    for (const k of etapes()) {
+      let [quoi, detail] = auto.etat[k] || ["attente", ""];
+      // done by hand since: green, except the step the run stopped on, whose line says why until it goes again
+      if (fait.has(k) && !["fait", "cours"].includes(quoi) && k !== auto.arret) [quoi, detail] = ["fait", ""];
+      const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("small");
+      li.className = quoi;
+      b.textContent = NOMS[k];
+      s.textContent = [MOTS[quoi], detail].filter(Boolean).join(" · ");
+      li.append(ICONES[quoi] + " ", b, s);
+      ul.append(li);
+    }
+    $("piloteEtat").textContent = auto.fin;
+    $("piloteStop").hidden = !auto.marche;
+    $("piloteStop").disabled = !!auto.stop;
+    $("piloteReprendre").hidden = auto.marche || !!auto.termine;
+  }
+  function ligne(k, quoi, detail) { if (auto) { auto.etat[k] = [quoi, detail]; autoPanneau(); } }
+  function arreter(k, pourquoi, quoi = "pb") {   // the run ends here: the page stays on that step's own screen
+    reveil = null;
+    Object.assign(auto, {marche: false, stop: false, etape: 0, arret: k, fin: `Arrêté à l'étape ${k} : ${pourquoi}`});
+    ligne(k, quoi, pourquoi);
+  }
+  async function lancer() {   // from the first step not done to the end screen, or to the first stop
+    Object.assign(auto, {marche: true, stop: false, etape: 0, arret: 0, termine: false, fin: ""});
+    autoPanneau();
+    let k;
+    while ((k = etapes().find((x) => !fait.has(x)))) {
+      if (k === 1) { allerA(1); return arreter(1, "un nouvel export est arrivé : cliquez sur « ▶ Tout faire »"); }
+      if (auto.stop) { allerA(k); return arreter(k, "arrêté par vous", "arret"); }
+      auto.etape = k;
+      if (etape !== k) allerA(k);   // that step's own screen, as a click on its chip
+      ligne(k, "cours", DEBUT[k]);
+      const s = await AUTO[k]();
+      auto.etape = 0;
+      if (!etapes().includes(k)) continue;   // the station said it makes no carrier labels: step 5 is gone
+      if (s.stop) return arreter(k, s.stop, s.etat);
+      if (!fait.has(k)) return arreter(k, "l'étape n'est pas faite");
+      ligne(k, "fait", s.detail || "");
+    }
+    const resume = etapes().filter((x) => x >= 3).map((x) => auto.etat[x] || [])
+                           .filter(([quoi, detail]) => quoi === "fait" && detail).map(([, detail]) => detail);
+    Object.assign(auto, {marche: false, termine: true,
+                         fin: "Terminé" + (resume.length ? ` : ${resume.join(", ")}` : "") + (sansTrou() ? "" : ". Lisez l'écran de fin.")});
+    allerA(6);   // the end screen, as « Terminer »
+  }
+  async function preparerAuto() {   // a question waits for its « Continuer » (or « Arrêter »), then the run goes on
+    let s = suite ? {pause: true} : await preparer();   // a question already open: what is typed in it stays
+    while (s.pause && !auto.stop) {
+      ligne(2, "vous", `${suite === "site" ? "lisez le cadre" : "complétez le cadre"}, puis « ${$("continuer").textContent} »`);
+      s = await new Promise((f) => { reveil = f; });
+    }
+    return s.pause ? {stop: "arrêté par vous", etat: "arret"} : s;
+  }
+  async function transporteurAuto() {   // the list read again, then booked 5 by 5 in bin order: « Arrêter » acts between two
+    await transporteurs();
+    if (transpActif === false) return {fait: true};   // no carrier labels on this station after all
+    if (!transpOk) return {stop: "la liste des étiquettes transporteur n'a pas pu être lue (cadre rouge)"};
+    // a « PEUT-ÊTRE » of an earlier run is still held: booking around it could pay a parcel twice
+    if (Date.now() - incertainT < 5 * 60000 && commandes5.some((c) => !c.creee && incertains5.has(c.commande)))
+      return {stop: "des commandes sont en vérification chez le transporteur : attendez 5 minutes"};
+    const liste = aCreer.slice(), n = liste.length;
+    if (!n) {   // nothing left to book: done as « Étape suivante » counts it
+      if (!fini5()) return {stop: "une étiquette créée n'est pas imprimée : « Réimprimer » dans la liste"};
+      fait.add(5); barre();
+      return {fait: true, detail: "transporteur : rien à créer"};
+    }
+    if (!imprimanteExp) return {stop: "imprimante EXPÉDITION introuvable"};
+    for (const o of liste) file5.add(o);
+    try {
+      for (let i = 0; i < n; i += 5) {
+        ligne(5, "cours", `transporteur ${i} / ${n}`);
+        if (auto.stop) { transporteurs(); return {stop: "arrêté par vous", etat: "arret"}; }
+        const lot = liste.slice(i, i + 5);
+        for (const o of lot) file5.delete(o);
+        const s = await creer(lot, true, i + 5 >= n);
+        if (s.stop) return s;
+      }
+    } finally {
+      file5.clear(); avertir5();   // what the run did not book is a hole again, said as after a click
+    }
+    return {fait: true, detail: `transporteur ${n} / ${n}`};
+  }
+  $("tout").onclick = async () => {
+    if ((auto && auto.marche) || etape !== 1) return;
+    await charger();   // the export, its orders and its first bin as they are now
+    if (!toutPossible()) return;   // the read changed it: step 1 says why
+    const bac = premier.value.trim().toUpperCase(), t5 = transpActif !== false;
+    // the one question of the run (Saad: the client's consent for the paid labels too)
+    if (!confirm(`Tout lancer pour ${nb(neuves, "commande")}, premier bac ${bac} ? Le poste va : préparer les étiquettes, ` +
+                 "imprimer les étiquettes des sachets, " + (t5 ? "imprimer le planning, puis CRÉER ET PAYER les étiquettes " +
+                 `transporteur de ces commandes (Chronopost, Colissimo, GLS)${au5 ? "" : " et les imprimer"}.`
+                 : "puis imprimer le planning."))) return;
+    const lequel = cetExport;
+    await avancer();   // step 1 as « Étape suivante » takes it: read once more, marked done, on to step 2
+    if (!fait.has(1) || etape !== 2 || cetExport !== lequel) return;
+    auto = {etat: {}, export: lequel};
+    lancer();
+  };
+  $("piloteStop").onclick = () => {
+    if (!auto || !auto.marche || auto.stop) return;
+    auto.stop = true;
+    auto.fin = "Arrêt demandé : le poste finit ce qui est en cours, sans l'interrompre…";
+    if (reveil) { const f = reveil; reveil = null; f({stop: "arrêté par vous", etat: "arret"}); }
+    autoPanneau();
+  };
+  $("piloteReprendre").onclick = async () => {
+    if (!auto || auto.marche) return;
+    // a new export since: its own « ▶ Tout faire », with its own question
+    if (!versionA || !fait.has(1) || (!fait.has(2) && cetExport !== auto.export)) { auto = null; allerA(1); return; }
+    // the start question covered the paid labels of that start: going at them again asks again, with the count
+    if (transpActif !== false && !fait.has(5)) {
+      if (fait.has(2)) await transporteurs();
+      const n = !fait.has(2) ? neuves : transpOk ? aCreer.length : -1;   // -1: the list cannot be read now
+      if (n && !confirm("Reprendre l'automatique ? Le poste va CRÉER ET PAYER les étiquettes transporteur de " +
+                        `${n > 0 ? nb(n, "commande") : "ces commandes"} (Chronopost, Colissimo, GLS)${au5 ? "" : " et les imprimer"}.`)) return;
+    }
+    lancer();
+  };
 
   // -- where the doypack print sits on the pre-printed stock (Saad, 2026-10-04: ~3 mm to the left).
   // Same loop as the carrier one: change, saved at once, print one label of the preview to see.
