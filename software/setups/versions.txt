@@ -62,3 +62,4 @@
 2026.11.13.1445  renvois-depuis-14         1ad63d8  Setups: renvois-planning logged (version A, transporteur)
 2026.11.13.1620  qr18-zebra-poste          d406cc1  Bench Zebra and bigger bag QR (Saad and Lukas, 2026-11-13) (version A, transporteur)
 2026.11.13.1643  camera-coches             fac870d  Bench: the camera marks the lines it saw, the packer ticks (Lukas, 202 (version A, transporteur)
+2026.11.13.2205  tout-faire                7e81bf4  Étiquettes du jour: « ▶ Tout faire » (Lukas, 2026-11-13) (version A, transporteur)
