@@ -3611,3 +3611,31 @@ def test_a_late_state_never_lands_after_a_newer_one(setup):
     p._change()
     fils[0].join(5)
     assert published[-1]["commande"]["coches"][0] is True, "the newest state is the last one sent"
+
+
+def test_the_tablet_sees_the_camera_reading_before_any_bag_reads(tmp_path):
+    """Lukas, 2026-11-13: bags on the table, the packer must see the camera is scanning. Each frame is noted;
+    pushed at once when frames start or the codes in view change, again every LECTURE_S while they come, and
+    gone a little after they stop or once every line is ticked."""
+    from cbdoo.poste import LECTURE_S
+    from cbdoo.qrcam import bilan
+    p = poste_camera(tmp_path, deux_produits())
+    p.scan("A11")
+    pushes = []
+    p.publish = pushes.append
+    lecture = lambda: pushes[-1]["commande"]["lecture"]   # noqa: E731
+    p.camera(bilan([]))                                                       # nothing read yet: still said
+    assert len(pushes) == 1 and lecture()["n"] == 0
+    p.now.t += 1
+    p.camera(bilan([]))
+    assert len(pushes) == 1                                                   # the same view: no push
+    p.now.t += LECTURE_S
+    p.camera(bilan([]))
+    assert len(pushes) == 2 and lecture()["n"] == 0                           # said again: the tablet keeps it
+    p.camera(bilan([QR_SEED]))
+    assert lecture()["n"] == 1                                                # a label comes into view
+    p.now.t += LECTURE_S + 1.1
+    assert p.etat()["commande"]["lecture"] is None                            # frames stopped
+    p.coche(1)
+    p.camera(bilan([QR_SEED, QR_AMNESIA]))
+    assert p.etat()["commande"]["lecture"] is None                            # all ticked: nothing to scan for

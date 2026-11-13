@@ -46,6 +46,7 @@ RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets ca
 NOTES_S = 60.0         # the shop's notes of the day's lot, one batched call this often (suivre_notes)
 IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap, and none for this long after it is out (imprimer_sav)
 EN_ROUTE = float("inf")   # _imprimes: a sticker still on its way, any second tap refused until it is out
+LECTURE_S = 3.0          # the tablet's « la caméra lit… »: said again this often while frames come (Lukas, 2026-11-13)
 CAMERA_STABLE_S = 2.0     # every bag seen: this long with nothing wrong before the camera closes the count
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 VEILLE_S = 600.0       # Catherine's page silent this long while parcels wait for her: said on the bench
@@ -674,6 +675,7 @@ class Poste:
         # "Nombre de produit ?" for the open parcel, in memory like the parcel itself
         self.compte = None
         self.qr = None         # the camera's bags seen for the open parcel, see camera()
+        self.lecture = None    # the last frame: {"e1", "t", "n" codes in view, "pousse" last said}, see camera()
         self.bascule = None    # another bin scanned while a parcel is open: "Passer au bac X ?"
         self.retour = False    # « Retour au scan » on a parcel photographed and not validated: asked first
         # ponytail: Catherine's cursor is in memory like the packer's open parcel. A restart
@@ -1556,6 +1558,24 @@ class Poste:
             return self._change()
 
     def camera(self, b: dict) -> dict | None:
+        """camera_lire, then the tablet's « La caméra lit… » (Lukas, 2026-11-13: the packer must see it is
+        scanning before the first bag reads): each frame is noted, and said when the codes in view change,
+        when frames start, and every LECTURE_S while they come (the tablet hides it after that without one)."""
+        with self.lock:   # noted first, so the state camera_lire answers with already says it
+            row = self._ouverte()
+            if row is None or self.mode != "ouverte" or not self.camera_on():
+                self.lecture = None
+                return self.camera_lire(b)
+            n, t, avant = sum(len(c["codes"]) for c in b["commandes"].values()), self.now(), self.lecture
+            dire = (avant is None or avant["e1"] != row["e1"].upper() or avant["n"] != n
+                    or t - avant["pousse"] >= LECTURE_S)
+            self.lecture = {"e1": row["e1"].upper(), "t": t, "n": n, "pousse": t if dire else avant["pousse"]}
+            r = self.camera_lire(b)
+            if r is None and dire:   # pushed only: what camera_lire returns stays "something about the bags changed"
+                self._change()
+            return r
+
+    def camera_lire(self, b: dict) -> dict | None:
         """What the laptop camera read on the bench (qrcam.bilan of one frame). Each bag seen ticks the
         line of its product and weight, so what stays unticked on the tablet is what is missing, and a
         bag of this order that matches no line is said. Bags add up over the frames, so one the packer
@@ -2363,6 +2383,12 @@ class Poste:
                                 "lignes": self._lignes_camera(row, s["retraits"])}
                                if self.qr and self.qr["e1"] == row["e1"].upper() and self.qr["vus"]
                                else None),
+                    # « La caméra lit… »: frames came in the last LECTURE_S + 1 s, lines left to tick. "tour" changes
+                    # every LECTURE_S, so the push that says it again is not dropped as unchanged (_publier)
+                    "lecture": ({"n": self.lecture["n"], "tour": int(self.lecture["pousse"] // LECTURE_S)}
+                                if self.lecture and self.lecture["e1"] == row["e1"].upper() and self.mode == "ouverte"
+                                and self.now() - self.lecture["t"] < LECTURE_S + 1 and not self._tout_coche(row)
+                                else None),
                     "compte": {"fait": self.mode != "ouverte" or self._compte_fait(row),
                                "ecart": (self.compte or {}).get("ecart")},
                 }

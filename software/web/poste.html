@@ -62,6 +62,9 @@
   .bandeau { flex:none; min-height:92px; padding:10px 32px; display:flex; flex-direction:column; justify-content:center; border-bottom:2px solid var(--line); }
   .bandeau .t { font-size:38px; font-weight:800; line-height:1.15; }
   .bandeau .s { font-size:22px; margin-top:2px; }
+  /* « La caméra lit… » (Lukas, 2026-11-13): the line breathes while frames come, so the packer sees it work */
+  .bandeau.lit .s { font-weight:700; animation:lit 1.2s ease-in-out infinite; }
+  @keyframes lit { 50% { opacity:.35; } }
   .bandeau.blanc { background:var(--white); color:var(--fg); }
   .bandeau.orange { background:var(--orange-bg); color:var(--orange); border-color:var(--orange-line); }
   .bandeau.rouge { background:var(--rouge-bg); color:var(--rouge); border-color:var(--rouge-line); }
@@ -295,7 +298,8 @@
   // the order whose « Réimprimer l'étiquette transporteur » asks to confirm, and the order whose reprint is on
   // its way (another parcel's button stays free)
   let transpDe = null, transpEnCours = null;
-  let flash = null, flashJusqua = 0;   // 3 s messages: the server's refusals, or a local error
+  let flash = null, flashJusqua = 0;
+  let lectureJusqua = 0;   // « La caméra lit… » until then: the station says it again every 3 s while frames come   // 3 s messages: the server's refusals, or a local error
   let raisons = false, raison = null;  // the "Ne part pas" choice belongs to this screen
   // « Nombre de produit ? » → back to the ticked list (Lukas, 2026-10-08): the order whose list is
   // shown again on this screen. A tap on a line ends it, so the last tick leads to the count as before.
@@ -341,6 +345,7 @@
     // or nobody taps « Fin de journée » again and Catherine's page no longer says it
     const rouverte = !!(E && E.fin_journee) && !etat.fin_journee;
     E = etat;
+    if (etat.commande && etat.commande.lecture) { lectureJusqua = Date.now() + 4500; setTimeout(render, 4600); }
     if (rouverte) montrer("Journée rouverte : touchez « Fin de journée » après le dernier colis", 5000, true);
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
     if (etat.mode !== "ouverte" || autre || question) { raisons = false; raison = null; manquantDe = null; }
@@ -666,7 +671,7 @@
     // a correction counts nothing (the station refuses it): a gap here is another parcel's, never said
     const ecart = c.correction ? null : c.compte.ecart;
 
-    let t, s = "";
+    let t, s = "", lit = false;
     if (fl) t = fl;
     else if (compter) { t = "Vérifiez les produits"; s = "Touchez la case ✓ pour la décocher, ou « Nombre de produit → »"; }
     else if (ecart && !c.photo) { t = "Compté " + ecart.compte + ", attendu " + ecart.attendu; s = "Touchez ici pour recompter, ou vérifiez puis appuyez sur la pédale"; }
@@ -675,7 +680,13 @@
       t = reste + " produit(s) à valider";
       // the QR loop never runs in correction: what to fix, never a camera count
       if (c.correction) s = c.e9 || "";
-      else if (c.camera) s = "📷 Caméra : " + c.camera.vus.length + " / " + c.camera.n + " sachets lus";
+      else {
+        // the camera at work (Lukas, 2026-11-13): said before the first bag reads, with the labels in view
+        const lus = c.camera ? c.camera.vus.length + " / " + c.camera.n + " sachets lus" : "";
+        lit = !!c.lecture && Date.now() < lectureJusqua;
+        if (lit) s = "📷 La caméra lit… " + c.lecture.n + " étiquette" + (c.lecture.n > 1 ? "s" : "") + " en vue" + (lus ? " · " + lus : "");
+        else if (lus) s = "📷 Caméra : " + lus;
+      }
     }
     else if (c.correction && !c.photo) { t = "Correction : prenez une nouvelle photo"; s = c.e9 || ""; }
     else if (!c.photo) { t = "Prendre photo"; s = "Produits sous la caméra, appuyez sur la pédale"; }
@@ -735,7 +746,9 @@
     barreL.append(el("div", "pouce"));
     liste.addEventListener("scroll", () => piste(liste));
     defile.append(liste, barreL);
-    gauche.append(defile, bandeau(ton, t, s, !fl && ecart && !c.photo ? "b-recompter" : null));
+    const ban = bandeau(ton, t, s, !fl && ecart && !c.photo ? "b-recompter" : null);
+    if (lit) ban.classList.add("lit");
+    gauche.append(defile, ban);
     corps.append(gauche);
     // the photo card appears once a photo is taken; in a correction with none yet, the photos validated last,
     // to look at only (Lukas, 2026-10-14): no « Valider la photo » for them, a new photo takes their place
