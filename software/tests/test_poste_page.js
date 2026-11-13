@@ -2161,26 +2161,23 @@ test('the report says its bins as exact ranges, one line per export (Michal, 202
   sain(nav);
 });
 
-// 2026-11-09, Saad: the camera's trial switch, what it saw and « est-ce correct ? » before anything is ticked
-test('the camera\'s question shows what it saw, sends the answer, and stops the frames while it is up', async () => {
+// 2026-11-13, Lukas: no question screen, the same screen of crosses; the packer ticks, the camera says what it saw
+test('a line the camera saw shows « 📷 vu » beside its box, ticks nothing, and the frames go on', async () => {
   const nav = navigateur();
-  const question = {n: 3, autres: ['453614'], douteux: [], lignes: [
-    {nom: 'SEED WEED', var: '10 g', vus: 2, attendus: 2}, {nom: null, var: '', vus: 1, attendus: 0}]};
-  const f = await ouvrirEnLigne(nav, etat(colis({coches: [false], camera: {vus: [1, 2, 3], n: 3, attente: false, question}})));
-  assert.match(f.texte(), /La caméra a vu 3 sachets : est-ce correct \?/);
-  assert.match(f.texte(), /SEED WEED/);
-  assert.match(f.texte(), /pas dans cette commande/);
-  assert.match(f.texte(), /× 1 \(commandé : 0\)/);
-  assert.match(f.texte(), /autre commande : 453614/);
-  const n = f.appelsVers('/poste/qr').length;
+  const lignes = [ligne('SEED WEED', '10 g'), ligne('AMNESIA HAZE', '4 g')];
+  const f = nav.ouvrir({appareils: true, etat: etat(colis({lignes, coches: [false, false],
+    camera: {vus: [2], n: 2, attente: false, lignes: [1]}}))});
   await nav.avancer(2000);
-  assert.strictEqual(f.appelsVers('/poste/qr').length, n, 'no frame while the packer answers');
-  const {ecran, clic} = ecranDe(f);
-  clic(ecran.tous((x) => x.id === 'b-camera-non')[0]);
-  await nav.avancer(100);
-  const a = f.appelsVers('/poste/camera-reponse');
-  assert.strictEqual(a.length, 1);
-  assert.deepStrictEqual(JSON.parse(a[0].opts.body), {e1: colis().e1, oui: false});
+  const {les} = ecranDe(f);
+  const vus = les('vu-camera');
+  assert.strictEqual(vus.length, 1);
+  assert.strictEqual(vus[0].textContent, '📷 vu');
+  assert.deepStrictEqual(les('ligne')[1].enfants.slice(-2).map((n) => n.className), ['case', 'vu-camera'],
+                         'on the line it saw, right after its box');
+  assert.strictEqual(les('ok').length, 0, 'nothing ticked');
+  assert.match(f.texte(), /📷 Caméra : 1 \/ 2 sachets lus/);
+  assert.doesNotMatch(f.texte(), /est-ce correct/);
+  assert.ok(f.appelsVers('/poste/qr').length > 0, 'the frames go on while a line is left to tick');
   sain(nav);
 });
 

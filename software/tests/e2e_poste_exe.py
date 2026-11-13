@@ -157,8 +157,10 @@ def interrupteurs(cfg, port):
                etiquettes_dir=str(SCR / "etiquettes"))   # its carrier log stays out of the team's folder
     (SCR / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     d = json.loads(get("/poste/options"))
-    check("the camera asks by default, the other switches off", d["camera_confirmer"] and not d["camera_qr"] and not d["au_scan"], str(d))
-    check("the third switch is on the page", "opt-camera_confirmer" in get("/devices").decode("utf-8"))
+    check("the double check by hand is on by default, the other switches off",
+          d["camera_confirmer"] and not d["camera_qr"] and not d["au_scan"], str(d))
+    page = get("/devices").decode("utf-8")
+    check("the third switch is on the page", "opt-camera_confirmer" in page and "Double contrôle à la main" in page)
     post("/poste/options", {"au_scan": True})
     d = post("/poste/options", {"camera_qr": True})
     check("all switches saved", d["ok"] and d["au_scan"] and d["camera_qr"] and d["camera_confirmer"], str(d))
@@ -173,35 +175,30 @@ def interrupteurs(cfg, port):
     check("bin scan never books", not any("do=make" in b for b in state["boutique"]))
     check("a label that cannot print is said on the tablet", "transporteur" in dit, dit)
 
+    # Lukas, 2026-11-13: no question screen, the packer ticks on the same screen of crosses, the camera marks
     image(qrs)
     v = etat()
-    check("camera on, asking: a bag seen ticks nothing", not any(sacs(v)) and v["camera"]["question"] is None, str(v["camera"]))
+    check("double check on: a bag seen ticks nothing, its line is marked",
+          not any(sacs(v)) and len(v["camera"]["lignes"]) == len(qrs), str(v["camera"]))
     time.sleep(2.3)
     image(qrs)
-    q = etat()["camera"]["question"]
-    check("after the two seconds it asks, with the content", q and q["n"] == len(qrs) and all(l["nom"] for l in q["lignes"]), str(q))
     v = etat()
-    check("still nothing ticked while it asks", not any(sacs(v)))
-    r = post("/poste/camera-reponse", {"e1": c["e1"], "oui": True})["commande"]
-    check("« Oui » ticks the bags and closes the count", all(sacs(r)) and r["compte"]["fait"] and r["camera"]["question"] is None, str(r["compte"]))
-    post("/poste/nepart", {"raison": "Autre"})
-
-    c, qrs = bac_lisible()
-    image(qrs)
-    time.sleep(2.3)
-    image(qrs)
-    q = etat()["camera"]["question"]
-    check("it asks on the next parcel too", bool(q))
-    r = post("/poste/camera-reponse", {"e1": c["e1"], "oui": False})["commande"]
-    check("« Non » ticks nothing and leaves the count to the hand", not any(sacs(r)) and not r["compte"]["fait"], str(r["compte"]))
+    check("all seen: no question, nothing ticked, the count stays for the hand",
+          "question" not in v["camera"] and not any(sacs(v)) and not v["compte"]["fait"], str(v["camera"]))
+    r = v
+    for i in v["camera"]["lignes"]:
+        r = post(f"/poste/coche/{i}", {"e1": c["e1"]})["commande"]
+    check("the packer ticks the marked lines by hand, the count is his", all(sacs(r)) and not r["compte"]["fait"],
+          str(r["coches"]))
     post("/poste/nepart", {"raison": "Autre"})
 
     d = post("/poste/options", {"camera_confirmer": False})
-    check("the question switched off from the page", d["ok"] and not d["camera_confirmer"], str(d))
+    check("the double check switched off from the page", d["ok"] and not d["camera_confirmer"], str(d))
     c, qrs = bac_lisible()
     image(qrs)
     v = etat()
-    check("switched off: the camera ticks alone at once", all(sacs(v)) and v["camera"]["question"] is None, str(v["camera"]))
+    check("switched off: the camera ticks alone at once", all(sacs(v)) and len(v["camera"]["lignes"]) == len(qrs),
+          str(v["camera"]))
     time.sleep(2.3)
     image(qrs)
     check("switched off: it closes the count alone", etat()["compte"]["fait"])
@@ -349,7 +346,8 @@ def main():
     check("no exe left running", str(EXE).lower() not in left.lower(), left.strip())
     text = (SCR / "exe.log").read_text(encoding="utf-8", errors="replace")
     check("no traceback in the exe log", "Traceback" not in text, text[-400:] if "Traceback" in text else "")
-    check("each answer to the camera is in the log", "est-ce correct" in text and "NON" in text)
+    # ASCII only: the exe's stdout is cp1252, read here as UTF-8
+    check("the double check switched off is in the log", "la main False" in text)
     print("ALL PASS" if all(results) else "SOMETHING FAILED", f"(work folder {SCR})")
     return 0 if all(results) else 1
 

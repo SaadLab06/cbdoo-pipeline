@@ -652,7 +652,7 @@ class Poste:
         self.transporteur_actif = transporteur_actif
         # the shop's own label out by itself on the bin scan (api._etiquette_au_scan). au_scan_on and
         # camera_on are switches of « Vérifier les appareils », asked each time: no restart. camera_demande:
-        # the third one, the camera asks « est-ce correct ? » before it ticks anything (camera_reponse)
+        # the third one, the camera ticks nothing and marks the lines it saw, the packer ticks (Lukas, 2026-11-13)
         self.au_scan, self.au_scan_on, self.camera_on = au_scan, au_scan_on, camera_on
         self.camera_demande = camera_demande
         # cbdoo/journal.py: each finished parcel's row and photo for CBDOO's sheet. None = off.
@@ -1566,8 +1566,9 @@ class Poste:
         order, a product with no line left, one sticker twice) leaves that count to the packer. Returns
         the state only when something changed: the laptop sends several frames a second and the tablet
         must not flicker. An order Jay changed after the export is never closed this way: his bags carry
-        no QR of the order. With camera_demande on, a bag seen ticks nothing: once all are seen for
-        CAMERA_STABLE_S the tablet asks (camera_reponse)."""
+        no QR of the order. With camera_demande on (Lukas, 2026-11-13) the camera ticks nothing and closes
+        nothing: the packer ticks every line by hand on the same screen of crosses, each line the camera
+        saw marked beside its box (etat's camera "lignes"), and all it finds wrong is still said."""
         if not self.camera_on():
             return None
         with self.lock:
@@ -1580,22 +1581,16 @@ class Poste:
                 return None
             if self.qr is None or self.qr["e1"] != e1:
                 # vus: {bag: its product}; faux: bags that keep the count for the hand; ecart: the total said;
-                # stable: since when everything is seen and right; a_cocher: bags seen, their line not ticked yet;
-                # question: None, "posee" (on the tablet) or "repondue" (the camera is done with this parcel)
+                # stable: since when everything is seen and right; a_cocher: bags seen, their line not ticked yet
                 self.qr = {"e1": e1, "vus": {}, "autres": set(), "faux": set(), "total": None, "ecart": None,
-                           "stable": None, "a_cocher": set(), "question": None}
+                           "stable": None, "a_cocher": set()}
             q = self.qr
             mesure = lambda: (len(q["vus"]), len(q["autres"]), len(q["faux"]))  # noqa: E731
             avant = mesure()
             for autre in sorted(set(b["commandes"]) - {e1} - q["autres"]):
                 q["autres"].add(autre)
                 self._flasher(f"Sachet de la commande {autre} : il n'est pas de ce colis !")
-            demander = self.camera_demande()
-            if q["question"] == "posee" and not demander:   # switched off with the question up: the camera goes on alone
-                q["question"] = None
-            if q["question"]:                               # answered: a bag of another order is still said
-                return self._change() if mesure() != avant else None
-            n, mien = sum(1 for c in self._codes_camera(row) if c), b["commandes"].get(e1)
+            n, mien, neufs = sum(1 for c in self._codes_camera(row) if c), b["commandes"].get(e1), {}
             if mien and mien["n"] != n:           # said once; those bags stay unread, a stray old sticker costs nothing
                 if q["ecart"] != mien["n"]:
                     q["ecart"] = mien["n"]
@@ -1612,16 +1607,23 @@ class Poste:
                         q["faux"].add(k)
                         self._flasher(f"Sachet {k}/{mien['n']} vu deux fois : une étiquette en double ?"
                                       " Vérifiez à la main")
-            change = mesure() != avant
-            if demander:
-                if not self._tous_vus(q) or self._tout_coche(row):   # all ticked by hand: nothing left to ask
-                    change = change or q["stable"] is not None
-                    q["stable"] = None
-                elif q["stable"] is None or change:   # anything new starts the two seconds again
-                    q["stable"], change = self.now(), True
-                elif self.now() - q["stable"] >= CAMERA_STABLE_S:
-                    q["question"], q["stable"], change = "posee", None, True
+            if self.camera_demande():
+                # Lukas, 2026-11-13: the packer ticks every line himself, the camera marks what it saw ("lignes" in
+                # etat) and still says a bag with no open line left in this order, once, as _cocher_vus does
+                if neufs:
+                    retraits = self._liste(row)[1]["retraits"]
+                    lignes = Counter(c for i, c in enumerate(self._codes_camera(row)) if c and i not in retraits)
+                    vus = Counter(c for k, c in q["vus"].items() if k not in neufs)
+                    for k, c in sorted(neufs.items()):
+                        vus[c] += 1
+                        if vus[c] > lignes[c]:
+                            q["faux"].add(k)
+                            self._flasher(f"Sachet {k}/{q['total']} : ce produit n'est pas (ou plus) dans cette"
+                                          " commande, vérifiez à la main")
+                change = mesure() != avant or q["stable"] is not None   # switched on in the last seconds: the hand counts
+                q["stable"] = None
                 return self._change() if change else None
+            change = mesure() != avant
             if q["a_cocher"]:
                 self._cocher_vus(row, q)
                 change = True
@@ -1636,23 +1638,6 @@ class Poste:
                 self.compte.update(fait=True, ecart=None)
                 q["stable"], change = None, True
             return self._change() if change else None
-
-    def camera_reponse(self, oui: bool) -> dict:
-        """« La caméra a vu N sachets : est-ce correct ? » (Saad, 2026-11-09), the switch to try the camera out
-        before trusting it. Oui: the bags tick their lines, and the count closes when all is right, as the
-        camera does alone. Non: nothing ticked and the camera says no more on this parcel, ticked by hand."""
-        with self.lock:
-            row, q = self._ouverte(), self.qr
-            if row is None or self.mode != "ouverte" or not q or q["e1"] != row["e1"].upper() or q["question"] != "posee":
-                return self.etat()                # a double tap, or a screen behind the station
-            if not oui:
-                q["a_cocher"] = set()
-            else:
-                self._cocher_vus(row, q)          # first: a busy database leaves the question up, to tap again
-                if self._camera_pret(q):
-                    self.compte.update(fait=True, ecart=None)
-            q["question"] = "repondue"
-            return self._change()
 
     def _codes_camera(self, row) -> list:
         """Each line's QR product; None for a box's own label and for a line that carries no QR."""
@@ -1692,16 +1677,15 @@ class Poste:
                 and not q["faux"] and q["ecart"] is None and self._tous_vus(q)
                 and all(l["coche"] for l in liste) and not s["lignes"] and not any(l["sav"] for l in liste))
 
-    def _question_camera(self, row) -> dict:
-        """What the tablet asks about: each product seen against what the order holds. A QR only says its
-        product's code, so one that is on no line of this order has no name to show (nom None)."""
-        q, lignes, codes = self.qr, json.loads(row["lignes"]), self._codes_camera(row)
-        retraits = self._liste(row)[1]["retraits"]
-        vus, attendus = Counter(q["vus"].values()), Counter(c for i, c in enumerate(codes) if c and i not in retraits)
-        noms = {c: lignes[i] for i, c in reversed(list(enumerate(codes))) if c}
-        return {"n": len(q["vus"]), "autres": sorted(q["autres"]), "douteux": sorted(q["faux"]), "ecart": q["ecart"],
-                "lignes": [{"nom": noms[c][0] if c in noms else None, "var": noms[c][1] if c in noms else "",
-                            "vus": vus[c], "attendus": attendus[c]} for c in sorted(set(vus) | set(attendus))]}
+    def _lignes_camera(self, row, retraits: dict) -> list[int]:
+        """The lines the camera saw (Lukas, 2026-11-13: « 📷 vu » beside the box): each bag seen stands for one
+        open line of its product, in list order; a box's label and a line Jay removed are none."""
+        vus, out = Counter(self.qr["vus"].values()), []
+        for i, c in enumerate(self._codes_camera(row)):
+            if c and i not in retraits and vus[c]:
+                vus[c] -= 1
+                out.append(i)
+        return out
 
     def pedale(self, jpeg: bytes, apercu: bytes | None = None, etiquette: bytes | None = None,
                etiquette_apercu: bytes | None = None, etiquette_manque: bool | str = False,
@@ -2375,10 +2359,8 @@ class Poste:
                                 # switched off during the wait must not leave the packer with no way to count
                                 "attente": (self.qr["stable"] is not None and self.camera_on()
                                             and self.now() - self.qr["stable"] < CAMERA_STABLE_S + 5),
-                                # « est-ce correct ? »: gone with either switch, the packer is never left behind it
-                                "question": (self._question_camera(row) if self.qr["question"] == "posee"
-                                             and self.mode == "ouverte" and self.camera_on()
-                                             and self.camera_demande() else None)}
+                                # the lines it saw, « 📷 vu » on the tablet, whichever way its third switch is
+                                "lignes": self._lignes_camera(row, s["retraits"])}
                                if self.qr and self.qr["e1"] == row["e1"].upper() and self.qr["vus"]
                                else None),
                     "compte": {"fait": self.mode != "ouverte" or self._compte_fait(row),

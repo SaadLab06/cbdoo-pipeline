@@ -1020,21 +1020,6 @@ def poste_basculer(body: dict):
     return p.pour(body.get("e1"), lambda: p.basculer(body.get("oui") is True, body.get("valider") is True))
 
 
-@app.post("/poste/camera-reponse")
-def poste_camera_reponse(body: dict):
-    """The answer to « La caméra a vu N sachets : est-ce correct ? »: {"oui": true} ticks them, anything else
-    leaves the parcel to the hand. One line in station.log each: how often it was right says when to trust it."""
-    p, oui = _poste(), body.get("oui") is True
-
-    def repondre():
-        avant = p.qr and p.qr["question"]
-        etat = p.camera_reponse(oui)
-        if avant == "posee" and p.qr["question"] == "repondue":   # a double tap or a second tablet is no answer
-            _noter(f"caméra : commande {body.get('e1')}, « est-ce correct ? » {'oui' if oui else 'NON'}")
-        return etat
-    return p.pour(body.get("e1"), repondre)
-
-
 @app.post("/poste/valider")
 def poste_valider(body: ColisIn = ColisIn()):
     p = _poste()
@@ -2835,8 +2820,8 @@ _options_lock = threading.RLock()   # re-entrant: a save reads under it. A read 
 def _options() -> dict:
     """The switches of « Vérifier les appareils ». Off until someone turns them on: the carrier label printed
     on the bin scan, and the doypack QR with its camera check. On until someone turns it off, the safe way
-    round: the camera asks before it ticks. Read each time, so a change holds at once for the scan, step 5
-    and the stickers alike, with no restart."""
+    round: the packer ticks, the camera only marks what it saw. Read each time, so a change holds at once for
+    the scan, step 5 and the stickers alike, with no restart."""
     import json
     try:
         with _options_lock:
@@ -2891,8 +2876,8 @@ def poste_options_poser(request: Request, body: OptionsIn):
         p.parent.mkdir(parents=True, exist_ok=True)
         _ecrire_entier(p, json.dumps(o))   # a tmp file and os.replace: a crash never leaves half a file
     _noter(f"réglages du poste : impression au scan {o['au_scan']}, contrôle caméra {o['camera_qr']},"
-           f" confirmation caméra {o['camera_confirmer']}")
-    if poste is not None:   # the screens at once: a question up goes, the camera reads again
+           f" double contrôle à la main {o['camera_confirmer']}")
+    if poste is not None:   # the screens at once: the camera reads again
         with contextlib.suppress(Exception):   # the switch is saved: the 15 s refresh catches up
             poste._change()
     return {"ok": True, **poste_options(), "problems": _avis_tournee(avant["au_scan"], o["au_scan"])}
