@@ -153,6 +153,7 @@ def interrupteurs(cfg, port):
     (SCR / "private" / "woo.json").write_text(json.dumps({"url": f"http://127.0.0.1:{port}", "etiquettes_token": "t" * 24}),
                                               encoding="utf-8")
     cfg.update(transporteur=True, transporteur_imprimante="CBDOO E2E AUCUNE FILE",
+               transporteur_imprimante_poste="CBDOO E2E AUCUNE FILE",
                etiquettes_dir=str(SCR / "etiquettes"))   # its carrier log stays out of the team's folder
     (SCR / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     d = json.loads(get("/poste/options"))

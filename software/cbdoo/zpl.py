@@ -359,8 +359,13 @@ CHAMPS = {
 # and a code longer than that prints no QR at all: the sticker matters more than the camera.
 # CALIBRATE: it goes in the free middle between the BATCH and "g" boxes, not measured on the real
 # stock yet. "etiquettes_qr_centre_mm": [x, y] in label_button\config.json moves it.
+# 18 mm at the very bottom, not 10 mm mid-way (Saad, 2026-11-13): at 650 mm the bench's 4K camera read
+# 4 of 7 real 10 mm codes on the foil. Bottom edge 1 mm above the sticker's (58 mm); the DDM line it
+# covers is empty on the day's stickers, and a reprint's order line moves above it (COMMANDE_AU_DESSUS).
 QR_MAX, QR_MAX_V2 = 16, 29
-QR_CENTRE = (37.0, 47.5)
+QR_MM = 18.0
+QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)
+COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
 
 
 def _plat(s: str) -> str:
@@ -416,6 +421,8 @@ def _champ(nom: str, valeur) -> str:
         return f"DDM : {txt}"
     if nom == "bac" and txt.lower().endswith(NOTE):
         txt = f"NT {txt[:-len(NOTE)]}"
+    elif nom == "bac" and "." in txt:   # "A11.BRD" prints A11: the box's initials were noise (Saad, 2026-11-13)
+        txt = txt.split(".", 1)[0]
     if nom == "bac" and txt and CADEAU in str(valeur):
         return f"CADEAU {txt}"
     if nom == "commande" and txt:
@@ -455,6 +462,8 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float
         txt = _champ(nom, e.get(nom))
         if not txt or (nom == "commande" and _texte(e.get("ddm"))):   # one line: a DDM keeps it
             continue
+        if nom == "commande" and e.get("qr"):   # the QR sits on its line at the bottom
+            c = {**c, "y": COMMANDE_AU_DESSUS}
         f = _police(c["police"], c["pt"], dpi, c.get("variation"))
         epais = 1 if c.get("gras") else 0   # 2 dots printed too bold (Saad, 2026-09-28)
         haut, bas = f.getmetrics()
@@ -481,7 +490,7 @@ def _graphique(img) -> str:
 def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
                              vitesse: int = 3, contraste: int = 30,
                              decalage_mm: tuple[float, float] = (0.0, 0.0),
-                             qr_centre_mm: tuple[float, float] = QR_CENTRE) -> str:
+                             qr_centre_mm: tuple[float, float] = QR_CENTRE, qr_mm: float = QR_MM) -> str:
     """One ^XA per label (one label per sticker). Each label is a dict: bac, nom, categorie,
     batch, poids, ddm, and optionally qr. Speed 3 and contrast 30 are the team's ZDesigner
     settings; decalage_mm (right, down) is the calibration knob if the stock sits off."""
@@ -496,7 +505,7 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
                 f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
         if qr:
             modules = 21 if len(qr) <= QR_MAX else 25
-            mag = max(1, round(10 * d / modules))            # a 10 mm code
+            mag = max(1, round(qr_mm * d / modules))         # a qr_mm code, whatever the version
             x, y = (round(v * d - modules * mag / 2) for v in qr_centre_mm)
             # "M,A" = alphanumeric by hand: left to itself the printer may pick a bulkier mode and a bigger code
             job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQM,A{_texte(qr)}^FS")

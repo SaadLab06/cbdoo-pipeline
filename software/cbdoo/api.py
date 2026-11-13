@@ -2678,6 +2678,14 @@ def _qr_centre(cfg) -> tuple[float, float]:
         return zpl.QR_CENTRE
 
 
+def _qr_mm(cfg) -> float:
+    """"etiquettes_qr_mm": the code's size on the sticker, the other knob for the camera's reach."""
+    try:
+        return float(cfg.get("etiquettes_qr_mm") or zpl.QR_MM)
+    except (TypeError, ValueError):
+        return zpl.QR_MM
+
+
 def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
     """The labels to the team's Zebra, one job, as the day's labels print (stock, shift, speed)."""
     cible, (w, h, dpi, _) = _stock_equipe(cfg)
@@ -2690,7 +2698,7 @@ def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
         job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
                                            int(cfg.get("etiquettes_contraste", 30)),
                                            _decalage_sachets(cfg),
-                                           _qr_centre(cfg))
+                                           _qr_centre(cfg), _qr_mm(cfg))
     except ValueError as err:   # a font missing on this PC
         return {"ok": False, "problems": [str(err)]}
     try:
@@ -2987,6 +2995,8 @@ def transporteur_etat(commandes: str | None = None):
         return {"ok": False, "actif": True, "problems": [f"La boutique ne répond pas ({err})."]}
     return {"ok": True, "actif": True,
             "imprimante": transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", "")),
+            "imprimante_poste": transporteur.imprimante_poste(cfg.get("transporteur_imprimante_poste", ""),
+                                                              cfg.get("transporteur_imprimante", "")),
             "au_scan": _au_scan(),
             "reglages": _reglages(),
             "commandes": [{"commande": o, "bac": b, "transporteur": s.get("carrier", ""),
@@ -3045,7 +3055,12 @@ class TransporteurIn(BaseModel):
 
 @app.post("/transporteur/imprimer")
 def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
-    """Make the confirmed orders' missing labels (or reprint the chosen ones), then one print job
+    return _transporteur_imprimer(request, body)
+
+
+def _transporteur_imprimer(request: Request, body: TransporteurIn | None = None, poste: bool = False):
+    """`poste`: the tablet's reprint, out on the bench's Zebra (transporteur.imprimante_poste), never a
+    page's choice. Make the confirmed orders' missing labels (or reprint the chosen ones), then one print job
     in bin order. Books only what the user saw: an order that left the export since the page was
     read stops everything, and an empty or partial POST can only reprint. The printer is found
     BEFORE anything is booked: a parcel paid for and no paper is the one outcome to avoid. A shop
@@ -3092,7 +3107,9 @@ def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
             return avant(str(err))
         except button.SansInternet as err:   # before the shop is asked anything: nothing is booked
             return {**avant(str(err)), **_hors_ligne(err)}
-        nom = transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", ""))
+        nom = (transporteur.imprimante_poste(cfg.get("transporteur_imprimante_poste", ""),
+                                             cfg.get("transporteur_imprimante", "")) if poste
+               else transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", "")))
         if nom is None:
             return avant("Imprimante EXPÉDITION introuvable sur ce PC : rien n'est créé. Ajoutez "
                          "\"transporteur_imprimante\": \"<nom exact>\" dans label_button\\config.json.")
@@ -3253,7 +3270,7 @@ def _reimprimer_transporteur(request: Request, e1: str) -> dict:
         return {"ok": False, "problems": [f"la boutique ne répond pas ({err})."]}
     if s.get("carrier") and not s.get("booked"):
         return {"ok": False, "pas_faite": True}
-    return transporteur_imprimer(request, TransporteurIn(commandes=[e1], creer=False, hors_export=True))
+    return _transporteur_imprimer(request, TransporteurIn(commandes=[e1], creer=False, hors_export=True), poste=True)
 
 
 def _etiquette_au_scan(e1: str) -> dict:
@@ -3265,7 +3282,7 @@ def _etiquette_au_scan(e1: str) -> dict:
     if renvois.est_renvoi(e1):   # no shop order: the plugin has no label for it, Jay makes it by hand
         return {"ok": False, "renvoi": True}
     cfg, shop = _cfg_etiquettes(), _boutique_etiquettes()
-    nom = transporteur.imprimante_expedition(cfg.get("transporteur_imprimante", ""))
+    nom = transporteur.imprimante_poste(cfg.get("transporteur_imprimante_poste", ""), cfg.get("transporteur_imprimante", ""))
     if shop is None or nom is None:
         return {"ok": False, "problems": ["imprimante EXPÉDITION introuvable sur ce PC." if shop
                                           else "étiquettes transporteur pas branchées sur ce poste."]}

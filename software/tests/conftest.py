@@ -11,3 +11,11 @@ def _pas_de_crm(monkeypatch):
     except ImportError:   # no fastapi here: nothing to switch off
         return
     monkeypatch.setattr(api, "_crm_file", [None, True])
+
+
+@pytest.fixture(autouse=True)
+def _pas_d_imprimantes(monkeypatch):
+    """No test sees this PC's real printer queues (review 2026-11-13): on the station laptop a real
+    "ZDesigner EXPÉDITION POSTE" would win the bench's lookup. A test wanting some patches its own."""
+    from cbdoo import zpl
+    monkeypatch.setattr(zpl, "windows_printers", lambda: [])

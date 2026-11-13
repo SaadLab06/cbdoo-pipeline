@@ -102,6 +102,7 @@ def test_a_mistyped_qr_position_never_costs_the_print_job():
     assert api._qr_centre({"etiquettes_qr_centre_mm": "37,47.5"}) == zpl.QR_CENTRE
     assert api._qr_centre({"etiquettes_qr_centre_mm": ["a", 1]}) == zpl.QR_CENTRE
     assert api._qr_centre({}) == zpl.QR_CENTRE
+    assert api._qr_mm({"etiquettes_qr_mm": 20}) == 20.0 and api._qr_mm({}) == api._qr_mm({"etiquettes_qr_mm": "x"}) == 18.0
 
 
 def _gris(textes, module=4, marge=16):

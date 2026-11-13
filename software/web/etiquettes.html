@@ -1508,6 +1508,8 @@
       const creees = r.commandes.filter((c) => c.creee).length;
       $("tinfo").textContent = `${nb(r.commandes.length, "commande")} dans la feuille · ` +
         `${creees} déjà créée${creees > 1 ? "s" : ""} · imprimante : ${r.imprimante || "introuvable"}` +
+        // the second Zebra beside the bench (2026-11-13): said only when it is another one
+        (r.imprimante_poste && r.imprimante_poste !== r.imprimante ? ` · au poste : ${r.imprimante_poste}` : "") +
         (r.au_scan ? " · chaque étiquette sort au scan de son bac" : "");
       // the bin scan prints them (transporteur_au_scan): this step only books, and must not promise a pile
       au5 = !!r.au_scan;

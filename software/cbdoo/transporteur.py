@@ -11,6 +11,8 @@ What comes back is the carrier's own PDF. It prints the way the team prints it b
 98 mm roll is the right one. Each knob is in label_button\\config.json, since a real printer
 never sits exactly where the drawing says:
     "transporteur_imprimante": "<exact queue name>"   (default: the queue with EXPÉDITION in it)
+    "transporteur_imprimante_poste": "<exact queue name>"   (the bench's: bin scan + tablet reprint;
+        default: the queue with EXPÉDITION and POSTE in it, else the one above)
     "transporteur_echelle": 0.92, "transporteur_rotation": 180, "transporteur_decalage_mm": [3, 0]
 Size and left/right are also set on the "Étiquettes du jour" page; what is set there wins.
 
@@ -31,6 +33,7 @@ from pathlib import Path
 from . import zpl
 
 EXPEDITION = "expedition"   # "ZDesigner EXPÉDITION", with or without the accent
+POSTE = "poste"             # "ZDesigner EXPÉDITION POSTE": the second Zebra, beside the bench (2026-11-13)
 ECHELLE, ROTATION = 0.92, 180
 # Across the roll. Tuned on the bench 2026-10-03 with Saad: 92 % and +3 mm (label 7 to 99 mm of
 # the driver's 100 mm page) printed the Chronopost label whole. Still changeable on the page.
@@ -111,10 +114,21 @@ def depuis_woo_json(path: Path) -> Boutique | None:
 
 
 def imprimante_expedition(voulue: str = "") -> str | None:
-    """The config's queue name, else the Windows queue with EXPÉDITION in its name."""
+    """The config's queue name, else the Windows queue with EXPÉDITION in its name, the bench's
+    (POSTE) only when it is the only one."""
     if voulue:
         return voulue
-    return next((n for n in zpl.windows_printers() if EXPEDITION in zpl._plat(n)), None)
+    noms = [n for n in zpl.windows_printers() if EXPEDITION in zpl._plat(n)]
+    return next((n for n in noms if POSTE not in zpl._plat(n)), noms[0] if noms else None)
+
+
+def imprimante_poste(voulue: str = "", principale: str = "") -> str | None:
+    """The bench's carrier printer (bin scan, tablet reprint): the config's, else the Windows queue
+    with EXPÉDITION and POSTE in its name, else the main one, so one Zebra alone still prints all."""
+    if voulue:
+        return voulue
+    return next((n for n in zpl.windows_printers() if EXPEDITION in zpl._plat(n) and POSTE in zpl._plat(n)),
+                None) or imprimante_expedition(principale)
 
 
 def placement(page_px, dpi, label_pt, echelle=ECHELLE, rotation=ROTATION, decalage_mm=(0, 0)):

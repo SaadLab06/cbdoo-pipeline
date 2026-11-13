@@ -169,6 +169,20 @@ def test_the_printer_is_found_by_its_name_or_the_config(monkeypatch):
     assert transporteur.imprimante_expedition() is None
 
 
+def test_the_bench_zebra_takes_the_scan_and_the_reprint_the_old_one_the_pile(monkeypatch):
+    deux = ["ZDesigner EXPÉDITION POSTE", "ZDesigner EXPÉDITION", "ZDesigner ETIQUETTE CBDOO"]
+    monkeypatch.setattr(transporteur.zpl, "windows_printers", lambda: deux)
+    assert transporteur.imprimante_expedition() == "ZDesigner EXPÉDITION"   # listed second, still the pile's
+    assert transporteur.imprimante_poste() == "ZDesigner EXPÉDITION POSTE"
+    assert transporteur.imprimante_poste("Zebra 3") == "Zebra 3"
+    # one Zebra alone prints everything, whichever it is
+    monkeypatch.setattr(transporteur.zpl, "windows_printers", lambda: ["ZDesigner EXPÉDITION"])
+    assert transporteur.imprimante_poste() == "ZDesigner EXPÉDITION"
+    assert transporteur.imprimante_poste("", "Zebra 1") == "Zebra 1"
+    monkeypatch.setattr(transporteur.zpl, "windows_printers", lambda: ["ZDesigner EXPEDITION POSTE"])
+    assert transporteur.imprimante_expedition() == "ZDesigner EXPEDITION POSTE"
+
+
 MM = 72 / 25.4   # points per mm
 ROLL = (round(98 / 25.4 * 203), round(150 / 25.4 * 203))   # 98 x 150 mm at 203 dpi
 
