@@ -58,3 +58,4 @@
 2026.11.09.1157  camera-question           400cdfd  Bench: the camera asks « est-ce correct ? » before it ticks, a third s (version A, transporteur)
 2026.11.10.1016  jour-a-zero               826e095  Bench: the day starts at 0, footer lists get a scroll bar (Lukas, 2026 (version A, transporteur)
 2026.11.11.1126  renvois                   91d3d83  Renvois: the CRM's re-shipments prepared like orders, a bin, stickers, (version A, transporteur)
+2026.11.13.1226  renvois-planning          06b9a7f  Smoke: the bins it scans are a setting (CBDOO_E2E_BACS), the copy shee (version A, transporteur)
