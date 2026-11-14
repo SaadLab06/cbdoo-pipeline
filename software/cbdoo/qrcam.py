@@ -1,6 +1,8 @@
 """The doypack QR: what it says, and the camera reading every code in one frame.
 
-A doypack QR is "<order>-<bag>/<bags in the order>-<product>", e.g. "453640-2/3-K7Q". The product is
+A doypack QR is "C<order>X<bag>X<bags in the order><product>", e.g. "C453640X2X3K7Q". Every digit
+touches a letter, so a phone's camera shows plain text and never offers to call "453640-2/3" (Lukas,
+2026-11-14); same length as the old "453640-2/3-K7Q", which the bench still reads. The product is
 three characters standing for the name AND the weight, because the whole code has to stay a version
 1 QR (21 x 21) for its 10 mm on the pre-printed stock to stay readable from the bench camera. The
 bench reads it against the order's own lines, which name the product in full. The laptop page sends
@@ -17,7 +19,8 @@ import time
 import unicodedata
 from collections import Counter
 
-CODE = re.compile(r"^([A-Z0-9]+)-(\d+)/(\d+)-([A-Z2-7]{3})$")
+CODE = re.compile(r"^C([A-Z]*\d+)X(\d+)X(\d+)([A-Z2-7]{3})$")   # the product is always the last three
+ANCIEN = re.compile(r"^([A-Z0-9]+)-(\d+)/(\d+)-([A-Z2-7]{3})$")   # stickers printed before 2026-11-14
 POIDS = re.compile(r"(\d+(?:[.,]\d+)?)(?:\s*G)?", re.IGNORECASE)
 
 
@@ -63,7 +66,7 @@ def poser_qr(etiquettes: list[dict], commande_de) -> list[dict]:
     for e, (o, c) in zip(etiquettes, codes):
         if o and c:
             rang[o] += 1
-            e = {**e, "qr": f"{o}-{rang[o]}/{totaux[o]}-{c}"}
+            e = {**e, "qr": f"C{o}X{rang[o]}X{totaux[o]}{c}"}
         sortie.append(e)
     return sortie
 
@@ -87,7 +90,7 @@ def bilan(textes: list[str]) -> dict:
     frame counts once and is a doublon: two stickers with one code, a label printed again (458757)."""
     commandes, etrangers = {}, []
     for t in textes:
-        m = CODE.match(t.strip().upper())
+        m = CODE.match(t.strip().upper()) or ANCIEN.match(t.strip().upper())
         if not m or not 1 <= int(m[2]) <= int(m[3]):
             etrangers.append(t)
             continue

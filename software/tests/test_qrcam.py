@@ -14,6 +14,14 @@ def test_a_frame_says_which_bags_of_which_order_are_there():
     assert b["etrangers"] == ["A11", "X-3/2-AAA", "Y-1/2"]   # a bin label, a bag over the total, no product
 
 
+def test_the_new_code_reads_the_same_and_old_stickers_still_count():
+    b = qrcam.bilan(["C453640X1X3K7Q", "453640-2/3-AAA", "CRV1437X10X12ABC", "C453640X3X3234", "C453640X4X3AAA"])
+    assert b["commandes"]["453640"]["codes"] == {1: "K7Q", 2: "AAA", 3: "234"}   # a product of digits is still the last three
+    assert b["commandes"]["RV1437"] == {"n": 12, "codes": {10: "ABC"}, "doublons": [], "vus": [10],
+                                        "manque": [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12], "complet": False}
+    assert b["etrangers"] == ["C453640X4X3AAA"]   # bag 4 of 3
+
+
 def test_a_product_code_is_the_same_from_a_label_and_from_a_bench_line():
     c = qrcam.code_produit
     assert c("WeNeed | TARMAC", 10.0) == c("WENEED - TARMAC", "10 g") == c("WeNeed – Tarmac", "10")
@@ -23,7 +31,7 @@ def test_a_product_code_is_the_same_from_a_label_and_from_a_bench_line():
 
 
 def test_the_usual_longest_code_stays_a_version_1_qr():
-    t = "458921-12/15-" + qrcam.code_produit("AMNESIA HAZE", 4)
+    t = "C458921X12X15" + qrcam.code_produit("AMNESIA HAZE", 4)
     assert qrcam.CODE.match(t) and len(t) == 16 and segno.make(t, error="q", micro=False).version == 1
 
 
@@ -33,7 +41,7 @@ def test_labels_are_numbered_per_order_over_the_whole_file():
          {"bac": "A11", "nom": "Z", "poids": 2}, {"bac": "A11", "nom": "GRINDER", "poids": None},
          {"bac": "A99", "nom": "X", "poids": 10}]
     assert [l.get("qr") for l in qrcam.poser_qr(e, bacs.get)] == [
-        f"453640-1/2-{c('X', 10)}", f"453641-1/1-{c('Y', 4)}", f"453640-2/2-{c('Z', 2)}", None, None]
+        f"C453640X1X2{c('X', 10)}", f"C453641X1X1{c('Y', 4)}", f"C453640X2X2{c('Z', 2)}", None, None]
 
 
 def test_a_box_has_no_qr_of_its_own_unless_it_is_only_a_label():
@@ -41,9 +49,9 @@ def test_a_box_has_no_qr_of_its_own_unless_it_is_only_a_label():
     avec = [{"bac": "A13.BSD", "nom": "T", "poids": 2, "batch": 4471}, {"bac": "A13.BSD", "nom": "T", "poids": 2, "batch": 4471},
             {"bac": "A13.BSD", "nom": "BOX S", "poids": 5}, {"bac": "A13.BSD", "nom": "BOX S", "poids": 5, "batch": ""}]
     qr = [l.get("qr") for l in qrcam.poser_qr(avec, lambda b: "453640")]
-    assert qr[2:] == [None, None] and qr[0].startswith("453640-1/2-") and qr[1].startswith("453640-2/2-")
+    assert qr[2:] == [None, None] and qr[0].startswith("C453640X1X2") and qr[1].startswith("C453640X2X2")
     seule = [{"bac": "A14.BX", "nom": "BOX VIDE", "poids": 5}]
-    assert qrcam.poser_qr(seule, lambda b: "453641")[0]["qr"].startswith("453641-1/1-")
+    assert qrcam.poser_qr(seule, lambda b: "453641")[0]["qr"].startswith("C453641X1X1")
 
 
 def test_the_days_labels_get_their_qr_from_the_click_that_wrote_them_and_only_when_switched_on(monkeypatch):
@@ -58,7 +66,7 @@ def test_the_days_labels_get_their_qr_from_the_click_that_wrote_them_and_only_wh
     assert api._avec_qr({}, Path("f"), e) == e                     # the switch off: nothing changes
     monkeypatch.setattr(api, "_options", lambda: {"au_scan": False, "camera_qr": True})
     qr = [l["qr"] for l in api._avec_qr({}, Path("f"), e)]
-    assert [q.split("-")[1] for q in qr] == ["1/3", "2/3", "3/3"]
+    assert [qrcam.CODE.match(q).group(2, 3) for q in qr] == [("1", "3"), ("2", "3"), ("3", "3")]
     notes = []
     monkeypatch.setattr(api, "_clics", lambda cfg: {})
     monkeypatch.setattr(api, "_noter", notes.append)
@@ -79,7 +87,7 @@ def test_a_sticker_finds_its_order_through_the_real_journal_and_its_dated_copy(t
     shutil.copy2(fichier, tmp_path / "historique" / "2026-11-08 070512 EXPORT ETIQUETTE.xlsx")
     e = [{"bac": "A11", "nom": "X", "poids": 10}, {"bac": "A12", "nom": "Y", "poids": 4}]
     sortie = api._avec_qr(cfg, fichier, e)
-    assert sortie[0]["qr"] == f"453640-1/1-{qrcam.code_produit('X', 10)}" and "qr" not in sortie[1]
+    assert sortie[0]["qr"] == f"C453640X1X1{qrcam.code_produit('X', 10)}" and "qr" not in sortie[1]
 
 
 def test_printing_with_the_switch_on_puts_the_qr_on_the_stickers(monkeypatch, tmp_path):
@@ -93,7 +101,7 @@ def test_printing_with_the_switch_on_puts_the_qr_on_the_stickers(monkeypatch, tm
     monkeypatch.setattr(api, "_clics", lambda c: {"2026-11-08 070512": ("x.xlsx", {"A11": "453640"})})
     monkeypatch.setattr(api, "_imprimer_sachets", lambda c, choix: envoye.extend(choix) or {"ok": False})
     api.etiquettes_imprimer(None)
-    assert envoye[0]["qr"].startswith("453640-1/1-")
+    assert envoye[0]["qr"].startswith("C453640X1X1")
 
 
 def test_a_mistyped_qr_position_never_costs_the_print_job():
@@ -102,7 +110,7 @@ def test_a_mistyped_qr_position_never_costs_the_print_job():
     assert api._qr_centre({"etiquettes_qr_centre_mm": "37,47.5"}) == zpl.QR_CENTRE
     assert api._qr_centre({"etiquettes_qr_centre_mm": ["a", 1]}) == zpl.QR_CENTRE
     assert api._qr_centre({}) == zpl.QR_CENTRE
-    assert api._qr_mm({"etiquettes_qr_mm": 20}) == 20.0 and api._qr_mm({}) == api._qr_mm({"etiquettes_qr_mm": "x"}) == 18.0
+    assert api._qr_mm({"etiquettes_qr_mm": 20}) == 20.0 and api._qr_mm({}) == api._qr_mm({"etiquettes_qr_mm": "x"}) == 16.0
 
 
 def _gris(textes, module=4, marge=16):

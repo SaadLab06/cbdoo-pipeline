@@ -555,7 +555,7 @@ Jay's comment that is not a product change must be written after the CRM's long 
 
 **What you see:** « Sachet de la commande Y : il n'est pas de ce colis ! » (`software/cbdoo/poste.py`).
 
-The QR camera read the doypack QR of a bag that belongs to another order. A doypack QR reads `<order>-<bag>/<bags in the order>-<product>`, for example `453640-2/3-K7Q` (`software/cbdoo/qrcam.py` docstring; the older `docs/EXPEDITION_OPERATOR_GUIDE_FR.md` still describes one shared QR per order). Take that bag off the mat and put it back in its own bin.
+The QR camera read the doypack QR of a bag that belongs to another order. A doypack QR reads `C<order>X<bag>X<bags in the order><product>`, for example `C453640X2X3K7Q` (stickers printed before 2026-11-14: `453640-2/3-K7Q`, still read) (`software/cbdoo/qrcam.py` docstring; the older `docs/EXPEDITION_OPERATOR_GUIDE_FR.md` still describes one shared QR per order). Take that bag off the mat and put it back in its own bin.
 
 Doypack stickers carry a QR only when « Contrôle des sachets par la caméra » is on (top of « Vérifier les appareils »). Off, only the camera test labels do, so this message then means a test label is lying on the mat.
 

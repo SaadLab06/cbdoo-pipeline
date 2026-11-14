@@ -353,8 +353,8 @@ CHAMPS = {
     # order it is, not me to write it"): the DDM's line, which no label fills today
     "commande":  dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
 }
-# QR payload (cbdoo/qrcam.py): "<order>-<bag>/<bags in the order>-<product>", "453640-2/3-K7Q".
-# Uppercase, digits, "-" and "/" are all QR alphanumerics, so up to 16 characters stay a version 1
+# QR payload (cbdoo/qrcam.py): "C<order>X<bag>X<bags in the order><product>", "C453640X2X3K7Q".
+# Uppercase and digits are all QR alphanumerics, so up to 16 characters stay a version 1
 # code (21 x 21) at error level Q; an order of 100 bags and more takes a version 2 (29 characters),
 # and a code longer than that prints no QR at all: the sticker matters more than the camera.
 # CALIBRATE: it goes in the free middle between the BATCH and "g" boxes, not measured on the real
@@ -363,7 +363,7 @@ CHAMPS = {
 # 4 of 7 real 10 mm codes on the foil. Bottom edge 1 mm above the sticker's (58 mm); the DDM line it
 # covers is empty on the day's stickers, and a reprint's order line moves above it (COMMANDE_AU_DESSUS).
 QR_MAX, QR_MAX_V2 = 16, 29
-QR_MM = 18.0
+QR_MM = 16.0   # 2026-11-14 (Saad): 18 mm too big on the bag; 16 gives 6 dots a module, 15.75 mm at 203 dpi
 QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)
 COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
 

@@ -21,7 +21,7 @@ import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
-# two letters, so never a bin's code, and short: "RV1437-10/12-K7Q" is the 16 characters a bag's QR
+# two letters, so never a bin's code, and short: "CRV1437X10X12K7Q" is the 16 characters a bag's QR
 # holds at its size (zpl.QR_MAX); "RENVOI1437-…" made every renvoi sticker a denser code
 PREFIXE = "RV"
 # how far back an untreated renvoi is still taken: Jay ticks « traité » by hand, so an old line he

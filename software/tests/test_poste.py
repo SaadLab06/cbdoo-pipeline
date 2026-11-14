@@ -2686,8 +2686,8 @@ def test_real_labels_and_the_benchs_list_agree_bag_for_bag(tmp_path):
     p.charger()
     for commande, bac, sachets in (("453615", "A11", 5), ("453616", "A12", 5), ("453617", "A13", 4), ("453618", "A14", 2)):
         assert p.scan(bac)["mode"] == "ouverte"
-        miens = [q for q in qr if q.startswith(commande + "-")]
-        assert len(miens) == sachets and all(f"/{sachets}-" in q for q in miens)
+        miens = [q for q in qr if q.startswith(f"C{commande}X")]
+        assert len(miens) == sachets and all(q[:-3].endswith(f"X{sachets}") for q in miens)
         e = p.camera(bilan(miens))
         assert e.get("flash") is None, (bac, e["flash"])
         vues = [(l["nom"], c) for l, c in zip(e["commande"]["lignes"], e["commande"]["coches"])]

@@ -436,12 +436,12 @@ def test_doypacks_print_one_label_per_sticker_with_the_qr():
     job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3])           # 203 dpi, 74 x 58
     assert job.count("^XA") == job.count("^XZ") == job.count("^GFA,") == 3
     assert job.count("^PW591") == 3 and job.count("^LL464") == 3
-    assert zpl.TEST_DOYPACKS[0]["qr"].startswith("T00001-1/2-")
-    assert f"^BQN,2,7^FDQM,A{zpl.TEST_DOYPACKS[0]['qr']}^FS" in job     # 21 x 7 dots = 18 mm
+    assert zpl.TEST_DOYPACKS[0]["qr"].startswith("CT00001X1X2")
+    assert f"^BQN,2,6^FDQM,A{zpl.TEST_DOYPACKS[0]['qr']}^FS" in job     # 21 x 6 dots = 15.75 mm
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"bac": "A11", "nom": "X"}])
     assert "^LS-16\n^LT8" in zpl.build_etiquettes_sachets([{"nom": "X"}], decalage_mm=(2, 1))
     une = {"nom": "X", "qr": "458921-2/3-K7Q"}
-    assert "^FO166,246^BQN" in zpl.build_etiquettes_sachets([une], qr_centre_mm=(30, 40))   # the knob for the real stock
+    assert "^FO177,257^BQN" in zpl.build_etiquettes_sachets([une], qr_centre_mm=(30, 40))   # the knob for the real stock
     assert "^BQN,2,4^" in zpl.build_etiquettes_sachets([une], qr_mm=10)   # and its size, the camera's reach
     assert [zpl._champ("bac", b) for b in ("A11.BRD", "A14.nt", "A11")] == ["A11", "NT A14", "A11"]   # no box initials
     # the code takes the bottom line (2026-11-13): a reprint's order line goes above it, nothing printed under
@@ -449,6 +449,6 @@ def test_doypacks_print_one_label_per_sticker_with_the_qr():
     from PIL import ImageOps   # the bitmap is white with black ink
     assert ImageOps.invert(img.convert("L")).getbbox()[3] < round((zpl.QR_CENTRE[1] - zpl.QR_MM / 2) * 203 / 25.4)
     # an order of 100 bags still prints: one size of code up, the same 18 mm
-    assert "^BQN,2,6^FDQM,A458921-100/105-K7Q^FS" in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "458921-100/105-K7Q"}])
+    assert "^BQN,2,5^FDQM,A458921-100/105-K7Q^FS" in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "458921-100/105-K7Q"}])
     # too long to stay readable: the sticker still prints, without its QR
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "1" * 30}])
