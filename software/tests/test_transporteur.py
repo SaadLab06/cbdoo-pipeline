@@ -342,6 +342,7 @@ def test_the_switches_are_kept_on_the_station_and_hold_at_once_for_the_scan_and_
     monkeypatch.setattr(api, "_options_path", lambda: tmp_path / "poste_options.json")
     monkeypatch.setattr(api, "_noter", lambda *a: None)
     assert c.get("/poste/options").json() == {"au_scan": False, "camera_qr": False, "camera_confirmer": True,
+                                              "matin_qr": False, "modifie": {}, "matin_fait": None,
                                               "boutique": True}                                         # off to start, the camera asking
     assert c.post("/poste/options", json={"camera_confirmer": False}).json()["camera_confirmer"] is False
     assert api._options()["camera_confirmer"] is False and api._options()["camera_qr"] is False         # the switch saved, the others left
@@ -357,7 +358,8 @@ def test_the_switches_are_kept_on_the_station_and_hold_at_once_for_the_scan_and_
     assert api._au_scan() is False and not distant.pour_controle("/poste/options")                      # never the outside door
     assert not list(tmp_path.glob("poste_options*.tmp"))                                                # the save left nothing behind
     (tmp_path / "poste_options.json").write_text("[1]")                                                 # a damaged file: off, and asking
-    assert api._options() == {"au_scan": False, "camera_qr": False, "camera_confirmer": True}
+    assert api._options() == {"au_scan": False, "camera_qr": False, "camera_confirmer": True, "matin_qr": False,
+                              "modifie": {}, "matin_fait": None}
 
 
 def test_flipping_the_scan_print_during_a_round_says_what_to_do_about_its_labels(route, tmp_path, monkeypatch):

@@ -42,6 +42,7 @@ from urllib.parse import parse_qs
 
 COOKIE = "cbdoo_cle"
 COOKIE_SAV = "cbdoo_cle_sav"
+DEHORS = "cbdoo_dehors"   # the scope key Porte sets on what it lets through (api._local)
 PARAM = "k"
 AN = 365 * 24 * 3600
 
@@ -162,6 +163,10 @@ class Porte:
         ouvre, cookie = self._valide(scope)
         if not ouvre:
             return await self._refuser(scope, receive, send)
+        # marked as come through this door (guards, 2026-11-16): the tunnel reaches 8001 from 127.0.0.1, so
+        # her socket looks local; api.ws only takes "test" (the devices page's lease) from a socket that is
+        # local AND not marked, or her page could pause the bench
+        scope = {**scope, DEHORS: True}
         if cookie is None or scope["type"] != "http":
             return await self.app(scope, receive, send)
 

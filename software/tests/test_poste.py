@@ -609,7 +609,8 @@ def test_each_press_logs_its_times_and_the_station_pedal_reaches_the_screens(tmp
                           source=lambda: [order("453615", "A11", [("SEED WEED", "10 g")])])
     p.charger()
     try:
-        with TestClient(api.app) as c:
+        # the laptop's own Chrome: "banc" is only taken from 127.0.0.1 and a page of the station (review M2, M3)
+        with TestClient(api.app, client=("127.0.0.1", 50000)) as c:
             c.post("/poste/scan", json={"code": "A11"})
             c.post("/poste/coche/0")
             jpeg = {"content": JPEG, "headers": {"content-type": "image/jpeg"}}
@@ -618,7 +619,7 @@ def test_each_press_logs_its_times_and_the_station_pedal_reaches_the_screens(tmp
             c.post("/poste/pedale?ms=1%0A2026-01-01%20faux", **jpeg)
             api._appui_pedale()   # no bench window: said on the screens, never a press lost in silence
             assert "fenêtre du poste est fermée" in c.get("/poste/etat").json()["flash"]["texte"]
-            with c.websocket_connect("/ws") as banc:
+            with c.websocket_connect("/ws", headers={"origin": "http://localhost:8000"}) as banc:
                 banc.send_text("banc")
                 banc.send_text("ping")
                 assert banc.receive_json() == {"topic": "pong"}   # "banc" taken in before the press

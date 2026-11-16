@@ -73,7 +73,27 @@
   .bascule b { display:block; }
   .bascule small { color:var(--dim); font-size:.92rem; }
   @media (prefers-reduced-motion:reduce) { .bascule input, .bascule input::after { transition:none; } }
+  /* guard 1 (2026-11-16): while this page is open the bench is paused, said on top of everything */
+  .pause { position:sticky; top:0; z-index:5; display:flex; gap:1rem; align-items:center; flex-wrap:wrap;
+           background:var(--wait-bg); color:var(--wait); border:1px solid var(--wait); border-radius:12px;
+           padding:.7rem 1rem; margin:0 0 1.2rem; font-weight:600; }
+  .pause button { margin:0; background:var(--wait); color:#fff; border-color:var(--wait); font-weight:700; }
+  .pause button:hover { background:var(--fg); }
+  #couvert { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+             padding:2rem; text-align:center; background:var(--bg); color:var(--fg); font-size:1.6rem; font-weight:700; }
+  #couvert[hidden] { display:none; }
+  #journal { grid-column:1 / -1; }
+  #journal-lignes { font-family:ui-monospace,Consolas,monospace; font-size:.85rem; white-space:pre-wrap;
+                    max-height:22rem; overflow:auto; background:var(--bg); border:1px solid var(--line);
+                    border-radius:8px; padding:.6rem .8rem; margin:.6rem 0 0; }
 </style>
+
+<div id="couvert" hidden>Le poste a repris les appareils : fermez cette fenêtre</div>
+
+<div class="pause">
+  <span>Le poste d'expédition est en pause tant que cette page est ouverte</span>
+  <button id="btn-reprendre">Fermer et reprendre le poste</button>
+</div>
 
 <h1>Test du poste d'expédition</h1>
 
@@ -95,6 +115,11 @@
     <input type="checkbox" id="opt-camera_confirmer" disabled>
     <span><b>Double contrôle à la main (essai de la caméra)</b>
       <small>Allumé : la caméra marque 📷 chaque produit qu'elle a vu, le préparateur coche lui-même. Éteint : elle coche et valide seule. Sert seulement si le contrôle par la caméra est allumé.</small></span>
+  </label>
+  <label class="bascule">
+    <input type="checkbox" id="opt-matin_qr" disabled>
+    <span><b>Contrôle du matin : lecture d'un QR par la caméra</b>
+      <small>Le contrôle du matin (douchette, pédale, caméras) demande aussi de montrer un QR de sachet à la caméra. À allumer quand les sachets portent un QR.</small></span>
   </label>
   <div class="note">À changer entre deux tournées. Si vous éteignez l'impression au scan après « Créer », ressortez ces étiquettes avec « Réimprimer » à l'étape Transporteur.</div>
   <div class="fix" id="f-options" hidden></div>
@@ -166,6 +191,13 @@
   <div class="note" id="tests-res"></div>
 </div>
 
+<div class="check" id="journal">
+  <div class="title">Journal des appareils</div>
+  <div class="note">Les 100 dernières lignes, la plus récente en haut : test ouvert et fermé, caméras bloquées et
+    revenues, douchette, fenêtre du poste, réglages changés, contrôle du matin.</div>
+  <pre id="journal-lignes">…</pre>
+</div>
+
 </main>
 
 <script>
@@ -184,6 +216,45 @@ function mark(id, state, note, fix) {
   if (!f) return;
   if (fix) { f.textContent = fix; f.hidden = false; } else { f.hidden = true; }
 }
+
+// 0. This page holds the devices while it is open (guard 1, Saad 2026-11-16: left open under the bench, it kept the
+// cameras and the bench was "broken"). Its socket says "test": the bench pauses (cameras off, pedal and scans
+// ignored), and the station sends the COM scanner's codes and the F13 pedal HERE instead (guard 2), since this
+// window never sees either. The socket is the lease: this window closes, the bench takes its devices back.
+let sock = null, fini = false;
+function ouvrirSocket() {
+  if (fini) return;
+  const ws = sock = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+  ws.onopen = () => ws.send("test");
+  ws.onmessage = ev => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.topic === "fermer_test") return fermer();
+    if (m.topic === "test_scan") {
+      mark("scan", "ok", "Lu : " + m.code + (m.mode === "COM"
+        ? " (mode USB COM : marche même fenêtre du poste derrière)" : " (mode clavier)"));
+      journal();
+    } else if (m.topic === "test_pedale") {
+      mark("pedal", "ok", "Pédale reçue (F13, captée par le poste même fenêtre derrière)");
+      journal();
+    }
+  };
+  ws.onclose = () => { if (!fini) setTimeout(ouvrirSocket, 2000); };   // the station restarted: the lease again
+}
+// « Fermer et reprendre le poste » here, or the bench's own button (topic fermer_test): cameras off, lease given
+// back, window closed. Chrome may refuse to close a window it did not open by script: then the page says so.
+function fermer() {
+  fini = true;
+  for (const v of document.querySelectorAll("video")) {
+    if (v.srcObject) v.srcObject.getTracks().forEach(t => t.stop());
+    v.srcObject = null;
+  }
+  try { if (sock) sock.close(); } catch (e) { /* already closed */ }
+  window.close();
+  setTimeout(() => { $("#couvert").hidden = false; }, 1000);
+}
+$("#btn-reprendre").onclick = fermer;
+ouvrirSocket();
 
 // 1. Secure context. This is the one that explains the camera, so it goes first.
 if (window.isSecureContext) {
@@ -262,6 +333,19 @@ addEventListener("keydown", e => {
 // word (2026-09-24). The bench now asks for this camera by id and says so when it is missing.
 const CAM = "cbdoo.camera";
 function camGardee() { try { return localStorage.getItem(CAM) || ""; } catch (e) { return ""; } }
+// Each camera's NAME beside its id (guard 5, 2026-11-16): a camera moved to another USB port gets a new id, and the
+// bench finds it again by its name, when exactly one camera carries it
+const CAM_NOM = "cbdoo.camera_nom", CAM2_NOM = "cbdoo.camera_etiquette_nom";
+function garder(cle, valeur) { try { localStorage.setItem(cle, valeur); } catch (e) { /* private window */ } }
+function nomChoisi(sel) { const o = sel.selectedOptions[0]; return (o && o.dataset.nom) || ""; }
+// the choice leaves a trace on the station (guard 6): when, on the bench's status bar, and from what to what in the
+// journal. Saved here whatever the station answers: only its trace would be lost
+async function choisir(cam, nom) {
+  try {
+    await fetch("/poste/appareils/choix", {method: "POST", headers: {"Content-Type": "application/json"},
+                                           body: JSON.stringify({cam, nom})});
+  } catch (e) { /* the station is down: the choice still holds on this laptop */ }
+}
 async function listerCameras(actuelle) {
   const sel = $("#cam-choix"), cams = (await navigator.mediaDevices.enumerateDevices())
     .filter(d => d.kind === "videoinput");
@@ -269,12 +353,16 @@ async function listerCameras(actuelle) {
   cams.forEach((d, i) => {
     const o = document.createElement("option");
     o.value = d.deviceId; o.textContent = d.label || "Caméra " + (i + 1);
+    o.dataset.nom = d.label || "";
     o.selected = d.deviceId === actuelle;
     sel.append(o);
   });
 }
-$("#cam-choix").onchange = e => {
-  try { localStorage.setItem(CAM, e.target.value); } catch (err) { /* private window */ }
+$("#cam-choix").onchange = async e => {
+  const nom = nomChoisi(e.target);
+  garder(CAM, e.target.value);
+  garder(CAM_NOM, nom);
+  await choisir(1, nom);
   location.reload();
 };
 // The shipping-label camera (2026-10-04): the pedal takes it with the parcel one, by id.
@@ -287,12 +375,15 @@ async function listerCameras2() {
   const aucune = document.createElement("option");
   // never silent (T57, 2026-11-10): with none, the bench says « pas de photo de l'étiquette » at each parcel
   aucune.value = ""; aucune.textContent = "(aucune : pas de photo de l'étiquette, signalé à chaque colis)";
+  aucune.dataset.nom = "";
   sel.append(aucune);
   cams.forEach((d, i) => {
     const o = document.createElement("option");
     // two cameras of the same model read the same name (2026-10-07: two UGREEN 4K): the parcel one is marked
     o.value = d.deviceId; o.textContent = (d.label || "Caméra " + (i + 1)) + (d.deviceId === camGardee() ? " (caméra du colis)" : "");
+    o.dataset.nom = d.label || "";
     o.selected = d.deviceId === actuelle;
+    if (o.selected && d.label) garder(CAM2_NOM, d.label);   // an install that never had the name stored
     sel.append(o);
   });
   if (actuelle && actuelle === camGardee()) {
@@ -325,6 +416,8 @@ $("#cam2-test").onclick = () => {
     };
     essayer()
       .then(s => {
+        // closed meanwhile (review M5): never hold camera 2 under the cover while the bench, reloaded, wants it
+        if (fini) { s.getTracks().forEach(t => t.stop()); return; }
         const v = $("#cam2");
         v.srcObject = s; v.hidden = false;
         v.onloadedmetadata = async () => {
@@ -347,18 +440,23 @@ $("#cam2-test").onclick = () => {
           : "Caméra de l'étiquette refusée : " + e.name; });
   }
 };
-$("#cam2-choix").onchange = e => {
-  try { localStorage.setItem(CAM2, e.target.value); } catch (err) { /* private window */ }
+$("#cam2-choix").onchange = async e => {
+  const nom = nomChoisi(e.target);
+  garder(CAM2, e.target.value);
+  garder(CAM2_NOM, nom);
+  await choisir(2, nom);
   location.reload();
 };
 const idCam = camGardee();
 navigator.mediaDevices?.getUserMedia({video:{...(idCam ? {deviceId:{exact:idCam}} : {}),
                                              width:{ideal:3840}, height:{ideal:2160}}})
   .then(s => {
+    if (fini) { s.getTracks().forEach(t => t.stop()); return; }   // closed meanwhile: the bench has the camera back
     const v = $("#cam");
     v.srcObject = s; v.hidden = false;
     const id = s.getVideoTracks()[0].getSettings().deviceId;
-    try { localStorage.setItem(CAM, id); } catch (e) { /* private window */ }
+    garder(CAM, id);
+    if (s.getVideoTracks()[0].label) garder(CAM_NOM, s.getVideoTracks()[0].label);
     listerCameras(id);
     listerCameras2();
     v.onloadedmetadata = async () => {
@@ -486,8 +584,9 @@ $("#btn-test-printer").onclick = async () => {
 
 loadPrinter();
 
-// The switches: saved on the station at once, an update keeps them, no restart.
-const OPTIONS = ["au_scan", "camera_qr", "camera_confirmer"];
+// The switches: saved on the station at once, an update keeps them, no restart. Each real change is journaled and
+// its time shown on the bench's status bar (guard 6).
+const OPTIONS = ["au_scan", "camera_qr", "camera_confirmer", "matin_qr"];
 let optionsVues = null;   // the last state the station gave: what a failed save goes back to
 function afficherOptions(d) {
   optionsVues = d;
@@ -554,4 +653,14 @@ async function colisTest() {
   } catch (e) { box.textContent = "Le poste ne répond pas : " + e.message; }
 }
 colisTest();
+
+// The device journal (guard 4): what happened to the devices, to answer « l'appli a planté » with facts.
+async function journal() {
+  try {
+    const d = await (await fetch("/poste/appareils/journal?n=100")).json();
+    $("#journal-lignes").textContent = d.lignes.length ? d.lignes.join("\n") : "Rien pour l'instant.";
+  } catch (e) { $("#journal-lignes").textContent = "Le poste ne répond pas : " + e.message; }
+}
+journal();
+setInterval(journal, 15000);
 </script>

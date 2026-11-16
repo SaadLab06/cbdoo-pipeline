@@ -272,6 +272,23 @@ def main():
             time.sleep(2)
         check("sheet read", bool(e["chargement"]["commandes"]), str(e["chargement"]))
 
+        # the guards (2026-11-16): the day's first look made the morning check, and it takes the first scan
+        # without opening the bin; « Passer » ends it, journaled. The status bar is in every state
+        check("the status bar is in the state, no bench window in this smoke",
+              set(e.get("appareils") or {}) >= {"fenetre", "douchette", "cam1", "cam2", "qr", "au_scan", "pedale"}
+              and e["appareils"]["fenetre"] is False and e.get("test_ouvert") is None, str(e.get("appareils")))
+        check("the morning check waits", (e.get("matin") or {}).get("etapes", {}).get("scan", "x") is None,
+              str(e.get("matin")))
+        e = post("/poste/scan", {"code": b1})
+        check("a scan during the morning check opens no bin",
+              e["mode"] == "scan" and e["matin"]["etapes"]["scan"] == "clavier", str(e.get("matin")))
+        check("« Passer » ends the morning check", post("/poste/matin/passer", {})["matin"] is None)
+        check("the device journal says it was skipped",
+              any("contrôle du matin passé" in l for l in json.loads(get("/poste/appareils/journal?n=20"))["lignes"]))
+        page = get("/devices").decode("utf-8")
+        check("the check page holds the lease, the journal and the morning QR switch",
+              'ws.send("test")' in page and "Journal des appareils" in page and "opt-matin_qr" in page)
+
         e = post("/poste/scan", {"code": "Q", "alt": b1})   # a US scanner on AZERTY: "Q&&"
         c = e.get("commande") or {}
         check("A11 opens from the AZERTY-mangled scan", e["mode"] == "ouverte" and c.get("e4") == b1,

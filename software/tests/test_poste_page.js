@@ -266,7 +266,8 @@ function fenetre(nav, {appareils = false, locks = true, imageCapture = true, sto
     f.appels.push(a);
     const route = Object.keys(f.routes).find((p) => url.startsWith(p));
     let rep = route ? f.routes[route](a) : null;
-    if (rep == null) rep = {status: 200, body: url.startsWith('/poste/qr') ? {} : f.etat};
+    // the bench window's device report (2026-11-16, guard 5) is answered {"ok": true} by the station, not a state
+    if (rep == null) rep = {status: 200, body: url.startsWith('/poste/qr') ? {} : url.startsWith('/poste/appareils') ? {ok: true} : f.etat};
     return new Promise((ok, ko) => {
       if (opts.signal) {
         opts.signal.addEventListener('abort', () => {

@@ -273,6 +273,43 @@
   /* a second bench window (2026-10-07): it says so over everything and runs nothing */
   .double { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; padding:48px;
             background:var(--orange-bg); color:var(--orange); font-size:40px; font-weight:800; line-height:1.25; text-align:center; }
+
+  /* the devices at a glance (Saad, 2026-11-16: « nobody knows which switches are on »): one slim row over the
+     footer on every screen, both devices. 30 px of the 768: the list and the buttons keep their room, a long
+     row cuts its chips (ellipsis), never wraps onto a second line */
+  .appareils-barre { flex:none; height:30px; padding:0 32px; display:flex; align-items:center; gap:6px; overflow:hidden;
+                     white-space:nowrap; border-top:1px solid var(--line); background:var(--white); }
+  .puce { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; padding:1px 10px; border-radius:999px;
+          border:1px solid; font-size:14px; font-weight:700; line-height:20px; }
+  .puce.p-ok { color:var(--vert); background:var(--vert-bg); border-color:var(--vert-line); }
+  .puce.p-att { color:var(--orange); background:var(--orange-bg); border-color:var(--orange-line); }
+  .puce.p-rouge { color:#fff; background:#dc2626; border-color:#991b1b; }
+  .puce.p-off { color:var(--gris); background:var(--gris-bg); border-color:var(--gris-line); }
+  /* the guards' whole screens (2026-11-16): the test page open (grey pause), a camera down (red stop), the morning
+     check. They take the screen's place, so nothing under them is touched by mistake */
+  .garde { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px;
+           padding:28px 48px; text-align:center; }
+  .garde .t { font-size:42px; font-weight:900; line-height:1.15; }
+  .garde .s { font-size:26px; font-weight:700; line-height:1.25; }
+  .garde .btn { width:auto; height:96px; font-size:34px; padding:0 40px; }
+  .garde .boutons { display:flex; gap:24px; flex-wrap:wrap; justify-content:center; }
+  .garde.pause { background:var(--gris-bg); color:var(--fg); }
+  .garde.stop { background:#dc2626; color:#fff; }
+  .garde.stop .btn { background:#fff; border-color:#fff; color:#991b1b; }
+  .garde.stop .btn.choix { background:transparent; border-color:#fff; color:#fff; }
+  .garde.matin { align-items:stretch; justify-content:flex-start; gap:10px; text-align:left; background:var(--white); }
+  .garde.matin .t { font-size:38px; }
+  .garde.matin .s { font-size:22px; color:var(--gris); }
+  .etape { display:flex; align-items:center; gap:18px; min-height:72px; padding:6px 0; border-bottom:2px solid var(--line);
+           font-size:30px; font-weight:800; }
+  .etape .rond { flex:none; width:52px; height:52px; border:3px solid var(--gris-line); border-radius:50%;
+                 display:flex; align-items:center; justify-content:center; font-size:32px; font-weight:900; }
+  .etape.fait { color:var(--vert); }
+  .etape.fait .rond { border-color:var(--vert); background:var(--vert-bg); }
+  .etape img { flex:none; height:64px; margin-left:auto; border-radius:6px; }
+  .garde.matin .boutons { justify-content:flex-start; margin-top:auto; }
+  .garde.matin .btn { height:64px; font-size:26px; }
+  .garde.matin .q { font-size:24px; font-weight:800; align-self:center; }
 </style>
 
 <div class="cadre"><div class="screen" id="screen"></div></div>
@@ -336,6 +373,44 @@
   }
 
   let accorder = () => {};   // the laptop: which camera streams (set with the cameras below)
+
+  // -- the guards against the team's own mistakes (Saad, 2026-11-16, PLAN_2026-11-16_gardes.md) ----------------
+  // « Vérifier les appareils » left open while the bench ran (the scans went to both, the cameras fought), a camera
+  // changed there and the bench never reopened, nobody knowing which switches are on: each said « the app is
+  // broken ». The station says what it knows in E.test_ouvert, E.appareils and E.matin; these draw it.
+  // E.test_ouvert ("HH:MM"): the test page is open, the bench is paused (no camera, no pedal, no keyboard scan)
+  const pause = () => !!(E && E.test_ouvert);
+  // the bench window's own reading of its two cameras, as it reports them to the station (POST /poste/appareils):
+  // null on the tablet, which reads E.appareils instead
+  let camsIci = null;
+  let enReparation = false;   // « Réparer » touched here, its fix not over yet
+  let rateIci = false;        // « Réparer » failed once for the label camera: « Continuer sans » is offered
+  let surReparer = null;      // the bench window's fix, also run on the station's "reparer" message
+  let matinVuA = 0;           // when this screen first showed the morning check (« Passer » 30 s later)
+  let matinPasser = false;    // « Passer » touched: « Passer le contrôle ? » asked
+  let vignettes = [null, null], vignettesN = 0;   // the bench window: the frames the morning check judged
+  let rechargeTest = false;   // the bench window reloads once the test page closed
+
+  // The guards' calls (2026-11-16): JSON with a limit, a state in the answer taken as any other. `dire`: a refusal
+  // is said on the screen (a button the packer touched), else it stays silent (the reports, sent again anyway)
+  async function poster(path, body, dire) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(path, {method: "POST", signal: ctl.signal, headers: {"content-type": "application/json"},
+                                   body: JSON.stringify(body || {})});
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d && typeof d.detail === "string" ? d.detail : r.statusText);
+      if (d && typeof d.mode === "string") recevoir(d);
+      return true;
+    } catch (ex) {
+      if (dire) {
+        montrer(ex.name === "AbortError" ? "Le poste n'a pas répondu à temps : recommencez" : ex.message, 3000);
+        render();
+      }
+      return false;
+    } finally { clearTimeout(t); }
+  }
+
   // The label photo no longer opens full screen by itself (2026-10-05 to 2026-10-07, Saad asked
   // to drop it): a tap on any photo still opens it full screen.
   function recevoir(etat) {
@@ -344,7 +419,12 @@
     // the day closed, then open again (« Rouvrir », a parcel validated after it, a late export): said,
     // or nobody taps « Fin de journée » again and Catherine's page no longer says it
     const rouverte = !!(E && E.fin_journee) && !etat.fin_journee;
+    // the test page closed (guard 1): the laptop window reloads, so it reads the cameras chosen meanwhile (it read
+    // them once, at its start); the tablet only draws again
+    const finTest = !!(E && E.test_ouvert) && !etat.test_ouvert;
     E = etat;
+    if (finTest && APPAREILS && !rechargeTest) { rechargeTest = true; location.reload(); }
+    if (!etat.matin) { matinVuA = 0; matinPasser = false; }   // done or skipped: tomorrow's starts afresh
     if (etat.commande && etat.commande.lecture) { lectureJusqua = Date.now() + 4500; setTimeout(render, 4600); }
     if (rouverte) montrer("Journée rouverte : touchez « Fin de journée » après le dernier colis", 5000, true);
     if (etat.flash) montrer(etat.flash.texte, etat.flash.ms, etat.flash.info);
@@ -402,7 +482,8 @@
       clearTimeout(t);   // it answered: its body is never cut halfway
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.detail || r.statusText);
-      recevoir(d);
+      // only a state is taken as one (2026-11-16): a scan that reached the test page answers {"ok", "test"}
+      if (typeof d.mode === "string") recevoir(d); else render();
     } catch (ex) {
       clearTimeout(t);
       montrer(ex.name === "AbortError" ? lent || "Le poste n'a pas répondu à temps : recommencez" : ex.message, 3000);
@@ -998,6 +1079,103 @@
     return [d];
   }
 
+  // -- the guards' screens (2026-11-16) ---------------------------------------------------------------------------
+  // guard 3: the devices and the switches, one chip each, from E.appareils (both devices). ok green, attention
+  // amber, stopped red, off grey; a switch or a camera changed shows when (« changé à 14:32 », « changé le 15/11 »)
+  const change = m => (String(m).includes(":") ? "changé à " : "changé le ") + m;
+  function barreAppareils() {
+    const a = E && E.appareils;
+    if (!a) return null;   // a station before the guards: nothing drawn
+    const d = el("div", "appareils-barre");
+    const puce = (cls, t, m, titre) => {
+      const p = el("span", "puce " + cls, t + (m ? " · " + change(m) : ""));
+      if (titre) p.title = titre;
+      d.append(p);
+    };
+    if (a.fenetre === false) puce("p-rouge", "Fenêtre du poste fermée sur le portable");
+    if (a.douchette) {
+      puce(a.douchette.etat === "ok" ? "p-ok" : "p-att",
+           a.douchette.etat === "ok" ? "Douchette " + (a.douchette.texte || "") : "Douchette : mode clavier (fenêtre du poste devant)");
+    }
+    [[a.cam1, "Caméra colis"], [a.cam2, "Caméra étiquette"]].forEach(([x, nom]) => {
+      if (!x) return;
+      const cls = {ok: "p-ok", bloquee: "p-rouge", aucune: "p-off"}[x.etat] || "p-att";
+      const mot = {ok: "", bloquee: " : bloquée", aucune: " : aucune"}[x.etat];
+      puce(cls, nom + (mot == null ? " : inconnue" : mot), x.modifie, x.texte);
+    });
+    if (a.qr) puce(a.qr.on ? "p-ok" : "p-off", a.qr.on ? "Lecture QR" : "Lecture QR : non", a.qr.modifie);
+    if (a.au_scan) puce(a.au_scan.on ? "p-ok" : "p-off", a.au_scan.on ? "Impression au scan" : "Impression au scan : non", a.au_scan.modifie);
+    if (a.pedale) puce(a.pedale.vu ? "p-ok" : "p-off", a.pedale.vu ? "Pédale " + a.pedale.vu : "Pédale : pas encore aujourd'hui");
+    return d;
+  }
+
+  // guard 5: the camera that stops the bench, if any. The bench window reads its own (camsIci), the tablet the
+  // station's (E.appareils, what that window last reported). Never while paused for the test
+  function arret() {
+    if (!E || pause()) return null;
+    const vus = camsIci || (E.appareils ? [E.appareils.cam1, E.appareils.cam2] : []);
+    for (const i of [0, 1]) if (vus[i] && vus[i].etat === "bloquee") return {i, texte: vus[i].texte || ""};
+    return null;
+  }
+
+  // guard 7: the morning check, on the scan screen only (no parcel open), both devices
+  const matinAffiche = () => !!(E && E.matin && E.matin.etapes && !E.commande && !finQuestion);
+
+  // the screen a guard puts in place of the bench's, or null: the pause first, then a camera down, then the morning
+  function ecranGarde(fl) {
+    if (!E) return null;
+    if (pause()) {
+      const d = el("div", "garde pause");
+      d.append(el("div", "t", "En pause : « Vérifier les appareils » est ouvert sur le portable depuis " + E.test_ouvert),
+               el("div", "s", fl || "Les caméras, la pédale et la douchette sont au test tant qu'il est ouvert"),
+               bouton("btn", "Fermer le test et reprendre le poste", {id: "b-fermer-test"}));
+      return d;
+    }
+    const a = arret();
+    if (a) {
+      const d = el("div", "garde stop"), boutons = el("div", "boutons");
+      boutons.append(bouton("btn", enReparation ? "Réparation…" : "Réparer", {id: "b-reparer", disabled: enReparation}));
+      // the label camera only (Camera 1 never: no parcel photo is no control for Catherine), once « Réparer » failed
+      if (a.i === 1 && rateIci && !enReparation) {
+        boutons.append(bouton("btn choix", "Continuer sans la caméra de l'étiquette", {id: "b-sans-etiquette"}));
+      }
+      d.append(el("div", "t", "STOP : caméra " + (a.i ? "de l'étiquette" : "du colis") + " indisponible"),
+               el("div", "s", a.texte), el("div", "s", "Le poste reprend tout seul dès qu'elle revient."));
+      if (fl && fl !== a.texte) d.append(el("div", "s", fl));   // a refused press, a failed call
+      d.append(boutons);
+      return d;
+    }
+    if (!matinAffiche()) return null;
+    const x = E.matin.etapes, d = el("div", "garde matin");
+    // the laptop window closed: the pedal and the cameras cannot answer, say where to look
+    const fen = !E.appareils || E.appareils.fenetre !== false, ouvrez = "Ouvrez « Poste d'expédition » sur le portable";
+    d.append(el("div", "t", "Contrôle du matin"),
+             el("div", "s", fl || "Une fois par jour, environ 20 s : chaque ligne se coche toute seule"));
+    const ligne = (fait, aFaire, ok, img) => {
+      const l = el("div", "etape" + (fait ? " fait" : ""));
+      l.append(el("span", "rond", fait ? "✓" : ""), el("span", null, fait ? ok : aFaire));
+      if (img) { const i = el("img"); i.src = img; i.alt = ok; l.append(i); }
+      d.append(l);
+    };
+    ligne(!!x.scan, "Scannez un bac", "Douchette OK (" + x.scan + ")");
+    ligne(!!x.pedale, fen ? "Appuyez sur la pédale" : ouvrez, "Pédale OK");
+    ligne(!!x.cam1, fen ? "Caméra du colis : vérifiée à l'appui sur la pédale" : ouvrez, "Caméra du colis OK", vignettes[0]);
+    if (x.cam2 != null) {
+      ligne(!!x.cam2, fen ? "Caméra de l'étiquette : vérifiée au même appui" : ouvrez, "Caméra de l'étiquette OK", vignettes[1]);
+    }
+    if (x.qr != null) ligne(!!x.qr, fen ? "Montrez un QR de sachet à la caméra" : ouvrez, "Lecture QR OK");
+    // « Passer » 30 s after this screen first showed it: the escape, never the first thing seen
+    if (matinVuA && Date.now() - matinVuA >= 30000) {
+      const b = el("div", "boutons");
+      if (matinPasser) {
+        b.append(el("span", "q", "Passer le contrôle ? Ce sera noté au journal."),
+                 bouton("btn", "Oui", {id: "b-matin-oui"}), bouton("btn choix", "Non", {id: "b-matin-non"}));
+      } else b.append(bouton("btn choix", "Passer", {id: "b-matin-passer"}));
+      d.append(b);
+    }
+    return d;
+  }
+
   // every redraw timed for the speed line (vitesse, below)
   function render() {
     const t0 = Date.now();
@@ -1006,10 +1184,16 @@
 
   function dessiner() {
     const fl = Date.now() < flashJusqua ? flash : null;
+    // the guards (2026-11-16): which one holds the screen, and the morning check's « Passer » clock, started the
+    // first time this screen shows it
+    const a = arret(), garde = pause() ? "pause" : a ? "stop" + a.i : matinAffiche() ? "matin" : "";
+    if (!a || a.i !== 1) rateIci = false;   // the label camera back (or skipped): « Continuer sans » goes with it
+    if (garde === "matin" && !matinVuA) { matinVuA = Date.now(); setTimeout(render, 30050); }
+    const passer = garde === "matin" && Date.now() - matinVuA >= 30000;
     // the icon's list closes on another screen or another order, and when nothing is left in it
     // « Passer au bac X ? » and « PAS VALIDÉ » are another screen too: a list left open sat over their big
-    // buttons and the first tap on one only closed it (pages-js#3)
-    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") + "|" + (E.bascule || "") + "|" + !!E.avertir : "";
+    // buttons and the first tap on one only closed it (pages-js#3). A guard's screen is another one too
+    const ecranDe = E ? E.mode + "|" + (E.commande ? E.commande.e1 : "") + "|" + (E.bascule || "") + "|" + !!E.avertir + "|" + garde : "";
     if (ecranDe !== alertesDe || !E || !E.bandes || !E.bandes.length) { alertesDe = ecranDe; alertesOuvert = false; }
     // the footer's list too, on another screen or order: a scan never opens a parcel under it
     if (ecranDe !== panneauDe) { panneauDe = ecranDe; panneau = null; }
@@ -1022,14 +1206,18 @@
     const vu = JSON.stringify([E && {...E, flash: null, catherine: ouvert ? !!E.catherine : E.catherine}, fl, flashInfo,
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
                                panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours,
-                               reglerDe, manquantDe, jourDe, panneau && panneau.startsWith("transp:") ? rapport : null]);
+                               reglerDe, manquantDe, jourDe, panneau && panneau.startsWith("transp:") ? rapport : null,
+                               camsIci, enReparation, rateIci, passer, matinPasser, vignettesN]);
     if (vu === dessine) return false;
     dessine = vu;
     photosAvant = photosImg;   // what this redraw does not show again is let go
     photosImg = new Map();
-    const icone = !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
+    const ecranG = garde ? ecranGarde(fl) : null;
+    const icone = !ecranG && !!(E && E.bandes && E.bandes.length);   // alertes() draws the icon
     let nodes;
-    if (!E) {
+    if (ecranG) {
+      nodes = [ecranG];
+    } else if (!E) {
       nodes = [bandeau("blanc", "Connexion…"), el("div", "corps"), footer()];
     } else if (finQuestion) {   // « Fin de journée » tapped with orders not validated yet: ask first
       const choix = el("div", "question"), corpsF = el("div", "corps");
@@ -1074,8 +1262,15 @@
     if (avant) haut = avant.scrollTop;
     // Catherine silent or her link dead: a slim line between two parcels, under the top line so the icon
     // never sits on it; with one open it is in the footer (footer())
-    if (!ouvert && ligneCatherine(E)) nodes.splice(1, 0, el("div", "veille", ligneCatherine(E)));
-    $("#screen").replaceChildren(...nodes.concat(alertes(), panneauListe().map(aPiste), oubliesOuvert ? [oublies("liste-oublies")] : []));
+    if (!ecranG && !ouvert && ligneCatherine(E)) nodes.splice(1, 0, el("div", "veille", ligneCatherine(E)));
+    // the devices' row right over the footer (at the bottom of a guard's screen), on every screen
+    const barreA = barreAppareils();
+    if (barreA) {
+      const k = nodes.findIndex(n => n.className === "footer");
+      nodes.splice(k < 0 ? nodes.length : k, 0, barreA);
+    }
+    $("#screen").replaceChildren(...nodes.concat(ecranG ? [] : alertes(), ecranG ? [] : panneauListe().map(aPiste),
+                                                 !ecranG && oubliesOuvert ? [oublies("liste-oublies")] : []));
     photosAvant = new Map();   // a photo not shown again held its old card, and with it the whole screen before
 
     $("#screen").className = "screen" + (APPAREILS ? " appareils" : "") + (icone ? " alertes-on" : "");
@@ -1099,6 +1294,8 @@
   // -- the finger -------------------------------------------------------------------
   $("#screen").addEventListener("click", e => {
     const b = e.target.closest("button");
+    // the guards' buttons first (2026-11-16): their screen is the whole screen, no list is open under it
+    if (b && !b.disabled && toucherGarde(b.id)) { b.blur(); return; }
     // « À garder » and the day's count open and close their list; a touch beside it only closes it, as the icon's
     if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
     if (panneau && !e.target.closest("[data-liste]")) { panneau = null; jourDe = null; render(); return; }
@@ -1188,6 +1385,32 @@
     else if (b.id === "b-rouvrir") envoyer("/poste/rouvrir");
   });
 
+  // The guards' buttons, on both devices; true when `id` was one. The tablet asks the bench window through the
+  // station; the bench window runs its fix itself
+  function toucherGarde(id) {
+    if (id === "b-fermer-test") poster("/poste/test/fermer", {qui: APPAREILS ? "portable" : "tablette"}, true);
+    else if (id === "b-reparer" || id === "b-sans-etiquette") {
+      const sans = id === "b-sans-etiquette";
+      if (surReparer) { surReparer({sans_etiquette: sans}); return true; }
+      if (sans) { rateIci = false; poster("/poste/appareils/reparer", {sans_etiquette: true, qui: "tablette"}, true); return true; }
+      enReparation = true;
+      render();
+      poster("/poste/appareils/reparer", {qui: APPAREILS ? "portable" : "tablette"}, true);
+      // the bench window's fix opens the camera within 8 s (getUserMedia's limit); still stopped after 12 s = failed
+      setTimeout(() => {
+        enReparation = false;
+        const a = arret();
+        if (a && a.i === 1) rateIci = true;
+        render();
+      }, 12000);
+    }
+    else if (id === "b-matin-passer") { matinPasser = true; render(); }
+    else if (id === "b-matin-non") { matinPasser = false; render(); }
+    else if (id === "b-matin-oui") { matinPasser = false; poster("/poste/matin/passer", {}, true); }
+    else return false;
+    return true;
+  }
+
   // -- the scale of the 1024 x 768 screen ---------------------------------------------
   // Scaled on the tighter side, then stretched on the other: a 16:10 tablet used to show white
   // bands left and right of the 4:3 mockup (Lukas, 2026-09-24). The layout is flex, so the list
@@ -1227,6 +1450,8 @@
       if (m.topic === "poste") recevoir(m.etat);
       // the pedal pressed with another window in front (cbdoo/pedale_globale.py): only THE bench window has it
       else if (m.topic === "pedale" && surPedale) surPedale();
+      // « Réparer » (or « Continuer sans la caméra de l'étiquette ») touched on the tablet: the bench window runs it
+      else if (m.topic === "reparer" && surReparer) surReparer(m);
     };
   }
   // A line given up is said at once (2026-10-07): the footer said « en ligne » until the new one opened.
@@ -1309,13 +1534,20 @@
     // The camera chosen on "Vérifier les appareils", by id: never the laptop's webcam by default
     // because the USB one was unplugged at start (2026-09-24). Missing: said, and the pedal refuses.
     let idCam = "", idCam2 = "";
+    // the cameras' NAMES too (2026-11-16, guard 5): a camera moved to another USB port gets another id, and is
+    // found again by its name (devices.html saves it with the id; this window saves the track's label when an
+    // install never had one)
+    const CLES = [["cbdoo.camera", "cbdoo.camera_nom"], ["cbdoo.camera_etiquette", "cbdoo.camera_etiquette_nom"]];
+    const noms = ["", ""];
     try {
       idCam = localStorage.getItem("cbdoo.camera") || "";
       idCam2 = localStorage.getItem("cbdoo.camera_etiquette") || "";   // chosen on « Test du poste »
+      CLES.forEach(([, k], i) => { noms[i] = localStorage.getItem(k) || ""; });
     } catch (e) { /* private window */ }
     // camera 1 = the parcel (and the doypack QRs), camera 2 = the shipping label (2026-10-04)
     const cams = [{v: $("#cam"), ic: null, taille: null, id: idCam, nom: "du poste", err: "", essai: null, refus: 0, prochain: 0},
                   {v: $("#cam2"), ic: null, taille: null, id: idCam2, nom: "de l'étiquette", err: "", essai: null, refus: 0, prochain: 0}];
+    cams.forEach((cam, i) => Object.assign(cam, {label: noms[i], depuis: 0, bloquee: false, ambigu: "", saute: "", rebranchee: ""}));
     const voulue = i => i === 0 || (!!idCam2 && idCam2 !== idCam);
     // Opened once at load used to be all: a camera held at that moment by another window (« Test du
     // poste » open in another Chrome, 2026-10-04) or plugged in late stayed "indisponible" until the
@@ -1361,7 +1593,8 @@
                                    8000, "getUserMedia", tard => garderTard(i, tard));
             // the try before answered late and was kept meanwhile (garderTard): that sharper stream
             // stays, this lighter one is stopped, never left capturing (2026-10-07)
-            if (cam.v.srcObject) s.getTracks().forEach(t => t.stop());
+            // the test page opened meanwhile (guard 1): the camera is its, this stream stops at once
+            if (cam.v.srcObject || pause()) s.getTracks().forEach(t => t.stop());
             else brancher(cam, s);
             return true;
           } catch (e) {
@@ -1383,6 +1616,11 @@
     function brancher(cam, s) {   // a stream becomes the camera's
       const piste = s.getVideoTracks()[0];
       cam.err = "";
+      // its name, for an install that never had one (guard 5): only a camera opened by its own id is that id's
+      if (cam.id && !cam.label && piste && piste.label) {
+        cam.label = piste.label;
+        try { localStorage.setItem(CLES[cams.indexOf(cam)][1], piste.label); } catch (e) { /* private window */ }
+      }
       if (cam.v.srcObject) couper(cam);   // a stream replaced without a stop kept the camera busy
       cam.v.srcObject = s;
       // only this stream's end counts, and the reopen goes through accorder, which knows which
@@ -1401,7 +1639,7 @@
     // so the two cameras never stream together.
     function garderTard(i, s) {
       const cam = cams[i];
-      if (aOuvrir() !== i || cam.v.srcObject || cams[1 - i].v.srcObject) { s.getTracks().forEach(t => t.stop()); return; }
+      if (pause() || aOuvrir() !== i || cam.v.srcObject || cams[1 - i].v.srcObject) { s.getTracks().forEach(t => t.stop()); return; }
       if (flash === pourquoiCam(cam)) flashJusqua = 0;   // « ne répond pas » no longer holds
       brancher(cam, s);
       cam.refus = 0; cam.prochain = 0;
@@ -1431,13 +1669,19 @@
     }
     const etiquetteSuivante = () => voulue(1) && !!(E && E.commande && E.commande.etiquette_attendue);
     let avance = false;   // press 1 took its still: the label camera starts before the station answers
-    const aOuvrir = () => (avance || etiquetteSuivante() ? 1 : 0);   // the camera that should stream now
+    // the morning check's camera leg (review S3, 2026-11-16): the camera it tests is the one wanted, so it gets the
+    // lighter formats and a late stream exactly as on a real press 2. -1 = no leg under way
+    let matinCam = -1;
+    const aOuvrir = () => (matinCam >= 0 ? matinCam : avance || etiquetteSuivante() ? 1 : 0);   // the camera that should stream now
     // A camera refused or unplugged then freed or plugged back in waited out its pause, up to 60 s
     // with no QR read and nothing said (2026-10-07). Something changed: a device plugged or
     // unplugged, this window shown again, a new parcel open. Every camera is then asked at once.
     const reprendre = () => { for (const cam of cams) { cam.refus = 0; cam.prochain = 0; } };
     let colisVu = null;   // the parcel open at the last accorder
     const accorderCams = () => {   // becomes accorder once this window is THE bench window (demarrer)
+      // « Vérifier les appareils » open (guard 1, 2026-11-16): both cameras are its, at once (a press under way
+      // sends nothing, photo()), and none is opened again until it closes and this window reloads
+      if (pause()) { couper(cams[0]); couper(cams[1]); return; }
       const c = E && E.mode === "ouverte" && E.commande ? String(E.commande.e1) : null;
       if (c !== colisVu) { colisVu = c; if (c !== null) reprendre(); }
       if (occupe) return;   // a press decides for itself
@@ -1463,12 +1707,13 @@
         }
       } catch (e) { cam.err = cam.err || e.name || "erreur"; }
       const t1 = Date.now();
+      if (pause()) return;   // the test page took the cameras mid-press (guard 1): nothing is sent
       if (!jpeg) {   // said on the tablet and to Catherine; « Valider » is then allowed
         if (aJour()) await envoyer("/poste/pedale?etiquette_seule=1&etiquette_manque=" + encodeURIComponent(cam.err || "vide"), {}, 30000);
         return;
       }
       const petit = await apercu(jpeg);
-      if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
+      if (!aJour() || pause()) return;   // given up by the watchdog, or the test page opened: never sent late
       await envoyer("/poste/pedale?etiquette_seule=1&" + duree(t0, t1) + (petit ? "&apercu=" + petit.size : ""),
                     petit ? new Blob([petit, jpeg], {type: "image/jpeg"}) : jpeg, 30000);
     }
@@ -1487,9 +1732,11 @@
     async function boucleQR() {
       try {
         const v = $("#cam"), c = E && E.commande;
+        // the morning check's QR line (guard 7, only with its switch matin_qr): frames go while it waits
+        const matinQR = !!(E && !c && E.matin && E.matin.etapes && E.matin.etapes.qr === false);
         // camera_on: its switch on « Vérifier les appareils »; attente: all seen, the seconds before the count closes
-        if (c && c.camera_on !== false && E.mode === "ouverte" && !c.correction
-            && (c.coches.some(x => !x) || (c.camera && c.camera.attente)) && v.videoWidth) {
+        if (!pause() && v.videoWidth && (matinQR || (c && c.camera_on !== false && E.mode === "ouverte" && !c.correction
+            && (c.coches.some(x => !x) || (c.camera && c.camera.attente))))) {
           const k = Math.min(1, qrLargeur / v.videoWidth), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
           lecteur.width = w; lecteur.height = h;
           gl.drawImage(v, 0, 0, w, h);
@@ -1507,6 +1754,12 @@
     const photo = async () => {
       const t0 = Date.now();
       if (occupe || !E) return;   // a pedal bounce must not send two shots
+      if (pause()) return;   // the test page has the pedal (guard 1): the station sends it there
+      // a camera down stops the bench (guard 5): no parcel leaves without its photo, the red screen says why
+      const stop = arret();
+      if (stop) { montrer("Pédale refusée : " + stop.texte, 4000); render(); return; }
+      // the morning check waits for the pedal (guard 7): this press checks the pedal and the cameras, no photo
+      if (E.matin && !E.commande) { await matinPedale(); return; }
       if (!E.commande) { montrer("Scannez un bac d'abord", 3000); render(); return; }   // silence looked like a dead pedal on the 2026-09-15 call
       occupe = true;
       const n = ++appui, aJour = () => appui === n;
@@ -1536,7 +1789,7 @@
         // the parcel camera back in finally.
         if (voulue(1)) { avance = true; couper(cams[0]); ouvrirCam(1); }
         const petit = await apercu(jpeg);
-        if (!aJour()) return;   // given up by the watchdog: a late shot is never sent
+        if (!aJour() || pause()) return;   // given up by the watchdog, or the test page opened: never sent late
         // no label camera chosen on « Vérifier les appareils » (or the parcel's own): one photo used to
         // go through in silence, the label never taken (Michal, 2026-11-10, T57). Now said on the tablet
         // and to Catherine, like a label camera that gave nothing.
@@ -1620,6 +1873,9 @@
     // the AZERTY keyboard (the e.key one) keeps working too.
     let buffer = "", physique = "", minuteur = null;
     const clavier = e => {
+      // the test page open (guard 1): the keys are its (a scanner still in keyboard mode, the pedal), never a bin
+      // opened on the bench behind it
+      if (pause()) { buffer = physique = ""; return; }
       if (e.key === "F13") { e.preventDefault(); photo(); return; }
       if (e.key === "Enter") {
         e.preventDefault();   // or the scanner's Enter also presses whatever button has the focus
@@ -1638,13 +1894,205 @@
       }
     };
 
+    // -- guard 5 (Saad, 2026-11-16): a camera down STOPS the bench, a 10 s message was read by nobody -----------
+    // The video devices Chrome lists, read at the start, at every devicechange and every 30 s. null = not known
+    // (Chrome gives no ids before the camera permission): a camera is then never said gone
+    let presents = null;
+    async function lireAppareils() {
+      const md = navigator.mediaDevices;
+      if (!md || !md.enumerateDevices) return;
+      try {
+        const l = (await limite(md.enumerateDevices(), 5000, "enumerateDevices")).filter(d => d.kind === "videoinput");
+        presents = l.length && !l.some(d => d.deviceId) ? null : l;
+      } catch (e) { presents = null; }
+    }
+    const compte = i => i === 0 || voulue(1);   // the label camera counts only once one is chosen
+    const absente = i => !!(presents && cams[i].id && !presents.some(d => d.deviceId === cams[i].id));
+    // Its saved id gone: a camera moved to another USB port has a new id. Taken back by its NAME when exactly one
+    // device has that name and is not the other camera: the two are the same UGREEN 4K model, so both carry the
+    // same name. Two, or none, or no name known: never a guess, the red screen says to choose it on the test page
+    function adopter(i) {
+      const cam = cams[i], autre = cams[1 - i].id;
+      cam.ambigu = "";
+      if (!absente(i)) return false;
+      const memes = cam.label ? presents.filter(d => d.label === cam.label && d.deviceId && d.deviceId !== autre) : [];
+      if (memes.length !== 1) {   // what the red screen says instead of « débranchée : branchez-la »
+        cam.ambigu = memes.length > 1 ? "choisissez-la sur « Vérifier les appareils »"
+                   : !cam.label && presents.length ? "branchez-la, ou choisissez-la sur « Vérifier les appareils »" : "";
+        return false;
+      }
+      cam.id = memes[0].deviceId;
+      if (i) idCam2 = cam.id; else idCam = cam.id;
+      try { localStorage.setItem(CLES[i][0], cam.id); } catch (e) { /* private window */ }
+      cam.rebranchee = "caméra " + (i ? "de l'étiquette" : "du colis") + " retrouvée sur un autre port USB";   // journaled once
+      return true;
+    }
+    const hhmm = () => { const d = new Date(Date.now()); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    // One camera's state, as the station takes it. Stopped when it failed to open (cam.err) for more than 3 s while
+    // it is the camera wanted (not streaming because the other one streams is normal, never a fault), or when its
+    // saved id is gone. Latched until it streams again or is no longer wanted: its retries never make the red
+    // screen blink. A try under way is never counted (the err it carries is the last try's)
+    function etatCam(i) {
+      const cam = cams[i], nom = (cam.label || "").slice(0, 200);
+      if (!compte(i)) return {etat: "aucune", texte: "aucune caméra de l'étiquette choisie", nom: ""};
+      const vit = !!cam.v.srcObject;
+      if (vit) { cam.bloquee = false; cam.depuis = 0; cam.saute = ""; }   // it works again: « Continuer sans » ends
+      else if (aOuvrir() !== i || !cam.err) { cam.bloquee = false; cam.depuis = 0; }
+      else if (!cam.essai) {
+        if (!cam.depuis) cam.depuis = Date.now();
+        if (Date.now() - cam.depuis > 3000) cam.bloquee = true;
+      }
+      if (cam.saute) return {etat: "aucune", texte: cam.saute, nom};
+      if (!vit && absente(i)) {
+        return {etat: "bloquee", nom, texte: "Caméra " + cam.nom + (cam.ambigu ? " introuvable : " + cam.ambigu : " débranchée : branchez-la")};
+      }
+      if (cam.bloquee) return {etat: "bloquee", texte: pourquoiCam(cam).slice(0, 300), nom};
+      return {etat: "ok", texte: nom || (cam.id ? "caméra choisie" : "pas choisie : caméra par défaut du portable"), nom};
+    }
+    // Every second: the states drawn here (camsIci, the red screen) and told to the station (POST /poste/appareils)
+    // on every change and every 30 s, its « inconnue » coming after 90 s without. Nothing while paused for the test:
+    // its cameras are the test's, and this window reloads when it closes
+    let rapportVu = "", rapportA = 0, reessai = 0;
+    function evaluer() {
+      if (pause()) return;
+      const etats = [0, 1].map(etatCam), vu = JSON.stringify(etats);
+      if (vu !== JSON.stringify(camsIci)) { camsIci = etats; render(); }
+      // a note (a camera found on another USB port) is sent at once, but only once (review M6, 2026-11-16): taken
+      // out of the camera for its report, put back only when that report failed. Left on the camera until the
+      // answer came, a station slow to answer got it again every second and journaled it each time
+      const note = cams.some(c => c.rebranchee) && Date.now() >= reessai;
+      if (vu === rapportVu && Date.now() - rapportA < 30000 && !note) return;
+      rapportVu = vu;
+      rapportA = Date.now();
+      const notes = cams.map(c => { const n = c.rebranchee; c.rebranchee = ""; return n; });
+      const corps = {cam1: etats[0], cam2: etats[1]};
+      notes.forEach((n, i) => { if (n) corps["cam" + (i + 1)] = Object.assign({}, etats[i], {rebranchee: n}); });
+      poster("/poste/appareils", corps).then(ok => {
+        if (ok) return;
+        cams.forEach((c, i) => { if (notes[i] && !c.rebranchee) c.rebranchee = notes[i]; });
+        rapportA = Date.now() - 25000;   // the station away: told again in 5 s, its note with it
+        reessai = Date.now() + 5000;
+      });
+    }
+    // The fix, on every devicechange and by « Réparer » (`insiste`, touched here or on the tablet): every camera asked
+    // again at once (as a devicechange always did), a camera moved to another USB port taken back by its name, and
+    // with « Réparer » the test page closed. Never on a devicechange while the test page is open: the cameras are
+    // being plugged in on it, it is the test's
+    async function reparer(insiste) {
+      if (pause()) {
+        if (insiste) await poster("/poste/test/fermer", {qui: "portable"}, true);
+        return;
+      }
+      reprendre();
+      accorder();
+      await lireAppareils();
+      if ([0, 1].filter(i => compte(i) && adopter(i)).length) {
+        await Promise.all(cams.map(c => c.essai).filter(Boolean));   // the try on the old id fails first
+        reprendre();
+        accorder();
+      }
+      if (insiste) await Promise.all(cams.map(c => c.essai).filter(Boolean));
+      evaluer();
+    }
+    // « Continuer sans la caméra de l'étiquette » (the label camera only, once « Réparer » failed): its stop lifted
+    // until it streams again or this window reloads; the station hears « aucune » with why, and journals it
+    function sansEtiquette() {
+      const a = arret();
+      if (!a || a.i !== 1) return;
+      cams[1].saute = ("ignorée à " + hhmm() + " (« Continuer sans la caméra de l'étiquette ») : " + a.texte).slice(0, 300);
+      rateIci = false;
+      evaluer();
+    }
+
+    // -- guard 7 (2026-11-16): the morning check's press -----------------------------------------------------------
+    // One frame of camera i judged a real image: downscaled, its mean luminance over 15/255 and a spread over 4 (a
+    // lens cap, a dead or frozen camera gives a black or flat grey frame). Its thumbnail goes on the overlay
+    async function juger(i, allumee) {
+      const cam = cams[i], v = cam.v, nom = "Caméra " + (i ? "de l'étiquette" : "du colis");
+      try {
+        if (!v.srcObject) return {ok: false, texte: pourquoiCam(cam)};
+        await prete(v);
+        if (allumee) await attendre(1000);   // just switched on: its exposure first
+        if (!v.videoWidth) return {ok: false, texte: pourquoiCam(cam)};
+        const w = 160, h = Math.max(1, Math.round(w * v.videoHeight / v.videoWidth)), c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const g = c.getContext("2d");
+        g.drawImage(v, 0, 0, w, h);
+        const px = g.getImageData(0, 0, w, h).data, n = w * h;
+        let s = 0, s2 = 0;
+        for (let k = 0; k < px.length; k += 4) {
+          const y = (px[k] * 77 + px[k + 1] * 150 + px[k + 2] * 29) >> 8;
+          s += y;
+          s2 += y * y;
+        }
+        const moy = s / n, ecart = Math.sqrt(Math.max(0, s2 / n - moy * moy));
+        try { vignettes[i] = c.toDataURL("image/jpeg", 0.7); vignettesN++; } catch (e) { /* no thumbnail: the check stands */ }
+        return moy > 15 && ecart > 4 ? {ok: true, texte: nom + " : image OK"}
+             : {ok: false, texte: nom + (moy <= 15 ? " : image noire (cache sur l'objectif ? caméra éteinte ?)"
+                                                   : " : image uniforme, rien de net (objectif sale ? image figée ?)")};
+      } catch (e) { return {ok: false, texte: pourquoiCam(cam)}; }
+    }
+    // The press while the check waits (no parcel open): never a parcel photo. The pedal is told, camera 1 gives a
+    // frame, then the label camera the one-at-a-time way (camera 1 cut, camera 2 on, camera 2 cut, camera 1 back
+    // through accorder); a line already ticked is not done again. A step that failed is said by the station
+    async function matinPedale() {
+      const x = E.matin.etapes || {};
+      occupe = true;
+      try {
+        if (!x.pedale) await poster("/poste/matin/etape", {cle: "pedale", ok: true, texte: "pédale reçue"});
+        if (!x.cam1) {
+          if (cams[1].v.srcObject) couper(cams[1]);
+          const deja = !!cams[0].v.srcObject;
+          if (!deja) await ouvrirCam(0);
+          await poster("/poste/matin/etape", Object.assign({cle: "cam1"}, await juger(0, !deja)));
+        }
+        if (x.cam2 === false) {
+          let r = {ok: false, texte: "Aucune caméra de l'étiquette choisie sur ce portable"};
+          if (voulue(1)) {
+            // camera 2 is the wanted one for this leg: a 4K refused tries 1080p then 720p, as at a real press 2
+            matinCam = 1;
+            couper(cams[0]);
+            await ouvrirCam(1);
+            r = await juger(1, true);
+            matinCam = -1;
+            couper(cams[1]);
+          }
+          await poster("/poste/matin/etape", Object.assign({cle: "cam2"}, r));
+        }
+        if (x.pedale && x.cam1 && x.cam2 !== false) { montrer("Pédale et caméras déjà vérifiées ce matin", 3000); }
+        render();
+      } finally {
+        matinCam = -1;   // a leg cut short (a throw) never leaves camera 2 wanted
+        occupe = false;
+        accorder();   // camera 1 back, for the QRs and the first parcel
+      }
+    }
+
     // What only THE bench window runs: the cameras, the QR loop, the scanner and the pedal.
     function demarrer() {
       accorder = accorderCams;
+      // its own reading decides its red screen (guard 5), never a report a window before it left at the station
+      camsIci = [null, null];
+      surReparer = async m => {
+        if (m && m.sans_etiquette) { sansEtiquette(); return; }
+        if (enReparation) return;   // a second touch while it runs
+        enReparation = true;
+        render();
+        try { await reparer(true); } finally { enReparation = false; }
+        const a = arret();
+        rateIci = !!(a && a.i === 1);   // failed once: « Continuer sans la caméra de l'étiquette » is offered
+        render();
+      };
       accorder();
       setInterval(() => accorder(), 5000);   // a camera not live (busy, plugged in late) is asked again
       if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
-        navigator.mediaDevices.addEventListener("devicechange", () => { reprendre(); accorder(); });
+        navigator.mediaDevices.addEventListener("devicechange", () => { reparer(false); });
+      // guard 5: the devices read and a camera moved to another port taken back at the start too (the laptop off
+      // while it moved: no devicechange), every camera's state every second, the device list every 30 s
+      reparer(false);
+      setInterval(evaluer, 1000);
+      setInterval(() => { lireAppareils().then(evaluer); }, 30000);
       addEventListener("visibilitychange", () => { if (!document.hidden) { reprendre(); accorder(); } });
       boucleQR();
       addEventListener("keydown", clavier);

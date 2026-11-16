@@ -14,6 +14,18 @@ def _pas_de_crm(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _reglages_a_part(monkeypatch, tmp_path):
+    """The bench's switches and the device journal (appareils_journal.txt, beside poste_options.json) in the test's
+    own folder (2026-11-16): a test that opens a bench socket or flips a switch never writes into the checkout's
+    data folder, nor reads the developer's own switches. A test wanting another place patches its own."""
+    try:
+        from cbdoo import api
+    except ImportError:
+        return
+    monkeypatch.setattr(api, "_options_path", lambda: tmp_path / "poste_options.json")
+
+
+@pytest.fixture(autouse=True)
 def _pas_d_imprimantes(monkeypatch):
     """No test sees this PC's real printer queues (review 2026-11-13): on the station laptop a real
     "ZDesigner EXPÉDITION POSTE" would win the bench's lookup. A test wanting some patches its own."""

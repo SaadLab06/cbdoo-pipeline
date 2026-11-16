@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import qrcam, zpl
+from . import douchette, qrcam, zpl
 from .journal import A_LA_MAIN, EXPEDIE, NEPART, charge as ligne_journal
 from .service import StationError
 
@@ -50,9 +50,23 @@ LECTURE_S = 3.0          # the tablet's « la caméra lit… »: said again this
 CAMERA_STABLE_S = 2.0     # every bag seen: this long with nothing wrong before the camera closes the count
 MAX_PHOTO = 30_000_000   # a full 4K still, uncompressed by us (poste.html cliche): ~3-12 MB
 VEILLE_S = 600.0       # Catherine's page silent this long while parcels wait for her: said on the bench
+# the bench window reports its cameras every 30 s (guards, 2026-11-16): this long with none, the status bar says
+# « inconnue » rather than an ok that may be minutes old (the window closed, reloading, paused for the test)
+CAM_SILENCE_S = 90.0
+CAMERAS = {"cam1": "caméra du colis", "cam2": "caméra de l'étiquette"}   # as the device journal names them
 # an earlier day's unfinished work comes into today's lot for this many days (_reporter): Friday's is
 # still there on a Tuesday after a long weekend; older work left long ago
 REPORT_JOURS = 4
+
+
+def _duree(s: float) -> str:
+    """« 45 s », « 4 min 10 s », « 2 h 05 »: how long, as the device journal says it."""
+    s = max(0, int(s))
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min {s % 60} s"
+    return f"{s // 3600} h {s % 3600 // 60:02d}"
 
 
 def _apercu(fichier: str) -> str:
@@ -641,8 +655,27 @@ class Poste:
                  au_scan: Callable[[str], dict] | None = None,
                  au_scan_on: Callable[[], bool] = lambda: True,
                  camera_on: Callable[[], bool] = lambda: True,
-                 camera_demande: Callable[[], bool] = lambda: False):
+                 camera_demande: Callable[[], bool] = lambda: False,
+                 matin: Callable[[], bool] = lambda: False,
+                 options: Callable[[], dict] = lambda: {},
+                 fenetre: Callable[[], bool] = lambda: False,
+                 noter: Callable[[str], None] = lambda texte: None,
+                 matin_fini: Callable[[str], None] = lambda jour: None):
         self.conn, self.photos = conn, Path(photos_dir)
+        # The guards against the team's own slips (Saad, 2026-11-16, PLAN_2026-11-16_gardes.md: « Vérifier les
+        # appareils » left open under the bench, the bench not reopened after a camera change, nobody knowing which
+        # switch is on, then « l'appli est cassée »). noter: one line of the device journal (api.journal_appareils);
+        # options: the switches with their "modifie" times (api._options); fenetre: a bench window's socket is open
+        # (api._bancs); matin: the morning check wanted (api: always; off by default so a test never meets it)
+        self.noter, self.options, self.fenetre, self.matin_voulu = noter, options, fenetre, matin
+        # the day the morning check ended, kept by the station (api._matin_fini: "matin_fait" in poste_options.json,
+        # read back through options): a restart the same afternoon never asks it again (review S1, 2026-11-16)
+        self.matin_fini = matin_fini
+        self.test_ouvert, self._test_t0 = None, None   # « Vérifier les appareils » open since "HH:MM" (guard 1)
+        self.cams = {}          # "cam1"/"cam2": the bench window's last report {etat, texte, nom, t, depuis} (guard 5)
+        self.pedale_t = None    # the last pedal press, hot key or photo: the status bar's « Pédale » (guard 3)
+        # the morning check (guard 7): None = done today, skipped, or not wanted; _matin_t1: its first step passed
+        self.matin, self._matin_jour, self._matin_t1 = None, None, None
         self.source, self.publish, self.now = source, publish, now
         # v2 of Lukas's table: the carrier label prints on the bin scan. `etiquette` reads the
         # shop's own label for an order (carrier.from_env().zpl_for). None until the WordPress
@@ -854,9 +887,20 @@ class Poste:
 
     # -- the packer's actions ---------------------------------------------------------
 
-    def scan(self, code: str, alt: str = "", fond: bool = False) -> dict:
+    def scan(self, code: str, alt: str = "", fond: bool = False, interne: bool = False) -> dict:
         """`fond`: the COM scanner's reader thread (douchette.lire, one code at a time), which never waits
-        on Google: an unknown code's reading goes to a thread of its own (_relire_puis_scanner)."""
+        on Google: an unknown code's reading goes to a thread of its own (_relire_puis_scanner). `interne`: a bin
+        the station opens itself after a tap (« Passer au bac X ? », « Ne part pas » from it, a reading come in),
+        never a scanner's code: the morning check never takes it (review S2, 2026-11-16)."""
+        with self.lock:
+            # the morning check (guard 7) takes every scan while it waits on the scan screen: the bin is never
+            # opened, the check's first line ticks with how the code came (the COM port, or the keyboard)
+            self._matin_voir()
+            if self.matin is not None and not interne and self._ecran() == "scan":
+                self._matin_t1 = self._matin_t1 or self.now()
+                self.matin["etapes"]["scan"] = (douchette.port_lu or "COM") if fond else "clavier"
+                self._matin_voir()
+                return self._change()
         brut, alt = code.strip().upper(), alt.strip().upper()
         # an ORDER number typed on the laptop (Jay's notes name orders, the team works by bin,
         # 2026-10-05): "which bin is it?" said on both screens, nothing opened, nothing printed
@@ -938,7 +982,7 @@ class Poste:
             with self.lock:
                 if self.mode in ("ouverte", "correction") or not self._connu(self._choisir(brut, alt)):
                     return
-            self.scan(brut, alt)
+            self.scan(brut, alt, interne=True)   # the scanner's code went past the morning check already
         except Exception as err:                        # noqa: BLE001  said as douchette.lire says a refusal
             print(f"[cbdoo] douchette : {brut!r} refusé ({type(err).__name__}: {err})")
 
@@ -1321,7 +1365,7 @@ class Poste:
             self._fermer()
             if fait is not None:   # no green screen on the way: its sack is said on X's screen
                 self._flasher(f"Colis {fait['e1']} validé : déposez-le dans le sac {fait['e2']}", 8.0, info=True)
-        return self.scan(code)          # outside the lock: scan takes it, and may print
+        return self.scan(code, interne=True)   # outside the lock: scan takes it, and may print
 
     def _choisir(self, code: str, alt: str) -> str:
         """A scanner in its factory US layout on a French AZERTY PC types "Qà&" for A01 (the
@@ -1562,6 +1606,13 @@ class Poste:
         scanning before the first bag reads): each frame is noted, and said when the codes in view change,
         when frames start, and every LECTURE_S while they come (the tablet hides it after that without one)."""
         with self.lock:   # noted first, so the state camera_lire answers with already says it
+            # the morning check's QR step (guard 7, only with matin_qr on): any code read in a frame passes it
+            if (self.matin is not None and self.matin["etapes"]["qr"] is False
+                    and (b.get("commandes") or b.get("etrangers"))):
+                self._matin_t1 = self._matin_t1 or self.now()
+                self.matin["etapes"]["qr"] = True
+                self._matin_voir()
+                self._change()
             row = self._ouverte()
             if row is None or self.mode != "ouverte" or not self.camera_on():
                 self.lecture = None
@@ -1717,6 +1768,7 @@ class Poste:
         Taken during « Nombre de produit ? » too (Lukas, 2026-10-27: "the worker do not have to wait the
         picture"): the tablet shows it once the count is done, « Valider » still waits for the count."""
         with self.lock:
+            self.pedale_t = self.now()   # the status bar's « Pédale » (guard 3), whatever the press gives
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
                 return self.etat()
@@ -1787,6 +1839,7 @@ class Poste:
         laptop, so the label camera has its own press, right after the parcel photo. Its still joins
         the parcel's last photo; `manque` = the camera gave nothing (said, and « Valider » allowed)."""
         with self.lock:
+            self.pedale_t = self.now()
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
                 return self.etat()
@@ -1889,7 +1942,7 @@ class Poste:
             self.mode, self.cur, self.bascule, self.retour = "scan", None, None, False
             if code is None:
                 return self._change()
-        return self.scan(code)          # outside the lock, as basculer
+        return self.scan(code, interne=True)   # outside the lock, as basculer
 
     def manquant(self) -> dict:
         """« Manquant », top right of the order (Michal, 2026-10-26), after « <produit> manquant ? » › Oui: the
@@ -2315,11 +2368,175 @@ class Poste:
             self._publier(self.etat())
         return self.controle_etat()
 
+    # -- the devices: guards against the team's own slips (Saad, 2026-11-16) ----------------------
+
+    def test(self, ouvert: bool, encore: Callable[[], bool] = lambda: False) -> dict:
+        """« Vérifier les appareils » opened (its first socket in) or closed (its last one out, api._test_moins).
+        Both bench screens pause on test_ouvert, and the bench window reloads when it goes back to None, which
+        picks up the cameras chosen meanwhile (guard 1). Said once each way; how long it stayed open answers
+        « l'appli a planté » the morning it was left open under the bench. `encore`: a test page is back, asked
+        again under the lock, so a page reloading as the grace timer fires keeps the pause (review M4)."""
+        with self.lock:
+            if ouvert and self.test_ouvert is None:
+                self.test_ouvert, self._test_t0 = self._hm(), self.now()
+                self.noter("« Vérifier les appareils » ouvert sur le portable : poste d'expédition en pause")
+            elif not ouvert and self.test_ouvert is not None and not encore():
+                self.noter(f"« Vérifier les appareils » fermé après {_duree(self.now() - self._test_t0)} :"
+                           " le poste reprend les appareils")
+                self.test_ouvert = self._test_t0 = None
+            return self._change()
+
+    def appui(self) -> None:
+        """A press of the pedal reached the station (api._appui_pedale, the F13 hot key): the status bar's
+        « Pédale » says when. Pushed only when its minute changes (_publier drops an equal state)."""
+        with self.lock:
+            self.pedale_t = self.now()
+            self._change()
+
+    def signaler(self, cams: dict) -> None:
+        """The bench window's cameras (guard 5): {"cam1": {etat, texte, nom[, rebranchee]}, "cam2": ...} on every
+        change and every 30 s. Kept for the status bar (_cam). A camera going down (with the window's reason) and
+        back (with how long it was down) is one journal line each: the spell starts at the first "bloquee" and
+        ends at "ok", or at "aucune" for the label camera (« Continuer sans... », said as the window words it);
+        an "inconnue" in between ends nothing. "rebranchee": the window adopted the same camera on another USB
+        port, journaled as it wrote it. The morning check's label-camera step follows "aucune"."""
+        with self.lock:
+            t, change = self.now(), False
+            for k, r in cams.items():
+                if k not in CAMERAS or not r:
+                    continue
+                avant = self.cams.get(k)
+                depuis = avant["depuis"] if avant else None
+                if r["etat"] == "bloquee" and depuis is None:
+                    depuis = t
+                    self.noter(f"{CAMERAS[k]} bloquée : {r.get('texte') or '?'}")
+                elif r["etat"] in ("ok", "aucune") and depuis is not None:
+                    self.noter(f"{CAMERAS[k]} revenue après {_duree(t - depuis)}" if r["etat"] == "ok"
+                               else f"{CAMERAS[k]} : {r.get('texte') or 'aucune'}")
+                    depuis = None
+                if r.get("rebranchee"):
+                    self.noter(str(r["rebranchee"])[:300])
+                change = change or (avant is None or t - avant["t"] >= CAM_SILENCE_S
+                                    or (avant["etat"], avant["texte"]) != (r["etat"], r.get("texte", "")))
+                self.cams[k] = {"etat": r["etat"], "texte": r.get("texte", ""), "nom": r.get("nom", ""),
+                                "t": t, "depuis": depuis}
+            if self.matin is not None and cams.get("cam2"):
+                e = self.matin["etapes"]
+                if cams["cam2"]["etat"] == "aucune" and e["cam2"] is False:
+                    e["cam2"], change = None, True
+                elif cams["cam2"]["etat"] != "aucune" and e["cam2"] is None:
+                    e["cam2"], change = False, True
+                self._matin_voir()
+            if change:
+                self._change()
+
+    def _cam(self, k: str, modifie: dict) -> dict:
+        r = self.cams.get(k)
+        if r is None or self.now() - r["t"] >= CAM_SILENCE_S:
+            return {"etat": "inconnue", "modifie": self._quand(modifie.get(k)),
+                    "texte": "pas de nouvelles de la fenêtre du poste" if r else "pas encore signalée par la fenêtre du poste"}
+        return {"etat": r["etat"], "texte": r["texte"], "modifie": self._quand(modifie.get(k))}
+
+    def _appareils(self) -> dict:
+        """The status bar of every bench screen (guard 3): is the bench window open, how the scanner is read,
+        each camera as the window last said, the two switches the team asks about, the last pedal press. Each
+        "modifie" is when the team last changed it on « Vérifier les appareils »: "14:32" today, "15/11" before."""
+        o = self.options()
+        m = o.get("modifie") if isinstance(o.get("modifie"), dict) else {}
+        port = douchette.port_lu
+        vu = self.pedale_t is not None and datetime.fromtimestamp(self.pedale_t).strftime("%Y-%m-%d") == self._jour()
+        return {"fenetre": bool(self.fenetre()),
+                "douchette": {"etat": "ok", "texte": port} if port else {"etat": "clavier", "texte": "mode clavier"},
+                "cam1": self._cam("cam1", m), "cam2": self._cam("cam2", m),
+                "qr": {"on": o.get("camera_qr") is True, "modifie": self._quand(m.get("camera_qr"))},
+                "au_scan": {"on": o.get("au_scan") is True, "modifie": self._quand(m.get("au_scan"))},
+                "pedale": {"vu": self._hm(self.pedale_t) if vu else None}}
+
+    def _quand(self, s) -> str | None:
+        """"2026-11-16 14:32" (poste_options.json's "modifie") as the status bar says it."""
+        if not isinstance(s, str) or len(s) < 16:
+            return None
+        return s[11:16] if s[:10] == self._jour() else f"{s[8:10]}/{s[5:7]}"
+
+    def _matin_voir(self) -> None:
+        """Under the lock, from etat() and each step: the morning check (guard 7), made on the day's first look
+        when wanted. Its QR step follows matin_qr until it has passed (None = not asked); the label camera's
+        follows the bench window's report (signaler). Every step passed: one journal line, and it is gone."""
+        jour = self._jour()
+        if self._matin_jour != jour:
+            self._matin_jour, self.matin, self._matin_t1 = jour, None, None
+            # not again the day it ended (a restart, review S1)
+            if self.matin_voulu() and self.options().get("matin_fait") != jour:
+                if self.mode == "vert":
+                    # yesterday's green screen left on overnight (« Fin de journée » never tapped): closed, or the
+                    # check would stay hidden behind it and pop up mid-morning at the first « Retour au scan »,
+                    # taking the next bin's scan (review S2)
+                    self._fermer()
+                cam2 = self.cams.get("cam2")
+                self.matin = {"jour": jour, "debut": self._hm(), "t0": self.now(),
+                              "etapes": {"scan": None, "pedale": False, "cam1": False,
+                                         "cam2": None if cam2 and cam2["etat"] == "aucune" else False, "qr": None}}
+        if self.matin is None:
+            return
+        e = self.matin["etapes"]
+        if e["qr"] is not True:
+            e["qr"] = False if self.options().get("matin_qr") is True else None
+        if e["scan"] is None or any(e[k] is False for k in ("pedale", "cam1", "cam2", "qr")):
+            return
+        fait = ["douchette " + ("mode clavier" if e["scan"] == "clavier" else e["scan"]), "pédale", "caméra colis"]
+        fait += ["caméra étiquette"] * (e["cam2"] is True) + ["lecture QR"] * (e["qr"] is True)
+        # timed from its first step, not from the overnight look that made it
+        self.noter(f"contrôle du matin OK en {round(self.now() - (self._matin_t1 or self.matin['t0']))} s"
+                   f" ({', '.join(fait)})")
+        self._matin_fin()
+
+    def _matin_fin(self) -> None:
+        """Done or skipped: gone for today, and the day kept by the station so a restart does not bring it back.
+        A day that cannot be kept only means the check is asked again after a restart: never a reason to fail."""
+        jour, self.matin = self.matin["jour"], None
+        with contextlib.suppress(Exception):
+            self.matin_fini(jour)
+
+    def matin_etape(self, cle: str, ok: bool, texte: str = "") -> dict:
+        """A step the bench window checked itself (POST /poste/matin/etape): the pedal reached it, a frame of
+        camera 1 (then 2) is a real image. A failed one stays to do, its reason flashed on both screens."""
+        with self.lock:
+            self._matin_voir()
+            # no label camera, no step: a late "cam2" from the window never makes one nobody can tick (review M1)
+            if (self.matin is not None and cle in ("pedale", "cam1", "cam2")
+                    and not (cle == "cam2" and self.matin["etapes"]["cam2"] is None)):
+                self._matin_t1 = self._matin_t1 or self.now()
+                e = self.matin["etapes"]
+                e[cle] = bool(ok) or e[cle] is True
+                if not ok:
+                    self._flasher(texte or f"Contrôle du matin : {CAMERAS.get(cle, 'pédale')} pas bonne", 8.0)
+                self._matin_voir()
+            return self._change()
+
+    def matin_passer(self) -> dict:
+        """« Passer », confirmed (shown 30 s after the check first showed): gone for today, what was missing
+        journaled, so a skipped check is never mistaken for a passed one."""
+        with self.lock:
+            self._matin_voir()
+            if self.matin is not None:
+                e = self.matin["etapes"]
+                manque = (["douchette"] * (e["scan"] is None) + ["pédale"] * (not e["pedale"])
+                          + ["caméra colis"] * (not e["cam1"]) + ["caméra étiquette"] * (e["cam2"] is False)
+                          + ["lecture QR"] * (e["qr"] is False))
+                self.noter("contrôle du matin passé (« Passer »), manquait : " + (", ".join(manque) or "rien"))
+                self._matin_fin()
+            return self._change()
+
+    def _ecran(self) -> str:
+        """What the screens draw, as etat's "mode": "scan" also when the open parcel is gone."""
+        return self.mode if self._ouverte() is not None else "scan"
+
     # -- what both screens draw -------------------------------------------------------
 
     def etat(self) -> dict:
         with self.lock:
             self._reporter()   # every push and every look of the tablet: the day turn is seen at once
+            self._matin_voir()
             row = self._ouverte()
             commande = None
             if row is not None:
@@ -2411,7 +2628,11 @@ class Poste:
                     "avertir": avertir, "oublies": self._oublies(),
                     "chargement": dict(self.chargement),
                     "journal": self.journal.statut() if self.journal else None,
-                    "fin_journee": self._fin_du_jour(), "catherine": self._veille(), "lien": self.lien}
+                    "fin_journee": self._fin_du_jour(), "catherine": self._veille(), "lien": self.lien,
+                    # the guards (2026-11-16): the status bar, the pause for « Vérifier les appareils », the
+                    # morning check (a copy: the push is serialised later, on the sockets' own loops)
+                    "appareils": self._appareils(), "test_ouvert": self.test_ouvert,
+                    "matin": {**self.matin, "etapes": dict(self.matin["etapes"])} if self.matin else None}
 
     def _oublies(self) -> list[dict]:
         """Parcels photographed and never validated, oldest photo first: the team sees them before the day
@@ -2661,3 +2882,6 @@ class Poste:
 
     def _heure(self) -> str:
         return datetime.fromtimestamp(self.now()).strftime("%Y-%m-%d %H:%M:%S")
+
+    def _hm(self, t: float | None = None) -> str:
+        return datetime.fromtimestamp(self.now() if t is None else t).strftime("%H:%M")

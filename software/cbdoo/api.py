@@ -28,8 +28,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from pydantic import BaseModel, Field
 
 from . import carrier, db, douchette, pedale_globale, woo, zpl
+from .distant import DEHORS
 from .journal import crm_depuis_config, journal_depuis_config
-from .poste import Poste, source_depuis_config
+from .poste import CAMERAS, Poste, source_depuis_config
 from .service import Config, LineService, StationError
 
 # Two ways this module gets loaded: `python -m uvicorn cbdoo.api:app` on a dev
@@ -97,8 +98,10 @@ async def lifespan(_: FastAPI):
     except (OSError, ValueError) as e:
         reglage = ""
         print(f"[cbdoo] douchette : config.json illisible ({e}), seul le mode clavier marche")
-    # fond: the reader thread never waits on a Google reading (network#4)
-    douchette.demarrer(reglage, lambda code: _poste().scan(code, fond=True), exclus={p for p, _ in ports.values()})
+    # fond: the reader thread never waits on a Google reading (network#4). _scan: shown on « Vérifier les appareils »
+    # instead while it is open (guard 2); each port found or lost goes to the device journal (guard 4)
+    douchette.demarrer(reglage, lambda code: _scan(code, fond=True), exclus={p for p, _ in ports.values()},
+                       dire=_douchette_dit)
     # the pedal from any window too (Lukas, 2026-10-13): F13 caught here, the bench window told
     try:
         globale = _cfg_etiquettes().get("pedale_globale", getattr(sys, "frozen", False))
@@ -177,24 +180,106 @@ def _fanout(msg: dict) -> None:
 # the bench windows' sockets (the one that runs the cameras says "banc" on its line): the pedal goes to
 # them only, Catherine's page reloads on any message
 _bancs: dict = {}
+# the « Vérifier les appareils » pages' sockets (guard 1, Saad 2026-11-16: the page left open under the bench, the
+# bench then "broken"). One says "test" on its line, from this laptop only (_local): the socket IS the lease, the
+# window closes, the socket closes, the bench takes its devices back. No heartbeat to forget
+_tests: dict = {}
+# the last test socket out, how long before the bench takes the devices back: a camera chosen on the page reloads
+# it, and a reload must not make the bench window reload and grab the cameras between the two (_test_moins)
+GRACE_TEST_S = 3.0
+
+
+def _vers(socks: dict, msg: dict) -> int:
+    """`msg` to every socket of `socks` (_bancs, _tests), each on its own server's loop. How many it went to."""
+    n = 0
+    for ws, boucle in list(socks.items()):
+        try:
+            asyncio.run_coroutine_threadsafe(_safe_send(ws, msg), boucle)
+            n += 1
+        except RuntimeError:   # that server's loop is closed: its socket is gone with it
+            socks.pop(ws, None)
+    return n
+
+
+_LOCAUX = ("localhost", "127.0.0.1", "::1")
+
+
+def _local(sock: WebSocket) -> bool:
+    """A socket of this laptop's own Chrome, for "test" and "banc": 127.0.0.1 or ::1, not come through the outside
+    door (distant.Porte marks what it lets in: the tunnel reaches port 8001 from 127.0.0.1 too), and opened by a
+    page of this station (review M2, M3, 2026-11-16: a browser sends any site's page's Origin and applies no CORS to
+    sockets, so a WordPress admin page in the laptop's Chrome could otherwise pause the bench, or pass for its
+    window). Any port: a test or the smoke runs the station on its own. Neither the tablet nor Catherine's page can
+    ever pause the bench or stand for its window."""
+    from urllib.parse import urlsplit
+    try:
+        origine = urlsplit(sock.headers.get("origin") or "").hostname
+    except ValueError:   # a malformed Origin is no page of ours
+        return False
+    return (getattr(sock.client, "host", None) in ("127.0.0.1", "::1") and not sock.scope.get(DEHORS)
+            and origine in _LOCAUX)
+
+
+def _test_moins() -> None:
+    """The last test socket closed GRACE_TEST_S ago (a Timer thread): still none, the test is over (Poste.test, which
+    asks again under its lock). No bench built for it: none built, none paused. Never raises: a Timer thread's
+    traceback is all it would leave."""
+    try:
+        if not _tests and poste is not None:
+            poste.test(False, encore=lambda: bool(_tests))
+    except Exception as e:   # noqa: BLE001
+        _noter(f"appareils : fin du test pas notée ({type(e).__name__}: {e})")
+
+
+def _fenetre_dit(ouverte: bool) -> None:
+    """The bench window's first socket in, its last one out (guard 4): one journal line, and the status bar's red
+    « Fenêtre du poste fermée » pushed to the tablet."""
+    journal_appareils("fenêtre du poste ouverte sur le portable" if ouverte else "fenêtre du poste fermée sur le portable")
+    if poste is not None:
+        with contextlib.suppress(Exception):   # journaled: the 15 s refresh catches the screens up
+            poste._change()
+
+
+def _douchette_dit(texte: str) -> None:
+    """The COM scanner found or lost (douchette.port_lu): journaled, and the status bar's chip pushed."""
+    journal_appareils(texte)
+    if poste is not None:
+        with contextlib.suppress(Exception):
+            poste._change()
+
+
+def _scan(code: str, alt: str = "", fond: bool = False) -> dict:
+    """Every scan, the COM scanner's (douchette, `fond`) and the keyboard's (POST /poste/scan), through one door (guard 2,
+    2026-11-16). While « Vérifier les appareils » is open the code is shown there and the bench is never touched:
+    before, the scan made to test the scanner silently opened that bin on the bench behind, and the test page, which
+    only listens to the keyboard, never saw a COM scan at all."""
+    if _tests:
+        lu = " ".join(code.split())[:60]
+        _vers(_tests, {"topic": "test_scan", "code": lu, "mode": "COM" if fond else "clavier"})
+        journal_appareils(f"scan pendant le test : {lu} (montré au test, aucun bac ouvert)")
+        return {"ok": True, "test": True}
+    return _poste().scan(code, alt, fond=fond)
 
 
 def _appui_pedale() -> None:
     """F13 from any window (pedale_globale): the bench window takes the photo. With the hot key the
     window's own key path never fires, so no bench window listening is said on the tablet, never a press
     lost in silence (the window closed, or reloading). Logged, so the press and its photo line
-    (/poste/pedale) give the whole wait in station.log."""
-    bancs = list(_bancs.items())
-    for ws, boucle in bancs:
-        try:
-            asyncio.run_coroutine_threadsafe(_safe_send(ws, {"topic": "pedale"}), boucle)
-        except RuntimeError:   # that server's loop is closed: its socket is gone with it
-            _bancs.pop(ws, None)
-    with contextlib.suppress(Exception):   # a log that cannot be written never costs the press
-        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} pedale : appui" + ("" if bancs else ", fenetre du poste fermee"),
-              flush=True)
-    if not bancs:
-        _poste().dire("Pédale : la fenêtre du poste est fermée sur le portable. Ouvrez « Poste d'expédition »")
+    (/poste/pedale) give the whole wait in station.log. « Vérifier les appareils » open (guard 2): the press is
+    shown there instead, no photo; its own keydown never sees F13 either, the station catches it."""
+    if _tests:
+        _vers(_tests, {"topic": "test_pedale"})
+        journal_appareils("pédale pendant le test (montrée au test, pas de photo)")
+    else:
+        bancs = _vers(_bancs, {"topic": "pedale"})
+        with contextlib.suppress(Exception):   # a log that cannot be written never costs the press
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} pedale : appui" + ("" if bancs else ", fenetre du poste fermee"),
+                  flush=True)
+        if not bancs:
+            _poste().dire("Pédale : la fenêtre du poste est fermée sur le portable. Ouvrez « Poste d'expédition »")
+    # the status bar's « Pédale » time (guard 3), once the press is on its way: it never delays the photo
+    with contextlib.suppress(Exception):
+        _poste().appui()
 
 
 async def _safe_send(ws: WebSocket, msg: dict) -> None:
@@ -624,13 +709,23 @@ async def ws(sock: WebSocket):
             if texte == "ping":
                 _sockets[sock] = boucle
                 await sock.send_json({"topic": "pong"})
-            elif texte == "banc":   # the bench window that runs the cameras: the pedal goes to it
-                _bancs[sock] = boucle
+            elif texte == "banc" and _local(sock):   # the bench window that runs the cameras: the pedal goes to it
+                if sock not in _bancs:   # said again by the same window (poste.html): no change
+                    premiere = not _bancs
+                    _bancs[sock] = boucle
+                    if premiere:
+                        await run_in_threadpool(_fenetre_dit, True)
+            elif texte == "test" and _local(sock) and sock not in _tests:   # « Vérifier les appareils » (guard 1)
+                _tests[sock] = boucle
+                await run_in_threadpool(lambda: _poste().test(True))   # already open (a reload): nothing said
     except WebSocketDisconnect:
         pass
     finally:
         _sockets.pop(sock, None)
-        _bancs.pop(sock, None)
+        if _bancs.pop(sock, None) is not None and not _bancs:
+            await run_in_threadpool(_fenetre_dit, False)
+        if _tests.pop(sock, None) is not None and not _tests:
+            threading.Timer(GRACE_TEST_S, _test_moins).start()
 
 
 @app.get("/fill")
@@ -814,7 +909,10 @@ def _poste() -> Poste:
                           transporteur_actif=_boutique_etiquettes() is not None,
                           au_scan=_etiquette_au_scan, au_scan_on=_au_scan,
                           camera_on=lambda: _options()["camera_qr"],
-                          camera_demande=lambda: _options()["camera_confirmer"])
+                          camera_demande=lambda: _options()["camera_confirmer"],
+                          # the guards (2026-11-16): the morning check on the real station, never in a test
+                          matin=lambda: True, options=_options, fenetre=lambda: bool(_bancs),
+                          noter=journal_appareils, matin_fini=_matin_fini)
             if poste.source is not None:
                 threading.Thread(target=poste.suivre, daemon=True).start()
             if poste.notes_site is not None:   # Jay's notes written after the export, every minute
@@ -862,7 +960,7 @@ def poste_client(e1: str):
 
 @app.post("/poste/scan")
 def poste_scan(body: PosteScanIn):
-    return _poste().scan(body.code, body.alt)
+    return _scan(body.code, body.alt)
 
 
 @app.post("/poste/compte/{n}")
@@ -2821,7 +2919,9 @@ def _options() -> dict:
     """The switches of « Vérifier les appareils ». Off until someone turns them on: the carrier label printed
     on the bin scan, and the doypack QR with its camera check. On until someone turns it off, the safe way
     round: the packer ticks, the camera only marks what it saw. Read each time, so a change holds at once for
-    the scan, step 5 and the stickers alike, with no restart."""
+    the scan, step 5 and the stickers alike, with no restart. matin_qr (2026-11-16): the morning check also asks
+    for a QR shown to the camera, off (the QR camera is not used yet). "modifie": when each switch, and each
+    camera choice of the page (cam1, cam2), last really changed, "YYYY-MM-DD HH:MM", for the bench's status bar."""
     import json
     try:
         with _options_lock:
@@ -2829,14 +2929,34 @@ def _options() -> dict:
     except (OSError, ValueError):
         o = {}
     d = o if isinstance(o, dict) else {}
+    m = d.get("modifie")
     return {"au_scan": d.get("au_scan") is True, "camera_qr": d.get("camera_qr") is True,
-            "camera_confirmer": d.get("camera_confirmer") is not False}
+            "camera_confirmer": d.get("camera_confirmer") is not False, "matin_qr": d.get("matin_qr") is True,
+            "modifie": {k: v for k, v in m.items() if isinstance(v, str)} if isinstance(m, dict) else {},
+            # the day the morning check ended, done or skipped (_matin_fini): kept here so every save carries it
+            "matin_fait": d.get("matin_fait") if isinstance(d.get("matin_fait"), str) else None}
+
+
+def _matin_fini(jour: str) -> None:
+    """The morning check of `jour` ended (Poste._matin_fin): kept beside the switches, which a Setup keeps too, so a
+    restart the same day never asks it again (review S1, 2026-11-16: the first bin scanned after a 14:00 restart
+    opened nothing, taken by a new check)."""
+    import json
+    with _options_lock:
+        o = {**_options(), "matin_fait": jour}
+        _ecrire_entier(_options_path(), json.dumps(o))
 
 
 class OptionsIn(BaseModel):
     au_scan: bool | None = None
     camera_qr: bool | None = None
     camera_confirmer: bool | None = None
+    matin_qr: bool | None = None
+
+
+#: each switch as the device journal and the bench's status bar name it (guard 6)
+LIBELLES = {"au_scan": "Impression au scan", "camera_qr": "Lecture QR", "camera_confirmer": "Double contrôle à la main",
+            "matin_qr": "Contrôle du matin : lecture d'un QR"}
 
 
 @app.get("/poste/options")
@@ -2871,12 +2991,18 @@ def poste_options_poser(request: Request, body: OptionsIn):
                 "problems": ["Étiquettes transporteur pas branchées sur ce poste : impression au scan impossible."]}
     with _options_lock:   # two clicks at once: neither lost
         avant = _options()
-        o = {**avant, **{k: v for k, v in body.model_dump().items() if v is not None}}
+        voulu = {k: v for k, v in body.model_dump().items() if v is not None}
+        # guard 6 (2026-11-16): "who turned that on?" answered by when, written only for a switch that really moved
+        changes = {k: v for k, v in voulu.items() if avant[k] != v}
+        quand = time.strftime("%Y-%m-%d %H:%M")
+        o = {**avant, **voulu, "modifie": {**avant["modifie"], **{k: quand for k in changes}}}
         p = _options_path()
         p.parent.mkdir(parents=True, exist_ok=True)
         _ecrire_entier(p, json.dumps(o))   # a tmp file and os.replace: a crash never leaves half a file
     _noter(f"réglages du poste : impression au scan {o['au_scan']}, contrôle caméra {o['camera_qr']},"
-           f" double contrôle à la main {o['camera_confirmer']}")
+           f" double contrôle à la main {o['camera_confirmer']}, QR du matin {o['matin_qr']}")
+    for k, v in changes.items():
+        journal_appareils(f"{LIBELLES[k]} : {'oui' if avant[k] else 'non'} -> {'oui' if v else 'non'}")
     if poste is not None:   # the screens at once: the camera reads again
         with contextlib.suppress(Exception):   # the switch is saved: the 15 s refresh catches up
             poste._change()
@@ -2886,6 +3012,165 @@ def poste_options_poser(request: Request, body: OptionsIn):
 def _au_scan() -> bool:
     """The bin scan prints the carrier label, and step 5 no longer prints its pile: one answer for both."""
     return _options()["au_scan"] and _boutique_etiquettes() is not None
+
+
+# -- The guards against the team's own slips (Saad, 2026-11-16, PLAN_2026-11-16_gardes.md): the device journal, the
+# test page's lease, the bench window's camera reports, the morning check. Every POST below is port 8000 only (the
+# outside door, distant.py, opens nothing but its own short list) and JSON only (_json).
+
+#: the device journal (guard 4): past JOURNAL_MAX lines it keeps the last JOURNAL_GARDE
+JOURNAL_MAX, JOURNAL_GARDE = 3000, 2000
+_journal_appareils_lock = threading.Lock()
+
+
+def _journal_appareils_path() -> Path:
+    """Beside poste_options.json, which a new Setup keeps."""
+    return _options_path().parent / "appareils_journal.txt"
+
+
+def journal_appareils(texte: str) -> None:
+    """One dated line in appareils_journal.txt and in station.log (guard 4): to answer « l'appli a planté » with
+    what really happened to the devices that morning (the test page left open, a camera down, a switch turned).
+    Never raises: what it reports has already happened. ponytail: the file is read back after each line to bound
+    it; a few hundred KB at most, and a line is an event of the team's, never a camera frame."""
+    _noter(texte)
+    try:
+        ligne = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(str(texte).split())}"[:500]
+        p = _journal_appareils_path()
+        with _journal_appareils_lock:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(ligne + "\n")
+            lignes = p.read_text(encoding="utf-8").splitlines()
+            if len(lignes) > JOURNAL_MAX:
+                _ecrire_entier(p, "\n".join(lignes[-JOURNAL_GARDE:]) + "\n")
+    except Exception:  # noqa: BLE001  station.log has it already
+        pass
+
+
+@app.get("/poste/appareils/journal")
+def poste_appareils_journal(n: int = 200):
+    """The device journal's last `n` lines, newest first (the « Journal des appareils » card)."""
+    try:
+        with _journal_appareils_lock:
+            lignes = _journal_appareils_path().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lignes = []
+    return {"lignes": lignes[::-1][:max(1, min(n, JOURNAL_MAX))]}
+
+
+def _json(request: Request) -> None:
+    """As POST /poste/options: only the station's own pages, which send JSON. A form or a body-less POST from another
+    site is refused before anything moves."""
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Requête refusée : seule la page du poste peut faire cela.")
+
+
+def _ou(qui: str) -> str:
+    return "la tablette" if qui == "tablette" else "le portable"
+
+
+class QuiIn(BaseModel):
+    qui: Literal["tablette", "portable"] = "tablette"
+
+
+@app.post("/poste/test/fermer")
+def poste_test_fermer(request: Request, body: QuiIn = QuiIn()):
+    """« Fermer le test et reprendre le poste » on a bench screen (guard 1): every test page is told to close
+    ("fermer_test"); the bench takes its devices back when their sockets are gone (_test_moins)."""
+    _json(request)
+    n = _vers(_tests, {"topic": "fermer_test"})
+    journal_appareils(f"« Fermer le test et reprendre le poste » touché sur {_ou(body.qui)}"
+                      + ("" if n else " (aucune page de test ouverte)"))
+    return {"ok": True}
+
+
+class CamIn(BaseModel):
+    etat: Literal["ok", "bloquee", "aucune", "inconnue"]
+    texte: str = ""
+    nom: str = ""
+    rebranchee: str | None = None   # "caméra du colis retrouvée sur un autre port USB", journaled as written
+
+
+class Cam1In(CamIn):
+    etat: Literal["ok", "bloquee", "inconnue"]   # the parcel camera is never "aucune": no parcel photo, no control
+
+
+class AppareilsIn(BaseModel):
+    cam1: Cam1In | None = None
+    cam2: CamIn | None = None
+
+
+@app.post("/poste/appareils")
+def poste_appareils(request: Request, body: AppareilsIn):
+    """The bench window's cameras, on every change and every 30 s (guard 5): the status bar and the stop screen on
+    both devices, each fall and return journaled (Poste.signaler)."""
+    _json(request)
+    _poste().signaler({k: {**v.model_dump(), "texte": v.texte[:300], "nom": v.nom[:200]}
+                       for k, v in (("cam1", body.cam1), ("cam2", body.cam2)) if v is not None})
+    return {"ok": True}
+
+
+class ReparerIn(QuiIn):
+    sans_etiquette: bool = False   # « Continuer sans la caméra de l'étiquette », from the tablet
+
+
+@app.post("/poste/appareils/reparer")
+def poste_appareils_reparer(request: Request, body: ReparerIn = ReparerIn()):
+    """« Réparer » (or « Continuer sans la caméra de l'étiquette ») touched on the tablet's stop screen: the laptop's
+    bench window does it ("reparer"), it holds the cameras. No window: said on both screens, never a silent tap."""
+    _json(request)
+    n = _vers(_bancs, {"topic": "reparer", **({"sans_etiquette": True} if body.sans_etiquette else {})})
+    journal_appareils(("« Continuer sans la caméra de l'étiquette »" if body.sans_etiquette else "« Réparer »")
+                      + f" touché sur {_ou(body.qui)}" + ("" if n else " : fenêtre du poste fermée"))
+    if not n:
+        _poste().dire("Réparer : la fenêtre du poste est fermée sur le portable. Ouvrez « Poste d'expédition »")
+    return {"ok": bool(n)}
+
+
+class ChoixIn(BaseModel):
+    cam: Literal[1, 2]
+    nom: str = ""   # the camera's name as Chrome gives it, "" = none (the label camera only)
+
+
+@app.post("/poste/appareils/choix")
+def poste_appareils_choix(request: Request, body: ChoixIn):
+    """A camera chosen on « Vérifier les appareils » (guard 6): when (modifie.cam1 / cam2, on the status bar) and from
+    what to what in the journal. The old name is the one the bench window last reported: the camera it was using."""
+    import json
+    _json(request)
+    k, nom = f"cam{body.cam}", " ".join(body.nom.split())[:200]
+    p = _poste()
+    with p.lock:
+        avant = (p.cams.get(k) or {}).get("nom") or "?"
+    with _options_lock:
+        o = _options()
+        o["modifie"] = {**o["modifie"], k: time.strftime("%Y-%m-%d %H:%M")}
+        _ecrire_entier(_options_path(), json.dumps(o))
+    journal_appareils(f"{CAMERAS[k]} changée sur « Vérifier les appareils » : {avant} -> {nom or 'aucune'}")
+    with contextlib.suppress(Exception):   # saved: the 15 s refresh catches the screens up
+        p._change()
+    return {"ok": True}
+
+
+class EtapeIn(BaseModel):
+    cle: Literal["pedale", "cam1", "cam2"]
+    ok: bool
+    texte: str = ""
+
+
+@app.post("/poste/matin/etape")
+def poste_matin_etape(request: Request, body: EtapeIn):
+    """A step of the morning check the bench window checked itself (guard 7). The state back."""
+    _json(request)
+    return _poste().matin_etape(body.cle, body.ok, body.texte[:300])
+
+
+@app.post("/poste/matin/passer")
+def poste_matin_passer(request: Request):
+    """« Passer », confirmed: the morning check is gone for today, what it missed journaled. The state back."""
+    _json(request)
+    return _poste().matin_passer()
 
 
 def _commandes_du_jour():
