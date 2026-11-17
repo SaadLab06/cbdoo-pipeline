@@ -69,3 +69,4 @@
 2026.11.17.1540  microqr-tout-faire-bac    eb39379  Micro QR on the bags, Tout faire asks the first bin, devices behind a  (version A, transporteur)
 2026.11.17.1714  rmqr-au-poste             962d453  Bag code switch Micro QR / rMQR, order line off the THC text, carrier  (version A, transporteur)
 2026.11.17.1730  microqr-en-bas            f6a621e  Bag Micro QR at the very bottom of the sticker (Saad and Lukas, 2026-1 (version A, transporteur) (exe packed 17:29:58 from f6a621e, before the next edits)
+2026.11.17.1738  reglage-poste             ec169ea  The bench Zebra gets its own carrier label size and shift (Saad, 2026- (version A, transporteur)
