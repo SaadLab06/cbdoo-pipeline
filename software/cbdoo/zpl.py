@@ -380,8 +380,11 @@ QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)   # the plain QR's
 # 49.7 mm), its quiet zone reaching the sticker's edge. The Micro QR at the very bottom (Saad and Lukas, 2026-11-17,
 # "there is still space below it", the small one kept over the rMQR): the code itself ends on the format's 58 mm,
 # its quiet zone below. The photos show about 2.5 mm more sticker under that line than the 74 x 58 drawing says;
-# "etiquettes_qr_centre_mm" moves it if the real stock disagrees
-QR_CENTRES = {"qr": QR_CENTRE, "micro": (37.0, DOYPACK[1] - QR_MICRO_MM / 2), "rmqr": (37.0, 53.8)}
+# "etiquettes_qr_centre_mm" moves it if the real stock disagrees.
+# x 33.5, not the drawing's 37 (Saad's photo, 2026-11-17, "in the middle"): the whole sticker prints shifted to the
+# right to meet the pre-printed stock, so a code at 37 sat about 3.5 mm right of the gap between the BATCH and g
+# boxes (12 mm of gap on its left, 5 mm on its right)
+QR_CENTRES = {"qr": QR_CENTRE, "micro": (33.5, DOYPACK[1] - QR_MICRO_MM / 2), "rmqr": (37.0, 53.8)}
 COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
 # that line sat on the pre-printed « THC < 0,2% » (Saad's photo, 2026-11-17): with the smaller codes it goes
 # between that text and the code

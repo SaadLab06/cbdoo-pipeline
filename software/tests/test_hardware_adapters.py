@@ -469,7 +469,7 @@ def test_doypack_stickers_print_a_micro_qr_a_bit_smaller_that_the_camera_reads()
     assert f"^FO{cx - 63},{cy - 63}^GFA," in zpl.build_etiquettes_sachets([une])
     # the code itself ends on the sticker's 58 mm, nothing of it cut: only its quiet zone goes past (2026-11-17)
     assert round(57.5 * 203 / 25.4) <= cy + 51 <= round(58 * 203 / 25.4) == 464   # dots: ^LL464 is the last row
-    assert cx == round(37 * 203 / 25.4)
+    assert cx == round(33.5 * 203 / 25.4)   # centred between the pre-printed boxes, the sticker's shift taken off
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "1" * 30}])   # too long: no code, as before
     # every code the station makes fits an M4, renvois and 99-bag orders included; old stickers' format too
     for t in ("C461837X2X3K7Q", "CRV1437X10X12K7Q", "C4618370X99X99K7Q", "458921-100/105-K7Q"):
