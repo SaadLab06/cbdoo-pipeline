@@ -2752,13 +2752,22 @@ def _noter_impressions(cfg, chemin: Path, choix: list[dict], rangs: list[int] | 
         _noter(f"etiquettes : impressions.csv pas écrit ({type(err).__name__}: {err})")
 
 
-def _qr_centre(cfg) -> tuple[float, float]:
-    """"etiquettes_qr_centre_mm": [x, y], the knob for the real stock. A typo never costs the print job."""
+def _qr_centre(cfg) -> tuple[float, float] | None:
+    """"etiquettes_qr_centre_mm": [x, y], the knob for the real stock. A typo never costs the print job. None =
+    the default place of the code printed (zpl.QR_CENTRES: the Micro QR and the rMQR do not sit at the same y)."""
     try:
-        x, y = cfg.get("etiquettes_qr_centre_mm") or zpl.QR_CENTRE
+        x, y = cfg["etiquettes_qr_centre_mm"]
         return float(x), float(y)
-    except (TypeError, ValueError):
-        return zpl.QR_CENTRE
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _forme_qr(cfg) -> str:
+    """The bag stickers' code: the rMQR when « Vérifier les appareils » says so (Saad, 2026-11-17), else the Micro
+    QR, or the plain QR when config.json says "etiquettes_qr_micro": false."""
+    if _options()["qr_rmqr"]:
+        return "rmqr"
+    return "micro" if cfg.get("etiquettes_qr_micro", zpl.QR_MICRO) is not False else "qr"
 
 
 def _qr_mm(cfg) -> float | None:
@@ -2782,9 +2791,7 @@ def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
         job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
                                            int(cfg.get("etiquettes_contraste", 30)),
                                            _decalage_sachets(cfg),
-                                           _qr_centre(cfg), _qr_mm(cfg),
-                                           # Micro QR unless config.json says false (zpl.QR_MICRO), no Setup
-                                           cfg.get("etiquettes_qr_micro", zpl.QR_MICRO) is not False)
+                                           _qr_centre(cfg), _qr_mm(cfg), _forme_qr(cfg))
     except ValueError as err:   # a font missing on this PC
         return {"ok": False, "problems": [str(err)]}
     try:
@@ -2935,6 +2942,8 @@ def _options() -> dict:
     m = d.get("modifie")
     return {"au_scan": d.get("au_scan") is True, "camera_qr": d.get("camera_qr") is True,
             "camera_confirmer": d.get("camera_confirmer") is not False, "matin_qr": d.get("matin_qr") is True,
+            # the bag stickers' code (2026-11-17): the rectangular rMQR, else the Micro QR (zpl.QR_FORMES)
+            "qr_rmqr": d.get("qr_rmqr") is True,
             "modifie": {k: v for k, v in m.items() if isinstance(v, str)} if isinstance(m, dict) else {},
             # the day the morning check ended, done or skipped (_matin_fini): kept here so every save carries it
             "matin_fait": d.get("matin_fait") if isinstance(d.get("matin_fait"), str) else None}
@@ -2955,11 +2964,12 @@ class OptionsIn(BaseModel):
     camera_qr: bool | None = None
     camera_confirmer: bool | None = None
     matin_qr: bool | None = None
+    qr_rmqr: bool | None = None
 
 
 #: each switch as the device journal and the bench's status bar name it (guard 6)
 LIBELLES = {"au_scan": "Impression au scan", "camera_qr": "Lecture QR", "camera_confirmer": "Double contrôle à la main",
-            "matin_qr": "Contrôle du matin : lecture d'un QR"}
+            "matin_qr": "Contrôle du matin : lecture d'un QR", "qr_rmqr": "Code des sachets rectangulaire (rMQR)"}
 
 
 @app.get("/poste/options")
@@ -3003,7 +3013,8 @@ def poste_options_poser(request: Request, body: OptionsIn):
         p.parent.mkdir(parents=True, exist_ok=True)
         _ecrire_entier(p, json.dumps(o))   # a tmp file and os.replace: a crash never leaves half a file
     _noter(f"réglages du poste : impression au scan {o['au_scan']}, contrôle caméra {o['camera_qr']},"
-           f" double contrôle à la main {o['camera_confirmer']}, QR du matin {o['matin_qr']}")
+           f" double contrôle à la main {o['camera_confirmer']}, QR du matin {o['matin_qr']},"
+           f" code des sachets {'rMQR' if o['qr_rmqr'] else 'Micro QR'}")
     for k, v in changes.items():
         journal_appareils(f"{LIBELLES[k]} : {'oui' if avant[k] else 'non'} -> {'oui' if v else 'non'}")
     if poste is not None:   # the screens at once: the camera reads again
@@ -3324,16 +3335,19 @@ class TransporteurIn(BaseModel):
     # « Réimprimer une ancienne commande » (Lukas, 2026-10-08: A16's address fixed after its export):
     # ONE order that is not in the current export, booked only if it has no label yet
     hors_export: bool = False
+    # a reprint out on the bench's Zebra instead (Lukas, 2026-11-17: "print some in both printers to compare");
+    # a reprint only: a booking always prints where the round's pile is
+    sur_poste: bool = False
 
 
 @app.post("/transporteur/imprimer")
 def transporteur_imprimer(request: Request, body: TransporteurIn | None = None):
-    return _transporteur_imprimer(request, body)
+    return _transporteur_imprimer(request, body, poste=bool(body and body.sur_poste and not body.creer))
 
 
 def _transporteur_imprimer(request: Request, body: TransporteurIn | None = None, poste: bool = False):
-    """`poste`: the tablet's reprint, out on the bench's Zebra (transporteur.imprimante_poste), never a
-    page's choice. Make the confirmed orders' missing labels (or reprint the chosen ones), then one print job
+    """`poste`: out on the bench's Zebra (transporteur.imprimante_poste): the tablet's reprint, and step 5's
+    « Au poste » reprint (sur_poste, never with creer). Make the confirmed orders' missing labels (or reprint the chosen ones), then one print job
     in bin order. Books only what the user saw: an order that left the export since the page was
     read stops everything, and an empty or partial POST can only reprint. The printer is found
     BEFORE anything is booked: a parcel paid for and no paper is the one outcome to avoid. A shop

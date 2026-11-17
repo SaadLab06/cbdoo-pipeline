@@ -107,9 +107,9 @@ def test_printing_with_the_switch_on_puts_the_qr_on_the_stickers(monkeypatch, tm
 def test_a_mistyped_qr_position_never_costs_the_print_job():
     from cbdoo import api, zpl
     assert api._qr_centre({"etiquettes_qr_centre_mm": [30, 40]}) == (30.0, 40.0)
-    assert api._qr_centre({"etiquettes_qr_centre_mm": "37,47.5"}) == zpl.QR_CENTRE
-    assert api._qr_centre({"etiquettes_qr_centre_mm": ["a", 1]}) == zpl.QR_CENTRE
-    assert api._qr_centre({}) == zpl.QR_CENTRE
+    assert api._qr_centre({"etiquettes_qr_centre_mm": "37,47.5"}) is None   # the form's own place
+    assert api._qr_centre({"etiquettes_qr_centre_mm": ["a", 1]}) is None
+    assert api._qr_centre({}) is None
     # None = the default of the code printed: zpl.QR_MICRO_MM for the Micro QR (2026-11-17), zpl.QR_MM for the plain one
     assert api._qr_mm({"etiquettes_qr_mm": 20}) == 20.0 and api._qr_mm({}) is None and api._qr_mm({"etiquettes_qr_mm": "x"}) is None
 

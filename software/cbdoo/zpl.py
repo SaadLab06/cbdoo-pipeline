@@ -369,8 +369,20 @@ QR_MM = 16.0   # 2026-11-14 (Saad): 18 mm too big on the bag; 16 gives 6 dots a 
 # module size. It has one finder square instead of three: in a blurred, tilted frame it is lost a little
 # sooner. "etiquettes_qr_micro": false in label_button\config.json goes back to the plain QR, no Setup.
 QR_MICRO, QR_MICRO_MM = True, 12.75
-QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)
+# Or a rectangular rMQR (Saad, 2026-11-17: phones do not read it): R7 x 59 (R7 x 77 for a longer code), 7 modules
+# high, so it fits the strip under the BATCH and "g" boxes. zxing-cpp finds it far less well when the bag lies
+# tilted (simulation: 4 to 7 angles of 10, the Micro QR 8 to 10), hence a switch on « Vérifier les appareils »
+# (api._options "qr_rmqr"), not a choice made here. Both keep the Micro QR's module (QR_MICRO_MM / 17 = 0.75 mm).
+QR_FORMES = ("micro", "rmqr", "qr")
+QR_FORME = "micro"
+QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)   # the plain QR's
+# where each code sits by default (x, y of its centre, mm): the Micro QR centred and lower than the plain QR was,
+# the rMQR in the strip under the boxes (they end about 49.7 mm), its quiet zone reaching the sticker's edge
+QR_CENTRES = {"qr": QR_CENTRE, "micro": (37.0, 50.1), "rmqr": (37.0, 53.8)}
 COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
+# that line sat on the pre-printed « THC < 0,2% » (Saad's photo, 2026-11-17): with the smaller codes it goes
+# between that text and the code
+COMMANDE_Y = {"qr": COMMANDE_AU_DESSUS, "micro": 40.3, "rmqr": 40.3}
 
 
 def _plat(s: str) -> str:
@@ -455,7 +467,8 @@ def _police(nom: str, pt: float, dpi: int, variation: str | None = None):
 MARGE_MM = 1.0   # no ink closer than this to the label's edge
 
 
-def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float] = (0.0, 0.0)):
+def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float] = (0.0, 0.0),
+                 commande_y: float = COMMANDE_AU_DESSUS):
     """One doypack label as a 1-bit PIL image, black = printed. Each field is drawn on its own
     line box (ascent + descent, which is ZebraDesigner's box height), squeezed to its width,
     then placed by its anchor. A field wider than the label is narrowed to fit, never cut:
@@ -472,7 +485,7 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float
         if not txt or (nom == "commande" and _texte(e.get("ddm"))):   # one line: a DDM keeps it
             continue
         if nom == "commande" and e.get("qr"):   # the QR sits on its line at the bottom
-            c = {**c, "y": COMMANDE_AU_DESSUS}
+            c = {**c, "y": commande_y}
         f = _police(c["police"], c["pt"], dpi, c.get("variation"))
         epais = 1 if c.get("gras") else 0   # 2 dots printed too bold (Saad, 2026-09-28)
         haut, bas = f.getmetrics()
@@ -511,16 +524,39 @@ def micro_qr(texte: str, mag: int):
     return img
 
 
+def rmqr(texte: str, mag: int):
+    """A rectangular rMQR as a 1-bit image, 7 modules high (R7 x 59, else R7 x 77), `mag` dots a module, its
+    2-module quiet zone included (black = printed). zxing-cpp draws it (ZPL has none); no numpy, which the exe
+    leaves out. None when the text fits neither."""
+    import zxingcpp
+    from PIL import Image
+    for version in (2, 3):   # R7x59, R7x77
+        try:
+            b = zxingcpp.create_barcode(texte, zxingcpp.BarcodeFormat.RMQRCode, version=version, ec_level="M")
+        except ValueError:   # too long for this width
+            continue
+        mv = memoryview(zxingcpp.write_barcode_to_image(b, scale=1, add_quiet_zones=False))
+        h, w = mv.shape
+        sym = Image.frombytes("L", (w, h), mv.tobytes()).resize((w * mag, h * mag), Image.NEAREST)
+        img = Image.new("L", (sym.width + 4 * mag, sym.height + 4 * mag), 255)
+        img.paste(sym, (2 * mag, 2 * mag))
+        return img
+    return None
+
+
 def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
                              vitesse: int = 3, contraste: int = 30,
                              decalage_mm: tuple[float, float] = (0.0, 0.0),
-                             qr_centre_mm: tuple[float, float] = QR_CENTRE, qr_mm: float | None = None,
-                             micro: bool = QR_MICRO) -> str:
+                             qr_centre_mm: tuple[float, float] | None = None, qr_mm: float | None = None,
+                             forme: str = QR_FORME) -> str:
     """One ^XA per label (one label per sticker). Each label is a dict: bac, nom, categorie,
     batch, poids, ddm, and optionally qr. Speed 3 and contrast 30 are the team's ZDesigner
     settings; decalage_mm (right, down) is the calibration knob if the stock sits off.
-    qr_mm None = the default size of the code printed (QR_MICRO_MM, or QR_MM for the plain QR)."""
+    forme: "micro" (Micro QR), "rmqr" (rectangular) or "qr" (the plain one the printer draws); a code too
+    long for its form falls to the next (rmqr, micro, qr). qr_mm / qr_centre_mm None = that form's defaults
+    (QR_MICRO_MM for the two drawn codes' module, QR_MM for the plain QR; QR_CENTRES)."""
     d = dpi / 25.4
+    forme = forme if forme in QR_FORMES else QR_FORME
     job = [f"~SD{max(0, min(30, contraste))}"]
     for e in etiquettes:
         qr = str(e.get("qr") or "").upper()
@@ -528,16 +564,21 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
             qr = ""
         job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
                 f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
-                f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
-        code = micro_qr(_texte(qr), max(1, round((qr_mm or QR_MICRO_MM) * d / 17))) if qr and micro else None
-        if code is not None:   # centred where the plain QR was, its quiet zone around it
-            x, y = (round(v * d - c / 2) for v, c in zip(qr_centre_mm, code.size))
+                f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm, COMMANDE_Y[forme]))]
+        mag = max(1, round((qr_mm or QR_MICRO_MM) * d / 17))   # the drawn codes' module: 6 dots, 0.75 mm
+        code, ou = None, "qr"
+        if qr and forme == "rmqr":
+            code, ou = rmqr(_texte(qr), mag), "rmqr"
+        if qr and forme != "qr" and code is None:
+            code, ou = micro_qr(_texte(qr), mag), "micro"
+        if code is not None:   # centred on its form's place, its quiet zone around it
+            x, y = (round(v * d - c / 2) for v, c in zip(qr_centre_mm or QR_CENTRES[ou], code.size))
             job += [_graphique(code, x, y), "^XZ"]
             continue
         if qr:
             modules = 21 if len(qr) <= QR_MAX else 25
             mag = max(1, round((qr_mm or QR_MM) * d / modules))   # a qr_mm code, whatever the version
-            x, y = (round(v * d - modules * mag / 2) for v in qr_centre_mm)
+            x, y = (round(v * d - modules * mag / 2) for v in qr_centre_mm or QR_CENTRE)
             # "M,A" = alphanumeric by hand: left to itself the printer may pick a bulkier mode and a bigger code
             job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQM,A{_texte(qr)}^FS")
         job.append("^XZ")

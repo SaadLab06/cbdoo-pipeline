@@ -584,3 +584,15 @@ def test_the_card_copy_is_made_once_small_and_kept_for_good(client, tmp_path, mo
     r = client.get("/photos/453617_1.carte.jpg")
     assert r.status_code == 200 and r.content.startswith(b"\xff\xd8\xff pas"), "unreadable: shown as it is"
     assert r.headers["cache-control"] == "no-cache" and not (photos / "453617_1.carte.jpg").exists()
+
+
+def test_a_carrier_reprint_can_go_to_the_bench_zebra_but_a_booking_never_does(monkeypatch):
+    # Lukas, 2026-11-17: « Au poste » on step 5 compares the two printers; only a reprint takes it
+    from cbdoo import api
+    vus = []
+    monkeypatch.setattr(api, "_transporteur_imprimer", lambda request, body, poste=False: vus.append(poste) or {})
+    api.transporteur_imprimer(None, api.TransporteurIn(commandes=["461919"], creer=False, sur_poste=True))
+    api.transporteur_imprimer(None, api.TransporteurIn(commandes=["461919"], creer=True, sur_poste=True))
+    api.transporteur_imprimer(None, api.TransporteurIn(commandes=["461919"]))
+    api.transporteur_imprimer(None, None)
+    assert vus == [True, False, False, False]

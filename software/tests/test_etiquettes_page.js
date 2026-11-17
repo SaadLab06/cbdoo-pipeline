@@ -493,3 +493,30 @@ test('« Changer le bac » answered no: nothing runs, the proposed bin stays', a
   assert.strictEqual(f.el('premier').value, 'C21');
 });
 
+
+test('step 5: « Au poste » reprints a carrier label on the bench Zebra, to compare the two printers', async () => {
+  // Lukas, 2026-11-17: "print some in both printers to compare size"
+  const deux = {ok: true, actif: true, imprimante: 'ZDesigner EXPEDITION', imprimante_poste: 'ZDesigner EXPEDITION POSTE',
+                reglages: {taille: 92, droite_mm: 3}, au_scan: true,
+                commandes: [{commande: '461919', bac: 'A48', transporteur: 'gls', creee: true, suivi: 'XT1', statut: 'processing'}]};
+  for (const [etat, voulu] of [[deux, true], [{...deux, imprimante_poste: 'ZDesigner EXPEDITION'}, false]]) {
+    const {routes} = station({etat: () => etat, transporteur: () => ({ok: true, imprimees: 1, faites: []})});
+    const f = ouvrir(routes);
+    await vider();
+    f.lire('allerA(5)');
+    await laisser();
+    const boutons = f.el('tliste').enfants.flatMap((tr) => tr.enfants).flatMap((td) => td.enfants)
+                      .filter((n) => n.tagName === 'BUTTON');
+    const poste = boutons.find((b) => b.textContent.trim() === 'Au poste');
+    assert.strictEqual(!!poste, voulu, 'only when the bench has its own Zebra');
+    if (!poste) continue;
+    await poste.onclick();
+    await laisser();
+    const envoi = f.envois.filter((e) => e.url === '/transporteur/imprimer').pop();
+    assert.deepStrictEqual(envoi.corps, {commandes: ['461919'], creer: false, sur_poste: true});
+    await boutons.find((b) => b.textContent.trim() === 'Réimprimer').onclick();
+    await laisser();
+    assert.deepStrictEqual(f.envois.filter((e) => e.url === '/transporteur/imprimer').pop().corps,
+                           {commandes: ['461919'], creer: false}, '« Réimprimer » stays on the main printer');
+  }
+});

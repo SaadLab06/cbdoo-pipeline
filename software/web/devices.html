@@ -121,6 +121,11 @@
     <span><b>Contrôle du matin : lecture d'un QR par la caméra</b>
       <small>Le contrôle du matin (douchette, pédale, caméras) demande aussi de montrer un QR de sachet à la caméra. À allumer quand les sachets portent un QR.</small></span>
   </label>
+  <label class="bascule">
+    <input type="checkbox" id="opt-qr_rmqr" disabled>
+    <span><b>Code des sachets rectangulaire (rMQR)</b>
+      <small>Allumé : les étiquettes sachets portent un code rectangulaire sous les cases BATCH et g, que les téléphones ne lisent pas, mais la caméra le rate plus souvent sur un sachet de travers. Éteint : un petit code carré (Micro QR), lu dans tous les sens. La caméra lit les deux, et les anciens.</small></span>
+  </label>
   <div class="note">À changer entre deux tournées. Si vous éteignez l'impression au scan après « Créer », ressortez ces étiquettes avec « Réimprimer » à l'étape Transporteur.</div>
   <div class="fix" id="f-options" hidden></div>
 </div>
@@ -586,7 +591,7 @@ loadPrinter();
 
 // The switches: saved on the station at once, an update keeps them, no restart. Each real change is journaled and
 // its time shown on the bench's status bar (guard 6).
-const OPTIONS = ["au_scan", "camera_qr", "camera_confirmer", "matin_qr"];
+const OPTIONS = ["au_scan", "camera_qr", "camera_confirmer", "matin_qr", "qr_rmqr"];
 let optionsVues = null;   // the last state the station gave: what a failed save goes back to
 function afficherOptions(d) {
   optionsVues = d;

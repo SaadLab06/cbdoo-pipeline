@@ -434,7 +434,7 @@ def test_a_reprinted_sticker_says_its_order_on_the_ddm_line():
 
 def test_doypacks_print_one_label_per_sticker_with_the_qr():
     # the plain QR the printer draws, still one setting away ("etiquettes_qr_micro": false)
-    job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3], micro=False)   # 203 dpi, 74 x 58
+    job = zpl.build_etiquettes_sachets(zpl.TEST_DOYPACKS[:3], forme="qr")   # 203 dpi, 74 x 58
     assert job.count("^XA") == job.count("^XZ") == job.count("^GFA,") == 3
     assert job.count("^PW591") == 3 and job.count("^LL464") == 3
     assert zpl.TEST_DOYPACKS[0]["qr"].startswith("CT00001X1X2")
@@ -442,8 +442,8 @@ def test_doypacks_print_one_label_per_sticker_with_the_qr():
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"bac": "A11", "nom": "X"}])
     assert "^LS-16\n^LT8" in zpl.build_etiquettes_sachets([{"nom": "X"}], decalage_mm=(2, 1))
     une = {"nom": "X", "qr": "458921-2/3-K7Q"}
-    assert "^FO177,257^BQN" in zpl.build_etiquettes_sachets([une], qr_centre_mm=(30, 40), micro=False)   # the knob
-    assert "^BQN,2,4^" in zpl.build_etiquettes_sachets([une], qr_mm=10, micro=False)   # and its size, the camera's reach
+    assert "^FO177,257^BQN" in zpl.build_etiquettes_sachets([une], qr_centre_mm=(30, 40), forme="qr")   # the knob
+    assert "^BQN,2,4^" in zpl.build_etiquettes_sachets([une], qr_mm=10, forme="qr")   # and its size, the camera's reach
     assert [zpl._champ("bac", b) for b in ("A11.BRD", "A14.nt", "A11")] == ["A11", "NT A14", "A11"]   # no box initials
     # the code takes the bottom line (2026-11-13): a reprint's order line goes above it, nothing printed under
     img = zpl.image_sachet({"nom": "X", "categorie": "HASH", "commande": "461623", "qr": "461623-1/7-K7Q"}, 203)
@@ -451,7 +451,7 @@ def test_doypacks_print_one_label_per_sticker_with_the_qr():
     assert ImageOps.invert(img.convert("L")).getbbox()[3] < round((zpl.QR_CENTRE[1] - zpl.QR_MM / 2) * 203 / 25.4)
     # an order of 100 bags still prints: one size of code up, the same 18 mm
     assert "^BQN,2,5^FDQM,A458921-100/105-K7Q^FS" in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "458921-100/105-K7Q"}],
-                                                                                  micro=False)
+                                                                                  forme="qr")
     # too long to stay readable: the sticker still prints, without its QR
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "1" * 30}])
 
@@ -465,7 +465,7 @@ def test_doypack_stickers_print_a_micro_qr_a_bit_smaller_that_the_camera_reads()
     assert round(17 * 6 / (203 / 25.4), 1) == 12.8   # 12.75 mm of code, was 15.75
     # where the plain QR was: the same centre
     une = {"nom": "X", "qr": "C458921X2X3K7Q"}
-    cx, cy = (round(v * 203 / 25.4) for v in zpl.QR_CENTRE)
+    cx, cy = (round(v * 203 / 25.4) for v in zpl.QR_CENTRES["micro"])   # centred, lower than the plain QR was
     assert f"^FO{cx - 63},{cy - 63}^GFA," in zpl.build_etiquettes_sachets([une])
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "1" * 30}])   # too long: no code, as before
     # every code the station makes fits an M4, renvois and 99-bag orders included; old stickers' format too
@@ -488,3 +488,39 @@ def test_doypack_stickers_print_a_micro_qr_a_bit_smaller_that_the_camera_reads()
     vieille = Image.new("L", (len(m[0]), len(m)))
     vieille.putdata([v for ligne in m for v in ligne])
     assert [c["texte"] for c in qrcam.lire(vieille.tobytes(), vieille.width, vieille.height)["codes"]] == ["C461837X1X3K7Q"]
+
+
+def test_the_bag_code_can_be_a_flat_rmqr_under_the_boxes_and_the_order_line_clears_the_thc_text():
+    # Saad, 2026-11-17: a switch between the Micro QR and the rectangular rMQR, which phones do not read
+    pytest.importorskip("zxingcpp")
+    from PIL import Image, ImageOps
+    from cbdoo import qrcam
+    img = zpl.rmqr("C461919X1X2K7Q", 6)
+    assert img.size == ((59 + 4) * 6, (7 + 4) * 6)   # R7x59 and its quiet zone, 7 modules high
+    assert zpl.rmqr("C4618370X99X99K7Q", 6).size[0] == (77 + 4) * 6   # a longer code: R7x77, still 7 high
+    une = {"nom": "X", "qr": "C461919X1X2K7Q"}
+    job = zpl.build_etiquettes_sachets([une], forme="rmqr")
+    cx, cy = (round(v * 203 / 25.4) for v in zpl.QR_CENTRES["rmqr"])
+    assert f"^FO{cx - 189},{cy - 33}^GFA," in job and "^BQ" not in job
+    # under the BATCH and g boxes (they end about 49.7 mm), its quiet zone within the 58 mm sticker
+    haut, bas = (cy - 33) / (203 / 25.4), (cy + 33) / (203 / 25.4)
+    assert 49.5 < haut and bas <= 58.1, (haut, bas)
+    # too long for an R7x77: the Micro QR takes it, never a sticker without a code
+    long = "C" + "X9" * 14   # 29 characters, the longest a sticker carries (zpl.QR_MAX_V2); an R7x77 holds 25
+    assert zpl.rmqr(long, 6) is None and zpl.micro_qr(long, 6) is None
+    assert job.count("^GFA,") == 2
+    assert "^BQN" in zpl.build_etiquettes_sachets([{"nom": "X", "qr": long}], forme="rmqr")   # the plain QR then
+    # the camera reads it, lying straight
+    fond = Image.new("L", (img.width * 2, img.height * 4), 190)
+    fond.paste(img, (img.width // 2, img.height))
+    assert [c["texte"] for c in qrcam.lire(fond.tobytes(), fond.width, fond.height)["codes"]] == ["C461919X1X2K7Q"]
+    # a reprint's order line: between the pre-printed « THC < 0,2% » (about 36 mm) and the code, never on it
+    for forme in ("micro", "rmqr"):
+        e = {"nom": "X", "commande": "461919", "qr": "C461919X1X2K7Q"}
+        ligne = ImageOps.invert(zpl.image_sachet(e, 203, commande_y=zpl.COMMANDE_Y[forme]).convert("L")).crop(
+            (0, round(37.6 * 203 / 25.4), 591, 464)).getbbox()
+        assert ligne is not None, forme
+        y0, y1 = (37.6 + v / (203 / 25.4) for v in (ligne[1], ligne[3]))
+        code_haut = zpl.QR_CENTRES[forme][1] - (17 if forme == "micro" else 7) * 0.75 / 2 - 1.5
+        assert y0 > 37.6 and y1 <= code_haut + 0.5, (forme, y0, y1, code_haut)
+

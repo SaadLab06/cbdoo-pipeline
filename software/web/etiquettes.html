@@ -1631,6 +1631,16 @@
           b.onclick = () => creer([c.commande], false);
           act.append(b);
           boutonsLigne.push(b);
+          // the same label on the bench's Zebra, to compare the two printers (Lukas, 2026-11-17)
+          if (r.imprimante_poste && r.imprimante_poste !== r.imprimante) {
+            const p = document.createElement("button");
+            p.type = "button"; p.className = "btn sec"; p.textContent = "Au poste";
+            p.title = `Réimprimer sur ${r.imprimante_poste}`;
+            p.disabled = enCours5;
+            p.onclick = () => creer([c.commande], false, null, true);
+            act.append(" ", p);
+            boutonsLigne.push(p);
+          }
         }
       }
       avertir5();
@@ -1650,7 +1660,7 @@
   // dernier: a « Tout faire » batch, booked without a question (its start question covers it); only its last batch
   // marks the step done, and the list is read again after its last one or a failed one (Lukas, 2026-11-13).
   // {fait} | {stop: why}, which a click ignores
-  async function creer(commandes, nouvelles, dernier = null) {
+  async function creer(commandes, nouvelles, dernier = null, auPoste = false) {   // auPoste: a reprint on the bench's Zebra
     // never an empty booking
     if (enCours5 || (nouvelles && !commandes.length)) return {stop: "une création d'étiquettes transporteur est déjà en cours"};
     const ceTour = tour;
@@ -1666,11 +1676,12 @@
     $("tcreer").disabled = true;
     for (const b of boutonsLigne) b.disabled = true;
     barre();
-    bloc(tres, "info", nouvelles ? "Création chez les transporteurs (environ 5 s par commande)…" : "Réimpression…");
+    bloc(tres, "info", nouvelles ? "Création chez les transporteurs (environ 5 s par commande)…"
+                                 : auPoste ? "Réimpression sur l'imprimante du poste…" : "Réimpression…");
     try {
       const r = await lire("/transporteur/imprimer", {method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({commandes, creer: nouvelles})});
+        body: JSON.stringify(auPoste && !nouvelles ? {commandes, creer: false, sur_poste: true} : {commandes, creer: nouvelles})});
       const lignes = (r.faites || []).map((f) => `${f.bac} · ${f.commande} · ${f.transporteur} ${f.suivi}` +
                                                  (f.nouvelle ? "" : " (déjà créée, réimprimée)"));
       if (r.rapport) lignes.push(r.rapport);   // the settings used and the driver's page, in mm
