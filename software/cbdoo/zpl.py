@@ -364,6 +364,11 @@ CHAMPS = {
 # covers is empty on the day's stickers, and a reprint's order line moves above it (COMMANDE_AU_DESSUS).
 QR_MAX, QR_MAX_V2 = 16, 29
 QR_MM = 16.0   # 2026-11-14 (Saad): 18 mm too big on the bag; 16 gives 6 dots a module, 15.75 mm at 203 dpi
+# A Micro QR instead (Saad, 2026-11-17: "a bit smaller"): every code fits an M4 (17 x 17 modules, up to 18
+# characters at level M) and keeps the plain QR's 6 dots a module, so 12.75 mm and the camera sees the same
+# module size. It has one finder square instead of three: in a blurred, tilted frame it is lost a little
+# sooner. "etiquettes_qr_micro": false in label_button\config.json goes back to the plain QR, no Setup.
+QR_MICRO, QR_MICRO_MM = True, 12.75
 QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)
 COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
 
@@ -483,21 +488,38 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float
     return img.point(lambda v: 0 if v else 255).convert("1")
 
 
-def _graphique(img) -> str:
-    """^GFA of a 1-bit image: 1 bits are printed dots."""
+def _graphique(img, x: int = 0, y: int = 0) -> str:
+    """^GFA of a 1-bit image at (x, y) dots: black pixels are printed dots."""
     from PIL import ImageOps
     octets = ImageOps.invert(img.convert("L")).convert("1").tobytes()
     ligne = (img.width + 7) // 8
-    return f"^FO0,0^GFA,{len(octets)},{len(octets)},{ligne},{octets.hex().upper()}^FS"
+    return f"^FO{x},{y}^GFA,{len(octets)},{len(octets)},{ligne},{octets.hex().upper()}^FS"
+
+
+def micro_qr(texte: str, mag: int):
+    """A Micro QR as a 1-bit image, `mag` dots a module, its 2-module quiet zone included (black = printed).
+    Drawn here, not by the printer: ZPL has no Micro QR. None when the text does not fit an M4."""
+    import segno
+    from PIL import Image
+    try:
+        q = segno.make_micro(texte, error="m")
+    except (segno.DataOverflowError, ValueError):
+        return None
+    lignes = list(q.matrix_iter(scale=mag, border=2))
+    img = Image.new("L", (len(lignes[0]), len(lignes)), 255)
+    img.putdata([0 if v else 255 for ligne in lignes for v in ligne])
+    return img
 
 
 def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
                              vitesse: int = 3, contraste: int = 30,
                              decalage_mm: tuple[float, float] = (0.0, 0.0),
-                             qr_centre_mm: tuple[float, float] = QR_CENTRE, qr_mm: float = QR_MM) -> str:
+                             qr_centre_mm: tuple[float, float] = QR_CENTRE, qr_mm: float | None = None,
+                             micro: bool = QR_MICRO) -> str:
     """One ^XA per label (one label per sticker). Each label is a dict: bac, nom, categorie,
     batch, poids, ddm, and optionally qr. Speed 3 and contrast 30 are the team's ZDesigner
-    settings; decalage_mm (right, down) is the calibration knob if the stock sits off."""
+    settings; decalage_mm (right, down) is the calibration knob if the stock sits off.
+    qr_mm None = the default size of the code printed (QR_MICRO_MM, or QR_MM for the plain QR)."""
     d = dpi / 25.4
     job = [f"~SD{max(0, min(30, contraste))}"]
     for e in etiquettes:
@@ -507,9 +529,14 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
         job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
                 f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
                 f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
+        code = micro_qr(_texte(qr), max(1, round((qr_mm or QR_MICRO_MM) * d / 17))) if qr and micro else None
+        if code is not None:   # centred where the plain QR was, its quiet zone around it
+            x, y = (round(v * d - c / 2) for v, c in zip(qr_centre_mm, code.size))
+            job += [_graphique(code, x, y), "^XZ"]
+            continue
         if qr:
             modules = 21 if len(qr) <= QR_MAX else 25
-            mag = max(1, round(qr_mm * d / modules))         # a qr_mm code, whatever the version
+            mag = max(1, round((qr_mm or QR_MM) * d / modules))   # a qr_mm code, whatever the version
             x, y = (round(v * d - modules * mag / 2) for v in qr_centre_mm)
             # "M,A" = alphanumeric by hand: left to itself the printer may pick a bulkier mode and a bigger code
             job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQM,A{_texte(qr)}^FS")

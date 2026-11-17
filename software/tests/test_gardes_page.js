@@ -451,11 +451,17 @@ test('guard 3: one row of chips over the footer on every screen, both devices, c
     const a = APPAREILS({douchette: {etat: 'clavier', texte: 'mode clavier'}, cam2: {etat: 'aucune', texte: 'aucune', modifie: '15/11'}});
     const f = await enLigne(nav, {appareils, stockage: {'cbdoo.camera': 'c1'}, etat: etat(null, {appareils: a})});
     await nav.avancer(1000);
-    const [barre] = f.les('appareils-barre');
+    let [barre] = f.les('appareils-barre');
     assert.ok(barre, 'the row is drawn');
     const ecran = f.el('#screen').enfants, k = ecran.indexOf(barre);
     assert.strictEqual(ecran[k + 1].className, 'footer', 'right over the footer');
-    const puces = barre.enfants.map((p) => [p.className.split(' ')[1], p.textContent.trim()]);
+    // closed (Saad, 2026-11-17): one button on the right, in the colour of the worst chip (the scanner's amber)
+    const ferme = barre.enfants.map((p) => [p.className.split(' ').pop(), p.textContent.trim()]);
+    assert.deepStrictEqual(ferme, [['p-att', '⚠ Appareils']]);
+    f.clic(barre.enfants[0]);
+    [barre] = f.les('appareils-barre');
+    assert.strictEqual(barre.enfants[barre.enfants.length - 1].textContent.trim(), 'Masquer', 'the button closes them again');
+    const puces = barre.enfants.slice(0, -1).map((p) => [p.className.split(' ')[1], p.textContent.trim()]);
     assert.deepStrictEqual(puces, [
       ['p-att', 'Douchette : mode clavier (fenêtre du poste devant)'],
       ['p-ok', 'Caméra colis · changé à 14:32'],

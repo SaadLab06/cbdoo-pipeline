@@ -2761,12 +2761,13 @@ def _qr_centre(cfg) -> tuple[float, float]:
         return zpl.QR_CENTRE
 
 
-def _qr_mm(cfg) -> float:
-    """"etiquettes_qr_mm": the code's size on the sticker, the other knob for the camera's reach."""
+def _qr_mm(cfg) -> float | None:
+    """"etiquettes_qr_mm": the code's size on the sticker, the other knob for the camera's reach. None = the
+    default of the code printed (zpl.QR_MICRO_MM for the Micro QR, zpl.QR_MM for the plain one)."""
     try:
-        return float(cfg.get("etiquettes_qr_mm") or zpl.QR_MM)
+        return float(cfg["etiquettes_qr_mm"]) if cfg.get("etiquettes_qr_mm") else None
     except (TypeError, ValueError):
-        return zpl.QR_MM
+        return None
 
 
 def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
@@ -2781,7 +2782,9 @@ def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
         job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
                                            int(cfg.get("etiquettes_contraste", 30)),
                                            _decalage_sachets(cfg),
-                                           _qr_centre(cfg), _qr_mm(cfg))
+                                           _qr_centre(cfg), _qr_mm(cfg),
+                                           # Micro QR unless config.json says false (zpl.QR_MICRO), no Setup
+                                           cfg.get("etiquettes_qr_micro", zpl.QR_MICRO) is not False)
     except ValueError as err:   # a font missing on this PC
         return {"ok": False, "problems": [str(err)]}
     try:

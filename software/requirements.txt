@@ -15,7 +15,8 @@ pyserial>=3.5          # scales only; the whole decision layer imports and tests
 # (cbdoo/poste.py imports label_button/button.py)
 openpyxl>=3.1
 Pillow>=10             # draws the doypack label with the team's Windows fonts (zpl.image_sachet)
-zxing-cpp>=2.2            # the bench camera reads the doypack QRs (cbdoo/qrcam.py)
+zxing-cpp>=3.1            # the bench camera reads the doypack QRs, Micro QR included (cbdoo/qrcam.py)
+segno>=1.6             # draws the doypack Micro QR, which ZPL cannot (zpl.micro_qr)
 pypdfium2>=4.30        # draws the carriers' PDF labels for ZDesigner EXPÉDITION (cbdoo/transporteur.py)
 google-api-python-client>=2.100
 google-auth>=2.20

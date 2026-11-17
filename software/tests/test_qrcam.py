@@ -110,7 +110,8 @@ def test_a_mistyped_qr_position_never_costs_the_print_job():
     assert api._qr_centre({"etiquettes_qr_centre_mm": "37,47.5"}) == zpl.QR_CENTRE
     assert api._qr_centre({"etiquettes_qr_centre_mm": ["a", 1]}) == zpl.QR_CENTRE
     assert api._qr_centre({}) == zpl.QR_CENTRE
-    assert api._qr_mm({"etiquettes_qr_mm": 20}) == 20.0 and api._qr_mm({}) == api._qr_mm({"etiquettes_qr_mm": "x"}) == 16.0
+    # None = the default of the code printed: zpl.QR_MICRO_MM for the Micro QR (2026-11-17), zpl.QR_MM for the plain one
+    assert api._qr_mm({"etiquettes_qr_mm": 20}) == 20.0 and api._qr_mm({}) is None and api._qr_mm({"etiquettes_qr_mm": "x"}) is None
 
 
 def _gris(textes, module=4, marge=16):

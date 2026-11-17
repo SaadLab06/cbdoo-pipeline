@@ -204,6 +204,8 @@
   /* « Manquant », top right of the order (Michal, 2026-10-26), small: a tap asks before anything happens */
   .sous .manquant { margin-left:auto; height:48px; padding:0 18px; border-radius:10px; border:2px solid var(--rouge-line);
                     background:var(--rouge-bg); color:var(--rouge); font-size:20px; font-weight:800; }
+  /* the laptop: « Pédale (test) » is fixed in that corner and covered « Manquant » (Saad, 2026-11-17) */
+  .screen.appareils .sous .manquant { margin-right:150px; }
 
   .footer { flex:none; height:60px; padding:0 32px; border-top:2px solid var(--line); background:var(--bg); display:flex; align-items:center; gap:20px; font-size:20px; font-weight:600; color:var(--gris); white-space:nowrap; }
   /* « hors ligne » always whole: on 12 Oct the words on screen were what helped */
@@ -277,8 +279,10 @@
   /* the devices at a glance (Saad, 2026-11-16: « nobody knows which switches are on »): one slim row over the
      footer on every screen, both devices. 30 px of the 768: the list and the buttons keep their room, a long
      row cuts its chips (ellipsis), never wraps onto a second line */
-  .appareils-barre { flex:none; height:30px; padding:0 32px; display:flex; align-items:center; gap:6px; overflow:hidden;
-                     white-space:nowrap; border-top:1px solid var(--line); background:var(--white); }
+  .appareils-barre { flex:none; height:30px; padding:0 32px; display:flex; align-items:center; justify-content:flex-end;
+                     gap:6px; overflow:hidden; white-space:nowrap; border-top:1px solid var(--line); background:var(--white); }
+  /* the chips hide behind this button on the right (Saad, 2026-11-17); closed, it wears the worst chip's colour */
+  .appareils-bouton { flex:none; font-family:inherit; cursor:pointer; }
   .puce { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; padding:1px 10px; border-radius:999px;
           border:1px solid; font-size:14px; font-weight:700; line-height:20px; }
   .puce.p-ok { color:var(--vert); background:var(--vert-bg); border-color:var(--vert-line); }
@@ -1083,14 +1087,17 @@
   // guard 3: the devices and the switches, one chip each, from E.appareils (both devices). ok green, attention
   // amber, stopped red, off grey; a switch or a camera changed shows when (« changé à 14:32 », « changé le 15/11 »)
   const change = m => (String(m).includes(":") ? "changé à " : "changé le ") + m;
+  // the chips behind « Appareils » on the right (Saad, 2026-11-17: "not always visible"); each screen opens its own.
+  // Closed, the button takes the worst chip's colour: a scanner in keyboard mode or a camera down still shows
+  let appareilsVus = false;
   function barreAppareils() {
     const a = E && E.appareils;
     if (!a) return null;   // a station before the guards: nothing drawn
-    const d = el("div", "appareils-barre");
+    const d = el("div", "appareils-barre"), puces = [];
     const puce = (cls, t, m, titre) => {
       const p = el("span", "puce " + cls, t + (m ? " · " + change(m) : ""));
       if (titre) p.title = titre;
-      d.append(p);
+      puces.push([cls, p]);
     };
     if (a.fenetre === false) puce("p-rouge", "Fenêtre du poste fermée sur le portable");
     if (a.douchette) {
@@ -1106,6 +1113,13 @@
     if (a.qr) puce(a.qr.on ? "p-ok" : "p-off", a.qr.on ? "Lecture QR" : "Lecture QR : non", a.qr.modifie);
     if (a.au_scan) puce(a.au_scan.on ? "p-ok" : "p-off", a.au_scan.on ? "Impression au scan" : "Impression au scan : non", a.au_scan.modifie);
     if (a.pedale) puce(a.pedale.vu ? "p-ok" : "p-off", a.pedale.vu ? "Pédale " + a.pedale.vu : "Pédale : pas encore aujourd'hui");
+    const pire = ["p-rouge", "p-att"].find(c => puces.some(([cls]) => cls === c));
+    const b = el("button", "puce appareils-bouton " + (appareilsVus ? "p-off" : pire || "p-ok"),
+                 appareilsVus ? "Masquer" : (pire ? "⚠ Appareils" : "Appareils"));
+    b.type = "button";
+    b.dataset.appareils = "1";
+    if (appareilsVus) d.append(...puces.map(([, p]) => p));
+    d.append(b);
     return d;
   }
 
@@ -1207,7 +1221,7 @@
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
                                panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours,
                                reglerDe, manquantDe, jourDe, panneau && panneau.startsWith("transp:") ? rapport : null,
-                               camsIci, enReparation, rateIci, passer, matinPasser, vignettesN]);
+                               camsIci, enReparation, rateIci, passer, matinPasser, vignettesN, appareilsVus]);
     if (vu === dessine) return false;
     dessine = vu;
     photosAvant = photosImg;   // what this redraw does not show again is let go
@@ -1296,6 +1310,8 @@
     const b = e.target.closest("button");
     // the guards' buttons first (2026-11-16): their screen is the whole screen, no list is open under it
     if (b && !b.disabled && toucherGarde(b.id)) { b.blur(); return; }
+    // « Appareils » opens and closes the devices' chips on this screen
+    if (b && b.dataset.appareils) { b.blur(); appareilsVus = !appareilsVus; render(); return; }
     // « À garder » and the day's count open and close their list; a touch beside it only closes it, as the icon's
     if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
     if (panneau && !e.target.closest("[data-liste]")) { panneau = null; jourDe = null; render(); return; }

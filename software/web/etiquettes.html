@@ -280,6 +280,15 @@
       <button id="garder" class="btn sec" type="button" hidden>Utiliser quand même cet export</button>
       <button id="vers3" class="btn sec" type="button" hidden>Réimprimer les étiquettes de cet export</button>
     </div>
+    <!-- « ▶ Tout faire » never takes the first bin by itself (Saad, 2026-11-17): the proposal, « Oui » or « Changer » -->
+    <div id="binBox" class="msg note" hidden>
+      <span id="binTexte"></span>
+      <div class="actions"><button id="binOui" class="btn" type="button">Oui</button>
+        <button id="binChanger" class="btn sec" type="button">Changer le bac</button></div>
+      <label class="champ" id="binAutreLigne" hidden>Autre premier bac
+        <input id="binAutre" autocomplete="off" spellcheck="false">
+        <button id="binValider" class="btn" type="button">Valider ce bac</button></label>
+    </div>
   </section>
 
   <section data-etape="2" hidden>
@@ -499,6 +508,7 @@
   // read that failed showed them, « Collez l'export dans la feuille », on a station that pastes by itself)
   let versionA = null, situation = "", lecture = false, erreur1 = {titre: "", lignes: []}, probleme1 = [];
   let lu = 0, pret = false, occupe = false, cetExport = "", accepte = "", age = 0, heure = "", quand = "";
+  let dernierUtilise = "";   // the last bin used, said again in « Tout faire »'s bin question
   let neuves = 0, deja = 0, total = 0, dejaListe = [];
   let prepare = "";   // the export this round pasted: « Préparer » does not run twice on it, a different one starts a new round
   let etiquettes = [], choisies = new Set(), imprime = false, cree = "";
@@ -866,6 +876,7 @@
         if (cle !== cetExport || !premier.value) premier.value = r.premier_bac;   // never under a bin typed for this export
         // asked 2026-10-06: the last bin used, beside the proposed first one (why A01 after B44)
         $("dernier").textContent = r.dernier_utilise ? `Dernier bac utilisé : ${r.dernier_utilise}` : "";
+        dernierUtilise = r.dernier_utilise || "";   // said again in « Tout faire »'s bin question
         neuves = r.commandes - r.deja; deja = r.deja; total = r.commandes; quand = r.heure; dejaListe = r.deja_liste || [];
         transp1Avis = r.transporteur_non_verifie || "";
         ecartees1 = r.ecartees || [];   // left out of this file with « Continuer sans »: counted as done here
@@ -1752,6 +1763,7 @@
     && (situation === "pret" || (situation === "vieux" && accepte === cetExport));
   function autoPanneau() {   // « ▶ Tout faire » on step 1, and the side panel while a run exists
     $("toutPile").hidden = !toutPossible();
+    if (!toutPossible()) $("binBox").hidden = true;   // its bin question goes with the button
     $("pilote").hidden = !auto;
     $("main").classList.toggle("pilote", !!auto);
     if (!auto) return;
@@ -1839,11 +1851,35 @@
     }
     return {fait: true, detail: `transporteur ${n} / ${n}`};
   }
+  // the first bin first (Saad, 2026-11-17: "it suggests, the worker clicks yes or can change it"): the station's proposal
+  // with « Oui » and « Changer le bac »; another bin is asked once more before the run takes it
+  let binPropose = "";
   $("tout").onclick = async () => {
     if ((auto && auto.marche) || etape !== 1) return;
     await charger();   // the export, its orders and its first bin as they are now
     if (!toutPossible()) return;   // the read changed it: step 1 says why
-    const bac = premier.value.trim().toUpperCase(), t5 = transpActif !== false;
+    binPropose = premier.value.trim().toUpperCase();
+    $("binTexte").textContent = `Premier bac proposé par le poste : ${binPropose}` +
+      (dernierUtilise ? ` (dernier bac utilisé : ${dernierUtilise})` : "") + ". On commence à ce bac ?";
+    $("binOui").textContent = `Oui, ${binPropose}`;
+    $("binAutre").value = "";
+    $("binAutreLigne").hidden = true;
+    $("binBox").hidden = false;
+  };
+  $("binOui").onclick = () => lancerTout(binPropose);
+  $("binChanger").onclick = () => { $("binAutreLigne").hidden = false; $("binAutre").focus(); };
+  $("binValider").onclick = () => {
+    const v = $("binAutre").value.replace(/\s+/g, "").toUpperCase();
+    if (!v) return;
+    if (v !== binPropose && !confirm(`Voulez-vous vraiment changer le premier bac ? Le poste propose ${binPropose}, ` +
+                                     `vous mettez ${v}.`)) return;
+    premier.value = v;   // step 2 keeps a bin typed for this export (charger)
+    return lancerTout(v);
+  };
+  async function lancerTout(bac) {
+    $("binBox").hidden = true;
+    if ((auto && auto.marche) || etape !== 1 || !toutPossible()) return;
+    const t5 = transpActif !== false;
     // the one question of the run (Saad: the client's consent for the paid labels too)
     if (!confirm(`Tout lancer pour ${nb(neuves, "commande")}, premier bac ${bac} ? Le poste va : préparer les étiquettes, ` +
                  "imprimer les étiquettes des sachets, " + (t5 ? "imprimer le planning, puis CRÉER ET PAYER les étiquettes " +

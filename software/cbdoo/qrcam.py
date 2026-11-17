@@ -72,13 +72,14 @@ def poser_qr(etiquettes: list[dict], commande_de) -> list[dict]:
 
 
 def lire(gris: bytes, largeur: int, hauteur: int) -> dict:
-    """{ms, codes: [{texte, coins: [[x, y] x4]}]} for every QR in the frame."""
+    """{ms, codes: [{texte, coins: [[x, y] x4]}]} for every QR in the frame: the Micro QR the stickers print
+    since 2026-11-17 (zpl.QR_MICRO) and the plain QR of the stickers printed before, both still in the bags."""
     import zxingcpp   # ponytail: imported here so the rest of the station starts without it
     if largeur <= 0 or hauteur <= 0 or len(gris) != largeur * hauteur:
         raise ValueError(f"{len(gris)} octets pour une image {largeur} x {hauteur}")
     t = time.perf_counter()
     lus = zxingcpp.read_barcodes(memoryview(gris).cast("B", (hauteur, largeur)),
-                                 formats=zxingcpp.BarcodeFormat.QRCode)
+                                 formats=(zxingcpp.BarcodeFormat.QRCode, zxingcpp.BarcodeFormat.MicroQRCode))
     coins = lambda p: [[c.x, c.y] for c in (p.top_left, p.top_right, p.bottom_right, p.bottom_left)]  # noqa: E731
     return {"ms": round((time.perf_counter() - t) * 1000),
             "codes": [{"texte": b.text, "coins": coins(b.position)} for b in lus]}

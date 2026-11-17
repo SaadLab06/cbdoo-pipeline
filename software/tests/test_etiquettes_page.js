@@ -281,7 +281,7 @@ test('« ▶ Tout faire »: one question, then steps 2 to 5 by themselves, 5 by 
   await vider();
   assert.strictEqual(f.el('toutPile').hidden, false, 'shown on a fresh export (version A, « pret »)');
   assert.strictEqual(f.el('pilote').hidden, true, 'no panel before a run');
-  await f.el('tout').onclick();
+  await f.el('tout').onclick(); await f.el('binOui').onclick();
   await laisser();
   assert.strictEqual(questions.length, 1, 'ONE question for the whole run: ' + questions.join(' | '));
   assert.ok(questions[0].startsWith('Tout lancer pour 7 commandes, premier bac C21 ? Le poste va : préparer les étiquettes, ' +
@@ -319,7 +319,7 @@ test('« ▶ Tout faire » on a station without carrier labels: the question say
   const questions = [], {routes} = station({}, {actif: false});
   const f = ouvrir(routes, {confirm: (q) => { questions.push(q); return true; }});
   await vider();
-  await f.el('tout').onclick();
+  await f.el('tout').onclick(); await f.el('binOui').onclick();
   await laisser();
   assert.strictEqual(questions.length, 1);
   assert.ok(questions[0].endsWith('imprimer les étiquettes des sachets, puis imprimer le planning.') && !questions[0].includes('PAYER'),
@@ -333,7 +333,7 @@ test('« ▶ Tout faire »: no answer to the question, nothing moves', async () 
   const {routes} = station();
   const f = ouvrir(routes);   // confirm() says no
   await vider();
-  await f.el('tout').onclick();
+  await f.el('tout').onclick(); await f.el('binOui').onclick();
   await laisser();
   assert.deepStrictEqual(actions(f), []);
   assert.strictEqual(f.lire('etape'), 1);
@@ -353,7 +353,7 @@ test('« ▶ Tout faire »: a step-2 question pauses the run on its form, its «
   }});
   const f = ouvrir(routes, {confirm: (q) => { questions.push(q); return true; }});
   await vider();
-  await f.el('tout').onclick();
+  await f.el('tout').onclick(); await f.el('binOui').onclick();
   await laisser();
   assert.deepStrictEqual(actions(f).map((e) => e.url), ['/etiquettes'], 'waits: nothing printed, nothing booked');
   assert.strictEqual(f.lire('etape'), 2, "today's form, on step 2");
@@ -383,7 +383,7 @@ test('« ▶ Tout faire »: a refused order stops the run on step 5; « Reprendr
   }});
   const f = ouvrir(routes, {confirm: (q) => { questions.push(q); return true; }});
   await vider();
-  await f.el('tout').onclick();
+  await f.el('tout').onclick(); await f.el('binOui').onclick();
   await laisser();
   assert.strictEqual(f.lire('etape'), 5, "step 5's own screen");
   assert.strictEqual(f.lire('[...fait].sort().join()'), '1,2,3,4', 'everything done marked done, step 5 not');
@@ -416,7 +416,7 @@ test('« ▶ Tout faire »: « Arrêter » waits for the booking in flight, then
   const {routes} = station({transporteur: (c, s) => tenue.then(() => { c.commandes.forEach((o) => s.creees.add(o)); return reserve(c.commandes); })});
   const f = ouvrir(routes, {confirm: () => true});
   await vider();
-  await f.el('tout').onclick();
+  await f.el('tout').onclick(); await f.el('binOui').onclick();
   await laisser();
   assert.strictEqual(actions(f).filter((e) => e.url === '/transporteur/imprimer').length, 1, 'the first batch is in flight');
   assert.ok(f.el('piloteListe').textContent.includes('transporteur 0 / 7'), f.el('piloteListe').textContent);
@@ -454,3 +454,42 @@ test('« ▶ Tout faire »: « Arrêter » waits for the booking in flight, then
   console.log(`\n${tests.length - echecs}/${tests.length} passed against ${PAGE}`);
   process.exit(echecs ? 1 : 0);
 })();
+
+test('« ▶ Tout faire » proposes the first bin: « Oui » takes it, « Changer le bac » asks again before using another', async () => {
+  // Saad, 2026-11-17: the run never takes the bin by itself
+  const questions = [], {routes} = station();
+  const f = ouvrir(routes, {confirm: (q) => { questions.push(q); return true; }});
+  await vider();
+  await f.el('tout').onclick();
+  await laisser();
+  assert.strictEqual(f.el('binBox').hidden, false, 'the bin question first');
+  assert.ok(f.el('binTexte').textContent.includes('Premier bac proposé par le poste : C21'), f.el('binTexte').textContent);
+  assert.strictEqual(f.el('binOui').textContent.trim(), 'Oui, C21');
+  assert.strictEqual(questions.length, 0, 'nothing asked, nothing sent before a choice');
+  assert.strictEqual(actions(f).length, 0);
+  f.el('binChanger').onclick();
+  assert.strictEqual(f.el('binAutreLigne').hidden, false, 'the other bin to type');
+  f.el('binAutre').value = ' a01 ';
+  await f.el('binValider').onclick();
+  await laisser();
+  assert.strictEqual(questions[0], 'Voulez-vous vraiment changer le premier bac ? Le poste propose C21, vous mettez A01.');
+  assert.ok(questions[1].startsWith('Tout lancer pour 7 commandes, premier bac A01 ?'), questions[1]);
+  assert.strictEqual(actions(f)[0].corps.premier_bac, 'A01', 'the run pastes with the bin chosen');
+  assert.strictEqual(f.el('binBox').hidden, true);
+});
+
+test('« Changer le bac » answered no: nothing runs, the proposed bin stays', async () => {
+  const questions = [], {routes} = station();
+  const f = ouvrir(routes, {confirm: (q) => { questions.push(q); return false; }});
+  await vider();
+  await f.el('tout').onclick();
+  await laisser();
+  f.el('binChanger').onclick();
+  f.el('binAutre').value = 'A01';
+  await f.el('binValider').onclick();
+  await laisser();
+  assert.deepStrictEqual(questions, ['Voulez-vous vraiment changer le premier bac ? Le poste propose C21, vous mettez A01.']);
+  assert.strictEqual(actions(f).length, 0, 'nothing pasted, printed or booked');
+  assert.strictEqual(f.el('premier').value, 'C21');
+});
+
