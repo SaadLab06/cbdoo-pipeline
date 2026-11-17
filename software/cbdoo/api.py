@@ -3218,12 +3218,25 @@ def _reglages() -> dict:
         r.update(json.loads(_reglages_path().read_text(encoding="utf-8")))
     except (OSError, ValueError):
         pass
+    # the bench's own Zebra (EXPÉDITION POSTE, 2026-11-17: at 92 % it left space the main one does not): its own
+    # size and shift, the main printer's until someone sets them
+    r.setdefault("taille_poste", r["taille"])
+    r.setdefault("droite_mm_poste", r["droite_mm"])
     return r
+
+
+def _reglage(poste: bool = False) -> tuple[float, float]:
+    """(size in %, mm to the right) for the main EXPÉDITION Zebra, or for the bench's one (poste)."""
+    r = _reglages()
+    return (r["taille_poste"], r["droite_mm_poste"]) if poste else (r["taille"], r["droite_mm"])
 
 
 class ReglagesIn(BaseModel):
     taille: float      # % of the label's real size
     droite_mm: float   # + right, - left
+    # the bench's Zebra (EXPÉDITION POSTE): None = left as it is
+    taille_poste: float | None = None
+    droite_mm_poste: float | None = None
 
 
 @app.get("/transporteur/reglages")
@@ -3236,13 +3249,24 @@ def transporteur_reglages_poser(body: ReglagesIn):
     """Set on the page while test-printing (Saad, 2026-10-03: cut on the right at 92 %).
     Bounded so a typo cannot print a stamp or a label off the roll."""
     import json
-    if not (50 <= body.taille <= 110 and abs(body.droite_mm) <= 30):
-        return {"ok": False, "problems": ["Taille de 50 à 110 %, décalage de -30 à 30 mm."]}
-    r = body.model_dump()
     p = _reglages_path()
+    try:
+        deja = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        deja = {}
+    r = {"taille": body.taille, "droite_mm": body.droite_mm}
+    # the bench Zebra's: kept once set, else not stored, so they follow the main printer's (_reglages)
+    for k in ("taille_poste", "droite_mm_poste"):
+        if getattr(body, k) is not None:
+            r[k] = getattr(body, k)
+        elif isinstance(deja, dict) and k in deja:
+            r[k] = deja[k]
+    if not all(50 <= r[k] <= 110 for k in ("taille", "taille_poste") if k in r) or \
+            not all(abs(r[k]) <= 30 for k in ("droite_mm", "droite_mm_poste") if k in r):
+        return {"ok": False, "problems": ["Taille de 50 à 110 %, décalage de -30 à 30 mm."]}
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(r), encoding="utf-8")
-    return {"ok": True, **r}
+    return {"ok": True, **_reglages()}
 
 
 @app.get("/transporteur/etat")
@@ -3493,13 +3517,13 @@ def _transporteur_imprimer(request: Request, body: TransporteurIn | None = None,
         au_scan = body.creer and not body.hors_export and _au_scan()
         imprimees, rapport, pas_imprimees = len(faites) if au_scan else 0, "", False
         if faites and not au_scan:
-            reglages = _reglages()
+            taille, droite = _reglage(poste)   # the bench's Zebra has its own (2026-11-17)
             try:
                 imprimees, rapport = transporteur.imprimer(
                     nom, [f["pdf"] for f in faites],
-                    reglages["taille"] / 100,
+                    taille / 100,
                     int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
-                    (reglages["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
+                    (droite, float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
             except Exception as err:  # noqa: BLE001  queue gone, printer off: said, never a 500
                 pas_imprimees = True
                 if body.creer:
@@ -3509,7 +3533,7 @@ def _transporteur_imprimer(request: Request, body: TransporteurIn | None = None,
                     quoi = "Étiquettes pas imprimées" if len(faites) > 1 else "Étiquette pas imprimée"
                     refus.insert(0, f"{quoi} ({err}) : rallumez l'imprimante, puis réimprimez.")
         if rapport:
-            rapport = f"Taille {reglages['taille']} %, décalage {reglages['droite_mm']} mm · {rapport}"
+            rapport = f"Taille {taille} %, décalage {droite} mm · {rapport}"
         # every order of the run, its outcome dated in station.log and transporteur_journal.csv (2026-10-12)
         faite, echec = {f["commande"]: f for f in faites}, dict(echecs)
 
@@ -3595,11 +3619,11 @@ def _imprimante_poste() -> str | None:
 
 
 def _imprimer_pdf_poste(cfg, nom: str, pdf: bytes) -> None:
-    """One carrier PDF on the bench's queue, at the size and left/right set on « Étiquettes du jour »."""
+    """One carrier PDF on the bench's queue, at the bench Zebra's own size and left/right (« Étiquettes du jour »)."""
     from . import transporteur
-    r = _reglages()
-    transporteur.imprimer(nom, [pdf], r["taille"] / 100, int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
-                          (r["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
+    taille, droite = _reglage(poste=True)
+    transporteur.imprimer(nom, [pdf], taille / 100, int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
+                          (droite, float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
 
 
 def _etiquette_renvoi(e1: str, geste: str) -> dict:

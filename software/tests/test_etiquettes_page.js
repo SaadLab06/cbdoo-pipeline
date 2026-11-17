@@ -520,3 +520,27 @@ test('step 5: « Au poste » reprints a carrier label on the bench Zebra, to com
                            {commandes: ['461919'], creer: false}, '« Réimprimer » stays on the main printer');
   }
 });
+
+test('step 5: the bench Zebra has its own size and shift line, saved with « Enregistrer »', async () => {
+  // Saad, 2026-11-17: 92 % +3 mm is right on the main Zebra, the bench's one leaves space
+  const etat = {ok: true, actif: true, imprimante: 'ZDesigner EXPEDITION', imprimante_poste: 'ZDesigner EXPEDITION POSTE',
+                reglages: {taille: 92, droite_mm: 3, taille_poste: 92, droite_mm_poste: 3}, au_scan: true, commandes: []};
+  for (const [e, voulu] of [[etat, true], [{...etat, imprimante_poste: 'ZDesigner EXPEDITION'}, false]]) {
+    const {routes} = station({etat: () => e});
+    routes['/transporteur/reglages'] = (url, opts) => ({status: 200, body: {ok: true, ...JSON.parse(opts.body)}});
+    const f = ouvrir(routes);
+    await vider();
+    f.lire('allerA(5)');
+    await laisser();
+    assert.strictEqual(f.el('rposte').hidden, !voulu, 'only with a second Zebra');
+    if (!voulu) continue;
+    assert.strictEqual(String(f.el('rtailleP').value), '92');
+    f.el('rtailleP').value = '100';
+    f.el('rdroiteP').value = '-2';
+    await f.el('renreg').onclick();
+    await laisser();
+    const envoi = f.envois.filter((x) => x.url === '/transporteur/reglages').pop();
+    assert.deepStrictEqual(envoi.corps, {taille: 92, droite_mm: 3, taille_poste: 100, droite_mm_poste: -2});
+    assert.ok(f.el('rres').textContent.includes('poste 100 %, -2 mm'), f.el('rres').textContent);
+  }
+});

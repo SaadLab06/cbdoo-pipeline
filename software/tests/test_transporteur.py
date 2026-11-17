@@ -911,10 +911,12 @@ def test_a_gls_label_survives_glss_own_catch():
 
 def test_size_and_shift_are_set_on_the_page_and_the_print_uses_them(route):
     c, state, _ = route
-    assert c.get("/transporteur/reglages").json() == {"taille": 92.0, "droite_mm": 3.0}
-    assert c.get("/transporteur/etat").json()["reglages"] == {"taille": 92.0, "droite_mm": 3.0}
+    # the bench Zebra's follow the main one's until set (2026-11-17)
+    meme = {"taille": 92.0, "droite_mm": 3.0, "taille_poste": 92.0, "droite_mm_poste": 3.0}
+    assert c.get("/transporteur/reglages").json() == meme
+    assert c.get("/transporteur/etat").json()["reglages"] == meme
     r = c.post("/transporteur/reglages", json={"taille": 94, "droite_mm": -4.5}).json()
-    assert r == {"ok": True, "taille": 94.0, "droite_mm": -4.5}
+    assert r == {"ok": True, "taille": 94.0, "droite_mm": -4.5, "taille_poste": 94.0, "droite_mm_poste": -4.5}
     state["shop"].booked.add("101")
     c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": False})
     nom, pdfs, echelle, rotation, decalage = state["jobs"][-1]
@@ -923,4 +925,26 @@ def test_size_and_shift_are_set_on_the_page_and_the_print_uses_them(route):
     assert rep.startswith("Taille 94.0 %, décalage -4.5 mm · page du pilote 98.0")   # shown under the print
     for bad in ({"taille": 9, "droite_mm": 0}, {"taille": 92, "droite_mm": -80}):
         assert c.post("/transporteur/reglages", json=bad).json()["ok"] is False
-    assert c.get("/transporteur/reglages").json() == {"taille": 94.0, "droite_mm": -4.5}   # a refusal keeps the last
+    assert c.get("/transporteur/reglages").json() == {"taille": 94.0, "droite_mm": -4.5, "taille_poste": 94.0,
+                                                    "droite_mm_poste": -4.5}   # a refusal keeps the last
+
+
+def test_the_bench_zebra_has_its_own_size_and_shift(route, tmp_path, monkeypatch):
+    # Saad, 2026-11-17: at 92 % +3 mm the main EXPÉDITION is right and the bench's EXPÉDITION POSTE leaves space
+    c, _, _ = route
+    monkeypatch.setattr(api, "_reglages_path", lambda: tmp_path / "transporteur_reglages.json")
+    r = c.get("/transporteur/reglages").json()
+    assert (r["taille_poste"], r["droite_mm_poste"]) == (r["taille"], r["droite_mm"])   # the main one's until set
+    r = c.post("/transporteur/reglages", json={"taille": 92, "droite_mm": 3, "taille_poste": 100, "droite_mm_poste": -2}).json()
+    assert r["ok"] is True and api._reglage() == (92, 3) and api._reglage(poste=True) == (100, -2)
+    # the main line alone (a station page without the bench's Zebra) leaves the bench's as it is
+    c.post("/transporteur/reglages", json={"taille": 95, "droite_mm": 2})
+    assert api._reglage() == (95, 2) and api._reglage(poste=True) == (100, -2)
+    assert c.post("/transporteur/reglages", json={"taille": 95, "droite_mm": 2, "taille_poste": 200}).json()["ok"] is False
+    assert api._reglage(poste=True) == (100, -2)   # refused: nothing changed
+    # the bin scan, the tablet's reprint and « Au poste » print with the bench's
+    vus = []
+    monkeypatch.setattr(api.transporteur if hasattr(api, "transporteur") else __import__("cbdoo.transporteur").transporteur,
+                        "imprimer", lambda nom, pdfs, echelle, rotation, decalage: vus.append((nom, echelle, decalage[0])))
+    api._imprimer_pdf_poste({}, "ZDesigner EXPEDITION POSTE", b"%PDF-x")
+    assert vus == [("ZDesigner EXPEDITION POSTE", 1.0, -2)]

@@ -390,6 +390,10 @@
           · décalage <input id="rdroite" type="number" step="0.5" min="-30" max="30"> mm en travers du rouleau
           (essayez + puis − pour voir le sens)
           <button id="renreg" class="btn sec" type="button">Enregistrer</button> <span id="rres"></span></p>
+        <!-- the bench's own Zebra (2026-11-17): its own size and shift, tried with « Au poste » -->
+        <p id="rposte" hidden>Imprimante du poste : taille <input id="rtailleP" type="number" step="1" min="50" max="110"> %
+          · décalage <input id="rdroiteP" type="number" step="0.5" min="-30" max="30"> mm
+          (pour essayer : « Enregistrer », puis « Au poste »)</p>
         <p>Pour tester : changer, « Enregistrer », puis « Réimprimer » une étiquette déjà créée (rien n'est réservé).</p>
       </details>
     </div>
@@ -1611,7 +1615,9 @@
       // a booking run in flight keeps every button off: a second click would only meet the server's lock
       $("tcreer").disabled = enCours5 || !aCreer.length || !r.imprimante;
       $("tcreer").className = aCreer.length && r.imprimante && !enCours5 ? "btn big" : "btn sec";
-      for (const [id, k] of [["rtaille", "taille"], ["rdroite", "droite_mm"]]) {
+      $("rposte").hidden = !(r.imprimante_poste && r.imprimante_poste !== r.imprimante);   // only a second Zebra has its own
+      for (const [id, k] of [["rtaille", "taille"], ["rdroite", "droite_mm"],
+                             ["rtailleP", "taille_poste"], ["rdroiteP", "droite_mm_poste"]]) {
         if (document.activeElement !== $(id) && r.reglages) $(id).value = r.reglages[k];   // never under the typing
       }
       boutonsLigne = [];
@@ -1748,15 +1754,19 @@
   // Test-print loop: change, Enregistrer, « Réimprimer » one label already made (books nothing).
   async function enregistrer() {
     try {
+      const poste = !$("rposte").hidden;   // the bench Zebra's line, only when it is on screen
       const r = await lire("/transporteur/reglages", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({taille: +$("rtaille").value, droite_mm: +$("rdroite").value})});
-      $("rres").textContent = r.ok ? `Enregistré : ${r.taille} %, ${r.droite_mm} mm. « Réimprimer » une étiquette pour voir.`
+        body: JSON.stringify({taille: +$("rtaille").value, droite_mm: +$("rdroite").value,
+                              ...(poste ? {taille_poste: +$("rtailleP").value, droite_mm_poste: +$("rdroiteP").value} : {})})});
+      $("rres").textContent = r.ok ? `Enregistré : ${r.taille} %, ${r.droite_mm} mm` +
+                                     (poste ? `, poste ${r.taille_poste} %, ${r.droite_mm_poste} mm` : "") +
+                                     ". « Réimprimer » une étiquette pour voir."
                                    : r.problems.join(" ");
     } catch (e) { $("rres").textContent = panne(e)[0] + "."; }
   }
   $("renreg").onclick = enregistrer;
   // saved as soon as a value changes: « Réimprimer » right after typing printed the old ones
-  for (const id of ["rtaille", "rdroite"]) $(id).addEventListener("change", enregistrer);
+  for (const id of ["rtaille", "rdroite", "rtailleP", "rdroiteP"]) $(id).addEventListener("change", enregistrer);
 
   // -- « ▶ Tout faire » (Lukas, 2026-11-13, approved by Saad): after ONE question at the start (the client's consent
   // for the paid carrier labels too), steps 2 to 5 run by themselves through the buttons' own functions, each step's
