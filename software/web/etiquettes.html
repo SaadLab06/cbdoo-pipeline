@@ -346,8 +346,11 @@
       <details class="reglage"><summary>Réglage de l'impression (pour le responsable)</summary>
         <p>Décalage <input id="sdroite" type="number" step="0.5" min="-10" max="10"> mm vers la droite
           · <input id="sbas" type="number" step="0.5" min="-10" max="10"> mm vers le bas
-          (moins = gauche / haut)
-          <button id="senreg" class="btn sec" type="button">Enregistrer</button> <span id="sres"></span></p>
+          (moins = gauche / haut)</p>
+        <!-- the bag code alone (2026-11-17): centred between the BATCH and g boxes by hand, no new Setup -->
+        <p>Code QR seul : <input id="sqr" type="number" step="0.5" min="-10" max="10"> mm vers la droite
+          (moins = gauche), pour le centrer entre les cases BATCH et g</p>
+        <p><button id="senreg" class="btn sec" type="button">Enregistrer</button> <span id="sres"></span></p>
         <p>Pour tester : changer, « Enregistrer », puis cliquer sur une étiquette de l'aperçu et « Imprimer la sélection ».</p>
       </details>
     </div>
@@ -1945,21 +1948,22 @@
   async function reglagesSachets() {
     try {
       const r = await lire("/etiquettes/reglages");
-      for (const [id, k] of [["sdroite", "droite_mm"], ["sbas", "bas_mm"]]) {
-        if (document.activeElement !== $(id)) $(id).value = r[k];   // never under the typing
+      for (const [id, k] of [["sdroite", "droite_mm"], ["sbas", "bas_mm"], ["sqr", "qr_droite_mm"]]) {
+        if (document.activeElement !== $(id)) $(id).value = r[k] ?? 0;   // never under the typing
       }
     } catch (e) { /* the setting waits for « Actualiser » */ }
   }
   async function enregistrerSachets() {
     try {
       const r = await lire("/etiquettes/reglages", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({droite_mm: +$("sdroite").value, bas_mm: +$("sbas").value})});
-      $("sres").textContent = r.ok ? `Enregistré : ${r.droite_mm} mm à droite, ${r.bas_mm} mm en bas. Imprimez une étiquette pour voir.`
+        body: JSON.stringify({droite_mm: +$("sdroite").value, bas_mm: +$("sbas").value, qr_droite_mm: +$("sqr").value})});
+      $("sres").textContent = r.ok ? `Enregistré : ${r.droite_mm} mm à droite, ${r.bas_mm} mm en bas, code QR ` +
+                                     `${r.qr_droite_mm} mm à droite. Imprimez une étiquette pour voir.`
                                    : r.problems.join(" ");
     } catch (e) { $("sres").textContent = panne(e)[0] + "."; }
   }
   $("senreg").onclick = enregistrerSachets;
-  for (const id of ["sdroite", "sbas"]) $(id).addEventListener("change", enregistrerSachets);
+  for (const id of ["sdroite", "sbas", "sqr"]) $(id).addEventListener("change", enregistrerSachets);
 
   // -- « Réimprimer une ancienne commande » (Saad, 2026-10-04: redo the tests without a new export).
   // Outside the steps, with its own state: it never touches the round. Every « Préparer » left a

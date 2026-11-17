@@ -381,10 +381,10 @@ QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)   # the plain QR's
 # "there is still space below it", the small one kept over the rMQR): the code itself ends on the format's 58 mm,
 # its quiet zone below. The photos show about 2.5 mm more sticker under that line than the 74 x 58 drawing says;
 # "etiquettes_qr_centre_mm" moves it if the real stock disagrees.
-# x 33.5, not the drawing's 37 (Saad's photo, 2026-11-17, "in the middle"): the whole sticker prints shifted to the
-# right to meet the pre-printed stock, so a code at 37 sat about 3.5 mm right of the gap between the BATCH and g
-# boxes (12 mm of gap on its left, 5 mm on its right)
-QR_CENTRES = {"qr": QR_CENTRE, "micro": (33.5, DOYPACK[1] - QR_MICRO_MM / 2), "rmqr": (37.0, 53.8)}
+# x 35.25 (2026-11-17, "in the middle"): at the drawing's 37 the code sat right of the gap between the BATCH and g
+# boxes (Saad's photo: 12 mm of gap on its left, 5 on its right), at 33.5 left of it (Lukas): halfway. The sticker
+# prints shifted to meet the pre-printed stock; « QR » on step 3's settings moves the code alone (api._qr_droite)
+QR_CENTRES = {"qr": QR_CENTRE, "micro": (35.25, DOYPACK[1] - QR_MICRO_MM / 2), "rmqr": (37.0, 53.8)}
 COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
 # that line sat on the pre-printed « THC < 0,2% » (Saad's photo, 2026-11-17): with the smaller codes it goes
 # between that text and the code
@@ -554,7 +554,7 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
                              vitesse: int = 3, contraste: int = 30,
                              decalage_mm: tuple[float, float] = (0.0, 0.0),
                              qr_centre_mm: tuple[float, float] | None = None, qr_mm: float | None = None,
-                             forme: str = QR_FORME) -> str:
+                             forme: str = QR_FORME, qr_droite_mm: float = 0.0) -> str:
     """One ^XA per label (one label per sticker). Each label is a dict: bac, nom, categorie,
     batch, poids, ddm, and optionally qr. Speed 3 and contrast 30 are the team's ZDesigner
     settings; decalage_mm (right, down) is the calibration knob if the stock sits off.
@@ -577,14 +577,16 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
             code, ou = rmqr(_texte(qr), mag), "rmqr"
         if qr and forme != "qr" and code is None:
             code, ou = micro_qr(_texte(qr), mag), "micro"
-        if code is not None:   # centred on its form's place, its quiet zone around it
-            x, y = (round(v * d - c / 2) for v, c in zip(qr_centre_mm or QR_CENTRES[ou], code.size))
+        if code is not None:   # centred on its form's place (plus « QR »'s own shift), its quiet zone around it
+            cx, cy = qr_centre_mm or QR_CENTRES[ou]
+            x, y = (round(v * d - c / 2) for v, c in zip((cx + qr_droite_mm, cy), code.size))
             job += [_graphique(code, x, y), "^XZ"]
             continue
         if qr:
             modules = 21 if len(qr) <= QR_MAX else 25
             mag = max(1, round((qr_mm or QR_MM) * d / modules))   # a qr_mm code, whatever the version
-            x, y = (round(v * d - modules * mag / 2) for v in qr_centre_mm or QR_CENTRE)
+            cx, cy = qr_centre_mm or QR_CENTRE
+            x, y = (round(v * d - modules * mag / 2) for v in (cx + qr_droite_mm, cy))
             # "M,A" = alphanumeric by hand: left to itself the printer may pick a bulkier mode and a bigger code
             job.append(f"^FO{x},{y}^BQN,2,{mag}^FDQM,A{_texte(qr)}^FS")
         job.append("^XZ")

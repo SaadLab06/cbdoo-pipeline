@@ -159,8 +159,12 @@ def test_the_doypack_offset_defaults_to_3_mm_right_and_the_page_changes_it(tmp_p
     monkeypatch.setattr(api, "_reglages_sachets_path", lambda: tmp_path / "etiquettes_reglages.json")
     monkeypatch.setattr(api, "_cfg_etiquettes", lambda: {})
     with TestClient(api.app) as c:
-        assert c.get("/etiquettes/reglages").json() == {"droite_mm": 3.0, "bas_mm": 0.0}
+        assert c.get("/etiquettes/reglages").json() == {"droite_mm": 3.0, "bas_mm": 0.0, "qr_droite_mm": 0.0}
         assert c.post("/etiquettes/reglages", json={"droite_mm": 11, "bas_mm": 0}).json()["ok"] is False
         assert c.post("/etiquettes/reglages", json={"droite_mm": 2.5, "bas_mm": -0.5}).json()["ok"] is True
-        assert c.get("/etiquettes/reglages").json() == {"droite_mm": 2.5, "bas_mm": -0.5}
+        assert c.get("/etiquettes/reglages").json() == {"droite_mm": 2.5, "bas_mm": -0.5, "qr_droite_mm": 0.0}
+        # the code alone (2026-11-17): kept when a page sends only the sticker's shift
+        assert c.post("/etiquettes/reglages", json={"droite_mm": 2.5, "bas_mm": -0.5, "qr_droite_mm": -1.5}).json()["ok"]
+        assert c.post("/etiquettes/reglages", json={"droite_mm": 2.5, "bas_mm": -0.5}).json()["qr_droite_mm"] == -1.5
+        assert c.post("/etiquettes/reglages", json={"droite_mm": 2.5, "bas_mm": -0.5, "qr_droite_mm": 12}).json()["ok"] is False
     assert api._decalage_sachets({"etiquettes_decalage_mm": [1, 1]}) == (2.5, -0.5)   # the page wins over the config

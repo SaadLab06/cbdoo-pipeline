@@ -922,7 +922,8 @@ def test_size_and_shift_are_set_on_the_page_and_the_print_uses_them(route):
     nom, pdfs, echelle, rotation, decalage = state["jobs"][-1]
     assert (round(echelle, 2), rotation, decalage) == (0.94, 180, (-4.5, 0.0))
     rep = c.post("/transporteur/imprimer", json={"commandes": ["101"], "creer": False}).json()["rapport"]
-    assert rep.startswith("Taille 94.0 %, décalage -4.5 mm · page du pilote 98.0")   # shown under the print
+    # shown under the print, with the Zebra it went to (2026-11-17)
+    assert rep.startswith(f"{nom} : taille 94.0 %, décalage -4.5 mm · page du pilote 98.0"), rep
     for bad in ({"taille": 9, "droite_mm": 0}, {"taille": 92, "droite_mm": -80}):
         assert c.post("/transporteur/reglages", json=bad).json()["ok"] is False
     assert c.get("/transporteur/reglages").json() == {"taille": 94.0, "droite_mm": -4.5, "taille_poste": 94.0,

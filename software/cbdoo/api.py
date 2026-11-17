@@ -2573,15 +2573,26 @@ def _decalage_sachets(cfg) -> tuple[float, float]:
     return d
 
 
+def _qr_droite() -> float:
+    """The bag code's own shift to the right, mm, after the sticker's (« QR » on step 3's settings, Saad and Lukas,
+    2026-11-17: 37 sat right of the BATCH/g gap, 33.5 left of it). 0 until set."""
+    import json
+    try:
+        return float(json.loads(_reglages_sachets_path().read_text(encoding="utf-8")).get("qr_droite_mm", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+
+
 class ReglagesSachetsIn(BaseModel):
     droite_mm: float   # + right, - left
     bas_mm: float      # + down, - up
+    qr_droite_mm: float | None = None   # the code alone, + right; None = left as it is
 
 
 @app.get("/etiquettes/reglages")
 def etiquettes_reglages():
     droite, bas = _decalage_sachets(_cfg_etiquettes())
-    return {"droite_mm": droite, "bas_mm": bas}
+    return {"droite_mm": droite, "bas_mm": bas, "qr_droite_mm": _qr_droite()}
 
 
 @app.post("/etiquettes/reglages")
@@ -2589,9 +2600,10 @@ def etiquettes_reglages_poser(body: ReglagesSachetsIn):
     """Set on the page while test-printing one label (Saad, 2026-10-04: the print sat ~3 mm left).
     Bounded so a typo cannot push the text off the sticker."""
     import json
-    if not (abs(body.droite_mm) <= 10 and abs(body.bas_mm) <= 10):
+    r = {"droite_mm": body.droite_mm, "bas_mm": body.bas_mm,
+         "qr_droite_mm": _qr_droite() if body.qr_droite_mm is None else body.qr_droite_mm}
+    if not all(abs(v) <= 10 for v in r.values()):
         return {"ok": False, "problems": ["Décalage de -10 à 10 mm."]}
-    r = body.model_dump()
     p = _reglages_sachets_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(r), encoding="utf-8")
@@ -2791,7 +2803,7 @@ def _imprimer_sachets(cfg, choix: list[dict]) -> dict:
         job = zpl.build_etiquettes_sachets(choix, dpi, int(cfg.get("etiquettes_vitesse", 3)),
                                            int(cfg.get("etiquettes_contraste", 30)),
                                            _decalage_sachets(cfg),
-                                           _qr_centre(cfg), _qr_mm(cfg), _forme_qr(cfg))
+                                           _qr_centre(cfg), _qr_mm(cfg), _forme_qr(cfg), _qr_droite())
     except ValueError as err:   # a font missing on this PC
         return {"ok": False, "problems": [str(err)]}
     try:
@@ -3533,7 +3545,8 @@ def _transporteur_imprimer(request: Request, body: TransporteurIn | None = None,
                     quoi = "Étiquettes pas imprimées" if len(faites) > 1 else "Étiquette pas imprimée"
                     refus.insert(0, f"{quoi} ({err}) : rallumez l'imprimante, puis réimprimez.")
         if rapport:
-            rapport = f"Taille {taille} %, décalage {droite} mm · {rapport}"
+            # which Zebra, with what (2026-11-17: the bench's one printed "the same" whatever its shift)
+            rapport = f"{nom} : taille {taille} %, décalage {droite} mm · {rapport}"
         # every order of the run, its outcome dated in station.log and transporteur_journal.csv (2026-10-12)
         faite, echec = {f["commande"]: f for f in faites}, dict(echecs)
 
