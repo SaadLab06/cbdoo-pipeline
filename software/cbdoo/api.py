@@ -3528,8 +3528,8 @@ def _reimprimer_transporteur(request: Request, e1: str) -> dict:
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         return {"ok": False, "problems": ["Requête refusée : seule la page du poste imprime."]}
     from . import renvois
-    if renvois.est_renvoi(e1):   # no shop order: nothing to ask the plugin (as _etiquette_au_scan)
-        return {"ok": False, "problems": ["c'est un renvoi, son étiquette est à imprimer à la main."]}
+    if renvois.est_renvoi(e1):   # no shop order: Jay's PDF from the CRM, never the plugin (as _etiquette_au_scan)
+        return _etiquette_renvoi(e1, "réimprimée (tablette)")
     shop = _boutique_etiquettes()
     if shop is None:
         return {"ok": False, "problems": ["étiquettes transporteur pas branchées sur ce poste."]}
@@ -3547,21 +3547,18 @@ def _etiquette_au_scan(e1: str) -> dict:
     """The bin scan's carrier label (Poste._imprimer_au_scan): the one step 5 booked, out on the EXPÉDITION
     queue. Reads, never books (creer False): a stray scan must not cost a parcel. Not transporteur_imprimer:
     that reads the Google Sheet and answers « Déjà en cours » beside a run, and a scan must do neither."""
-    from . import renvois, transporteur
+    from . import renvois
 
-    if renvois.est_renvoi(e1):   # no shop order: the plugin has no label for it, Jay makes it by hand
-        return {"ok": False, "renvoi": True}
-    cfg, shop = _cfg_etiquettes(), _boutique_etiquettes()
-    nom = transporteur.imprimante_poste(cfg.get("transporteur_imprimante_poste", ""), cfg.get("transporteur_imprimante", ""))
+    if renvois.est_renvoi(e1):   # no shop order: the plugin has no label for it, Jay's PDF is in the CRM
+        return _etiquette_renvoi(e1, "imprimée au scan")
+    cfg, shop, nom = _cfg_etiquettes(), _boutique_etiquettes(), _imprimante_poste()
     if shop is None or nom is None:
         return {"ok": False, "problems": ["imprimante EXPÉDITION introuvable sur ce PC." if shop
                                           else "étiquettes transporteur pas branchées sur ce poste."]}
     shop.timeout = REIMPRIME_S
     try:
-        e, r = shop.etiquette(e1, creer=False), _reglages()
-        transporteur.imprimer(nom, [e["pdf"]], r["taille"] / 100,
-                              int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
-                              (r["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
+        e = shop.etiquette(e1, creer=False)
+        _imprimer_pdf_poste(cfg, nom, e["pdf"])
     except Exception as err:  # noqa: BLE001  shop or printer down: said on the tablet, the packer goes on
         if getattr(err, "error", None) == "no_carrier":   # « Point retrait »: no label to print, nothing wrong
             return {"ok": True}
@@ -3570,6 +3567,48 @@ def _etiquette_au_scan(e1: str) -> dict:
         _noter_transporteur(cfg, [(e1, "", "", "pas imprimée au scan", "", str(err))])
         return {"ok": False, "problems": [str(err)]}
     _noter_transporteur(cfg, [(e1, "", e["transporteur"], "imprimée au scan", e["suivi"], "")])
+    return {"ok": True}
+
+
+def _imprimante_poste() -> str | None:
+    """The bench's carrier queue (bin scan, tablet reprint): config.json's, else the EXPÉDITION POSTE Zebra."""
+    from . import transporteur
+    cfg = _cfg_etiquettes()
+    return transporteur.imprimante_poste(cfg.get("transporteur_imprimante_poste", ""), cfg.get("transporteur_imprimante", ""))
+
+
+def _imprimer_pdf_poste(cfg, nom: str, pdf: bytes) -> None:
+    """One carrier PDF on the bench's queue, at the size and left/right set on « Étiquettes du jour »."""
+    from . import transporteur
+    r = _reglages()
+    transporteur.imprimer(nom, [pdf], r["taille"] / 100, int(cfg.get("transporteur_rotation", transporteur.ROTATION)),
+                          (r["droite_mm"], float((cfg.get("transporteur_decalage_mm") or (0, 0))[1])))
+
+
+def _etiquette_renvoi(e1: str, geste: str) -> dict:
+    """A renvoi's carrier label on the bench's Zebra (Lukas, 2026-11-17: "print it directly on the logistics
+    printer"): the PDF Jay put on it in the CRM, read now (he may add it after « Préparer »), printed as an
+    order's. {"renvoi": True, "pas_faite": True} while he has not: the bench says so, nothing is printed.
+    Never the shop's plugin: a renvoi is no shop order. `geste` is the journal's word for it."""
+    from . import renvois, transporteur
+    cfg, nom = _cfg_etiquettes(), _imprimante_poste()
+    if not cfg.get("crm_url"):
+        return {"ok": False, "renvoi": True, "problems": ["CRM pas branché sur ce poste."]}
+    if nom is None:
+        return {"ok": False, "renvoi": True, "problems": ["imprimante EXPÉDITION introuvable sur ce PC."]}
+    try:
+        pdf = renvois.etiquette(cfg["crm_url"], cfg.get("crm_cle", ""), e1)
+        if pdf is None:
+            return {"ok": False, "renvoi": True, "pas_faite": True}
+        trop = transporteur.hors_format(pdf)
+        if trop:   # an A4 shrunk onto the label: a barcode the depot may not read. Jay saves the 10 x 15 instead
+            raise RuntimeError(f"le PDF du CRM n'est pas une étiquette 10 × 15 ({trop}) : "
+                               "Jay doit déposer le format 10 × 15 sur le renvoi")
+        _imprimer_pdf_poste(cfg, nom, pdf)
+    except Exception as err:  # noqa: BLE001  CRM or printer down: said on the tablet, the packer goes on
+        _noter_transporteur(cfg, [(e1, "", "renvoi", f"pas {geste}", "", str(err))])
+        return {"ok": False, "renvoi": True, "problems": [str(err)]}
+    _noter_transporteur(cfg, [(e1, "", "renvoi", geste, "", "")])
     return {"ok": True}
 
 

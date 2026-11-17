@@ -31,8 +31,8 @@ def test_a_renvoi_gets_the_next_bin_its_stickers_and_its_bench_parcel():
                          set(), ACTIFS, "A12", "A11", lambda: BASE)
     assert r["bins"] == {"RV1437": "A13"}
     # rows shaped as the sheet's own: bin, title, quantity, batch, type 1, VT, type 2, name, weight, DDM
-    assert r["labels"] == [["A13", "GELATO - 3 grammes", "1", "4392", "Résine", "1", "CBD", "GELATO", "3", ""],
-                           ["A13", "WHITE WIDOW V3 - 10 grammes", "2", "4400", "Fleur", "1", "CBD",
+    assert r["labels"] == [["A13.rv", "GELATO - 3 grammes", "1", "4392", "Résine", "1", "CBD", "GELATO", "3", ""],
+                           ["A13.rv", "WHITE WIDOW V3 - 10 grammes", "2", "4400", "Fleur", "1", "CBD",
                             "WHITE WIDOW V3", "10", ""]]
     f, = r["fiches"]
     assert (f["e1"], f["e4"], f["e2"], f["client"], f["attendu"], f["note"]) == (
@@ -40,7 +40,12 @@ def test_a_renvoi_gets_the_next_bin_its_stickers_and_its_bench_parcel():
     # one line per bag, smallest first, named as the product base names it
     assert f["lignes"] == [["GELATO", "3 g", False], ["WHITE WIDOW V3", "10 g", False], ["WHITE WIDOW V3", "10 g", False]]
     assert r["dits"] == ["Renvoi RV1437 (Marie Durand) : bac A13, 3 étiquettes. "
-                         "Étiquette transporteur : à imprimer à la main."]
+                         "Étiquette transporteur : pas encore dans le CRM (Jay la dépose sur le renvoi), "
+                         "elle sortira au scan du bac."]
+    # Jay put the carrier PDF on it already: said so, it comes out at the bin scan
+    r = renvois.preparer(button, [rv(1437, [ligne("GELATO", 3)], etiquette=True)], set(), ACTIFS, "A12", "A11",
+                         lambda: BASE)
+    assert r["dits"][0].endswith("Étiquette transporteur : dans le CRM, elle sort au scan du bac.")
 
 
 def test_each_renvoi_takes_its_own_bin_and_one_already_prepared_is_left_alone():
@@ -87,7 +92,8 @@ def test_a_renvoi_typed_as_text_is_listed_as_its_text_with_no_sticker_and_no_cou
     f, = r["fiches"]
     assert f["lignes"] == [["1 grinder + 2g Gelato", "", False]] and f["attendu"] is None and f["client"] == ""
     assert r["dits"] == ["Renvoi RV1438, bac A13 : produits saisis en texte dans le CRM (« 1 grinder + 2g Gelato ») : "
-                         "pas d'étiquettes, à préparer à la main."]
+                         "pas d'étiquettes, à préparer à la main. Étiquette transporteur : pas encore dans le CRM "
+                         "(Jay la dépose sur le renvoi), elle sortira au scan du bac."]
 
 
 def test_a_broken_line_from_the_crm_is_said_and_the_rest_goes_on():
@@ -102,7 +108,7 @@ def test_lines_the_crm_should_never_send_are_said_one_by_one_and_never_printed()
                  {"variete": "GELATO", "grammage": 3, "quantite": 500}, {"variete": "", "grammage": 3}]
     r = renvois.preparer(button, [rv(1, mauvaises + [ligne("GELATO", 3)]), rv(2, [ligne("GELATO", 3)])],
                          set(), ACTIFS, "A12", "A11", lambda: BASE)
-    assert [(l[0], l[2], l[8]) for l in r["labels"]] == [("A13", "1", "3"), ("A14", "1", "3")]   # the other renvoi too
+    assert [(l[0], l[2], l[8]) for l in r["labels"]] == [("A13.rv", "1", "3"), ("A14.rv", "1", "3")]   # the other renvoi too
     assert sum("illisible" in d for d in r["dits"]) == len(mauvaises)
 
 
@@ -178,13 +184,14 @@ def test_a_renvoi_opens_at_the_bench_like_an_order(tmp_path):
                              lambda: BASE)["fiches"][0]
     commande = {"e1": "459906", "e2": "GLS", "e4": "A11", "lignes": [["SEED WEED", "10 g", False]]}
     p = Poste(db.connect(tmp_path / "p.db"), tmp_path / "photos", source=lambda: [commande, fiche],
-              now=lambda: 1_789_000_000.0, au_scan=lambda e1: {"ok": False, "renvoi": True})
+              now=lambda: 1_789_000_000.0, au_scan=lambda e1: {"ok": False, "renvoi": True, "pas_faite": True})
     p.charger()
     e = p.scan("A13")
     assert e["mode"] == "ouverte" and e["commande"]["e1"] == "RV1437" and e["commande"]["e4"] == "A13"
     assert [l["nom"] for l in e["commande"]["lignes"]] == ["GELATO", "GELATO"]
     p._imprimer_au_scan("RV1437")
-    assert p.etat()["flash"]["texte"] == "RV1437 est un renvoi : son étiquette transporteur est à imprimer à la main"
+    assert p.etat()["flash"]["texte"] == ("RV1437 est un renvoi : son étiquette transporteur n'est pas encore dans le CRM"
+                                          " (Jay la dépose sur le renvoi), puis touchez « Réimprimer l'étiquette transporteur »")
 
 
 def test_a_renvoi_name_typed_on_the_laptop_says_its_bin(tmp_path):
@@ -230,9 +237,9 @@ def test_the_click_adds_the_renvois_to_its_labels_bins_and_orders(tmp_path, monk
     r, fiches, warnings = clic(tmp_path, monkeypatch, CFG, [rv(1437, [ligne("GELATO", 3)]), rv(9, [ligne("GELATO", 3)])])
     assert r["orders"] == {"459906", "RV1437"} and r["bins"] == {"459906": "A11", "RV1437": "A12"}
     # printed in their category with the day's other stickers (button._sort_bags), not in a pile apart
-    assert sorted((l[0], l[7]) for l in r["labels"]) == [("A11", "SEED WEED"), ("A12", "GELATO")]
+    assert sorted((l[0], l[7]) for l in r["labels"]) == [("A11", "SEED WEED"), ("A12.rv", "GELATO")]
     assert [f["e1"] for f in fiches] == ["RV1437"]   # RV9 is in the memo: prepared before
-    assert warnings == ["Renvoi RV1437 (Marie Durand) : bac A12, 1 étiquette. Étiquette transporteur : à imprimer à la main."]
+    assert warnings == ["Renvoi RV1437 (Marie Durand) : bac A12, 1 étiquette. Étiquette transporteur : pas encore dans le CRM (Jay la dépose sur le renvoi), elle sortira au scan du bac."]
     # the journal and the memo take them as orders: one line each, its stickers counted on its bin
     lignes = button.journal_rows("2026-11-10 09:00:00", "e.xlsx", r["orders"], r["bins"], r["labels"], "OK", "fichier écrit")
     assert [x[2:5] for x in lignes] == [["459906", "A11", 1], ["RV1437", "A12", 1]]
@@ -278,7 +285,8 @@ def test_a_renvoi_never_asks_the_shop_for_a_note_or_a_carrier_label(monkeypatch)
     with pytest.raises(ValueError):
         api._note_site()("RV1437")
     monkeypatch.setattr(api, "_boutique_etiquettes", lambda: pytest.fail("the plugin must not be asked"))
-    assert api._etiquette_au_scan("RV1437") == {"ok": False, "renvoi": True}
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: {})   # no CRM on this PC: said, nothing printed
+    assert api._etiquette_au_scan("RV1437") == {"ok": False, "renvoi": True, "problems": ["CRM pas branché sur ce poste."]}
     assert appels == []
 
 
@@ -363,12 +371,152 @@ def test_a_click_with_the_feature_off_takes_an_older_clicks_renvois_off_the_benc
     assert not (tmp_path / "renvois_poste.json").exists()
 
 
-def test_the_tablet_reprint_on_a_renvoi_says_by_hand_and_never_asks_the_shop(monkeypatch):
-    from starlette.requests import Request
+# -- the carrier label Jay puts on the renvoi in the CRM, printed by the bench (Lukas, 2026-11-17)
+
+class _Rep:
+    def __init__(self, corps):
+        self.corps = corps
+
+    def read(self):
+        return self.corps
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_the_crm_gives_a_renvois_pdf_or_says_it_is_not_there_yet(monkeypatch):
+    import io
+    import urllib.error
+    vus, reponses = [], []
+
+    def urlopen(req, timeout):
+        vus.append((req.full_url, req.get_header("X-crm-secret")))
+        r = reponses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return _Rep(r)
+
+    monkeypatch.setattr(renvois.urllib.request, "urlopen", urlopen)
+    url = "https://crm.example/api/expedition/exports"
+    reponses.append(b"%PDF-1.4 colissimo")
+    assert renvois.etiquette(url, "k", "RV1437") == b"%PDF-1.4 colissimo"
+    assert vus == [("https://crm.example/api/expedition/renvois/1437/etiquette", "k")]
+    # the CRM's own 404: Jay has not put it there yet
+    nf = lambda corps: urllib.error.HTTPError("u", 404, "nf", {}, io.BytesIO(corps))  # noqa: E731
+    reponses.append(nf(b'{"ok": false, "absente": true}'))
+    assert renvois.etiquette(url, "k", "RV1437") is None
+    # Traefik's 404 while the CRM restarts is no "not there": an error, said, never "Jay has not"
+    reponses.append(nf(b"404 page not found"))
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        renvois.etiquette(url, "k", "RV1437")
+    reponses.append(b"<html>login</html>")
+    with pytest.raises(RuntimeError, match="pas rendu un PDF"):
+        renvois.etiquette(url, "k", "RV1437")
+
+
+def _poste_renvoi(monkeypatch, pdf):
+    imprime, notes = [], []
     monkeypatch.setattr(api, "_boutique_etiquettes", lambda: pytest.fail("the plugin must not be asked"))
+    monkeypatch.setattr(api, "_cfg_etiquettes", lambda: {"crm_url": "https://crm/api/expedition/exports", "crm_cle": "k"})
+    monkeypatch.setattr(api, "_imprimante_poste", lambda: "ZDesigner EXPÉDITION POSTE")
+    monkeypatch.setattr(api, "_imprimer_pdf_poste", lambda cfg, nom, p: imprime.append((nom, p)))
+    monkeypatch.setattr(api, "_noter_transporteur", lambda cfg, lignes: notes.extend(lignes))
+    monkeypatch.setattr(renvois, "etiquette", lambda u, c, e1: pdf(e1) if callable(pdf) else pdf)
+    from cbdoo import transporteur
+    monkeypatch.setattr(transporteur, "hors_format", lambda p: None)   # a 10 x 15 label
+    return imprime, notes
+
+
+def _pdf(*pages_mm):
+    import io
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument.new()
+    for w, h in pages_mm:
+        doc.new_page(w / 25.4 * 72, h / 25.4 * 72)
+    out = io.BytesIO()
+    doc.save(out)
+    doc.close()
+    return out.getvalue()
+
+
+def test_only_a_10_by_15_label_fits_the_bench_zebra():
+    from cbdoo import transporteur
+    assert transporteur.hors_format(_pdf((100, 150))) is None
+    assert transporteur.hors_format(_pdf((150, 100), (101.6, 152.4))) is None   # turned, and Chronopost's 4 x 6 in
+    assert transporteur.hors_format(_pdf((210, 297))) == "page 1 de 210 × 297 mm"   # an A4 from a carrier's site
+    assert transporteur.hors_format(_pdf((100, 150), (210, 297))) == "page 2 de 210 × 297 mm"
+
+
+def test_an_a4_pdf_from_the_crm_is_refused_not_shrunk_onto_the_label(monkeypatch):
+    imprime, notes = _poste_renvoi(monkeypatch, b"%PDF-a4")
+    from cbdoo import transporteur
+    monkeypatch.setattr(transporteur, "hors_format", lambda p: "page 1 de 210 × 297 mm")
+    r = api._etiquette_au_scan("RV1437")
+    assert r["ok"] is False and r["renvoi"] is True and imprime == []
+    assert "pas une étiquette 10 × 15 (page 1 de 210 × 297 mm)" in r["problems"][0] and "Jay" in r["problems"][0]
+    assert notes[0][3] == "pas imprimée au scan"
+
+
+def test_the_tablet_offers_the_reprint_on_a_renvoi_even_without_the_shops_plugin(tmp_path):
+    fiche = {"e1": "RV1437", "e2": "Colissimo", "e4": "A13", "lignes": [["GELATO", "3 g", False]]}
+    commande = {"e1": "459906", "e2": "GLS", "e4": "A11", "lignes": [["SEED WEED", "10 g", False]]}
+    for i, (bac, offert) in enumerate([("A11", False), ("A13", True)]):
+        p = Poste(db.connect(tmp_path / f"t{i}.db"), tmp_path / f"ph{i}", source=lambda: [commande, fiche],
+                  now=lambda: 1_789_000_000.0, transporteur_actif=False)
+        p.charger()
+        assert p.scan(bac)["commande"]["transporteur_actif"] is offert, bac
+
+
+def test_the_bin_scan_prints_the_renvois_pdf_from_the_crm_on_the_bench_zebra(monkeypatch):
+    imprime, notes = _poste_renvoi(monkeypatch, b"%PDF-jay")
+    assert api._etiquette_au_scan("RV1437") == {"ok": True}
+    assert imprime == [("ZDesigner EXPÉDITION POSTE", b"%PDF-jay")]
+    assert notes == [("RV1437", "", "renvoi", "imprimée au scan", "", "")]
+
+
+def test_a_renvoi_without_its_pdf_yet_prints_nothing_and_says_so(monkeypatch):
+    imprime, notes = _poste_renvoi(monkeypatch, None)
+    assert api._etiquette_au_scan("RV1437") == {"ok": False, "renvoi": True, "pas_faite": True}
+    assert imprime == [] and notes == []
+
+
+def test_a_crm_that_does_not_answer_is_said_and_journaled(monkeypatch):
+    def panne(e1):
+        raise OSError("timed out")
+    imprime, notes = _poste_renvoi(monkeypatch, panne)
+    r = api._etiquette_au_scan("RV1437")
+    assert r == {"ok": False, "renvoi": True, "problems": ["timed out"]} and imprime == []
+    assert notes == [("RV1437", "", "renvoi", "pas imprimée au scan", "", "timed out")]
+
+
+def test_the_tablet_reprint_on_a_renvoi_prints_jays_pdf_and_never_asks_the_shop(monkeypatch):
+    from starlette.requests import Request
+    imprime, notes = _poste_renvoi(monkeypatch, b"%PDF-jay")
     req = Request({"type": "http", "headers": [(b"content-type", b"application/json")]})
-    r = api._reimprimer_transporteur(req, "RV1437")
-    assert r["ok"] is False and "à imprimer à la main" in r["problems"][0]
+    assert api._reimprimer_transporteur(req, "RV1437") == {"ok": True}
+    assert imprime == [("ZDesigner EXPÉDITION POSTE", b"%PDF-jay")] and notes[0][3] == "réimprimée (tablette)"
+
+
+def test_a_renvoi_prints_at_its_scan_even_with_the_scan_print_switch_off(tmp_path):
+    # with the switch off the shop's labels come out as step 5's pile; a renvoi is in no pile: its scan prints it
+    import time as _t
+    fiche = {"e1": "RV1437", "e2": "Colissimo", "e4": "A13", "lignes": [["GELATO", "3 g", False]]}
+    commande = {"e1": "459906", "e2": "GLS", "e4": "A11", "lignes": [["SEED WEED", "10 g", False]]}
+    for i, (bac, attendu) in enumerate([("A11", []), ("A13", ["RV1437"])]):
+        demandes = []
+        p = Poste(db.connect(tmp_path / f"p{i}.db"), tmp_path / f"photos{i}", source=lambda: [commande, fiche],
+                  now=lambda: 1_789_000_000.0, au_scan=lambda e1: demandes.append(e1) or {"ok": True},
+                  au_scan_on=lambda: False)
+        p.charger()
+        assert p.scan(bac)["mode"] == "ouverte"
+        for _ in range(50):
+            if demandes:
+                break
+            _t.sleep(0.02)
+        assert demandes == attendu, bac
 
 
 # -- the bench over several readings (the review's untested path): the file and the sheet change under it
@@ -488,3 +636,13 @@ def test_the_planning_route_prints_the_renvois_of_its_click_and_never_another_pa
         # a file that cannot be read never stops the planning
         (tmp_path / "renvois_poste.json").write_text("{", encoding="utf-8")
         assert c.post("/listing/imprimer", json={"export": "3"}).json()["ok"] is True
+
+
+def test_a_renvoi_sticker_prints_its_bin_with_an_r_and_keeps_its_qr():
+    # « A01R » on the bag (Lukas through Michal, 2026-11-17); every lookup by bin still reads A13
+    from cbdoo import qrcam, zpl
+    assert zpl._champ("bac", "A13.rv") == "A13R" and zpl._champ("bac", "A13.nt") == "NT A13"
+    assert not button._boite(["A13.rv"]) and button._boite(["A13.BSD"])
+    e, = qrcam.poser_qr([{"bac": "A13.rv", "nom": "GELATO", "poids": "3", "batch": "4392"}],
+                        lambda b: {"A13": "RV1437"}.get(api._bac_commande(b)))
+    assert e["qr"].startswith("CRV1437X1X1") and len(e["qr"]) <= zpl.QR_MAX

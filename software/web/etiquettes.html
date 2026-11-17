@@ -1322,6 +1322,7 @@
   function bacImprime(bac) {   // the bin as zpl._champ prints it: "B12.nt🎁" is « CADEAU NT B12 »
     let b = String(bac || "").replace("🎁", "").trim();
     if (b.toLowerCase().endsWith(".nt")) b = "NT " + b.slice(0, -3);
+    else if (b.toLowerCase().endsWith(".rv")) b = b.slice(0, -3) + "R";   // a renvoi's bag: « A01R »
     return String(bac || "").includes("🎁") ? "CADEAU " + b : b;
   }
   function carte(e, i, s) {   // one label as it will print, in the roll's proportions; i = its line in the file

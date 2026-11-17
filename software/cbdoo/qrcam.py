@@ -44,7 +44,7 @@ def _titres_de_box(etiquettes: list[dict]) -> set[int]:
     blocs: dict[str, list[int]] = {}
     for i, e in enumerate(etiquettes):
         bac, _, suffixe = str(e.get("bac") or "").partition(".")
-        if suffixe and suffixe.lower() != "nt":
+        if suffixe and suffixe.lower() not in ("nt", "rv"):   # a note's bag, a renvoi's: no box
             blocs.setdefault(f"{bac}.{suffixe}", []).append(i)
     titres: set[int] = set()
     for places in blocs.values():

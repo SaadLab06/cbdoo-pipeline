@@ -409,18 +409,22 @@ def _texte(s) -> str:
 
 CADEAU = "🎁"   # the 🎁 the sheet puts on a gift bag's bin, "B11🎁"
 NOTE = ".nt"    # the sheet's suffix on a bag the order's note added, "B12.nt"
+RENVOI = ".rv"  # a renvoi's bag (renvois.preparer), "A01.rv": still bin A01 to every lookup
 
 
 def _champ(nom: str, valeur) -> str:
     """A field's printed text. A gift bag's 🎁 was only a speck next to the bin (Saad's photo,
     2026-09-30: "CADEAU must be written somewhere"): it prints as the word, left of the bin,
     so the bin itself stays where the packer looks for it. A note's bag, "B12.nt", prints
-    « NT B12 » the same way (Lukas, 2026-10-20: "It was always nt")."""
+    « NT B12 » the same way (Lukas, 2026-10-20: "It was always nt"). A renvoi's, "A01.rv",
+    prints « A01R » (Lukas through Michal, 2026-11-17)."""
     txt = _texte(valeur)
     if nom == "ddm" and txt and not txt.upper().startswith("DDM"):
         return f"DDM : {txt}"
     if nom == "bac" and txt.lower().endswith(NOTE):
         txt = f"NT {txt[:-len(NOTE)]}"
+    elif nom == "bac" and txt.lower().endswith(RENVOI):
+        txt = f"{txt[:-len(RENVOI)]}R"
     elif nom == "bac" and "." in txt:   # "A11.BRD" prints A11: the box's initials were noise (Saad, 2026-11-13)
         txt = txt.split(".", 1)[0]
     if nom == "bac" and txt and CADEAU in str(valeur):

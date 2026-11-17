@@ -28,6 +28,7 @@ from typing import Callable
 
 from . import douchette, qrcam, zpl
 from .journal import A_LA_MAIN, EXPEDIE, NEPART, charge as ligne_journal
+from .renvois import est_renvoi
 from .service import StationError
 
 try:                  # bundled into cbdoo-station.exe (cbdoo-station.spec)
@@ -44,6 +45,8 @@ FLASH_S = 3.0
 RECHARGE_S = 10.0      # an unknown bin re-reads the sheet at most this often
 RELIRE_S = 30.0        # and read again this often anyway (suivre): ~6 Sheets calls a minute of 60
 NOTES_S = 60.0         # the shop's notes of the day's lot, one batched call this often (suivre_notes)
+# a renvoi's carrier label is the PDF Jay puts on it in the CRM (api._etiquette_renvoi, 2026-11-17)
+RENVOI_SANS_PDF = "{e1} est un renvoi : son étiquette transporteur n'est pas encore dans le CRM (Jay la dépose sur le renvoi)"
 IMPRIME_S = 60.0       # one sticker of a bag Jay added per tap, and none for this long after it is out (imprimer_sav)
 EN_ROUTE = float("inf")   # _imprimes: a sticker still on its way, any second tap refused until it is out
 LECTURE_S = 3.0          # the tablet's « la caméra lit… »: said again this often while frames come (Lukas, 2026-11-13)
@@ -948,7 +951,9 @@ class Poste:
             etat = self._change()            # the tablet shows the order before the shop answers
         if self.note_site is not None:       # the shop answers on its own time, never the scan's
             threading.Thread(target=self._verifier_sav, args=(row["e1"],), daemon=True).start()
-        if self.au_scan is not None and self.au_scan_on():   # nor does the scan wait for the shop's PDF and the printer
+        # nor does the scan wait for the shop's PDF and the printer. A renvoi's label prints at its scan even with
+        # the switch off: it is in no step-5 pile (no shop order), the scan is its only way out (2026-11-17)
+        if self.au_scan is not None and (self.au_scan_on() or est_renvoi(row["e1"])):
             threading.Thread(target=self._imprimer_au_scan, args=(row["e1"],), daemon=True).start()
             return etat
         if self.etiquette is None:
@@ -1129,14 +1134,14 @@ class Poste:
                 self._imprimes[cle] = self.now()
                 return
             self._imprimes.pop(cle, None)
-            if r.get("renvoi"):   # no shop order, so no label from the plugin: Jay's, printed by hand
-                self._flasher(f"{e1} est un renvoi : son étiquette transporteur est à imprimer à la main", 8.0)
+            if r.get("renvoi") and r.get("pas_faite"):   # Jay has not put its PDF on the renvoi in the CRM yet
+                self._flasher(f"{RENVOI_SANS_PDF.format(e1=e1)}, puis touchez « Réimprimer l'étiquette transporteur »", 8.0)
                 self._change()
                 return
             self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
                           " « Étiquettes du jour », puis touchez « Réimprimer l'étiquette transporteur »"
                           if r.get("pas_faite") else
-                          f"Commande {e1} : étiquette transporteur non imprimée ("
+                          f"{'Renvoi' if r.get('renvoi') else 'Commande'} {e1} : étiquette transporteur non imprimée ("
                           + " ".join(r.get("problems") or ["?"])
                           + ") : touchez « Réimprimer l'étiquette transporteur »", 8.0)
             self._change()
@@ -1595,7 +1600,8 @@ class Poste:
             if t != float("-inf"):                      # one came out before: the next scan must not print it again
                 self._imprimes[cle] = t
             if r.get("pas_faite"):
-                self._flasher(f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
+                self._flasher(RENVOI_SANS_PDF.format(e1=e1) if r.get("renvoi") else
+                              f"Pas encore d'étiquette transporteur pour la commande {e1} : faites-la depuis"
                               " « Étiquettes du jour »", 8.0)
             else:
                 self._flasher("Étiquette transporteur non réimprimée : " + " ".join(r.get("problems") or ["?"]), 8.0)
@@ -2568,7 +2574,8 @@ class Poste:
                     # the validated ones in correction, display only, with when: {photo..., quand: "à 11:35"}
                     "envoyees": envoyees,
                     # « Réimprimer l'étiquette transporteur » offered (reimprimer_transporteur)
-                    "transporteur_actif": self.transporteur_actif,
+                    # a renvoi's label is Jay's PDF from the CRM, the shop's plugin or not (api._etiquette_renvoi)
+                    "transporteur_actif": self.transporteur_actif or est_renvoi(row["e1"]),
                     # the order's note (Saad, 2026-10-04), the shop's once read: Jay's comment after the
                     # CRM's dash shows there
                     "note": ((row["note_site"] if row["note_site"] is not None else row["note_export"])

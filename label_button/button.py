@@ -625,8 +625,9 @@ def _bac(lab) -> str:
 
 
 def _boite(lab) -> bool:
-    """A box's row ("C26.BSD"): they come last, after the bags and the gift bags (".nt")."""
-    return cell_text(lab[0]).replace(GIFT, "").strip().partition(".")[2] not in ("", "nt")
+    """A box's row ("C26.BSD"): they come last, after the bags and the gift bags (".nt"). A renvoi's
+    bag (".rv", cbdoo/renvois.py) is no box either."""
+    return cell_text(lab[0]).replace(GIFT, "").strip().partition(".")[2] not in ("", "nt", "rv")
 
 
 def _box_inconnue(lab) -> bool:

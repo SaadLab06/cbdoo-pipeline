@@ -9,17 +9,21 @@ crm_url and crm_cle. Never a stop for the day's labels: a CRM that does not answ
 renvois come with the next « Préparer ».
 
 The printed planning lists them with their click's orders (au_planning, 2026-11-12).
-Not here yet: the carrier label (still printed by hand).
+The carrier label (Lukas, 2026-11-17): Jay puts its PDF on the renvoi in the CRM, and the bin scan
+prints it on the bench's EXPÉDITION Zebra like an order's (etiquette, api._etiquette_renvoi).
 """
 from __future__ import annotations
 
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
+
+from .zpl import RENVOI as SUFFIXE   # "A01.rv": the sticker prints « A01R », every lookup still reads A01
 
 # two letters, so never a bin's code, and short: "CRV1437X10X12K7Q" is the 16 characters a bag's QR
 # holds at its size (zpl.QR_MAX); "RENVOI1437-…" made every renvoi sticker a denser code
@@ -59,6 +63,29 @@ def lire(crm_url: str, cle: str, depuis: str, aujourd_hui: date, timeout: float 
     return rep["renvois"]
 
 
+def etiquette(crm_url: str, cle: str, e1: str, timeout: float = 15.0) -> bytes | None:
+    """The carrier label's PDF Jay put on renvoi `e1` (RV1437) in the CRM, None while he has not. Read
+    at the bin scan, not at « Préparer »: Jay often makes it after the click. Raises on anything else (the
+    CRM down, a refused key, an answer that is no PDF): the caller says it and prints nothing. Only the
+    CRM's own 404 ({"absente": true}) is "not there yet": Traefik answers 404 too while the CRM restarts."""
+    url = f"{url_renvois(crm_url)}/{int(str(e1)[len(PREFIXE):])}/etiquette"
+    req = urllib.request.Request(url, headers={"x-crm-secret": cle})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            pdf = r.read()
+    except urllib.error.HTTPError as e:
+        try:
+            absente = e.code == 404 and json.loads(e.read() or b"{}").get("absente") is True
+        except (ValueError, AttributeError, OSError):
+            absente = False
+        if absente:
+            return None
+        raise RuntimeError(f"CRM : HTTP {e.code}") from e
+    if pdf[:5] != b"%PDF-":
+        raise RuntimeError("le CRM n'a pas rendu un PDF")
+    return pdf
+
+
 def preparer(button, renvois: list[dict], deja, active: list[str], dernier: str, premier: str, produits) -> dict:
     """What a click adds for these renvois: {"labels": sticker rows as the sheet's, "bins": {name:
     bin}, "fiches": the bench's parcels, "dits": what the page says}.
@@ -89,6 +116,10 @@ def preparer(button, renvois: list[dict], deja, active: list[str], dernier: str,
             continue
         bac, libre = active[libre], libre + 1
         bins[e1] = bac
+        # read again at the bin scan (etiquette): Jay may still put it there after this click
+        transport = ("Étiquette transporteur : dans le CRM, elle sort au scan du bac." if rv.get("etiquette") is True
+                     else "Étiquette transporteur : pas encore dans le CRM (Jay la dépose sur le renvoi), "
+                          "elle sortira au scan du bac.")
         lignes, faites = [], 0
         brutes = rv.get("lignes") if isinstance(rv.get("lignes"), list) else []
         for l in brutes:
@@ -112,21 +143,21 @@ def preparer(button, renvois: list[dict], deja, active: list[str], dernier: str,
                             + " : pas d'étiquette, à faire à la main.")
             else:
                 batch, vt, t1, t2, nom, _ = p
-                labels.append([bac, f"{nom} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
+                # « A01R » on the bag (Lukas through Michal, 2026-11-17): a renvoi's sticker is told apart
+                labels.append([bac + SUFFIXE, f"{nom} - {g} gramme{'s' if g > 1 else ''}", str(n), batch, t1, vt,
                                t2, nom, str(g), ""])
                 faites += n
             lignes += [(g, [nom, f"{g} g", False])] * n
         if lignes:
             # smallest bag first, as the bench lists every bin (poste.commandes_de_la_feuille)
             fiche_lignes, attendu = [l for _, l in sorted(lignes, key=lambda x: x[0])], len(lignes)
-            dits.append(f"{qui} : bac {bac}, {faites} étiquette{'s' if faites > 1 else ''}. "
-                        "Étiquette transporteur : à imprimer à la main.")
+            dits.append(f"{qui} : bac {bac}, {faites} étiquette{'s' if faites > 1 else ''}. {transport}")
         else:
             # typed as text (an order the CRM does not know), or not one line readable: never an empty
             # parcel the packer could validate with a count of 0
             texte = " ".join(str(rv.get("produits") or "").split()) or "(produits non renseignés dans le CRM)"
             dits.append(f"{qui}, bac {bac} : produits saisis en texte dans le CRM (« {texte[:120]} ») : "
-                        "pas d'étiquettes, à préparer à la main.")
+                        f"pas d'étiquettes, à préparer à la main. {transport}")
             fiche_lignes, attendu = [[texte, "", False]], None
         fiches.append({"e1": e1, "e2": str(rv.get("transporteur") or ""), "e4": bac,
                        "lignes": fiche_lignes, "titres": [], "attendu": attendu, "note": "",

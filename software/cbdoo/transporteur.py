@@ -175,6 +175,29 @@ def rendre(pdf: bytes, page_px, dpi, echelle=ECHELLE, rotation=ROTATION, decalag
 
 _UN_JOB = threading.Lock()   # pdfium is not thread-safe, and a bin scan can print beside a run of the page
 ATTENTE_JOB = 60.0           # a driver that hangs must not leave every later scan waiting without a word
+ETIQUETTE_MAX_MM = (110, 160)   # a 10 x 15 label (Chronopost's 4 x 6 in too), with some slack
+
+
+def hors_format(pdf: bytes) -> str | None:
+    """None when every page of a carrier PDF fits a 10 x 15 label, else which page does not and its size.
+    The shop's plugin always gives 10 x 15; a PDF Jay saved from a carrier's site may be A4, which the
+    print would shrink onto the label until the barcode no longer scans at the depot (review 2026-11-17)."""
+    import pypdfium2 as pdfium
+
+    if not _UN_JOB.acquire(timeout=ATTENTE_JOB):
+        raise RuntimeError("imprimante occupée depuis une minute")
+    try:
+        doc = pdfium.PdfDocument(pdf)
+        try:
+            for i, page in enumerate(doc, 1):
+                court, long = sorted(v / 72 * 25.4 for v in page.get_size())
+                if court > ETIQUETTE_MAX_MM[0] or long > ETIQUETTE_MAX_MM[1]:
+                    return f"page {i} de {court:.0f} × {long:.0f} mm"
+            return None
+        finally:
+            doc.close()
+    finally:
+        _UN_JOB.release()
 
 
 def imprimer(*args, **kwargs) -> tuple[int, str]:
