@@ -1666,6 +1666,38 @@ test('the day\'s count asks the station for its gap when touched, says how far e
   sain(nav);
 });
 
+test('the footer\'s lists have a tab per carrier, « Tous » first (Saad, 2026-11-17: "filter tabs by every company")', async () => {
+  const nav = navigateur();
+  const compteur = {fait: 98, total: 101, controle: 98, transporteurs: {}};
+  const f = await ouvrirEnLigne(nav, Object.assign(etat(null), {compteur}));
+  const {les, clic} = ecranDe(f);
+  f.routes['/poste/pas-valides'] = () => ({status: 200, body: {total: 3, transporteurs: [
+    {transporteur: 'GLS', colis: [{e1: '458883', e4: 'B47', e2: 'GLS', client: '', etape: 'pas commencé'},
+                                  {e1: '458910', e4: 'C13', e2: 'GLS', client: '', etape: 'pas commencé'}]},
+    {transporteur: '?', colis: [{e1: '458922', e4: 'C25', e2: 'Point retrait', client: '', etape: 'pas commencé'}]}]}});
+  clic(les('jour')[0]);
+  await nav.avancer(100);
+  const onglets = () => les('onglet').map((n) => n.textContent + (n.className.includes(' on') ? ' *' : ''));
+  assert.deepStrictEqual(onglets(), ['Tous · 3 *', 'GLS · 2', 'Inconnu · 1']);
+  clic(les('onglet')[1]);                          // GLS only, the list stays open
+  await nav.avancer(100);
+  assert.deepStrictEqual(onglets(), ['Tous · 3', 'GLS · 2 *', 'Inconnu · 1']);
+  assert.deepStrictEqual(les('sac').map((n) => n.textContent.trim()), ['GLS · 2']);
+  assert.strictEqual(les('col').length, 2);
+  clic(les('onglet')[0]);                          // « Tous » again
+  await nav.avancer(100);
+  assert.strictEqual(les('sac').length, 2);
+  clic(les('onglet')[2]);
+  await nav.avancer(100);
+  clic(les('jour')[0]);                            // closed and opened again: « Tous »
+  await nav.avancer(100);
+  clic(les('jour')[0]);
+  await nav.avancer(100);
+  assert.deepStrictEqual(onglets(), ['Tous · 3 *', 'GLS · 2', 'Inconnu · 1']);
+  assert.strictEqual(f.appels.filter((a) => a.opts.method === 'POST').length, 0, 'reading only');
+  sain(nav);
+});
+
 test('one list open at a time: the red « pas validés », « À garder » and the day\'s gap close each other', async () => {
   const nav = navigateur();
   const oublies = [{e1: '458910', e4: 'C13', e2: 'GLS', client: 'Marie Curie', prise: '14:12'}];
@@ -2214,6 +2246,17 @@ test('a photo taken during « Nombre de produit ? » shows beside the grid, « V
   f.pousser(etat(colis(Object.assign({}, PRET, {photo: '/photos/1.apercu.jpg', photo_etiquette: '/photos/1e.apercu.jpg'}))));
   await nav.avancer(100);
   assert.strictEqual(f.el('#screen').tous((n) => n.tagName === 'IMG').length, 2, 'counted: both photos, then « Valider »');
+  sain(nav);
+});
+
+test('a photo taken before any tick shows beside the list, « Valider » waits for the ticks (Saad, 2026-11-17)', async () => {
+  const nav = navigateur();
+  const f = await ouvrirEnLigne(nav, etat(colis({coches: [false], compte: {fait: false, ecart: null},
+                                                 photo: '/photos/1.apercu.jpg', photo_etiquette: '/photos/1e.apercu.jpg'})));
+  const {les} = ecranDe(f);
+  assert.ok(f.texte().includes('1 produit(s) à valider'));
+  assert.strictEqual(les('carte').length, 1, 'the photo card beside the list');
+  assert.ok(f.el('#screen').tous((n) => n.id === 'b-valider')[0].disabled, '« Valider » waits for the ticks');
   sain(nav);
 });
 

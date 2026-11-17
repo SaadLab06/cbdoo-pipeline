@@ -461,15 +461,17 @@ def test_doypack_stickers_print_a_micro_qr_a_bit_smaller_that_the_camera_reads()
     img = zpl.micro_qr("C461837X2X3K7Q", 6)
     assert img.size == (21 * 6, 21 * 6)   # M4: 17 modules + 2 of quiet zone each side
     assert round(17 * 6 / (203 / 25.4), 1) == 12.8   # 12.75 mm of code, was 15.75
+    # 13.75 since (Saad, 2026-11-17 evening: "a little bit bigger, 1 mm"): modules of 6 or 7 dots
+    assert zpl.micro_qr("C461837X2X3K7Q", zpl.QR_MICRO_MM * 203 / 25.4 / 17).size == (136, 136)
     # where the plain QR was: the same centre
     une = {"nom": "X", "qr": "C458921X2X3K7Q"}
     cx, cy = (round(v * 203 / 25.4) for v in zpl.QR_CENTRES["micro"])   # centred, at the bottom
-    assert f"^FO{cx - 63},{cy - 63}^GFA," in zpl.build_etiquettes_sachets([une])
+    assert f"^FO{cx - 68},{cy - 68}^GFA," in zpl.build_etiquettes_sachets([une])
     # the code itself ends on the sticker's 58 mm, nothing of it cut: only its quiet zone goes past (2026-11-17)
-    assert round(57.5 * 203 / 25.4) <= cy + 51 <= round(58 * 203 / 25.4) == 464   # dots: ^LL464 is the last row
+    assert round(57.5 * 203 / 25.4) <= cy + 55 <= round(58 * 203 / 25.4) == 464   # dots: ^LL464 is the last row
     assert cx == round(35.25 * 203 / 25.4)   # between the pre-printed boxes (37 sat right, 33.5 left)
     # « Code QR seul » on step 3 moves the code alone (2026-11-17)
-    assert f"^FO{round(37.25 * 203 / 25.4) - 63},{cy - 63}^GFA," in zpl.build_etiquettes_sachets([une], qr_droite_mm=2)
+    assert f"^FO{round(37.25 * 203 / 25.4) - 68},{cy - 68}^GFA," in zpl.build_etiquettes_sachets([une], qr_droite_mm=2)
     assert "^BQ" not in zpl.build_etiquettes_sachets([{"nom": "X", "qr": "1" * 30}])   # too long: no code, as before
     # every code the station makes fits an M4, renvois and 99-bag orders included; old stickers' format too
     for t in ("C461837X2X3K7Q", "CRV1437X10X12K7Q", "C4618370X99X99K7Q", "458921-100/105-K7Q"):
@@ -478,7 +480,7 @@ def test_doypack_stickers_print_a_micro_qr_a_bit_smaller_that_the_camera_reads()
     pytest.importorskip("zxingcpp")
     from PIL import Image
     from cbdoo import qrcam
-    for px in (6, 4):
+    for px in (zpl.QR_MICRO_MM * 203 / 25.4 / 17, 6, 4):
         code = zpl.micro_qr("C461837X2X3K7Q", px)
         fond = Image.new("L", (code.width * 5, code.height * 4), 190)
         fond.paste(code, (code.width * 2, code.height))

@@ -1778,7 +1778,10 @@ class Poste:
             row = self._ouverte()
             if row is None or self.mode not in ("ouverte", "vert", "correction"):
                 return self.etat()
-            if not self._tout_coche(row):
+            # the photo first if he likes (Saad, 2026-11-17: "he takes the picture first, no need to check the boxes
+            # first"): « Valider » still wants every line ticked and the count. A correction keeps the order: its new
+            # photo is the proof Jay's bag went in
+            if self.mode == "correction" and not self._tout_coche(row):
                 self._flasher("Validez les produits de la commande d'abord !")
                 return self._change()
             if jpeg[:3] != b"\xff\xd8\xff":

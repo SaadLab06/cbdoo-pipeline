@@ -230,6 +230,11 @@
   .panneau .panneau-l { flex:1; min-width:0; overflow:auto; }
   .panneau > .piste { margin:10px 8px 10px 0; }
   .panneau .q { padding:10px 18px; font-size:18px; font-weight:700; color:var(--gris); border-bottom:2px solid var(--line); }
+  /* one tab per carrier over the list (Saad, 2026-11-17) */
+  .panneau .onglets { display:flex; flex-wrap:wrap; gap:8px; padding:8px 18px; border-bottom:2px solid var(--line); }
+  .panneau .onglet { height:48px; padding:0 16px; border:2px solid var(--gris-line); border-radius:10px; background:var(--white);
+                     color:var(--fg); font-size:20px; font-weight:800; }
+  .panneau .onglet.on { background:var(--fg); border-color:var(--fg); color:var(--white); }
   .panneau .sac { padding:6px 18px; font-size:20px; font-weight:900; background:var(--bg); border-bottom:1px solid var(--line); }
   .panneau .col { padding:8px 18px; border-bottom:1px solid var(--line); font-size:22px; font-weight:800; }
   .panneau .col .pb { font-size:18px; font-weight:600; color:var(--gris); white-space:normal; }
@@ -364,6 +369,7 @@
   // the footer's list open ("garder", "pas-valides" = the day's gap, or null) and on which screen; the gap
   // is asked of the station when opened (it is not in every push), again when the count moves
   let panneau = null, panneauDe = "", pasValides = null, pasValidesDe = "";
+  let filtre = null;   // the footer list's carrier tab, null = « Tous »
   let oubliesOuvert = false, oubliesDe = "";   // the same for the « pas validés » list of the footer
   // « Fin de journée ? »: what the station named as not done yet, until « Oui » or « Non » (this screen's)
   let finQuestion = null;
@@ -512,6 +518,7 @@
     if (opts.compte) b.dataset.compte = opts.compte;
     if (opts.imprimer != null) b.dataset.imprimer = opts.imprimer;
     if (opts.panneau) b.dataset.panneau = opts.panneau;
+    if (opts.filtre != null) b.dataset.filtre = opts.filtre;
     return b;
   }
 
@@ -927,8 +934,19 @@
       return [d];
     }
     if (garder) d.append(...joursPasControles(sacs));
+    // a tab per carrier, « Tous » first (Saad, 2026-11-17: "filter tabs by every company"); a carrier gone from
+    // the list (all its parcels validated) falls back to « Tous »
+    const choisi = sacs.some(s => s.transporteur === filtre) ? filtre : null;
+    if (sacs.length > 1) {
+      const tabs = el("div", "onglets"), tous = sacs.reduce((n, s) => n + s.colis.length, 0);
+      tabs.append(bouton("onglet" + (choisi === null ? " on" : ""), "Tous · " + tous, {filtre: ""}),
+                  ...sacs.map(s => bouton("onglet" + (choisi === s.transporteur ? " on" : ""),
+                                          (s.transporteur === "?" ? "Inconnu" : s.transporteur) + " · " + s.colis.length,
+                                          {filtre: s.transporteur})));
+      d.append(tabs);
+    }
     const ouvert = E.mode === "ouverte" || E.mode === "correction";
-    sacs.forEach(s => {
+    sacs.filter(s => choisi === null || s.transporteur === choisi).forEach(s => {
       d.append(el("div", "sac", (s.transporteur === "?" ? "? (transporteur inconnu)" : s.transporteur) + " · " + s.colis.length));
       s.colis.forEach(x => {
         // bin, customer, order, as the icon's list (Lukas, 2026-10-05); then why, or how far it got
@@ -1031,6 +1049,7 @@
   function basculerPanneau(quoi) {
     panneau = panneau === quoi ? null : quoi;
     jourDe = null;
+    filtre = null;
     alertesOuvert = oubliesOuvert = false;   // one list open at a time
     if (panneau === "pas-valides") { pasValides = null; chargerPasValides(); }
     if (panneau && panneau.startsWith("transp:")) { rapport = null; chargerRapport(panneau.slice(7)); }
@@ -1221,7 +1240,7 @@
                                enLigne, raisons, raison, revoir, depuis, imprime, alertesOuvert, oubliesOuvert, finQuestion,
                                panneau, panneau === "pas-valides" ? pasValides : null, mainDe, transpDe, transpEnCours,
                                reglerDe, manquantDe, jourDe, panneau && panneau.startsWith("transp:") ? rapport : null,
-                               camsIci, enReparation, rateIci, passer, matinPasser, vignettesN, appareilsVus]);
+                               camsIci, enReparation, rateIci, passer, matinPasser, vignettesN, appareilsVus, filtre]);
     if (vu === dessine) return false;
     dessine = vu;
     photosAvant = photosImg;   // what this redraw does not show again is let go
@@ -1315,6 +1334,7 @@
     // « À garder » and the day's count open and close their list; a touch beside it only closes it, as the icon's
     if (b && b.dataset.panneau) { b.blur(); basculerPanneau(b.dataset.panneau); return; }
     if (panneau && !e.target.closest("[data-liste]")) { panneau = null; jourDe = null; render(); return; }
+    if (b && b.dataset.filtre != null) { b.blur(); filtre = b.dataset.filtre || null; render(); return; }   // a carrier's tab
     // « À garder »: « Marquer contrôlés » asks, « Non » puts it back, « Oui » sends; the list stays open
     if (b && b.dataset.jour) { b.blur(); jourDe = b.dataset.jour; render(); return; }
     if (b && b.dataset.jourNon) { b.blur(); jourDe = null; render(); return; }

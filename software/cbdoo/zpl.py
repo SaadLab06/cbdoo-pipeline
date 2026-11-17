@@ -367,11 +367,13 @@ QR_MM = 16.0   # 2026-11-14 (Saad): 18 mm too big on the bag; 16 gives 6 dots a 
 # characters at level M) and keeps the plain QR's 6 dots a module, so 12.75 mm and the camera sees the same
 # module size. It has one finder square instead of three: in a blurred, tilted frame it is lost a little
 # sooner. "etiquettes_qr_micro": false in label_button\config.json goes back to the plain QR, no Setup.
-QR_MICRO, QR_MICRO_MM = True, 12.75
+# 13.75 mm (Saad, 2026-11-17 evening: "a little bit bigger, 1 mm"): 6.46 dots a module, so its modules print
+# 6 or 7 dots wide (a whole module is 6 dots = 12.75 mm or 7 = 14.9 mm); the camera samples module centres
+QR_MICRO, QR_MICRO_MM = True, 13.75
 # Or a rectangular rMQR (Saad, 2026-11-17: phones do not read it): R7 x 59 (R7 x 77 for a longer code), 7 modules
 # high, so it fits the strip under the BATCH and "g" boxes. zxing-cpp finds it far less well when the bag lies
 # tilted (simulation: 4 to 7 angles of 10, the Micro QR 8 to 10), hence a switch on « Vérifier les appareils »
-# (api._options "qr_rmqr"), not a choice made here. Both keep the Micro QR's module (QR_MICRO_MM / 17 = 0.75 mm).
+# (api._options "qr_rmqr"), not a choice made here. Its module is the Micro QR's, to the whole dot (6 dots, 0.75 mm).
 QR_FORMES = ("micro", "rmqr", "qr")
 QR_FORME = "micro"
 QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)   # the plain QR's
@@ -505,19 +507,21 @@ def _graphique(img, x: int = 0, y: int = 0) -> str:
     return f"^FO{x},{y}^GFA,{len(octets)},{len(octets)},{ligne},{octets.hex().upper()}^FS"
 
 
-def micro_qr(texte: str, mag: int):
-    """A Micro QR as a 1-bit image, `mag` dots a module, its 2-module quiet zone included (black = printed).
-    Drawn here, not by the printer: ZPL has no Micro QR. None when the text does not fit an M4."""
+def micro_qr(texte: str, mag: float):
+    """A Micro QR as a 1-bit image, `mag` dots a module (a fraction gives modules of uneven whole dots), its
+    2-module quiet zone included (black = printed). Drawn here, not by the printer: ZPL has no Micro QR.
+    None when the text does not fit an M4."""
     import segno
     from PIL import Image
     try:
         q = segno.make_micro(texte, error="m")
     except (segno.DataOverflowError, ValueError):
         return None
-    lignes = list(q.matrix_iter(scale=mag, border=2))
-    img = Image.new("L", (len(lignes[0]), len(lignes)), 255)
+    lignes = list(q.matrix_iter(scale=1, border=2))
+    n = len(lignes)
+    img = Image.new("L", (n, n), 255)
     img.putdata([0 if v else 255 for ligne in lignes for v in ligne])
-    return img
+    return img.resize((round(n * mag),) * 2, Image.NEAREST)
 
 
 def rmqr(texte: str, mag: int):
@@ -561,10 +565,10 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
         job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
                 f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
                 f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
-        mag = max(1, round((qr_mm or QR_MICRO_MM) * d / 17))   # the drawn codes' module: 6 dots, 0.75 mm
+        mag = max(1.0, (qr_mm or QR_MICRO_MM) * d / 17)   # the drawn codes' module: 6.46 dots, 0.81 mm
         code, ou = None, "qr"
         if qr and forme == "rmqr":
-            code, ou = rmqr(_texte(qr), mag), "rmqr"
+            code, ou = rmqr(_texte(qr), round(mag)), "rmqr"
         if qr and forme != "qr" and code is None:
             code, ou = micro_qr(_texte(qr), mag), "micro"
         if code is not None:   # centred on its form's place (plus « QR »'s own shift), its quiet zone around it

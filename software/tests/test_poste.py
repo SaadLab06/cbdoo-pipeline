@@ -55,15 +55,14 @@ def test_a_parcel_from_scan_to_the_green_screen(setup):
     assert e["mode"] == "ouverte" and e["commande"]["e4"] == "A11"
     assert [l["nom"] for l in e["commande"]["lignes"]] == ["SEED WEED", "SEED WEED"]  # one per unit
 
-    e = p.pedale(JPEG)                     # nothing ticked yet: refused, no photo taken
-    assert e["flash"]["texte"] == "Validez les produits de la commande d'abord !"
-    assert e["commande"]["photo"] is None and not (tmp / "photos").exists()
-
+    # nothing ticked yet: the photo first is fine (Saad, 2026-11-17), « Valider » waits for the ticks
+    e = p.pedale(JPEG)
+    assert e["flash"] is None and e["commande"]["photo"] == "/photos/453615_1.jpg"
     p.coche(0)
-    assert p.valider()["mode"] == "ouverte"          # no photo, not all ticked: nothing
+    assert p.valider()["mode"] == "ouverte"          # not all ticked: nothing
     p.coche(1)
     e = p.pedale(JPEG)
-    assert e["commande"]["photo"] == "/photos/453615_1.jpg"
+    assert e["commande"]["photo"] == "/photos/453615_2.jpg"
     e = p.valider()
     assert e["mode"] == "vert" and e["commande"]["termine"] and e["commande"]["e2"] == "GLS"
     assert e["compteur"]["fait"] == 1 and e["compteur"]["transporteurs"]["GLS"] == {"fait": 1, "total": 1, "controle": 0}
@@ -1027,7 +1026,6 @@ def test_nombre_de_produit_comes_last_after_the_ticks(tmp_path):
     e = p.scan("A20")
     assert e["commande"]["compte"] == {"fait": False, "ecart": None}
     assert p.compter(3)["commande"]["compte"]["fait"] is False    # no count before the ticks
-    assert p.pedale(b"\xff\xd8\xff photo")["flash"]["texte"] == "Validez les produits de la commande d'abord !"
     for i in range(3):
         e = p.coche(i)
     assert e["commande"]["coches"] == [True] * 3 and e["commande"]["compte"]["fait"] is False
@@ -1037,6 +1035,20 @@ def test_nombre_de_produit_comes_last_after_the_ticks(tmp_path):
     assert p.valider()["flash"]["texte"] == "Comptez les produits du bac d'abord !"   # still counted first
     e = p.compter(3)
     assert e["commande"]["compte"] == {"fait": True, "ecart": None} and e["commande"]["photo"]
+    assert p.valider()["mode"] == "vert"
+
+
+def test_the_photo_can_come_before_the_ticks(tmp_path):
+    # Saad, 2026-11-17: "he takes the picture first, no need to check the boxes first"
+    p = _compte(tmp_path)
+    p.scan("A20")
+    e = p.pedale(b"\xff\xd8\xff photo")
+    assert e["flash"] is None and e["commande"]["photo"] and e["commande"]["coches"] == [False] * 3
+    assert p.valider()["mode"] == "ouverte"                    # the ticks still come before « Valider »
+    for i in range(3):
+        p.coche(i)
+    assert p.valider()["flash"]["texte"] == "Comptez les produits du bac d'abord !"   # and the count
+    p.compter(3)
     assert p.valider()["mode"] == "vert"
 
 
