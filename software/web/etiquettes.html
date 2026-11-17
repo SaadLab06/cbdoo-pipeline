@@ -1354,7 +1354,7 @@
     d.style.aspectRatio = `${s.largeur} / ${s.hauteur / 2}`;   // two labels per sticker
     d.dataset.i = i;
     for (const [cls, v] of [["num", i + 1], ["b", bacImprime(e.bac)], ["n", e.nom], ["c", e.categorie],
-                            ["l", e.batch], ["p", e.poids], ["o", e.commande ? `Commande ${e.commande}` : ""]]) {
+                            ["l", e.batch], ["p", e.poids]]) {   // no order line printed any more (2026-11-17)
       const x = document.createElement("span");
       x.className = cls;
       x.textContent = String(v ?? "").replace(/[\u{1F000}-\u{1FFFF}]/gu, "");   // as printed

@@ -414,7 +414,8 @@ test("« Dans l'ordre d'impression » shows the labels as they leave the roll, e
   assert.deepStrictEqual(rangs(p), ['0', '1', '2', '3', '4']);
   assert.deepStrictEqual(numeros(p), ['n° 1', 'n° 2', 'n° 3', 'n° 4', 'n° 5']);
   assert.deepStrictEqual(cartes(p).map((c) => champ(c, 'b')), ['B34', 'A36', 'NT A46', 'CADEAU B34', 'A34']);   // a note's bag: NT
-  assert.strictEqual(champ(cartes(p)[3], 'o'), 'Commande 458901');
+  // no « Commande N » line: the sticker no longer prints it, and the card draws the sticker (Saad, 2026-11-17)
+  assert.ok(!cartes(p)[3].enfants.some((x) => x.className === 'o'));
   assert.strictEqual(p.$('aListe').className, 'ordre', 'the n° drawn big');
   assert.strictEqual(p.$('aListe').tous((n) => n.tagName === 'INPUT').length, 0, 'one run, no box per order');
   assert.ok(!p.$('aPlage').hidden && p.$('aVueOrdre').className === 'cur' && p.$('aVueBac').className === '');

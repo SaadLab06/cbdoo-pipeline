@@ -422,14 +422,12 @@ def test_a_note_bag_says_nt_left_of_its_bin():
 
 
 @pytest.mark.skipif(not os.path.exists(r"C:\Windows\Fonts\arial.ttf"), reason="Windows fonts")
-def test_a_reprinted_sticker_says_its_order_on_the_ddm_line():
-    # Lukas, 2026-10-08: a sticker printed again showed the bin, not the order, and he wrote it by hand
-    assert zpl._champ("commande", "458608") == "Commande 458608" and zpl._champ("commande", "") == ""
-    d = zpl.EQUIPE_DPI / 25.4
-    box = zpl.image_sachet({"commande": "458608"}).point(lambda v: 255 - v).getbbox()
-    assert abs((box[0] + box[2]) / 2 / d - zpl.CHAMPS["ddm"]["x"]) < 0.8 and abs((box[1] + box[3]) / 2 / d - zpl.CHAMPS["ddm"]["y"]) < 0.8
-    ddm = zpl.image_sachet({"ddm": "12/26"})
-    assert zpl.image_sachet({"ddm": "12/26", "commande": "458608"}).tobytes() == ddm.tobytes()   # one line: a DDM keeps it
+def test_a_sticker_prints_no_order_number():
+    # Saad, 2026-11-17: "no need for the order number" (Lukas had asked for it on reprints on 2026-10-08); it kept
+    # landing on the pre-printed « THC < 0,2% ». A reprint with its order prints exactly as the day's sticker
+    for e in ({"nom": "X"}, {"nom": "X", "qr": "C458608X1X2K7Q"}, {"nom": "X", "ddm": "12/26"}):
+        assert zpl.image_sachet({**e, "commande": "458608"}).tobytes() == zpl.image_sachet(e).tobytes(), e
+    assert "commande" not in zpl.CHAMPS
 
 
 def test_doypacks_print_one_label_per_sticker_with_the_qr():
@@ -495,7 +493,7 @@ def test_doypack_stickers_print_a_micro_qr_a_bit_smaller_that_the_camera_reads()
     assert [c["texte"] for c in qrcam.lire(vieille.tobytes(), vieille.width, vieille.height)["codes"]] == ["C461837X1X3K7Q"]
 
 
-def test_the_bag_code_can_be_a_flat_rmqr_under_the_boxes_and_the_order_line_clears_the_thc_text():
+def test_the_bag_code_can_be_a_flat_rmqr_under_the_boxes():
     # Saad, 2026-11-17: a switch between the Micro QR and the rectangular rMQR, which phones do not read
     pytest.importorskip("zxingcpp")
     from PIL import Image, ImageOps
@@ -519,13 +517,4 @@ def test_the_bag_code_can_be_a_flat_rmqr_under_the_boxes_and_the_order_line_clea
     fond = Image.new("L", (img.width * 2, img.height * 4), 190)
     fond.paste(img, (img.width // 2, img.height))
     assert [c["texte"] for c in qrcam.lire(fond.tobytes(), fond.width, fond.height)["codes"]] == ["C461919X1X2K7Q"]
-    # a reprint's order line: between the pre-printed « THC < 0,2% » (about 36 mm) and the code, never on it
-    for forme in ("micro", "rmqr"):
-        e = {"nom": "X", "commande": "461919", "qr": "C461919X1X2K7Q"}
-        ligne = ImageOps.invert(zpl.image_sachet(e, 203, commande_y=zpl.COMMANDE_Y[forme]).convert("L")).crop(
-            (0, round(37.6 * 203 / 25.4), 591, 464)).getbbox()
-        assert ligne is not None, forme
-        y0, y1 = (37.6 + v / (203 / 25.4) for v in (ligne[1], ligne[3]))
-        code_haut = zpl.QR_CENTRES[forme][1] - (17 if forme == "micro" else 7) * 0.75 / 2 - 1.5
-        assert y0 > 37.6 and y1 <= code_haut + 0.5, (forme, y0, y1, code_haut)
 

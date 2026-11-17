@@ -349,9 +349,8 @@ CHAMPS = {
     "batch":     dict(police="arial.ttf", pt=12.7, largeur=1.0, ancre="centre", x=16.0, y=47.45),
     "poids":     dict(police="arialbd.ttf", pt=12.7, largeur=1.0, ancre="centre", x=61.53, y=47.95),
     "ddm":       dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
-    # the order on a sticker printed again or on demand (Lukas, 2026-10-08: "it should show which
-    # order it is, not me to write it"): the DDM's line, which no label fills today
-    "commande":  dict(police="arial.ttf", pt=10, largeur=1.0, ancre="centre", x=36.73, y=55.99),
+    # no « Commande N » line any more (Saad, 2026-11-17: "no need for the order number"); Lukas had asked for
+    # it on reprints on 2026-10-08, and it kept landing on the pre-printed « THC < 0,2% »
 }
 # QR payload (cbdoo/qrcam.py): "C<order>X<bag>X<bags in the order><product>", "C453640X2X3K7Q".
 # Uppercase and digits are all QR alphanumerics, so up to 16 characters stay a version 1
@@ -361,7 +360,7 @@ CHAMPS = {
 # stock yet. "etiquettes_qr_centre_mm": [x, y] in label_button\config.json moves it.
 # 18 mm at the very bottom, not 10 mm mid-way (Saad, 2026-11-13): at 650 mm the bench's 4K camera read
 # 4 of 7 real 10 mm codes on the foil. Bottom edge 1 mm above the sticker's (58 mm); the DDM line it
-# covers is empty on the day's stickers, and a reprint's order line moves above it (COMMANDE_AU_DESSUS).
+# covers is empty on the day's stickers.
 QR_MAX, QR_MAX_V2 = 16, 29
 QR_MM = 16.0   # 2026-11-14 (Saad): 18 mm too big on the bag; 16 gives 6 dots a module, 15.75 mm at 203 dpi
 # A Micro QR instead (Saad, 2026-11-17: "a bit smaller"): every code fits an M4 (17 x 17 modules, up to 18
@@ -385,10 +384,6 @@ QR_CENTRE = (37.0, 58.0 - 1.0 - QR_MM / 2)   # the plain QR's
 # boxes (Saad's photo: 12 mm of gap on its left, 5 on its right), at 33.5 left of it (Lukas): halfway. The sticker
 # prints shifted to meet the pre-printed stock; « QR » on step 3's settings moves the code alone (api._qr_droite)
 QR_CENTRES = {"qr": QR_CENTRE, "micro": (35.25, DOYPACK[1] - QR_MICRO_MM / 2), "rmqr": (37.0, 53.8)}
-COMMANDE_AU_DESSUS = 36.2   # y of the order line when a QR takes the bottom: under the category, over the code
-# that line sat on the pre-printed « THC < 0,2% » (Saad's photo, 2026-11-17): with the smaller codes it goes
-# between that text and the code
-COMMANDE_Y = {"qr": COMMANDE_AU_DESSUS, "micro": 40.3, "rmqr": 40.3}
 
 
 def _plat(s: str) -> str:
@@ -452,8 +447,6 @@ def _champ(nom: str, valeur) -> str:
         txt = txt.split(".", 1)[0]
     if nom == "bac" and txt and CADEAU in str(valeur):
         return f"CADEAU {txt}"
-    if nom == "commande" and txt:
-        return f"Commande {txt}"
     return txt
 
 
@@ -473,8 +466,7 @@ def _police(nom: str, pt: float, dpi: int, variation: str | None = None):
 MARGE_MM = 1.0   # no ink closer than this to the label's edge
 
 
-def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float] = (0.0, 0.0),
-                 commande_y: float = COMMANDE_AU_DESSUS):
+def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float] = (0.0, 0.0)):
     """One doypack label as a 1-bit PIL image, black = printed. Each field is drawn on its own
     line box (ascent + descent, which is ZebraDesigner's box height), squeezed to its width,
     then placed by its anchor. A field wider than the label is narrowed to fit, never cut:
@@ -488,10 +480,8 @@ def image_sachet(e: dict, dpi: int = EQUIPE_DPI, decalage_mm: tuple[float, float
     img = Image.new("L", (W, H), 0)                        # 0 = blank, 255 = ink
     for nom, c in CHAMPS.items():
         txt = _champ(nom, e.get(nom))
-        if not txt or (nom == "commande" and _texte(e.get("ddm"))):   # one line: a DDM keeps it
+        if not txt:
             continue
-        if nom == "commande" and e.get("qr"):   # the QR sits on its line at the bottom
-            c = {**c, "y": commande_y}
         f = _police(c["police"], c["pt"], dpi, c.get("variation"))
         epais = 1 if c.get("gras") else 0   # 2 dots printed too bold (Saad, 2026-09-28)
         haut, bas = f.getmetrics()
@@ -570,7 +560,7 @@ def build_etiquettes_sachets(etiquettes: list[dict], dpi: int = EQUIPE_DPI,
             qr = ""
         job += ["^XA", f"^PW{round(DOYPACK[0] * d)}", f"^LL{round(DOYPACK[1] * d)}",
                 f"^LS{-round(decalage_mm[0] * d)}", f"^LT{round(decalage_mm[1] * d)}",
-                f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm, COMMANDE_Y[forme]))]
+                f"^PR{vitesse}", _graphique(image_sachet(e, dpi, decalage_mm))]
         mag = max(1, round((qr_mm or QR_MICRO_MM) * d / 17))   # the drawn codes' module: 6 dots, 0.75 mm
         code, ou = None, "qr"
         if qr and forme == "rmqr":
