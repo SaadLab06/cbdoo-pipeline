@@ -65,3 +65,4 @@
 2026.11.13.2205  tout-faire                7e81bf4  Étiquettes du jour: « ▶ Tout faire » (Lukas, 2026-11-13) (version A, transporteur)
 2026.11.14.1104  qr-sans-telephone         c668247  Bag QR: no phone number for a phone's camera, and 16 mm instead of 18  (version A, transporteur)
 2026.11.16.1816  gardes-appareils          5610fa5  Bench: guards against user errors (Saad, 2026-11-16) (version A, transporteur)
+2026.11.17.1339  renvoi-etiquette          24acb8c  Renvois: A01R on the bag stickers, and Jay's carrier PDF printed at th (version A, transporteur)
