@@ -68,3 +68,4 @@
 2026.11.17.1339  renvoi-etiquette          24acb8c  Renvois: A01R on the bag stickers, and Jay's carrier PDF printed at th (version A, transporteur)
 2026.11.17.1540  microqr-tout-faire-bac    eb39379  Micro QR on the bags, Tout faire asks the first bin, devices behind a  (version A, transporteur)
 2026.11.17.1714  rmqr-au-poste             962d453  Bag code switch Micro QR / rMQR, order line off the THC text, carrier  (version A, transporteur)
+2026.11.17.1730  microqr-en-bas            f6a621e  Bag Micro QR at the very bottom of the sticker (Saad and Lukas, 2026-1 (version A, transporteur) + uncommitted changes
