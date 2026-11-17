@@ -176,7 +176,8 @@
   details.reglage { margin-top:14px; font-size:13px; color:var(--muted); }
   details.reglage summary { cursor:pointer; font-weight:600; }
   details.reglage p { margin-top:6px; }
-  details.reglage input { font:inherit; width:5.5ch; padding:3px 6px; border:1px solid var(--line); border-radius:6px; }
+  /* 8ch: at 5.5 the number's arrows hid « 92 » down to « 9 » (Saad's screenshot, 2026-11-17) */
+  details.reglage input { font:inherit; width:8ch; padding:3px 6px; border:1px solid var(--line); border-radius:6px; }
 
   .fin ul { list-style:none; margin:8px 0 10px; font-size:15px; }
   .fin li { padding:3px 0; }
@@ -386,15 +387,19 @@
       <div id="tres" class="msg" role="status"></div>
       <table class="t" id="tliste"></table>
       <details class="reglage"><summary>Réglage de l'impression (pour le responsable)</summary>
-        <p>Taille <input id="rtaille" type="number" step="1" min="50" max="110"> %
-          · décalage <input id="rdroite" type="number" step="0.5" min="-30" max="30"> mm en travers du rouleau
-          (essayez + puis − pour voir le sens)
-          <button id="renreg" class="btn sec" type="button">Enregistrer</button> <span id="rres"></span></p>
+        <!-- one line per printer, named, with what each prints (Saad, 2026-11-17: "which one?") -->
+        <p class="rligne"><b id="rnom">Imprimante principale</b> <small>(« Réimprimer »)</small> :
+          taille <input id="rtaille" type="number" step="1" min="50" max="110"> %
+          · décalage <input id="rdroite" type="number" step="0.5" min="-30" max="30"> mm</p>
         <!-- the bench's own Zebra (2026-11-17): its own size and shift, tried with « Au poste » -->
-        <p id="rposte" hidden>Imprimante du poste : taille <input id="rtailleP" type="number" step="1" min="50" max="110"> %
-          · décalage <input id="rdroiteP" type="number" step="0.5" min="-30" max="30"> mm
-          (pour essayer : « Enregistrer », puis « Au poste »)</p>
-        <p>Pour tester : changer, « Enregistrer », puis « Réimprimer » une étiquette déjà créée (rien n'est réservé).</p>
+        <p class="rligne" id="rposte" hidden><b id="rnomP">Imprimante du poste</b>
+          <small>(« Au poste », scan du bac, tablette)</small> :
+          taille <input id="rtailleP" type="number" step="1" min="50" max="110"> %
+          · décalage <input id="rdroiteP" type="number" step="0.5" min="-30" max="30"> mm</p>
+        <p>Décalage : en travers du rouleau, essayez + puis − pour voir le sens. Pour tester : changer, « Enregistrer »,
+          puis « Réimprimer » ou « Au poste » sur une étiquette déjà créée (rien n'est réservé).</p>
+        <p><button id="renreg" class="btn sec" type="button">Enregistrer</button></p>
+        <p id="rres"></p>
       </details>
     </div>
   </section>
@@ -1616,6 +1621,8 @@
       $("tcreer").disabled = enCours5 || !aCreer.length || !r.imprimante;
       $("tcreer").className = aCreer.length && r.imprimante && !enCours5 ? "btn big" : "btn sec";
       $("rposte").hidden = !(r.imprimante_poste && r.imprimante_poste !== r.imprimante);   // only a second Zebra has its own
+      $("rnom").textContent = r.imprimante || "Imprimante principale";   // each line says which printer it sets
+      $("rnomP").textContent = r.imprimante_poste || "Imprimante du poste";
       for (const [id, k] of [["rtaille", "taille"], ["rdroite", "droite_mm"],
                              ["rtailleP", "taille_poste"], ["rdroiteP", "droite_mm_poste"]]) {
         if (document.activeElement !== $(id) && r.reglages) $(id).value = r.reglages[k];   // never under the typing
@@ -1758,9 +1765,9 @@
       const r = await lire("/transporteur/reglages", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({taille: +$("rtaille").value, droite_mm: +$("rdroite").value,
                               ...(poste ? {taille_poste: +$("rtailleP").value, droite_mm_poste: +$("rdroiteP").value} : {})})});
-      $("rres").textContent = r.ok ? `Enregistré : ${r.taille} %, ${r.droite_mm} mm` +
-                                     (poste ? `, poste ${r.taille_poste} %, ${r.droite_mm_poste} mm` : "") +
-                                     ". « Réimprimer » une étiquette pour voir."
+      $("rres").textContent = r.ok ? `Enregistré. ${$("rnom").textContent} : ${r.taille} %, ${r.droite_mm} mm` +
+                                     (poste ? ` · ${$("rnomP").textContent} : ${r.taille_poste} %, ${r.droite_mm_poste} mm`
+                                            : "") + ". « Réimprimer » ou « Au poste » pour voir."
                                    : r.problems.join(" ");
     } catch (e) { $("rres").textContent = panne(e)[0] + "."; }
   }

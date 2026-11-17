@@ -541,6 +541,9 @@ test('step 5: the bench Zebra has its own size and shift line, saved with « Enr
     await laisser();
     const envoi = f.envois.filter((x) => x.url === '/transporteur/reglages').pop();
     assert.deepStrictEqual(envoi.corps, {taille: 92, droite_mm: 3, taille_poste: 100, droite_mm_poste: -2});
-    assert.ok(f.el('rres').textContent.includes('poste 100 %, -2 mm'), f.el('rres').textContent);
+    assert.ok(f.el('rres').textContent.includes('ZDesigner EXPEDITION POSTE : 100 %, -2 mm'), f.el('rres').textContent);
+    // each line names the printer it sets (Saad, 2026-11-17: "which one?")
+    assert.strictEqual(f.el('rnom').textContent, 'ZDesigner EXPEDITION');
+    assert.strictEqual(f.el('rnomP').textContent, 'ZDesigner EXPEDITION POSTE');
   }
 });
