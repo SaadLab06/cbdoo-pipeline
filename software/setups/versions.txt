@@ -73,3 +73,4 @@
 2026.11.17.1804  qr-centre                 df4f569  Bag Micro QR centred between the BATCH and g boxes (Saad, 2026-11-17) (version A, transporteur)
 2026.11.17.1825  reglages-nommes           ea78293  Step 5 print settings: one named line per printer, wider fields (Saad, (version A, transporteur)
 2026.11.17.1845  qr-reglable               e15be2d  Bag QR halfway back (x 35.25) with its own shift on step 3, printer na (version A, transporteur)
+2026.11.17.1952  sans-commande             fa76adb  Bag stickers print no order number (Saad, 2026-11-17) (version A, transporteur)
